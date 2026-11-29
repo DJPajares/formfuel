@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
   },
 };
 
-// Loads the request config from src/i18n/request.ts.
+// Loads the request config from i18n/request.ts.
 const withNextIntl = createNextIntlPlugin();
 
 export default withNextIntl(nextConfig);

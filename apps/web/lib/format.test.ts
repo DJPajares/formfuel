@@ -1,6 +1,6 @@
 import { createFormatter, createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
-import messages from "../../messages/en.json";
+import messages from "../messages/en.json";
 import { formatEnergy, formatGrams, formatLoad } from "./format";
 
 const format = createFormatter({ locale: "en" });

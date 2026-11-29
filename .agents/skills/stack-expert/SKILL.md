@@ -29,6 +29,8 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 
 ## Next.js (App Router, v16)
 
+- No `src` folder: `app/`, `components/`, `lib/`, `i18n/` and `messages/` sit at the `apps/web`
+  root, `@/*` maps to that root, and `proxy.ts` goes there too.
 - Request APIs are async: `await params`, `await searchParams`, `await cookies()`, `await headers()`.
 - Request interception lives in `proxy.ts` (Next 16 renamed it from `middleware.ts`). Keep it
   light: refresh the session, redirect, and nothing else. Authorization still happens in the API.
@@ -146,8 +148,8 @@ rule below. When a rule here and the current official docs disagree, the docs wi
   `getTranslations` in server components. Use ICU plurals for counts ("1 set" / "3 sets").
 - Format numbers, dates and units with the next-intl formatters (`useFormatter`), never string
   concatenation. Weights use tabular numerals in the UI.
-- The catalog is `apps/web/messages/en.json`; keys are typed (`src/i18n/global.d.ts`), so a wrong
-  key fails typecheck. No locale in URLs: `src/i18n/request.ts` picks the locale.
+- The catalog is `apps/web/messages/en.json`; keys are typed (`i18n/global.d.ts`), so a wrong
+  key fails typecheck. No locale in URLs: `apps/web/i18n/request.ts` picks the locale.
 - Show loads, grams and kcal with `formatLoad`, `formatGrams` and `formatEnergy` from
   `@/lib/format`. Loads stay kilograms until that call.
 - oxlint's `react/jsx-no-literals` rejects text in JSX children, bare or as a string
