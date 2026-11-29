@@ -169,3 +169,4 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - 2026-11-29 (#31): pnpm refused esbuild's postinstall until it was added to `allowBuilds`.
 - 2026-11-29 (#31): `cp .env.example .env` sets empty vars to `""`, so `??` defaults never apply; use `||`.
 - 2026-11-29 (#31): copying an `HTTPException`'s `res` headers into `c.json` overwrote `content-type`.
+- 2026-11-29 (#42): Serwist's `defaultCache` caches cross-origin GETs (the API) by URL; put a `NetworkOnly` cross-origin rule first.
