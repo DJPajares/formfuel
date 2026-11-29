@@ -71,25 +71,31 @@ function MobileSetsSheet({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
+  // Mount-only: open the modal once and restore focus when unmounted.
   useEffect(() => {
     const dialog = dialogRef.current;
     const previousFocus = document.activeElement as HTMLElement | null;
+    if (window.matchMedia("(min-width: 768px)").matches) return;
+    if (dialog && !dialog.open) dialog.showModal();
+    closeRef.current?.focus();
+    return () => {
+      if (dialog?.open) dialog.close();
+      previousFocus?.focus();
+    };
+  }, []);
+
+  // Close automatically when rotating or resizing to tablet/desktop where inline SetEditor renders.
+  useEffect(() => {
     const mq = window.matchMedia("(min-width: 768px)");
     if (mq.matches) {
       onClose();
       return;
     }
-    if (dialog && !dialog.open) dialog.showModal();
-    closeRef.current?.focus();
     const onMediaChange = (event: MediaQueryListEvent) => {
       if (event.matches) onClose();
     };
     mq.addEventListener("change", onMediaChange);
-    return () => {
-      mq.removeEventListener("change", onMediaChange);
-      if (dialog?.open) dialog.close();
-      previousFocus?.focus();
-    };
+    return () => mq.removeEventListener("change", onMediaChange);
   }, [onClose]);
 
   return (
@@ -151,6 +157,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [mobileSetsExerciseId, setMobileSetsExerciseId] = useState<string | null>(null);
+  const closeMobileSets = useCallback(() => setMobileSetsExerciseId(null), []);
 
   const dragDayIndex = useRef<number | null>(null);
   const dragExerciseIndex = useRef<number | null>(null);
@@ -784,7 +791,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
           exercise={mobileSetsExercise}
           unit={unit}
           onChange={(next) => updateExercise(mobileSetsExercise.id, next)}
-          onClose={() => setMobileSetsExerciseId(null)}
+          onClose={closeMobileSets}
         />
       )}
     </div>
