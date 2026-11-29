@@ -8,9 +8,10 @@
 Local development uses its own PostgreSQL 17 in Docker, so local work never touches the shared
 Supabase `wProject` database. Sign-in still uses hosted Supabase Auth; only product data is local.
 
-1. Copy `.env.example` to `.env`. It already points `DATABASE_URL`, `DIRECT_URL` and
-   `SHADOW_DATABASE_URL` at the local container (port `54330`, so it can run next to other
-   projects' databases). Fill in the Supabase variables (see [environment.md](environment.md#supabase)).
+1. Copy each app's `.env.example` to `.env` (see [environment.md](environment.md#environment-files)):
+   `apps/web`, `apps/api` and `packages/db`. The database URLs already point at the local container
+   (port `54330`, so it can run next to other projects' databases). Fill in the Supabase values in
+   `apps/web/.env` and `apps/api/.env` (see [environment.md](environment.md#supabase)).
 2. Start Postgres (needs Docker Desktop or another Docker engine):
 
    ```bash
@@ -43,7 +44,7 @@ from your account on the deployed app.
 
 **Migrating the hosted database:** to apply migrations to `wProject`, run `pnpm db:migrate` with
 that project's `DIRECT_URL` (Supabase > Connect, session or direct string, port 5432) set in your
-shell, which wins over `.env`:
+shell, which wins over `packages/db/.env`:
 
 ```bash
 DIRECT_URL="postgresql://..." pnpm db:migrate

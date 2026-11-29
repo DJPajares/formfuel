@@ -31,10 +31,13 @@ enable it with `corepack enable`), and a **Supabase** project (see the environme
 
    ```bash
    pnpm install --frozen-lockfile
-   cp .env.example .env
+   cp apps/web/.env.example apps/web/.env
+   cp apps/api/.env.example apps/api/.env
+   cp packages/db/.env.example packages/db/.env
    ```
 
-2. Fill in `.env` following the [environment guide](docs/environment.md). Keep credentials out of Git.
+2. Fill in the empty values in each `.env` following the [environment guide](docs/environment.md).
+   Keep credentials out of Git.
 3. Prepare the database: see [Database setup](docs/development.md#database-setup).
 4. Start the web app and the API:
 

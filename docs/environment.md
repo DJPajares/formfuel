@@ -2,11 +2,18 @@
 
 ## Environment files
 
-| File                    | Holds                                            | Committed        |
-| ----------------------- | ------------------------------------------------ | ---------------- |
-| `.env.example`          | Every variable name, with local defaults if safe | Yes              |
-| `.env`                  | Your local values, read by all apps and packages | No (git-ignored) |
-| Vercel project settings | Values for preview and production deploys        | Not in Git       |
+Each app has its own `.env`, like each Vercel project has its own variables. Copy the
+`.env.example` next to it and fill in the empty values.
+
+| File                                | Read by                        | Vercel project | Committed |
+| ----------------------------------- | ------------------------------ | -------------- | --------- |
+| `apps/web/.env.example` → `.env`    | The web app (Next.js loads it) | `formfuel`     | Example   |
+| `apps/api/.env.example` → `.env`    | The API in `pnpm dev`          | `formfuel-api` | Example   |
+| `packages/db/.env.example` → `.env` | Prisma migrations and the seed | None           | Example   |
+| Vercel project settings             | Preview and production deploys | Both           | No        |
+
+The `.env.example` files hold every variable name, with local defaults where they're safe. The
+`.env` files are git-ignored. A variable already set in your shell wins over a `.env` file.
 
 Variables starting with `NEXT_PUBLIC_` are exposed to the browser. Never put a secret in one.
 
@@ -76,15 +83,15 @@ tokens with the project's public JWKS. Don't add it to any env file.
 ## Local database
 
 `docker-compose.yml` runs Postgres 17 for local development (`pnpm db:up`), bound to
-`127.0.0.1` only. `.env.example` already holds these values; see
+`127.0.0.1` only. The `.env.example` files already hold these values; see
 [development.md](development.md#database-setup).
 
-| Variable              | Local value                                                          |
-| --------------------- | -------------------------------------------------------------------- |
-| `DATABASE_URL`        | `postgresql://formfuel:formfuel_dev@localhost:54330/formfuel`        |
-| `DIRECT_URL`          | Same as `DATABASE_URL`                                               |
-| `SHADOW_DATABASE_URL` | `postgresql://formfuel:formfuel_dev@localhost:54330/formfuel_shadow` |
-| `POSTGRES_PORT`       | Optional host port, default `54330` (change the URLs to match)       |
+| Variable              | Local value                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`        | `postgresql://formfuel:formfuel_dev@localhost:54330/formfuel` (API and db)                          |
+| `DIRECT_URL`          | Same as `DATABASE_URL` (db only)                                                                    |
+| `SHADOW_DATABASE_URL` | `postgresql://formfuel:formfuel_dev@localhost:54330/formfuel_shadow` (db only)                      |
+| `POSTGRES_PORT`       | Optional, set in your shell for `pnpm db:up`: host port, default `54330` (change the URLs to match) |
 
 `SHADOW_DATABASE_URL` is only for `prisma migrate dev`, which wipes it. Never point it at a shared
 database, and never set it in Vercel.
