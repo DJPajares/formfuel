@@ -58,7 +58,9 @@ later by decision. To stay separate inside the shared project:
 3. Project Settings > JWT Keys: the current signing key must be asymmetric (ECC or RSA; the
    default for projects created since 2025). The API verifies tokens against the public JWKS and
    has no shared secret.
-4. Storage: create a public bucket `formfuel-exercise-images` (read-only to the public; uploads only through the API or seed).
+4. Storage: create a public bucket `formfuel-exercise-images` (read-only to the public; uploads
+   only through the API or the dashboard). Upload every file in `packages/db/prisma/seed/images/`
+   to the bucket's root, so each exercise's `imagePath` (for example `back-squat.svg`) resolves.
 5. Run `pnpm db:migrate` and `pnpm db:seed` (see [development.md](development.md#database-setup)).
 
 The service role key is not needed: the API reaches Postgres through Prisma and verifies user

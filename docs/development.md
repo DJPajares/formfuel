@@ -13,11 +13,22 @@
    pnpm db:migrate
    ```
 
-4. Seed the exercise library and demo data (a demo coach, a demo client and one plan):
+4. Seed the exercise library. Add `SEED_DEMO=1` for a demo coach, a demo client and a 4-day
+   plan assigned to that client. Both are safe to run again: rows have fixed ids and are updated
+   in place.
 
    ```bash
    pnpm db:seed
+   SEED_DEMO=1 pnpm db:seed
    ```
+
+   Keep `SEED_DEMO` off on the shared `wProject` database. The demo users have no sign-in of their
+   own, so they're only useful with a local database.
+
+Exercise images are muscle maps drawn from each exercise's muscles. After changing an exercise's
+muscles or the colours in `packages/db/prisma/seed/muscle-map.ts`, redraw them with
+`pnpm --filter @formfuel/db images` (a test fails until you do), then upload the changed files in
+`packages/db/prisma/seed/images/` to the `formfuel-exercise-images` bucket.
 
 Create a new migration after changing `packages/db/prisma/schema.prisma`:
 
