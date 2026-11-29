@@ -20,3 +20,4 @@ export function toDisplayLoad(loadKg: number, unit: LoadUnit): number {
 export function toStoredKg(load: number, unit: LoadUnit): number {
   return unit === "kg" ? load : load * KG_PER_LB;
 }
+const unusedOnPurpose = 1;
