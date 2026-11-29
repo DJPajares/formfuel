@@ -4,7 +4,7 @@
 
 | File                    | Holds                                            | Committed        |
 | ----------------------- | ------------------------------------------------ | ---------------- |
-| `.env.example`          | Every variable name, with comments, no values    | Yes              |
+| `.env.example`          | Every variable name, with local defaults if safe | Yes              |
 | `.env`                  | Your local values, read by all apps and packages | No (git-ignored) |
 | Vercel project settings | Values for preview and production deploys        | Not in Git       |
 
@@ -15,9 +15,11 @@ Variables starting with `NEXT_PUBLIC_` are exposed to the browser. Never put a s
 **What it's for:** Postgres (product data, via Prisma in the API), Auth (magic link and Google sign-in),
 Storage (exercise images).
 
-**Project:** for development, FormFuel shares the existing Supabase project `wProject`
+**Project:** the deployed app shares the existing Supabase project `wProject`
 (`ap-southeast-1`, Singapore) with other apps for now. Production gets its own project, created
-later by decision. To stay separate inside the shared project:
+later by decision. Local development keeps product data in its own Docker Postgres (see
+[Local database](#local-database)) and uses `wProject` only for sign-in. To stay separate inside
+the shared project:
 
 - All FormFuel tables, enums and Prisma's `_prisma_migrations` live in the Postgres schema
   `formfuel`. Nothing goes in `public`. Other apps have their own schemas; never touch them.
@@ -70,6 +72,22 @@ The service role key is not needed: the API reaches Postgres through Prisma and 
 tokens with the project's public JWKS. Don't add it to any env file.
 
 **Troubleshooting:** a free project pauses after a week of inactivity; restore it from the dashboard.
+
+## Local database
+
+`docker-compose.yml` runs Postgres 17 for local development (`pnpm db:up`), bound to
+`127.0.0.1` only. `.env.example` already holds these values; see
+[development.md](development.md#database-setup).
+
+| Variable              | Local value                                                          |
+| --------------------- | -------------------------------------------------------------------- |
+| `DATABASE_URL`        | `postgresql://formfuel:formfuel_dev@localhost:54330/formfuel`        |
+| `DIRECT_URL`          | Same as `DATABASE_URL`                                               |
+| `SHADOW_DATABASE_URL` | `postgresql://formfuel:formfuel_dev@localhost:54330/formfuel_shadow` |
+| `POSTGRES_PORT`       | Optional host port, default `54330` (change the URLs to match)       |
+
+`SHADOW_DATABASE_URL` is only for `prisma migrate dev`, which wipes it. Never point it at a shared
+database, and never set it in Vercel.
 
 ## Vercel
 
