@@ -4,7 +4,7 @@ description: Use when touching the service worker, IndexedDB (Dexie), the sync q
 ---
 # Offline-first PWA and sync for FormFuel
 
-Requirements: PRD §20.1, §9. Results of the iPhone spike (issue #4) go in Lessons.
+Requirements: PRD §20.1, §9. Results of the iPhone spike (issue #6) go in Lessons.
 
 ## Rules (must)
 - Every client write goes to IndexedDB first, then to the outbound queue. The UI updates from the
