@@ -13,7 +13,7 @@ import { exerciseIdFor } from "./seed/ids";
 import { exerciseImagePath } from "./seed/images";
 
 try {
-  process.loadEnvFile(new URL("../../../.env", import.meta.url));
+  process.loadEnvFile(new URL("../.env", import.meta.url));
 } catch {
   // No local .env (CI): variables come from the environment.
 }

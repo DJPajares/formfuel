@@ -50,7 +50,7 @@ rules) to the PR diff (`origin/main...pr-<n>` instead of `main...HEAD`). Then:
 - Privacy: if the API, auth, data model or logging changed, the `privacy-review` checks.
 - Offline: if offline-capable writes changed, the `offline-sync` checklist.
 - Tests: business rules, API authorization and sync idempotency have unit tests; no E2E unless asked.
-- Docs: new env vars are in `.env.example` and `docs/environment.md`; architecture changes have an
+- Docs: new env vars are in the app's `.env.example` and `docs/environment.md`; architecture changes have an
   ADR; the PR body has validation steps, any Post-merge action, and `Fixes #<m>` when the work is
   issue-backed.
 - Simplicity: smallest change that meets the criteria; no unused parallel systems or speculative
