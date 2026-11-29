@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The job name is the required check in the main ruleset; don't rename it.
   quality:
     name: Quality gates
     runs-on: ubuntu-latest
@@ -22,23 +23,23 @@ jobs:
           test -L .claude/skills
           test "$(readlink .claude/skills)" = "../.agents/skills"
 
-      # The Node steps run once the monorepo scaffold (issue #3) adds a lockfile.
       - uses: pnpm/action-setup@v6
-        if: hashFiles('pnpm-lock.yaml') != ''
       - uses: actions/setup-node@v7
-        if: hashFiles('pnpm-lock.yaml') != ''
         with:
           node-version: 24
           cache: pnpm
-      - if: hashFiles('pnpm-lock.yaml') != ''
-        run: pnpm install --frozen-lockfile
-      - if: hashFiles('pnpm-lock.yaml') != ''
-        run: pnpm format:check
-      - if: hashFiles('pnpm-lock.yaml') != ''
-        run: pnpm lint
-      - if: hashFiles('pnpm-lock.yaml') != ''
-        run: pnpm typecheck
-      - if: hashFiles('pnpm-lock.yaml') != ''
-        run: pnpm build
-      - if: hashFiles('pnpm-lock.yaml') != ''
-        run: pnpm test
+
+      - name: Restore the Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: ${{ runner.os }}-turbo-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm test
