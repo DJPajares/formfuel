@@ -96,7 +96,7 @@ Post it as one PR review with event `COMMENT` (never `APPROVE` or `REQUEST_CHANG
 acts as the owner's account, and the owner's merge is the human gate), ending with the footer:
 
 ```bash
-gh api repos/DJPajares/formfuel/pulls/<n>/reviews -f event=COMMENT -F body=@review.md
+gh api repos/DJPajares/formfuel/pulls/<n>/reviews -f event=COMMENT -F body=@"$TMPDIR/review.md"
 ```
 
 ```
@@ -117,11 +117,14 @@ The owner should only have to approve and merge. Keep going until the PR is read
 1. Wait for `Quality gates`. If it's red, fix the root cause first (never skip or disable a test).
 2. Run a fresh `pr-reviewer` subagent on the PR (or this skill, where your tool has no subagents).
 3. If the verdict is **Request changes**, fix every Blocking finding, plus Optional ones that are
-   correct and cheap. Re-run the focused checks, commit, push (via `ship-pr`), and go back to 1.
+   correct and cheap. Re-run the focused checks, commit and push (`ship-pr` steps 1–5 only, not its step 6), and go back to 1.
 4. Handle every other review comment on the PR, from the owner or a bot: fix it or answer why
-   not, then resolve the thread. Verify a bot's finding before acting on it.
-5. Done when the reviewer approves, CI is green, there is no merge conflict and no unresolved
-   comment. Post the final report as one `COMMENT` review, then tell the owner the PR is ready.
+   not, replying on its thread. Resolve the thread with the GraphQL `resolveReviewThread` mutation
+   (`gh api graphql`) where it works; where GraphQL is blocked, the reply is enough and the owner
+   resolves it. Verify a bot's finding before acting on it.
+5. Done when the reviewer approves, CI is green, there is no merge conflict and every comment is
+   fixed or answered. Post the final report as one `COMMENT` review, then tell the owner the PR
+   is ready.
 6. Stop and ask the owner instead when a finding needs a product, scope or architecture decision,
    when the reviewer and you disagree after one exchange, or after 3 rounds that still request
    changes. Say what's blocking and what you need.

@@ -118,7 +118,7 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - The service worker is disabled in development. Test offline with a production build
   (`docs/development.md`).
 - Precache the app shell and offline fallback. Never cache API writes or authenticated API
-  responses under shared keys. Git-ignore generated `public/sw*` files.
+  responses under shared keys. With the webpack plugin (`@serwist/next`) instead, git-ignore the generated `public/sw*` files.
 
 ## Dexie (IndexedDB)
 
