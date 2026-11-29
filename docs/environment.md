@@ -99,7 +99,8 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
   `formfuel-<x>-djpajares-projects` in another account; that's acceptable because auth is a
   Bearer token (no cookies), and the wildcard is only on Preview.
 - Production domains: web `formfuel.wndrhive.com` (plus the team URL
-  `formfuel-djpajares-projects.vercel.app`), API `api.formfuel.wndrhive.com`.
+  `formfuel-djpajares-projects.vercel.app`), API `api.formfuel.wndrhive.com`. `formfuel.vercel.app`
+  belongs to another Vercel account, so never add it to an allow list.
 - `NEXT_PUBLIC_*` values are inlined at build time, so redeploy `formfuel` after changing one.
 - Vercel login (Deployment Protection) is off on both projects, so phones and the web app reach
   previews without signing in. Turn it back on before previews hold real user data.
