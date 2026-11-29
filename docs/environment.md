@@ -38,11 +38,23 @@ later by decision. To stay separate inside the shared project:
 **First-time setup**
 
 1. Auth > Providers: enable Email (magic link) and Google (needs a Google OAuth client; follow the
-   Supabase guide linked from that screen).
-2. Auth > URL Configuration: set the Site URL to `http://localhost:3000` for development and add
-   Vercel preview and production URLs to the redirect allow list.
-3. Storage: create a public bucket `formfuel-exercise-images` (read-only to the public; uploads only through the API or seed).
-4. Run `pnpm db:migrate` and `pnpm db:seed` (see [development.md](development.md#database-setup)).
+   Supabase guide linked from that screen). These settings are project-wide, so other apps on
+   `wProject` see the same providers.
+2. Auth > URL Configuration: **don't change the Site URL** (other apps use it). Only add these to
+   the redirect allow list, since FormFuel always passes its own callback URL:
+   - `http://localhost:3000/auth/callback`
+   - `https://formfuel-*-djpajares-projects.vercel.app/auth/callback` (previews)
+   - `https://formfuel-djpajares-projects.vercel.app/auth/callback` and
+     `https://formfuel-web.vercel.app/auth/callback` (production)
+
+   FormFuel uses the default email templates (PKCE: the link returns a `code` to
+   `/auth/callback`), so the shared templates stay as they are.
+
+3. Project Settings > JWT Keys: the current signing key must be asymmetric (ECC or RSA; the
+   default for projects created since 2025). The API verifies tokens against the public JWKS and
+   has no shared secret.
+4. Storage: create a public bucket `formfuel-exercise-images` (read-only to the public; uploads only through the API or seed).
+5. Run `pnpm db:migrate` and `pnpm db:seed` (see [development.md](development.md#database-setup)).
 
 The service role key is not needed: the API reaches Postgres through Prisma and verifies user
 tokens with the project's public JWKS. Don't add it to any env file.

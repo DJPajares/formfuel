@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import { HTTPException } from "hono/http-exception";
 import { createApp, originMatcher, parseOrigins } from "./create-app";
+import { memoryStore } from "./test-support";
 
 const WEB = "http://localhost:3000";
 
 function makeApp() {
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
-  return createApp({ webOrigins: [WEB] });
+  return createApp({
+    webOrigins: [WEB],
+    auth: { verifyToken: () => Promise.reject(new Error("unused")), store: memoryStore().store },
+  });
 }
 
 describe("GET /health", () => {
@@ -54,7 +58,9 @@ describe("error shape", () => {
     expect(res.status).toBe(401);
     expect(res.headers.get("www-authenticate")).toBe("Bearer");
     expect(res.headers.get("content-type")).toContain("application/json");
-    expect(await res.json()).toEqual({ error: { code: "http_error", message: "Sign in first." } });
+    expect(await res.json()).toEqual({
+      error: { code: "unauthorized", message: "Sign in first." },
+    });
   });
 });
 

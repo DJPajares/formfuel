@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { ApiStatus } from "@/components/api-status";
-import { Button } from "@/components/ui/button";
+import { AccountPanel } from "@/components/account-panel";
 import { formatLoad } from "@/lib/format";
 
 function emphasizeValue(chunks: ReactNode) {
@@ -31,9 +31,7 @@ export default async function Home() {
         })}
       </p>
       <ApiStatus />
-      <Button size="lg" className="w-full md:w-auto" disabled>
-        {t("comingSoon")}
-      </Button>
+      <AccountPanel />
     </main>
   );
 }
