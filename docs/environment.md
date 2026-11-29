@@ -49,8 +49,11 @@ later by decision. To stay separate inside the shared project:
    the redirect allow list, since FormFuel always passes its own callback URL:
    - `http://localhost:3000/auth/callback`
    - `https://formfuel-*-djpajares-projects.vercel.app/auth/callback` (previews)
-   - `https://formfuel-djpajares-projects.vercel.app/auth/callback` and
-     `https://formfuel-web.vercel.app/auth/callback` (production)
+   - `https://formfuel.wndrhive.com/auth/callback` (production) and
+     `https://formfuel-djpajares-projects.vercel.app/auth/callback` (production team URL)
+
+   If FormFuel's callback isn't on the allow list, Supabase sends the user to the shared Site URL
+   (another app) instead, so sign-in seems to do nothing.
 
    FormFuel uses the default email templates (PKCE: the link returns a `code` to
    `/auth/callback`), so the shared templates stay as they are.
@@ -87,18 +90,20 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
   unaffected projects" is off on both, and neither has an Ignored Build Step: each web preview points
   at the API preview of the same branch, which must exist.
 - `apps/web/vercel.json` lists `formfuel-api` under `relatedProjects`. At build time, `next.config.ts`
-  sets `NEXT_PUBLIC_API_URL` to the API deployment of the same branch (production on `main`). So
-  don't set `NEXT_PUBLIC_API_URL` in Vercel.
-- `WEB_ORIGIN` on `formfuel-api`: Production `https://formfuel-web.vercel.app,https://formfuel-djpajares-projects.vercel.app,https://formfuel-git-main-djpajares-projects.vercel.app`
+  sets `NEXT_PUBLIC_API_URL` to the API deployment of the same branch (production on `main`).
+  Production also sets `NEXT_PUBLIC_API_URL=https://api.formfuel.wndrhive.com`, used only as the
+  fallback when no related deployment is found.
+- `WEB_ORIGIN` on `formfuel-api`: Production `https://formfuel.wndrhive.com,https://formfuel-djpajares-projects.vercel.app,https://formfuel-git-main-djpajares-projects.vercel.app`
   (the production domains and the `main` branch alias), Preview
   `https://formfuel-*-djpajares-projects.vercel.app`. The `*` matches one URL label, so any
   preview of this team's `formfuel*` projects can call the API preview (that includes the API's own
   previews, which is harmless). It could also match a project named
   `formfuel-<x>-djpajares-projects` in another account; that's acceptable because auth is a
   Bearer token (no cookies), and the wildcard is only on Preview.
-- The web project was renamed from `formfuel-web` to `formfuel`. `formfuel.vercel.app` belongs to
-  another Vercel account, so production keeps `formfuel-web.vercel.app`, plus the team URL
-  `formfuel-djpajares-projects.vercel.app`.
+- Production domains: web `formfuel.wndrhive.com` (plus the team URL
+  `formfuel-djpajares-projects.vercel.app`), API `api.formfuel.wndrhive.com`. `formfuel.vercel.app`
+  belongs to another Vercel account, so never add it to an allow list.
+- `NEXT_PUBLIC_*` values are inlined at build time, so redeploy `formfuel` after changing one.
 - Vercel login (Deployment Protection) is off on both projects, so phones and the web app reach
   previews without signing in. Turn it back on before previews hold real user data.
 - `ENABLE_EXPERIMENTAL_COREPACK=1` on both, so Vercel installs with the repo's pinned pnpm.
@@ -109,6 +114,6 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
 
 | Variable                   | Local value                        | Preview / Production                                                                      |
 | -------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_URL`      | `http://localhost:4000`            | Not set: derived from the related `formfuel-api` deployment (see Vercel above)            |
+| `NEXT_PUBLIC_API_URL`      | `http://localhost:4000`            | Derived from the related `formfuel-api` deployment; production fallback set (see above)   |
 | `WEB_ORIGIN`               | `http://localhost:3000`            | The web app's URLs (see Vercel above); one `*` allowed per entry (comma-separate several) |
 | `NEXT_PUBLIC_ENABLE_SPIKE` | Empty (dev serves `/spike` anyway) | `1` only on a preview built for the PWA spike (#6, ADR 0002); empty in production         |
