@@ -46,7 +46,8 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 ## Tailwind CSS 4 and shadcn/ui
 
 - Theme tokens live in CSS (`@theme` in `globals.css`). There's no `tailwind.config.js`. Use token
-  utilities (`bg-surface`, `text-muted-foreground`), never raw hex colors or arbitrary colors.
+  utilities that exist in `globals.css` (`bg-card`, `text-muted-foreground`; brand tokens such as
+  `surface` only once #10 adds them to `@theme`, since Tailwind silently drops unknown utilities), never raw hex colors or arbitrary colors.
 - Mobile-first: base classes are the phone layout; `md:` is tablet and `lg:` is desktop
   (`docs/brand/README.md`). Use `@container` for components that sit in panes.
 - Add components with `pnpm dlx shadcn@latest add <name>` (in `apps/web`), then theme them. Don't

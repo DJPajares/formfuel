@@ -51,7 +51,8 @@ rules) to the PR diff (`origin/main...pr-<n>` instead of `main...HEAD`). Then:
 - Offline: if offline-capable writes changed, the `offline-sync` checklist.
 - Tests: business rules, API authorization and sync idempotency have unit tests; no E2E unless asked.
 - Docs: new env vars are in `.env.example` and `docs/environment.md`; architecture changes have an
-  ADR; the PR body has `Fixes #<m>`, validation steps and any Post-merge action.
+  ADR; the PR body has validation steps, any Post-merge action, and `Fixes #<m>` when the work is
+  issue-backed.
 - Simplicity: smallest change that meets the criteria; no unused parallel systems or speculative
   abstractions.
 
@@ -63,6 +64,7 @@ Drop anything you can't tie to a file and line with a concrete failure scenario.
 
 - **Request changes:** any blocking finding: an unmet acceptance criterion, a correctness, data
   integrity, security or privacy bug, a broken AGENTS.md rule, failing CI, or out-of-scope work.
+  If CI is still running, wait for it before giving a verdict.
   A latent bug counts as blocking when this PR's own code, comments or docs say the path is meant
   for use, or the next issue in the milestone depends on it.
 - **Approve (recommend merge):** no blocking findings, CI green, mergeable.
@@ -96,7 +98,7 @@ Post it as one PR review with event `COMMENT` (never `APPROVE` or `REQUEST_CHANG
 acts as the owner's account, and the owner's merge is the human gate), ending with the footer:
 
 ```bash
-gh api repos/DJPajares/formfuel/pulls/<n>/reviews -f event=COMMENT -F body=@"$TMPDIR/review.md"
+gh api repos/DJPajares/formfuel/pulls/<n>/reviews -f event=COMMENT -F body=@"${TMPDIR:-/tmp}/review.md"
 ```
 
 ```
@@ -117,7 +119,8 @@ The owner should only have to approve and merge. Keep going until the PR is read
 1. Wait for `Quality gates`. If it's red, fix the root cause first (never skip or disable a test).
 2. Run a fresh `pr-reviewer` subagent on the PR (or this skill, where your tool has no subagents).
 3. If the verdict is **Request changes**, fix every Blocking finding, plus Optional ones that are
-   correct and cheap. Re-run the focused checks, commit and push (`ship-pr` steps 1–5 only, not its step 6), and go back to 1.
+   correct and cheap. Re-run the focused checks, commit and push (`ship-pr` steps 1–5 only, not its step 6), and go back to 1. A push that only applies Optional suggestions from an
+   approving review doesn't need another round: wait for CI, then go to 5.
 4. Handle every other review comment on the PR, from the owner or a bot: fix it or answer why
    not, replying on its thread. Resolve the thread with the GraphQL `resolveReviewThread` mutation
    (`gh api graphql`) where it works; where GraphQL is blocked, the reply is enough and the owner

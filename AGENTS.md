@@ -112,7 +112,7 @@ For each tracker-backed task:
 10. Commit and push after re-running the branch checks.
 11. Open a PR whose description contains `Fixes #<issue-number>`.
 12. Confirm the PR shows in the issue's Development section. Run the review loop in the
-    `review-pr` skill until the reviewer approves, CI is green and every PR comment is resolved.
+    `review-pr` skill until the reviewer approves, CI is green and every PR comment is fixed or answered.
     The owner only has to approve and merge.
 13. Set the issue's Status to `In Review`.
 14. Find the next unblocked task and set its Status to `Todo`.
