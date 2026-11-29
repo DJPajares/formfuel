@@ -1,22 +1,31 @@
 "use client";
 
-import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useSearchParams } from "next/navigation";
 import { type FormEvent, Suspense, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
+import { OtpVerifyForm } from "@/components/otp-verify-form";
+import { PasswordInput } from "@/components/password-input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  focusOnMount,
+  isConnectionError,
+  isEmailNotConfirmed,
+  isRateLimited,
+} from "@/lib/auth-errors";
 import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
 
 type Status =
   | "idle"
-  | "sending"
-  | "sent"
-  | "sendFailed"
+  | "signingIn"
+  | "resending"
+  | "invalidCredentials"
+  | "emailNotConfirmed"
+  | "resendFailed"
   | "rateLimited"
   | "offline"
   | "google"
@@ -24,50 +33,122 @@ type Status =
 
 const callbackUrl = () => `${window.location.origin}/auth/callback`;
 
-/** Offline in a gym basement is common, so say so instead of blaming the address. */
-const isConnectionError = (error: unknown) => !navigator.onLine || isAuthRetryableFetchError(error);
-
-/** Moves focus to a heading that replaces the control the user just pressed. */
-const focusOnMount = (element: HTMLElement | null) => element?.focus();
-
-/** The callback sends a failed sign-in back with ?failed=1 (no personal data in the URL). */
+/** The callback sends a failed Google sign-in back with ?failed=1 (no personal data in the URL). */
 function CallbackError() {
   const t = useTranslations("SignIn");
   if (!useSearchParams().has("failed")) return null;
   return <ErrorNotice>{t("callbackFailed")}</ErrorNotice>;
 }
 
-/** Magic link or Google sign-in. Signing in for the first time creates the account. */
+/** Email and password sign-in, with unconfirmed-email code verification and Google sign-in. */
 export function SignInForm() {
   const t = useTranslations("SignIn");
+  const tAuth = useTranslations("Auth");
   const tAccount = useTranslations("Account");
+  const router = useRouter();
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [status, setStatus] = useState<Status>("idle");
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
+  const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
+  const [verifyNotice, setVerifyNotice] = useState<string | undefined>(undefined);
+  const [returned, setReturned] = useState(false);
+
+  const header = (
+    <div className="flex flex-col gap-2">
+      <h1
+        ref={returned ? focusOnMount : undefined}
+        tabIndex={returned ? -1 : undefined}
+        className="text-2xl font-semibold tracking-tight outline-none"
+      >
+        {t("title")}
+      </h1>
+      <p className="text-muted-foreground">{t("intro")}</p>
+    </div>
+  );
 
   if (!isAuthConfigured) {
     return (
-      <div className="flex flex-col gap-4">
-        <p className="text-muted-foreground text-sm">{tAccount("notConfigured")}</p>
-        <Link href="/" className={buttonVariants({ variant: "outline", className: "h-11 w-full" })}>
-          {t("backHome")}
-        </Link>
+      <div className="flex flex-col gap-6">
+        {header}
+        <div className="flex flex-col gap-4">
+          <p className="text-muted-foreground text-sm">{tAccount("notConfigured")}</p>
+          <Link
+            href="/"
+            className={buttonVariants({ variant: "outline", className: "h-11 w-full" })}
+          >
+            {t("backHome")}
+          </Link>
+        </div>
       </div>
     );
   }
 
-  async function sendLink(event: FormEvent<HTMLFormElement>) {
+  if (verifyEmail) {
+    return (
+      <OtpVerifyForm
+        email={verifyEmail}
+        type="signup"
+        initialNotice={verifyNotice}
+        backLabel={tAuth("backToSignIn")}
+        onVerified={() => router.replace("/")}
+        onBack={() => {
+          setVerifyEmail(null);
+          setVerifyNotice(undefined);
+          setUnconfirmedEmail(null);
+          setReturned(true);
+          setStatus("idle");
+        }}
+      />
+    );
+  }
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setStatus("sending");
+    const trimmed = email.trim();
+    setStatus("signingIn");
+    setUnconfirmedEmail(null);
     try {
-      const { error } = await getSupabase().auth.signInWithOtp({
-        email: email.trim(),
-        options: { emailRedirectTo: callbackUrl() },
+      const { error } = await getSupabase().auth.signInWithPassword({
+        email: trimmed,
+        password,
       });
-      if (!error) return setStatus("sent");
-      if (error.status === 429) return setStatus("rateLimited");
-      setStatus(isConnectionError(error) ? "offline" : "sendFailed");
+      if (!error) {
+        setPassword("");
+        router.replace("/");
+        return;
+      }
+      if (isEmailNotConfirmed(error)) {
+        setUnconfirmedEmail(trimmed);
+        setStatus("emailNotConfirmed");
+        return;
+      }
+      if (isRateLimited(error)) return setStatus("rateLimited");
+      setStatus(isConnectionError(error) ? "offline" : "invalidCredentials");
     } catch (error) {
-      setStatus(isConnectionError(error) ? "offline" : "sendFailed");
+      setStatus(isConnectionError(error) ? "offline" : "invalidCredentials");
+    }
+  }
+
+  async function resendConfirmation() {
+    if (!unconfirmedEmail) return;
+    setStatus("resending");
+    try {
+      const { error } = await getSupabase().auth.resend({
+        type: "signup",
+        email: unconfirmedEmail,
+      });
+      if (!error) {
+        setPassword("");
+        setVerifyNotice(tAuth("codeResent"));
+        setVerifyEmail(unconfirmedEmail);
+        setStatus("idle");
+        return;
+      }
+      if (isRateLimited(error)) return setStatus("rateLimited");
+      setStatus(isConnectionError(error) ? "offline" : "resendFailed");
+    } catch (error) {
+      setStatus(isConnectionError(error) ? "offline" : "resendFailed");
     }
   }
 
@@ -84,54 +165,93 @@ export function SignInForm() {
     }
   }
 
-  if (status === "sent") {
-    return (
-      <div className="flex flex-col gap-4">
-        <h2 ref={focusOnMount} tabIndex={-1} className="text-xl font-semibold outline-none">
-          {t("sentTitle")}
-        </h2>
-        <p className="text-muted-foreground">{t("sentBody", { email: email.trim() })}</p>
-        <Button variant="outline" className="h-11 w-full" onClick={() => setStatus("idle")}>
-          {t("useAnother")}
-        </Button>
-      </div>
-    );
-  }
-
   const error =
-    status === "sendFailed" ||
-    status === "rateLimited" ||
-    status === "offline" ||
-    status === "googleFailed"
+    status === "invalidCredentials" || status === "emailNotConfirmed" || status === "googleFailed"
       ? t(status)
-      : null;
-  const emailInvalid = status === "sendFailed";
-  const busy = status === "sending" || status === "google";
+      : status === "resendFailed" || status === "rateLimited" || status === "offline"
+        ? tAuth(status)
+        : null;
+  const credentialsInvalid = status === "invalidCredentials";
+  const busy = status === "signingIn" || status === "resending" || status === "google";
 
   return (
     <div className="flex flex-col gap-6">
+      {header}
       {status === "idle" && (
         <Suspense>
           <CallbackError />
         </Suspense>
       )}
       {error && <ErrorNotice id="sign-in-error">{error}</ErrorNotice>}
-      <form className="flex flex-col gap-3" onSubmit={sendLink}>
-        <Label htmlFor="email">{t("emailLabel")}</Label>
-        <Input
-          id="email"
-          name="email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          required
-          placeholder={t("emailPlaceholder")}
-          className="h-11 text-base md:text-base"
-          aria-invalid={emailInvalid || undefined}
-          aria-describedby={emailInvalid ? "sign-in-error" : undefined}
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
+      {unconfirmedEmail && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 w-full"
+            disabled={busy}
+            onClick={() => {
+              setPassword("");
+              setVerifyNotice(undefined);
+              setVerifyEmail(unconfirmedEmail);
+              setStatus("idle");
+            }}
+          >
+            {t("enterCode")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 w-full"
+            focusableWhenDisabled
+            disabled={busy}
+            onClick={() => void resendConfirmation()}
+          >
+            {status === "resending" ? tAuth("resendingCode") : tAuth("resendCode")}
+          </Button>
+        </div>
+      )}
+      <form className="flex flex-col gap-4" onSubmit={signIn}>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="email">{tAuth("emailLabel")}</Label>
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            required
+            disabled={busy}
+            placeholder={tAuth("emailPlaceholder")}
+            className="h-11 text-base md:text-base"
+            aria-invalid={credentialsInvalid || undefined}
+            aria-describedby={credentialsInvalid ? "sign-in-error" : undefined}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="password">{tAuth("passwordLabel")}</Label>
+            <Link
+              href="/forgot-password"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -my-2 inline-flex min-h-11 items-center rounded-sm px-1 text-sm underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:outline-none"
+            >
+              {t("forgotPassword")}
+            </Link>
+          </div>
+          <PasswordInput
+            id="password"
+            name="password"
+            autoComplete="current-password"
+            required
+            disabled={busy}
+            aria-invalid={credentialsInvalid || undefined}
+            aria-describedby={credentialsInvalid ? "sign-in-error" : undefined}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </div>
         <Button
           type="submit"
           size="lg"
@@ -139,7 +259,7 @@ export function SignInForm() {
           focusableWhenDisabled
           disabled={busy}
         >
-          {status === "sending" ? t("sending") : t("sendLink")}
+          {status === "signingIn" ? t("signingIn") : t("submit")}
         </Button>
       </form>
       <p className="text-muted-foreground flex items-center gap-3 text-sm">
@@ -148,6 +268,7 @@ export function SignInForm() {
         <span className="bg-border h-px flex-1" aria-hidden="true" />
       </p>
       <Button
+        type="button"
         variant="outline"
         size="lg"
         className="h-11 w-full"
@@ -157,6 +278,15 @@ export function SignInForm() {
       >
         {status === "google" ? t("googleStarting") : t("google")}
       </Button>
+      <p className="text-muted-foreground flex flex-wrap items-center justify-center gap-1 text-sm">
+        <span>{t("noAccount")}</span>
+        <Link
+          href="/sign-up"
+          className="text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center rounded-sm px-1 font-medium underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:outline-none"
+        >
+          {t("createAccount")}
+        </Link>
+      </p>
     </div>
   );
 }

@@ -19,8 +19,8 @@ Variables starting with `NEXT_PUBLIC_` are exposed to the browser. Never put a s
 
 ## Supabase
 
-**What it's for:** Postgres (product data, via Prisma in the API), Auth (magic link and Google sign-in),
-Storage (exercise images).
+**What it's for:** Postgres (product data, via Prisma in the API), Auth (email and password with
+emailed one-time codes, plus Google sign-in), Storage (exercise images).
 
 **Project:** the deployed app shares the existing Supabase project `wProject`
 (`ap-southeast-1`, Singapore) with other apps for now. Production gets its own project, created
@@ -51,29 +51,31 @@ the shared project:
 
 **First-time setup**
 
-1. Auth > Providers: enable Email (magic link) and Google (needs a Google OAuth client; follow the
-   Supabase guide linked from that screen). These settings are project-wide, so other apps on
-   `wProject` see the same providers.
-2. Auth > URL Configuration: **don't change the Site URL** (other apps use it). Only add these to
-   the redirect allow list, since FormFuel always passes its own callback URL:
+1. Auth > Providers: enable **Email** (with **Confirm email** turned on, minimum password length
+   set, and leaked-password protection enabled on Pro plans and above) and **Google** (needs a
+   Google OAuth client; follow the Supabase guide linked from that screen). These settings are
+   project-wide, so other apps on `wProject` see the same providers.
+2. Auth > Email Templates: **Confirm signup** and **Reset password** must show `{{ .Token }}` so
+   users receive the one-time code to type into FormFuel (Supabase's defaults send a link instead).
+   Email templates are project-wide on `wProject`: confirm with other apps on `wProject` before
+   changing them, or move FormFuel to its own Supabase project.
+3. Auth > URL Configuration: **don't change the Site URL** (other apps use it). Only add these to
+   the redirect allow list, since Google sign-in passes its own callback URL:
    - `http://localhost:3000/auth/callback`
    - `https://formfuel-*-djpajares-projects.vercel.app/auth/callback` (previews)
    - `https://formfuel.wndrhive.com/auth/callback` (production) and
      `https://formfuel-djpajares-projects.vercel.app/auth/callback` (production team URL)
 
    If FormFuel's callback isn't on the allow list, Supabase sends the user to the shared Site URL
-   (another app) instead, so sign-in seems to do nothing.
+   (another app) instead, so Google sign-in seems to do nothing.
 
-   FormFuel uses the default email templates (PKCE: the link returns a `code` to
-   `/auth/callback`), so the shared templates stay as they are.
-
-3. Project Settings > JWT Keys: the current signing key must be asymmetric (ECC or RSA; the
+4. Project Settings > JWT Keys: the current signing key must be asymmetric (ECC or RSA; the
    default for projects created since 2025). The API verifies tokens against the public JWKS and
    has no shared secret.
-4. Storage: create a public bucket `formfuel-exercise-images` (read-only to the public; uploads
+5. Storage: create a public bucket `formfuel-exercise-images` (read-only to the public; uploads
    only through the API or the dashboard). Upload every file in `packages/db/prisma/seed/images/`
    to the bucket's root, so each exercise's `imagePath` (for example `back-squat.svg`) resolves.
-5. Run `pnpm db:migrate` and `pnpm db:seed` (see [development.md](development.md#database-setup)).
+6. Run `pnpm db:migrate` and `pnpm db:seed` (see [development.md](development.md#database-setup)).
 
 The service role key is not needed: the API reaches Postgres through Prisma and verifies user
 tokens with the project's public JWKS. Don't add it to any env file.
