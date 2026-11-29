@@ -77,7 +77,6 @@ interface NutritionTargetsResponse {
 /** Coach editor for a client's training-day and rest-day calorie and macro targets. */
 export function NutritionTargetForm({ clientId }: { clientId: string }) {
   const t = useTranslations("CoachNutrition");
-  const [today] = useState(() => toLocalDateString());
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [todayDayType, setTodayDayType] = useState<DayType>("rest");
   const [training, setTraining] = useState<MacroStrings>(EMPTY_MACROS);
@@ -89,10 +88,11 @@ export function NutritionTargetForm({ clientId }: { clientId: string }) {
   useEffect(() => {
     if (loadState !== "loading") return;
     let active = true;
+    const localDate = toLocalDateString();
     void api.clients[":clientId"].nutrition.targets
       .$get({
         param: { clientId },
-        query: { date: today },
+        query: { date: localDate },
       })
       .then(async (res) => {
         if (!active) return;
@@ -111,7 +111,7 @@ export function NutritionTargetForm({ clientId }: { clientId: string }) {
     return () => {
       active = false;
     };
-  }, [clientId, loadState, today]);
+  }, [clientId, loadState]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -131,7 +131,7 @@ export function NutritionTargetForm({ clientId }: { clientId: string }) {
       const res = await api.clients[":clientId"].nutrition.targets.$put({
         param: { clientId },
         json: {
-          effectiveFrom: today,
+          effectiveFrom: toLocalDateString(),
           ...(parsedTraining !== "blank" ? { training: parsedTraining } : {}),
           ...(parsedRest !== "blank" ? { rest: parsedRest } : {}),
         },

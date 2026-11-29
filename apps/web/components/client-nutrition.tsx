@@ -61,29 +61,29 @@ export function ClientNutrition() {
   const format = useFormatter();
   const { state: meState } = useMe();
   const clientId = meState.kind === "ready" ? meState.me.id : null;
-  const [today] = useState(() => toLocalDateString());
 
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
+  const [today, setToday] = useState<string>("");
   const [data, setData] = useState<NutritionTargetsDayDto | null>(null);
-  const [override, setOverride] = useState<DayType | null>(() =>
-    clientId ? readOverride(clientId, today) : null,
-  );
+  const [override, setOverride] = useState<DayType | null>(null);
 
   useEffect(() => {
     if (!clientId || loadState !== "loading") return;
     let active = true;
+    const localDate = toLocalDateString();
     void api.clients[":clientId"].nutrition.targets
       .$get({
         param: { clientId },
-        query: { date: today },
+        query: { date: localDate },
       })
       .then(async (res) => {
         if (!active) return;
         if (!res.ok) return setLoadState("failed");
         const body = (await res.json()) as NutritionTargetsDayDto;
         if (!active) return;
+        setToday(localDate);
         setData(body);
-        setOverride(readOverride(clientId, today));
+        setOverride(readOverride(clientId, localDate));
         setLoadState("ready");
       })
       .catch(() => {
@@ -92,7 +92,7 @@ export function ClientNutrition() {
     return () => {
       active = false;
     };
-  }, [clientId, loadState, today]);
+  }, [clientId, loadState]);
 
   if (!clientId || loadState === "loading") return <LoadingState rows={2} />;
   if (loadState === "failed" || !data) {
