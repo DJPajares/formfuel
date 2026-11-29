@@ -1,7 +1,14 @@
 // Test helpers: a local signing key standing in for Supabase's, and an in-memory store.
+import { uuidv7 } from "@formfuel/shared";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createTokenVerifier } from "./auth/verify-token";
-import { definedFields, type Store, type UserRecord } from "./store";
+import {
+  definedFields,
+  type ExerciseRecord,
+  type PlanDetailRecord,
+  type Store,
+  type UserRecord,
+} from "./store";
 
 export interface StoredInvite {
   id: string;
@@ -47,9 +54,23 @@ export interface Link {
   endedAt?: Date | null;
 }
 
-/** In-memory stand-in for the Prisma store. */
-export function memoryStore(links: Link[] = []) {
+export interface MemoryExercise extends ExerciseRecord {
+  ownerCoachId: string | null;
+}
+
+interface StoredPlan {
+  ownerId: string;
+  detail: PlanDetailRecord;
+}
+
+export function memoryStore(links: Link[] = [], initialExercises: MemoryExercise[] = []) {
   const users = new Map<string, UserRecord>();
+  const exercises = new Map<string, MemoryExercise>(initialExercises.map((e) => [e.id, e]));
+  const plans = new Map<string, StoredPlan>();
+
+  const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord =>
+    rest;
+
   const invites: StoredInvite[] = [];
   const active = (coachId: string | undefined, clientId: string) =>
     links.find(
@@ -134,8 +155,105 @@ export function memoryStore(links: Link[] = []) {
       link.endedAt = now;
       return true;
     },
+    async listExercises(userId, query) {
+      const q = query?.trim().toLowerCase();
+      return [...exercises.values()]
+        .filter((e) => e.ownerCoachId === null || e.ownerCoachId === userId)
+        .filter((e) => (!q ? true : e.name.toLowerCase().includes(q)))
+        .toSorted((a, b) => a.name.localeCompare(b.name))
+        .map(toPublicExercise);
+    },
+    async listPlans(coachId) {
+      return [...plans.values()]
+        .filter((p) => p.ownerId === coachId)
+        .toSorted((a, b) => b.detail.updatedAt.localeCompare(a.detail.updatedAt))
+        .map(({ detail }) => ({
+          id: detail.id,
+          title: detail.title,
+          description: detail.description,
+          weeklyTarget: detail.weeklyTarget,
+          dayCount: detail.days.length,
+          updatedAt: detail.updatedAt,
+        }));
+    },
+    async getPlan(coachId, planId) {
+      const entry = plans.get(planId);
+      if (!entry || entry.ownerId !== coachId) return null;
+      return structuredClone(entry.detail);
+    },
+    async createPlan(coachId, input) {
+      const detail: PlanDetailRecord = {
+        id: uuidv7(),
+        title: input.title.trim(),
+        description: input.description?.trim() || null,
+        weeklyTarget: input.weeklyTarget ?? null,
+        days: [],
+        updatedAt: new Date().toISOString(),
+      };
+      plans.set(detail.id, { ownerId: coachId, detail });
+      return structuredClone(detail);
+    },
+    async savePlan(coachId, planId, input) {
+      const entry = plans.get(planId);
+      if (!entry || entry.ownerId !== coachId) return { kind: "notFound" };
+
+      for (const day of input.days) {
+        for (const ex of day.exercises) {
+          const found = exercises.get(ex.exerciseId);
+          if (!found || (found.ownerCoachId !== null && found.ownerCoachId !== coachId)) {
+            return { kind: "invalidExercise" };
+          }
+        }
+      }
+
+      const existingDayIds = new Set(entry.detail.days.map((d) => d.id));
+      const usedDayIds = new Set<string>();
+      const detail: PlanDetailRecord = {
+        id: planId,
+        title: input.title.trim(),
+        description: input.description?.trim() || null,
+        weeklyTarget: input.weeklyTarget,
+        updatedAt: new Date().toISOString(),
+        days: input.days.map((day, dayIndex) => {
+          const reuseId = day.id && existingDayIds.has(day.id) && !usedDayIds.has(day.id);
+          const id = reuseId && day.id ? day.id : uuidv7();
+          usedDayIds.add(id);
+          return {
+            id,
+            position: dayIndex,
+            title: day.title.trim(),
+            description: day.description?.trim() || null,
+            exercises: day.exercises.map((ex, exIndex) => ({
+              id: uuidv7(),
+              position: exIndex,
+              exerciseId: ex.exerciseId,
+              restSeconds: ex.restSeconds,
+              cues: ex.cues,
+              exercise: toPublicExercise(exercises.get(ex.exerciseId)!),
+              sets: ex.sets.map((s, setIndex) => ({
+                id: uuidv7(),
+                position: setIndex,
+                setType: s.setType,
+                repMin: s.repMin,
+                repMax: s.repMax,
+                targetLoadKg: s.targetLoadKg,
+                targetRir: s.targetRir,
+              })),
+            })),
+          };
+        }),
+      };
+      plans.set(planId, { ownerId: coachId, detail });
+      return { kind: "saved", plan: structuredClone(detail) };
+    },
+    async deletePlan(coachId, planId) {
+      const entry = plans.get(planId);
+      if (!entry || entry.ownerId !== coachId) return false;
+      plans.delete(planId);
+      return true;
+    },
   };
-  return { store, users, links, invites };
+  return { store, users, links, invites, exercises, plans };
 }
 
 export const COACH_A = "0193a8f0-0000-7000-8000-00000000000a";

@@ -174,7 +174,7 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 ## Vercel
 
 - Two projects: `formfuel` (root `apps/web`) and `formfuel-api` (root `apps/api`), region
-  `sin1`. A new env var needs adding to `.env.example`, `docs/environment.md`, and the Post-merge
+  `sin1`. A new env var needs adding to the app's `.env.example` (`apps/web`, `apps/api` or `packages/db`), `docs/environment.md`, and the Post-merge
   action of the PR.
 - Functions are stateless and may cold-start. No in-memory state that must survive between requests.
 - The web app finds the API through `relatedProjects` (`@vercel/related-projects` in

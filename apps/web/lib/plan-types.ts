@@ -1,0 +1,227 @@
+import { DEFAULT_REST_SECONDS, normalizeRepRange, type SetType, uuidv7 } from "@formfuel/shared";
+
+export interface ExerciseOption {
+  id: string;
+  name: string;
+  primaryMuscles: string[];
+  secondaryMuscles: string[];
+  equipment: string;
+  imagePath: string | null;
+  defaultCues: string[];
+}
+
+export interface PlanSetDraft {
+  id: string;
+  setType: SetType;
+  repMin: number;
+  repMax: number;
+  targetLoadKg: number | null;
+  targetRir: number | null;
+}
+
+export interface PlanExerciseDraft {
+  id: string;
+  exerciseId: string;
+  restSeconds: number;
+  cues: string[];
+  exercise: ExerciseOption;
+  sets: PlanSetDraft[];
+}
+
+export interface PlanDayDraft {
+  /** Stable React key (client UUIDv7 or server UUID). */
+  clientId: string;
+  /** Server PlanDay id if already persisted, so edits preserve WorkoutSession links. */
+  serverId?: string | undefined;
+  title: string;
+  description: string;
+  exercises: PlanExerciseDraft[];
+}
+
+export interface PlanDraft {
+  id: string;
+  title: string;
+  description: string;
+  weeklyTarget: number | null;
+  days: PlanDayDraft[];
+  updatedAt: string;
+}
+
+export interface PlanSummary {
+  id: string;
+  title: string;
+  description: string | null;
+  weeklyTarget: number | null;
+  dayCount: number;
+  updatedAt: string;
+}
+
+export interface ApiPlanDetail {
+  id: string;
+  title: string;
+  description: string | null;
+  weeklyTarget: number | null;
+  updatedAt: string;
+  days: {
+    id: string;
+    position: number;
+    title: string;
+    description: string | null;
+    exercises: {
+      id: string;
+      position: number;
+      exerciseId: string;
+      restSeconds: number;
+      cues: string[];
+      exercise: ExerciseOption;
+      sets: {
+        id: string;
+        position: number;
+        setType: SetType;
+        repMin: number;
+        repMax: number;
+        targetLoadKg: number | null;
+        targetRir: number | null;
+      }[];
+    }[];
+  }[];
+}
+
+export function toPlanDraft(plan: ApiPlanDetail): PlanDraft {
+  return {
+    id: plan.id,
+    title: plan.title,
+    description: plan.description ?? "",
+    weeklyTarget: plan.weeklyTarget,
+    updatedAt: plan.updatedAt,
+    days: plan.days.map((day) => ({
+      clientId: day.id,
+      serverId: day.id,
+      title: day.title,
+      description: day.description ?? "",
+      exercises: day.exercises.map((ex) => ({
+        id: ex.id,
+        exerciseId: ex.exerciseId,
+        restSeconds: ex.restSeconds,
+        cues: [...ex.cues],
+        exercise: ex.exercise,
+        sets: ex.sets.map((s) => ({
+          id: s.id,
+          setType: s.setType,
+          repMin: s.repMin,
+          repMax: s.repMax,
+          targetLoadKg: s.targetLoadKg,
+          targetRir: s.targetRir,
+        })),
+      })),
+    })),
+  };
+}
+
+export function toSavePayload(draft: PlanDraft) {
+  return {
+    title: draft.title.trim(),
+    description: draft.description.trim() || null,
+    weeklyTarget: draft.weeklyTarget,
+    days: draft.days.map((day) => ({
+      ...(day.serverId ? { id: day.serverId } : {}),
+      title: day.title.trim(),
+      description: day.description.trim() || null,
+      exercises: day.exercises.map((ex) => ({
+        exerciseId: ex.exerciseId,
+        restSeconds: Math.max(0, Math.min(3600, Math.trunc(ex.restSeconds || 0))),
+        cues: ex.cues.map((c) => c.trim()).filter(Boolean),
+        sets: ex.sets.map((s) => {
+          const { repMin, repMax } = normalizeRepRange(
+            Math.min(500, s.repMin || 0),
+            Math.min(500, s.repMax || 0),
+          );
+          return {
+            setType: s.setType,
+            repMin,
+            repMax,
+            targetLoadKg:
+              s.targetLoadKg !== null && Number.isFinite(s.targetLoadKg) && s.targetLoadKg >= 0
+                ? Math.min(2000, s.targetLoadKg)
+                : null,
+            targetRir:
+              s.targetRir !== null && Number.isFinite(s.targetRir) && s.targetRir >= 0
+                ? Math.min(10, Math.trunc(s.targetRir))
+                : null,
+          };
+        }),
+      })),
+    })),
+  };
+}
+
+export function createExerciseDraft(exercise: ExerciseOption): PlanExerciseDraft {
+  return {
+    id: uuidv7(),
+    exerciseId: exercise.id,
+    restSeconds: DEFAULT_REST_SECONDS,
+    cues: [...exercise.defaultCues],
+    exercise,
+    sets: Array.from({ length: 3 }, () => ({
+      id: uuidv7(),
+      setType: "working" as const,
+      repMin: 8,
+      repMax: 12,
+      targetLoadKg: null,
+      targetRir: null,
+    })),
+  };
+}
+
+export function duplicateDayDraft(day: PlanDayDraft, copyTitle: string): PlanDayDraft {
+  return {
+    clientId: uuidv7(),
+    title: copyTitle,
+    description: day.description,
+    exercises: day.exercises.map((ex) => ({
+      ...ex,
+      id: uuidv7(),
+      cues: [...ex.cues],
+      sets: ex.sets.map((s) => ({ ...s, id: uuidv7() })),
+    })),
+  };
+}
+
+const DRAFT_KEY_PREFIX = "formfuel:plan-draft:";
+
+export function readLocalDraft(planId: string): PlanDraft | null {
+  try {
+    const raw = localStorage.getItem(`${DRAFT_KEY_PREFIX}${planId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      (parsed as PlanDraft).id !== planId ||
+      typeof (parsed as PlanDraft).title !== "string" ||
+      typeof (parsed as PlanDraft).updatedAt !== "string" ||
+      !Array.isArray((parsed as PlanDraft).days)
+    ) {
+      return null;
+    }
+    return parsed as PlanDraft;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalDraft(planId: string, draft: PlanDraft): void {
+  try {
+    localStorage.setItem(`${DRAFT_KEY_PREFIX}${planId}`, JSON.stringify(draft));
+  } catch {
+    // Storage may be full or blocked; server autosave still runs.
+  }
+}
+
+export function clearLocalDraft(planId: string): void {
+  try {
+    localStorage.removeItem(`${DRAFT_KEY_PREFIX}${planId}`);
+  } catch {
+    // Nothing to clear.
+  }
+}

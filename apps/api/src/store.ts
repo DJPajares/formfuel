@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "@formfuel/db";
+import type { SetType } from "@formfuel/shared";
 
 /** The user fields the API returns and authorizes with. */
 export interface UserRecord {
@@ -38,8 +39,96 @@ export interface CoachSummary {
   since: Date;
 }
 
+export interface ExerciseRecord {
+  id: string;
+  name: string;
+  primaryMuscles: string[];
+  secondaryMuscles: string[];
+  equipment: string;
+  imagePath: string | null;
+  defaultCues: string[];
+}
+
+export interface PlanSetRecord {
+  id: string;
+  position: number;
+  setType: SetType;
+  repMin: number;
+  repMax: number;
+  targetLoadKg: number | null;
+  targetRir: number | null;
+}
+
+export interface PlanExerciseRecord {
+  id: string;
+  position: number;
+  exerciseId: string;
+  restSeconds: number;
+  cues: string[];
+  exercise: ExerciseRecord;
+  sets: PlanSetRecord[];
+}
+
+export interface PlanDayRecord {
+  id: string;
+  position: number;
+  title: string;
+  description: string | null;
+  exercises: PlanExerciseRecord[];
+}
+
+export interface PlanSummaryRecord {
+  id: string;
+  title: string;
+  description: string | null;
+  weeklyTarget: number | null;
+  dayCount: number;
+  updatedAt: string;
+}
+
+export interface PlanDetailRecord {
+  id: string;
+  title: string;
+  description: string | null;
+  weeklyTarget: number | null;
+  days: PlanDayRecord[];
+  updatedAt: string;
+}
+
+export interface PlanCreateInput {
+  title: string;
+  description?: string | null | undefined;
+  weeklyTarget?: number | null | undefined;
+}
+
+export interface PlanSaveInput {
+  title: string;
+  description: string | null;
+  weeklyTarget: number | null;
+  days: {
+    id?: string | undefined;
+    title: string;
+    description: string | null;
+    exercises: {
+      exerciseId: string;
+      restSeconds: number;
+      cues: string[];
+      sets: {
+        setType: SetType;
+        repMin: number;
+        repMax: number;
+        targetLoadKg: number | null;
+        targetRir: number | null;
+      }[];
+    }[];
+  }[];
+}
+
+export type SavePlanResult =
+  { kind: "saved"; plan: PlanDetailRecord } | { kind: "notFound" } | { kind: "invalidExercise" };
+
 /**
- * Data access the auth layer needs. Routes depend on this interface, so tests run against an
+ * Data access the API routes need. Routes depend on this interface, so tests run against an
  * in-memory store and production against Prisma.
  */
 export interface Store {
@@ -72,6 +161,15 @@ export interface Store {
    * logs stay theirs. Returns false when there was no active relationship.
    */
   endRelationship(coachId: string, clientId: string, now: Date): Promise<boolean>;
+  /** Lists global exercises and the caller's own custom exercises. */
+  listExercises(userId: string, query?: string): Promise<ExerciseRecord[]>;
+  /** Lists non-template plans owned by `coachId`. */
+  listPlans(coachId: string): Promise<PlanSummaryRecord[]>;
+  /** Returns a plan owned by `coachId`, or null if missing or owned by someone else. */
+  getPlan(coachId: string, planId: string): Promise<PlanDetailRecord | null>;
+  createPlan(coachId: string, input: PlanCreateInput): Promise<PlanDetailRecord>;
+  savePlan(coachId: string, planId: string, input: PlanSaveInput): Promise<SavePlanResult>;
+  deletePlan(coachId: string, planId: string): Promise<boolean>;
 }
 
 /** Drops keys whose value is undefined, so an update only sets the fields it was given. */
@@ -93,6 +191,71 @@ const userSelect = {
   unitPreference: true,
   isCoach: true,
 } satisfies Prisma.UserSelect;
+
+const exerciseSelect = {
+  id: true,
+  name: true,
+  primaryMuscles: true,
+  secondaryMuscles: true,
+  equipment: true,
+  imagePath: true,
+  defaultCues: true,
+} satisfies Prisma.ExerciseSelect;
+
+const planDetailInclude = {
+  days: {
+    orderBy: { position: "asc" as const },
+    include: {
+      exercises: {
+        orderBy: { position: "asc" as const },
+        include: {
+          exercise: { select: exerciseSelect },
+          sets: { orderBy: { position: "asc" as const } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.PlanInclude;
+
+type PrismaPlanDetail = Prisma.PlanGetPayload<{ include: typeof planDetailInclude }>;
+
+function toPlanDetail(plan: PrismaPlanDetail): PlanDetailRecord {
+  return {
+    id: plan.id,
+    title: plan.title,
+    description: plan.description,
+    weeklyTarget: plan.weeklyTarget,
+    updatedAt: plan.updatedAt.toISOString(),
+    days: plan.days.map((day) => ({
+      id: day.id,
+      position: day.position,
+      title: day.title,
+      description: day.description,
+      exercises: day.exercises.map((pe) => ({
+        id: pe.id,
+        position: pe.position,
+        exerciseId: pe.exerciseId,
+        restSeconds: pe.restSeconds,
+        cues: pe.cues,
+        exercise: pe.exercise,
+        sets: pe.sets.map((s) => ({
+          id: s.id,
+          position: s.position,
+          setType: s.setType,
+          repMin: s.repMin,
+          repMax: s.repMax,
+          targetLoadKg: s.targetLoadKg !== null ? Number(s.targetLoadKg) : null,
+          targetRir: s.targetRir,
+        })),
+      })),
+    })),
+  };
+}
+
+function normalizeDescription(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
 
 export function prismaStore(getDb: () => PrismaClient): Store {
   return {
@@ -137,6 +300,173 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         select: { id: true },
       });
       return link !== null;
+    },
+
+    async listExercises(userId, query) {
+      const q = query?.trim();
+      return getDb().exercise.findMany({
+        where: {
+          OR: [{ ownerCoachId: null }, { ownerCoachId: userId }],
+          ...(q ? { name: { contains: q, mode: "insensitive" } } : {}),
+        },
+        orderBy: { name: "asc" },
+        select: exerciseSelect,
+      });
+    },
+
+    async listPlans(coachId) {
+      const plans = await getDb().plan.findMany({
+        where: { ownerId: coachId, isTemplate: false },
+        orderBy: { updatedAt: "desc" },
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          weeklyTarget: true,
+          updatedAt: true,
+          _count: { select: { days: true } },
+        },
+      });
+      return plans.map((p) => ({
+        id: p.id,
+        title: p.title,
+        description: p.description,
+        weeklyTarget: p.weeklyTarget,
+        dayCount: p._count.days,
+        updatedAt: p.updatedAt.toISOString(),
+      }));
+    },
+
+    async getPlan(coachId, planId) {
+      const plan = await getDb().plan.findFirst({
+        where: { id: planId, ownerId: coachId, isTemplate: false },
+        include: planDetailInclude,
+      });
+      return plan ? toPlanDetail(plan) : null;
+    },
+
+    async createPlan(coachId, input) {
+      const plan = await getDb().plan.create({
+        data: {
+          ownerId: coachId,
+          title: input.title.trim(),
+          description: normalizeDescription(input.description),
+          weeklyTarget: input.weeklyTarget ?? null,
+          isTemplate: false,
+        },
+        include: planDetailInclude,
+      });
+      return toPlanDetail(plan);
+    },
+
+    async savePlan(coachId, planId, input) {
+      const db = getDb();
+      return db.$transaction(async (tx) => {
+        const existing = await tx.plan.findFirst({
+          where: { id: planId, ownerId: coachId, isTemplate: false },
+          select: { id: true, days: { select: { id: true } } },
+        });
+        if (!existing) return { kind: "notFound" as const };
+
+        const exerciseIds = Array.from(
+          new Set(input.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))),
+        );
+        if (exerciseIds.length > 0) {
+          const validCount = await tx.exercise.count({
+            where: {
+              id: { in: exerciseIds },
+              OR: [{ ownerCoachId: null }, { ownerCoachId: coachId }],
+            },
+          });
+          if (validCount !== exerciseIds.length) return { kind: "invalidExercise" as const };
+        }
+
+        const existingDayIds = new Set(existing.days.map((d) => d.id));
+        const keptDayIds = new Set<string>();
+        for (const day of input.days) {
+          if (day.id && existingDayIds.has(day.id) && !keptDayIds.has(day.id)) {
+            keptDayIds.add(day.id);
+          }
+        }
+        const deletedDayIds = existing.days.map((d) => d.id).filter((id) => !keptDayIds.has(id));
+
+        await tx.plan.update({
+          where: { id: planId },
+          data: {
+            title: input.title.trim(),
+            description: normalizeDescription(input.description),
+            weeklyTarget: input.weeklyTarget,
+          },
+        });
+
+        if (deletedDayIds.length > 0) {
+          await tx.planDay.deleteMany({ where: { id: { in: deletedDayIds }, planId } });
+        }
+
+        // Shift kept days out of the 0..13 range so reordering never collides on [planId, position].
+        let tempPos = 1000;
+        for (const id of keptDayIds) {
+          await tx.planDay.update({ where: { id }, data: { position: tempPos++ } });
+        }
+
+        const usedDayIds = new Set<string>();
+        for (const [dayIndex, day] of input.days.entries()) {
+          const exercisesCreate = day.exercises.map((ex, exIndex) => ({
+            position: exIndex,
+            exerciseId: ex.exerciseId,
+            restSeconds: ex.restSeconds,
+            cues: ex.cues,
+            sets: {
+              create: ex.sets.map((s, setIndex) => ({
+                position: setIndex,
+                setType: s.setType,
+                repMin: s.repMin,
+                repMax: s.repMax,
+                targetLoadKg: s.targetLoadKg,
+                targetRir: s.targetRir,
+              })),
+            },
+          }));
+
+          const canReuse = day.id && keptDayIds.has(day.id) && !usedDayIds.has(day.id);
+          if (canReuse && day.id) {
+            usedDayIds.add(day.id);
+            await tx.planExercise.deleteMany({ where: { planDayId: day.id } });
+            await tx.planDay.update({
+              where: { id: day.id },
+              data: {
+                position: dayIndex,
+                title: day.title.trim(),
+                description: normalizeDescription(day.description),
+                exercises: { create: exercisesCreate },
+              },
+            });
+          } else {
+            await tx.planDay.create({
+              data: {
+                planId,
+                position: dayIndex,
+                title: day.title.trim(),
+                description: normalizeDescription(day.description),
+                exercises: { create: exercisesCreate },
+              },
+            });
+          }
+        }
+
+        const saved = await tx.plan.findUniqueOrThrow({
+          where: { id: planId },
+          include: planDetailInclude,
+        });
+        return { kind: "saved" as const, plan: toPlanDetail(saved) };
+      });
+    },
+
+    async deletePlan(coachId, planId) {
+      const deleted = await getDb().plan.deleteMany({
+        where: { id: planId, ownerId: coachId, isTemplate: false },
+      });
+      return deleted.count > 0;
     },
   };
 }
