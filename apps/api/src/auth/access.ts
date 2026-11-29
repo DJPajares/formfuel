@@ -4,6 +4,11 @@ import type { Store, UserRecord } from "../store";
 // Authorization helpers (PRD §3.6). `user` always comes from the verified token (the auth
 // middleware), never from the request body or path.
 
+/** The caller has the coach capability. */
+export function requireCoach(user: UserRecord): void {
+  if (!user.isCoach) throw forbidden();
+}
+
 /** The caller is the client themselves. */
 export function requireSelf(user: UserRecord, clientId: string): void {
   if (user.id !== clientId) throw forbidden();

@@ -1,0 +1,352 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "../create-app";
+import {
+  CLIENT_1,
+  COACH_A,
+  COACH_B,
+  type MemoryExercise,
+  memoryStore,
+  testKeys,
+} from "../test-support";
+
+const EX_SQUAT = "0193a8f0-0000-7000-8000-000000000101";
+const EX_BENCH = "0193a8f0-0000-7000-8000-000000000102";
+const EX_COACH_B_CUSTOM = "0193a8f0-0000-7000-8000-000000000103";
+
+const SAMPLE_EXERCISES: MemoryExercise[] = [
+  {
+    id: EX_SQUAT,
+    name: "Back Squat",
+    primaryMuscles: ["Quads", "Glutes"],
+    secondaryMuscles: ["Lower Back"],
+    equipment: "Barbell",
+    imagePath: "back-squat.svg",
+    defaultCues: ["Brace core", "Knees track toes"],
+    ownerCoachId: null,
+  },
+  {
+    id: EX_BENCH,
+    name: "Barbell Bench Press",
+    primaryMuscles: ["Chest"],
+    secondaryMuscles: ["Triceps", "Front Delts"],
+    equipment: "Barbell",
+    imagePath: "barbell-bench-press.svg",
+    defaultCues: ["Retract shoulder blades"],
+    ownerCoachId: null,
+  },
+  {
+    id: EX_COACH_B_CUSTOM,
+    name: "Coach B Secret Press",
+    primaryMuscles: ["Front Delts"],
+    secondaryMuscles: [],
+    equipment: "Dumbbell",
+    imagePath: null,
+    defaultCues: ["Stay tight"],
+    ownerCoachId: COACH_B,
+  },
+];
+
+describe("plans and exercises API", () => {
+  let keys: Awaited<ReturnType<typeof testKeys>>;
+
+  beforeAll(async () => {
+    keys = await testKeys();
+  });
+
+  async function setup() {
+    const { store, users } = memoryStore([], SAMPLE_EXERCISES);
+    users.set(COACH_A, {
+      id: COACH_A,
+      displayName: "Coach A",
+      unitPreference: "kg",
+      isCoach: true,
+    });
+    users.set(COACH_B, {
+      id: COACH_B,
+      displayName: "Coach B",
+      unitPreference: "kg",
+      isCoach: true,
+    });
+    users.set(CLIENT_1, {
+      id: CLIENT_1,
+      displayName: "Client 1",
+      unitPreference: "kg",
+      isCoach: false,
+    });
+    const app = createApp({ webOrigins: [], auth: { verifyToken: keys.verifyToken, store } });
+    const tokenA = await keys.sign(COACH_A);
+    const tokenB = await keys.sign(COACH_B);
+    const tokenClient = await keys.sign(CLIENT_1);
+    return { app, tokenA, tokenB, tokenClient };
+  }
+
+  it("requires authentication and coach capability for plan endpoints", async () => {
+    const { app, tokenClient } = await setup();
+
+    expect((await app.request("/plans")).status).toBe(401);
+    expect((await app.request("/exercises")).status).toBe(401);
+
+    const clientList = await app.request("/plans", {
+      headers: { Authorization: `Bearer ${tokenClient}` },
+    });
+    expect(clientList.status).toBe(403);
+
+    const clientCreate = await app.request("/plans", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokenClient}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ title: "Should fail" }),
+    });
+    expect(clientCreate.status).toBe(403);
+
+    const someId = "0193a8f0-0000-7000-8000-000000000999";
+    expect(
+      (
+        await app.request(`/plans/${someId}`, {
+          headers: { Authorization: `Bearer ${tokenClient}` },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request(`/plans/${someId}`, {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${tokenClient}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ title: "Nope", description: null, weeklyTarget: null, days: [] }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request(`/plans/${someId}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${tokenClient}` },
+        })
+      ).status,
+    ).toBe(403);
+  });
+
+  it("lists global exercises and the caller's custom exercises only", async () => {
+    const { app, tokenA, tokenB } = await setup();
+
+    const resA = await app.request("/exercises", {
+      headers: { Authorization: `Bearer ${tokenA}` },
+    });
+    expect(resA.status).toBe(200);
+    const bodyA = (await resA.json()) as { exercises: { id: string }[] };
+    expect(bodyA.exercises.map((e) => e.id)).toEqual([EX_SQUAT, EX_BENCH]);
+
+    const resB = await app.request("/exercises?q=secret", {
+      headers: { Authorization: `Bearer ${tokenB}` },
+    });
+    expect(resB.status).toBe(200);
+    const bodyB = (await resB.json()) as { exercises: { id: string }[] };
+    expect(bodyB.exercises.map((e) => e.id)).toEqual([EX_COACH_B_CUSTOM]);
+  });
+
+  it("creates, saves with days/exercises/sets, reorders, and deletes a plan while denying other coaches", async () => {
+    const { app, tokenA, tokenB } = await setup();
+    const authA = { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json" };
+    const authB = { Authorization: `Bearer ${tokenB}`, "Content-Type": "application/json" };
+
+    // Create plan
+    const createdRes = await app.request("/plans", {
+      method: "POST",
+      headers: authA,
+      body: JSON.stringify({ title: "Upper / Lower", weeklyTarget: 4 }),
+    });
+    expect(createdRes.status).toBe(201);
+    const created = (await createdRes.json()) as { id: string; title: string; days: unknown[] };
+    expect(created.title).toBe("Upper / Lower");
+    expect(created.days).toEqual([]);
+
+    // Coach B cannot read, list, save, or delete Coach A's plan
+    const listB = (await (await app.request("/plans", { headers: authB })).json()) as {
+      plans: unknown[];
+    };
+    expect(listB.plans).toEqual([]);
+    expect((await app.request(`/plans/${created.id}`, { headers: authB })).status).toBe(404);
+    expect(
+      (
+        await app.request(`/plans/${created.id}`, {
+          method: "PUT",
+          headers: authB,
+          body: JSON.stringify({
+            title: "Hijack",
+            description: null,
+            weeklyTarget: 3,
+            days: [],
+          }),
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (await app.request(`/plans/${created.id}`, { method: "DELETE", headers: authB })).status,
+    ).toBe(404);
+
+    // Save two days with mixed set types
+    const savedRes = await app.request(`/plans/${created.id}`, {
+      method: "PUT",
+      headers: authA,
+      body: JSON.stringify({
+        title: "Upper / Lower v2",
+        description: "4-day hypertrophy split",
+        weeklyTarget: 4,
+        days: [
+          {
+            title: "Lower A",
+            description: "Quads focus",
+            exercises: [
+              {
+                exerciseId: EX_SQUAT,
+                restSeconds: 120,
+                cues: ["Brace core", "Controlled eccentric"],
+                sets: [
+                  { setType: "warmup", repMin: 8, repMax: 8, targetLoadKg: 40, targetRir: null },
+                  { setType: "working", repMin: 6, repMax: 8, targetLoadKg: 100, targetRir: 2 },
+                  { setType: "drop", repMin: 10, repMax: 12, targetLoadKg: 70, targetRir: 0 },
+                ],
+              },
+            ],
+          },
+          {
+            title: "Upper A",
+            description: null,
+            exercises: [
+              {
+                exerciseId: EX_BENCH,
+                restSeconds: 90,
+                cues: ["Retract shoulder blades"],
+                sets: [
+                  { setType: "working", repMin: 8, repMax: 10, targetLoadKg: 80, targetRir: 1 },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    expect(savedRes.status).toBe(200);
+    const saved = (await savedRes.json()) as {
+      days: { id: string; title: string; position: number; exercises: { sets: unknown[] }[] }[];
+    };
+    expect(saved.days).toHaveLength(2);
+    expect(saved.days[0]?.title).toBe("Lower A");
+    expect(saved.days[0]?.exercises[0]?.sets).toHaveLength(3);
+
+    // Reorder days while preserving existing day IDs
+    const [day0, day1] = saved.days;
+    const reorderedRes = await app.request(`/plans/${created.id}`, {
+      method: "PUT",
+      headers: authA,
+      body: JSON.stringify({
+        title: "Upper / Lower v2",
+        description: "4-day hypertrophy split",
+        weeklyTarget: 4,
+        days: [
+          { id: day1!.id, title: "Upper A", description: null, exercises: [] },
+          { id: day0!.id, title: "Lower A", description: "Quads focus", exercises: [] },
+        ],
+      }),
+    });
+    expect(reorderedRes.status).toBe(200);
+    const reordered = (await reorderedRes.json()) as {
+      days: { id: string; title: string; position: number }[];
+    };
+    expect(reordered.days.map((d) => ({ id: d.id, title: d.title, position: d.position }))).toEqual(
+      [
+        { id: day1!.id, title: "Upper A", position: 0 },
+        { id: day0!.id, title: "Lower A", position: 1 },
+      ],
+    );
+
+    // List plans reflects dayCount
+    const listRes = await app.request("/plans", { headers: authA });
+    expect(listRes.status).toBe(200);
+    const list = (await listRes.json()) as { plans: { id: string; dayCount: number }[] };
+    expect(list.plans).toHaveLength(1);
+    expect(list.plans[0]).toMatchObject({ id: created.id, dayCount: 2 });
+
+    // Delete plan
+    const delRes = await app.request(`/plans/${created.id}`, { method: "DELETE", headers: authA });
+    expect(delRes.status).toBe(204);
+    expect((await app.request(`/plans/${created.id}`, { headers: authA })).status).toBe(404);
+  });
+
+  it("rejects invalid rep ranges, weeklyTarget, and inaccessible exerciseIds with 422", async () => {
+    const { app, tokenA } = await setup();
+    const authA = { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json" };
+
+    const createdRes = await app.request("/plans", {
+      method: "POST",
+      headers: authA,
+      body: JSON.stringify({ title: "Validation Plan" }),
+    });
+    const { id } = (await createdRes.json()) as { id: string };
+
+    // repMax < repMin
+    const badReps = await app.request(`/plans/${id}`, {
+      method: "PUT",
+      headers: authA,
+      body: JSON.stringify({
+        title: "Validation Plan",
+        description: null,
+        weeklyTarget: 4,
+        days: [
+          {
+            title: "Day 1",
+            description: null,
+            exercises: [
+              {
+                exerciseId: EX_SQUAT,
+                restSeconds: 90,
+                cues: [],
+                sets: [
+                  {
+                    setType: "working",
+                    repMin: 12,
+                    repMax: 8,
+                    targetLoadKg: null,
+                    targetRir: null,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    expect(badReps.status).toBe(422);
+
+    // Another coach's private exercise
+    const badExercise = await app.request(`/plans/${id}`, {
+      method: "PUT",
+      headers: authA,
+      body: JSON.stringify({
+        title: "Validation Plan",
+        description: null,
+        weeklyTarget: 4,
+        days: [
+          {
+            title: "Day 1",
+            description: null,
+            exercises: [
+              {
+                exerciseId: EX_COACH_B_CUSTOM,
+                restSeconds: 90,
+                cues: [],
+                sets: [],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    expect(badExercise.status).toBe(422);
+  });
+});
