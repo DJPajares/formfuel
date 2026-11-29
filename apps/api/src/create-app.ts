@@ -111,8 +111,8 @@ export function createApp({ webOrigins, auth }: AppOptions) {
   });
   app.get("/docs", swaggerUI({ url: "/openapi.json" }));
 
-  // Every route below /me needs a signed-in user. Later client-data routes also call the
-  // helpers in auth/access.ts.
+  // `app.use("/me")` matches only the exact path. Each new signed-in route needs its own
+  // requireAuth line, and client-data routes also call the helpers in auth/access.ts.
   app.use("/me", requireAuth(auth));
 
   const meBody = async (user: AuthEnv["Variables"]["user"]) => ({

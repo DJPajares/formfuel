@@ -12,8 +12,7 @@ import { getSupabase } from "@/lib/supabase/client";
 type Step = "checking" | "choose" | "saving" | "failed" | "invited";
 
 function browserTimeZone(): string | undefined {
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return tz && Intl.supportedValuesOf("timeZone").includes(tz) ? tz : undefined;
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
 }
 
 /** Moves focus to a heading that replaces the control the user just pressed. */

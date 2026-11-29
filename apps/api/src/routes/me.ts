@@ -1,6 +1,16 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
-const TIME_ZONES = new Set([...Intl.supportedValuesOf("timeZone"), "UTC"]);
+/**
+ * Any IANA name the runtime's Intl accepts. Not `Intl.supportedValuesOf`: it lists one name per
+ * zone (on Node often the old one), so current names like `Asia/Ho_Chi_Minh` would be rejected.
+ */
+function isTimeZone(tz: string): boolean {
+  try {
+    return Boolean(new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions().timeZone);
+  } catch {
+    return false;
+  }
+}
 
 export const MeSchema = z
   .object({
@@ -16,10 +26,7 @@ export const MeSchema = z
 export const MeUpdateSchema = z
   .object({
     unitPreference: z.enum(["kg", "lb"]).optional(),
-    timezone: z
-      .string()
-      .refine((tz) => TIME_ZONES.has(tz), "Unknown time zone")
-      .optional(),
+    timezone: z.string().max(64).refine(isTimeZone, "Unknown time zone").optional(),
     // First-run "I'm a coach". Coach capability is only ever added here, never removed.
     isCoach: z.literal(true).optional(),
   })

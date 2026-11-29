@@ -12,7 +12,15 @@ import { Label } from "@/components/ui/label";
 import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
 
-type Status = "idle" | "sending" | "sent" | "sendFailed" | "offline" | "google" | "googleFailed";
+type Status =
+  | "idle"
+  | "sending"
+  | "sent"
+  | "sendFailed"
+  | "rateLimited"
+  | "offline"
+  | "google"
+  | "googleFailed";
 
 const callbackUrl = () => `${window.location.origin}/auth/callback`;
 
@@ -56,6 +64,7 @@ export function SignInForm() {
         options: { emailRedirectTo: callbackUrl() },
       });
       if (!error) return setStatus("sent");
+      if (error.status === 429) return setStatus("rateLimited");
       setStatus(isConnectionError(error) ? "offline" : "sendFailed");
     } catch (error) {
       setStatus(isConnectionError(error) ? "offline" : "sendFailed");
@@ -90,7 +99,12 @@ export function SignInForm() {
   }
 
   const error =
-    status === "sendFailed" || status === "offline" || status === "googleFailed" ? t(status) : null;
+    status === "sendFailed" ||
+    status === "rateLimited" ||
+    status === "offline" ||
+    status === "googleFailed"
+      ? t(status)
+      : null;
   const emailInvalid = status === "sendFailed";
   const busy = status === "sending" || status === "google";
 

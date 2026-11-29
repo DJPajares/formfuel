@@ -74,18 +74,19 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - Errors use `errorBody()` from `src/errors.ts`. Unknown errors become a 500 that logs `err.name`
   only. Never log request bodies, tokens or health-adjacent fields.
 - `src/server.ts` must `export default` the app itself, so `notFound` and `onError` still apply.
+  `pnpm build` bundles it with esbuild into `dist/server.mjs`, and `api/index.mjs` re-exports it
+  as the Vercel Function (`vercel.json`: framework null, every path rewritten to `/api`). Don't
+  switch back to Vercel's zero-config Hono build: it type-checks with its own setup and can't find
+  the Node types under TypeScript 7.
 - Signed-in routes sit behind `requireAuth` (`src/auth/middleware.ts`), which puts the caller in
-  `c.get("user")`. Routes that touch a client's data call `requireSelf`, `requireActiveCoachOf` or
+  `c.get("user")`. `app.use("/me")` matches only that exact path, so each new route path needs
+  its own `requireAuth`. Routes that touch a client's data call `requireSelf`, `requireActiveCoachOf` or
   `requireClientAccess` from `src/auth/access.ts`, with deny tests. Data access goes through the
   `Store` interface (`src/store.ts`), so tests use `memoryStore()` from `src/test-support.ts`.
 - The esbuild bundle is ESM with a `createRequire` banner, because `pg` (under Prisma's adapter)
   is CommonJS and calls `require("events")`. Without it the function crashes on first DB use.
   Vercel runs `pnpm build` in `apps/api` without Turborepo, so that script generates the Prisma
   client itself first.
-  `pnpm build` bundles it with esbuild into `dist/server.mjs`, and `api/index.mjs` re-exports it
-  as the Vercel Function (`vercel.json`: framework null, every path rewritten to `/api`). Don't
-  switch back to Vercel's zero-config Hono build: it type-checks with its own setup and can't find
-  the Node types under TypeScript 7.
 - CORS allows only `WEB_ORIGIN`. Auth uses a `Bearer` token, not cookies, so no credentials mode.
 - Each handler stays thin: authorize, validate, call a `packages/shared` rule or Prisma, shape
   the response.

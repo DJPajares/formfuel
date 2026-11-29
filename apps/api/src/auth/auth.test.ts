@@ -177,6 +177,14 @@ describe("PATCH /me", () => {
     });
   });
 
+  it.each(["Asia/Ho_Chi_Minh", "Asia/Kolkata", "Europe/Kyiv", "UTC"])(
+    "accepts the current IANA name %s",
+    async (timezone) => {
+      const { res } = await patch({ timezone });
+      expect(res.status).toBe(200);
+    },
+  );
+
   it.each([
     ["an unknown time zone", { timezone: "Mars/Olympus" }],
     ["removing coach capability", { isCoach: false }],

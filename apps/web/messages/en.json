@@ -45,7 +45,8 @@
     "callbackFailed": "That sign-in link didn't work. It may have expired or been used already. Request a new one.",
     "offline": "You're offline. Connect to the internet and try again.",
     "googleStarting": "Opening Google…",
-    "backHome": "Back to home"
+    "backHome": "Back to home",
+    "rateLimited": "Too many sign-in links were requested. Wait a few minutes and try again."
   },
   "Welcome": {
     "title": "How will you use FormFuel?",
