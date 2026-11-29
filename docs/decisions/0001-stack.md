@@ -20,7 +20,7 @@ and the Philippines. A native app may follow if the PWA can't meet in-gym needs 
 | Data and auth | Supabase Postgres (via Prisma, API only), Supabase Auth (JWT verified in the API via JWKS), Supabase Storage                           |
 | i18n          | next-intl                                                                                                                              |
 | Repo          | pnpm workspaces + Turborepo                                                                                                            |
-| Quality       | Prettier, ESLint, `tsc --noEmit`, Vitest, Husky + lint-staged, GitHub Actions                                                          |
+| Quality       | Prettier, oxlint, `tsc --noEmit` (TypeScript 7), Vitest, Husky + lint-staged, GitHub Actions                                           |
 | Hosting       | Vercel (web and API as two projects, region `sin1`), Supabase (`ap-southeast-1`)                                                       |
 | Tracker       | GitHub Issues + GitHub Projects                                                                                                        |
 
@@ -49,3 +49,8 @@ runs on other runtimes (Node servers, Cloudflare, Supabase Edge Functions) if ho
 - Revisit if: the iPhone PWA spike fails (add an Expo app in `apps/mobile` against the same API);
   API cold starts hurt live-mode sync (move the API to a long-running host such as Fly or Railway);
   Vercel cost grows with commercial use.
+
+## Amendments
+
+- 2026-11-29 (#43): ESLint was replaced by oxlint so the repo can use TypeScript 7, which
+  typescript-eslint doesn't support yet (PRD §22).

@@ -8,7 +8,7 @@
     "dev": "next dev --port 3000",
     "build": "next build",
     "start": "next start --port 3000",
-    "lint": "eslint .",
+    "lint": "oxlint --deny-warnings .",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
@@ -34,9 +34,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "esbuild": "^0.28.2",
-    "eslint": "^10",
-    "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.5",
-    "typescript": "^5"
+    "typescript": "^7.0.2"
   }
 }

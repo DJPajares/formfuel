@@ -132,7 +132,7 @@ both the API and the web app (for offline computation).
 
 ## 3.4 Tooling
 
-pnpm workspaces and Turborepo; TypeScript strict; Prettier; ESLint; `tsc --noEmit`; Vitest; Husky
+pnpm workspaces and Turborepo; TypeScript 7, strict; Prettier; oxlint; `tsc --noEmit`; Vitest; Husky
 with lint-staged; GitHub Actions for PR quality gates; Dependabot.
 
 ## 3.5 Repository Structure
@@ -144,7 +144,7 @@ apps/
 packages/
   db/         Prisma schema, migrations, generated client, seed
   shared/     Zod schemas, domain types, business rules (pure, tested)
-  config/     Shared TypeScript, ESLint and Prettier config
+  config/     Shared TypeScript and Prettier config
 docs/         development, environment, decisions (ADRs), brand
 .agents/      skills and agent roles for AI coding tools
 ```
@@ -521,26 +521,27 @@ adherence digest (§18), solo mode (§19).
 
 # 22. Decision Log
 
-| Date       | Decision                                                                             | Status   | Why                                              | Sections affected       |
-| ---------- | ------------------------------------------------------------------------------------ | -------- | ------------------------------------------------ | ----------------------- |
-| 2026-11-29 | PWA first; native only if the iPhone spike fails                                     | approved | User choice; one codebase                        | 3.1, 1.5                |
-| 2026-11-29 | Audience: coaches and clients together; solo mode as should-have                     | approved | User choice                                      | 1.2, 19                 |
-| 2026-11-29 | Rotation scheduling, no calendar dates                                               | approved | User choice; solves "missed day breaks the week" | 8                       |
-| 2026-11-29 | Monorepo (pnpm + Turborepo) with a separate API                                      | approved | User choice                                      | 3.2, 3.5                |
-| 2026-11-29 | API framework: Hono                                                                  | approved | Chosen by agent at user's request; see ADR 0001  | 3.2                     |
-| 2026-11-29 | GitHub Issues and GitHub Projects as tracker                                         | approved | User choice                                      | AGENTS.md               |
-| 2026-11-29 | AI tools: Claude Code and Antigravity                                                | approved | User choice                                      | AGENTS.md               |
-| 2026-11-29 | Hosting in Singapore; PDPA and PH DPA apply                                          | approved | First users in SG and PH                         | 3.3, 20.3               |
-| 2026-11-29 | Wedge: independent online coaches with 5 to 30 strength clients                      | assumed  | Idea Brief suggestion                            | 1.2                     |
-| 2026-11-29 | Weekly adherence digest                                                              | assumed  | Idea Brief suggestion                            | 18                      |
-| 2026-11-29 | Invite links as growth loop                                                          | assumed  | Idea Brief suggestion                            | 14                      |
-| 2026-11-29 | Freemium per active client (billing later)                                           | assumed  | Idea Brief suggestion                            | 17                      |
-| 2026-11-29 | English only at launch, i18n-ready                                                   | assumed  | Default                                          | 20.2                    |
-| 2026-11-29 | Sign-in by magic link and Google                                                     | assumed  | Default                                          | 3.6                     |
-| 2026-11-29 | kg default, lb per user                                                              | assumed  | SG and PH use metric                             | 5                       |
-| 2026-11-29 | Drop sets count toward volume but not PRs                                            | assumed  | Matches "warm-ups don't skew PRs or volume"      | 11                      |
-| 2026-11-29 | Solo builder, no fixed MVP date                                                      | assumed  | Interview                                        | 23                      |
-| 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client) | approved | User request                                     | 1.1, 1.2, 3.1, 4.3, 4.4 |
+| Date       | Decision                                                                             | Status   | Why                                                                                    | Sections affected       |
+| ---------- | ------------------------------------------------------------------------------------ | -------- | -------------------------------------------------------------------------------------- | ----------------------- |
+| 2026-11-29 | PWA first; native only if the iPhone spike fails                                     | approved | User choice; one codebase                                                              | 3.1, 1.5                |
+| 2026-11-29 | Audience: coaches and clients together; solo mode as should-have                     | approved | User choice                                                                            | 1.2, 19                 |
+| 2026-11-29 | Rotation scheduling, no calendar dates                                               | approved | User choice; solves "missed day breaks the week"                                       | 8                       |
+| 2026-11-29 | Monorepo (pnpm + Turborepo) with a separate API                                      | approved | User choice                                                                            | 3.2, 3.5                |
+| 2026-11-29 | API framework: Hono                                                                  | approved | Chosen by agent at user's request; see ADR 0001                                        | 3.2                     |
+| 2026-11-29 | GitHub Issues and GitHub Projects as tracker                                         | approved | User choice                                                                            | AGENTS.md               |
+| 2026-11-29 | AI tools: Claude Code and Antigravity                                                | approved | User choice                                                                            | AGENTS.md               |
+| 2026-11-29 | Hosting in Singapore; PDPA and PH DPA apply                                          | approved | First users in SG and PH                                                               | 3.3, 20.3               |
+| 2026-11-29 | Wedge: independent online coaches with 5 to 30 strength clients                      | assumed  | Idea Brief suggestion                                                                  | 1.2                     |
+| 2026-11-29 | Weekly adherence digest                                                              | assumed  | Idea Brief suggestion                                                                  | 18                      |
+| 2026-11-29 | Invite links as growth loop                                                          | assumed  | Idea Brief suggestion                                                                  | 14                      |
+| 2026-11-29 | Freemium per active client (billing later)                                           | assumed  | Idea Brief suggestion                                                                  | 17                      |
+| 2026-11-29 | English only at launch, i18n-ready                                                   | assumed  | Default                                                                                | 20.2                    |
+| 2026-11-29 | Sign-in by magic link and Google                                                     | assumed  | Default                                                                                | 3.6                     |
+| 2026-11-29 | kg default, lb per user                                                              | assumed  | SG and PH use metric                                                                   | 5                       |
+| 2026-11-29 | Drop sets count toward volume but not PRs                                            | assumed  | Matches "warm-ups don't skew PRs or volume"                                            | 11                      |
+| 2026-11-29 | Solo builder, no fixed MVP date                                                      | assumed  | Interview                                                                              | 23                      |
+| 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client) | approved | User request                                                                           | 1.1, 1.2, 3.1, 4.3, 4.4 |
+| 2026-11-29 | TypeScript 7, with oxlint instead of ESLint                                          | approved | User request; typescript-eslint has no TS 7 support; matches the user's other projects | 3.4, 3.5                |
 
 # 23. Delivery Phases and Dependency Guidance
 

@@ -91,10 +91,17 @@ function formatTime(at: number) {
   });
 }
 
+async function askNotifications() {
+  const result = await Notification.requestPermission();
+  logEvent("notification-permission", result);
+}
+
 export function SpikeLab() {
   const isClient = useIsClient();
   const online = useOnline();
+  // oxlint-disable-next-line unicorn/no-array-reverse -- a Dexie query, not an array
   const sets = useLiveQuery(() => spikeDb.sets.orderBy("completedAt").reverse().toArray(), []);
+  // oxlint-disable-next-line unicorn/no-array-reverse -- a Dexie query, not an array
   const events = useLiveQuery(() => spikeDb.events.orderBy("at").reverse().limit(50).toArray(), []);
 
   const [timer, setTimer] = useState<StoredTimer | null>(null);
@@ -245,11 +252,6 @@ export function SpikeLab() {
       wantWakeLock.current = true;
       void requestWakeLock();
     }
-  };
-
-  const askNotifications = async () => {
-    const result = await Notification.requestPermission();
-    logEvent("notification-permission", result);
   };
 
   const askPersist = async () => {

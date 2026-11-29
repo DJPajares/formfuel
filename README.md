@@ -54,7 +54,7 @@ Open [localhost:3000](http://localhost:3000) for the web app; the API runs on
 | API                        | `apps/api`          | Hono, Zod, OpenAPI                                                             |
 | Database                   | `packages/db`       | Prisma, Supabase Postgres                                                      |
 | Shared rules and schemas   | `packages/shared`   | TypeScript, Zod, Vitest                                                        |
-| Shared config              | `packages/config`   | TypeScript, ESLint, Prettier                                                   |
+| Shared config              | `packages/config`   | TypeScript, Prettier                                                           |
 | Hosting                    | Vercel and Supabase | Singapore region                                                               |
 
 ## Working with AI coding agents

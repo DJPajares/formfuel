@@ -28,13 +28,13 @@ export function ApiStatus() {
   }, []);
 
   return (
-    <p className="text-muted-foreground text-sm" role="status" aria-live="polite">
+    <output className="text-muted-foreground block text-sm" aria-live="polite">
       API:{" "}
       <span className="text-foreground font-medium">
         {status.state === "loading" && "checking…"}
         {status.state === "ok" && `online (v${status.version})`}
         {status.state === "down" && "unreachable"}
       </span>
-    </p>
+    </output>
   );
 }
