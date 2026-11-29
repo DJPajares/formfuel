@@ -349,4 +349,172 @@ describe("plans and exercises API", () => {
     });
     expect(badExercise.status).toBe(422);
   });
+  it("saves supersets as adjacent runs and renumbers stray groups", async () => {
+    const { app, tokenA } = await setup();
+    const authA = { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json" };
+    const plan = (await (
+      await app.request("/plans", {
+        method: "POST",
+        headers: authA,
+        body: JSON.stringify({ title: "Supersets" }),
+      })
+    ).json()) as { id: string };
+    const set = { setType: "working", repMin: 8, repMax: 12, targetLoadKg: null, targetRir: null };
+    const ex = (exerciseId: string, supersetGroup: number | null) => ({
+      exerciseId,
+      supersetGroup,
+      restSeconds: 90,
+      cues: [],
+      sets: [set],
+    });
+    const res = await app.request(`/plans/${plan.id}`, {
+      method: "PUT",
+      headers: authA,
+      body: JSON.stringify({
+        title: "Supersets",
+        description: null,
+        weeklyTarget: null,
+        days: [
+          {
+            title: "Day 1",
+            description: null,
+            // 7,7 is a superset; the lone 7 after a gap and the lone 3 are not.
+            exercises: [
+              ex(EX_SQUAT, 7),
+              ex(EX_BENCH, 7),
+              ex(EX_SQUAT, null),
+              ex(EX_BENCH, 7),
+              ex(EX_SQUAT, 3),
+            ],
+          },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const saved = (await res.json()) as {
+      days: { exercises: { supersetGroup: number | null }[] }[];
+    };
+    expect(saved.days[0]!.exercises.map((e) => e.supersetGroup)).toEqual([1, 1, null, null, null]);
+  });
+
+  it("saves a plan as a template and creates plans from it, each copy independent", async () => {
+    const { app, tokenA, tokenB, tokenClient } = await setup();
+    const authA = { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json" };
+    const authB = { Authorization: `Bearer ${tokenB}`, "Content-Type": "application/json" };
+    const authClient = {
+      Authorization: `Bearer ${tokenClient}`,
+      "Content-Type": "application/json",
+    };
+    const set = { setType: "working", repMin: 5, repMax: 5, targetLoadKg: 100, targetRir: 2 };
+    const day = (title: string, restSeconds: number) => ({
+      title,
+      description: null,
+      exercises: [
+        { exerciseId: EX_SQUAT, supersetGroup: 1, restSeconds, cues: ["Brace"], sets: [set] },
+        { exerciseId: EX_BENCH, supersetGroup: 1, restSeconds, cues: [], sets: [set, set] },
+      ],
+    });
+    const body = (title: string, restSeconds: number) =>
+      JSON.stringify({ title, description: null, weeklyTarget: 3, days: [day("A", restSeconds)] });
+
+    type Detail = {
+      id: string;
+      title: string;
+      isTemplate: boolean;
+      days: {
+        id: string;
+        exercises: { id: string; restSeconds: number; supersetGroup: number | null }[];
+      }[];
+    };
+    const source = (await (
+      await app.request("/plans", { method: "POST", headers: authA, body: '{"title":"Source"}' })
+    ).json()) as Detail;
+    await app.request(`/plans/${source.id}`, {
+      method: "PUT",
+      headers: authA,
+      body: body("Source", 90),
+    });
+
+    const copy = (id: string, asTemplate: boolean, headers = authA) =>
+      app.request(`/plans/${id}/copy`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ asTemplate }),
+      });
+
+    // Save as template: a new template with the same content and new ids.
+    const templateRes = await copy(source.id, true);
+    expect(templateRes.status).toBe(201);
+    const template = (await templateRes.json()) as Detail;
+    expect(template).toMatchObject({ title: "Source", isTemplate: true });
+    expect(template.id).not.toBe(source.id);
+    expect(template.days[0]!.exercises.map((e) => e.supersetGroup)).toEqual([1, 1]);
+
+    // Two plans from the template.
+    const p1 = (await (await copy(template.id, false)).json()) as Detail;
+    const p2 = (await (await copy(template.id, false)).json()) as Detail;
+    expect(p1.isTemplate).toBe(false);
+    const ids = [source, template, p1, p2].flatMap((p) => [
+      p.id,
+      ...p.days.flatMap((d) => [d.id, ...d.exercises.map((e) => e.id)]),
+    ]);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    // Editing one copy changes nothing else; editing the template changes no copy.
+    await app.request(`/plans/${p1.id}`, { method: "PUT", headers: authA, body: body("P1", 30) });
+    await app.request(`/plans/${template.id}`, {
+      method: "PUT",
+      headers: authA,
+      body: body("Template v2", 150),
+    });
+    const read = async (id: string) =>
+      (await (await app.request(`/plans/${id}`, { headers: authA })).json()) as Detail;
+    const rest = (p: Detail) => p.days[0]!.exercises[0]!.restSeconds;
+    expect(
+      [await read(source.id), await read(template.id), await read(p1.id), await read(p2.id)].map(
+        (p) => [p.title, rest(p), p.isTemplate],
+      ),
+    ).toEqual([
+      ["Source", 90, false],
+      ["Template v2", 150, true],
+      ["P1", 30, false],
+      ["Source", 90, false],
+    ]);
+
+    // The list carries both kinds.
+    const listed = (await (await app.request("/plans", { headers: authA })).json()) as {
+      plans: { id: string; isTemplate: boolean }[];
+    };
+    expect(listed.plans.find((p) => p.id === template.id)?.isTemplate).toBe(true);
+    expect(listed.plans.filter((p) => !p.isTemplate)).toHaveLength(3);
+
+    // Another coach can't read, edit, copy or delete the template.
+    expect((await app.request(`/plans/${template.id}`, { headers: authB })).status).toBe(404);
+    expect((await copy(template.id, false, authB)).status).toBe(404);
+    expect(
+      (await app.request(`/plans/${template.id}`, { method: "DELETE", headers: authB })).status,
+    ).toBe(404);
+
+    // A copy can take its own title.
+    const named = await app.request(`/plans/${source.id}/copy`, {
+      method: "POST",
+      headers: authA,
+      body: JSON.stringify({ asTemplate: true, title: "Source (template)" }),
+    });
+    expect(((await named.json()) as Detail).title).toBe("Source (template)");
+
+    // Deleting the template leaves its plans.
+    expect(
+      (await app.request(`/plans/${template.id}`, { method: "DELETE", headers: authA })).status,
+    ).toBe(204);
+    expect((await read(p2.id)).title).toBe("Source");
+
+    // Only the owner can copy; clients without coach capability can't at all.
+    expect((await copy(source.id, true, authB)).status).toBe(404);
+    expect((await copy(source.id, true, authClient)).status).toBe(403);
+    expect(
+      (await app.request(`/plans/${source.id}/copy`, { method: "POST", body: "{}" })).status,
+    ).toBe(401);
+    expect((await copy("not-a-uuid", true)).status).toBe(422);
+  });
 });

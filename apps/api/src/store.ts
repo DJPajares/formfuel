@@ -68,6 +68,7 @@ export interface PlanExerciseRecord {
   id: string;
   position: number;
   exerciseId: string;
+  supersetGroup: number | null;
   restSeconds: number;
   cues: string[];
   exercise: ExerciseRecord;
@@ -87,6 +88,7 @@ export interface PlanSummaryRecord {
   title: string;
   description: string | null;
   weeklyTarget: number | null;
+  isTemplate: boolean;
   dayCount: number;
   updatedAt: string;
 }
@@ -96,6 +98,7 @@ export interface PlanDetailRecord {
   title: string;
   description: string | null;
   weeklyTarget: number | null;
+  isTemplate: boolean;
   days: PlanDayRecord[];
   updatedAt: string;
 }
@@ -116,6 +119,7 @@ export interface PlanSaveInput {
     description: string | null;
     exercises: {
       exerciseId: string;
+      supersetGroup?: number | null | undefined;
       restSeconds: number;
       cues: string[];
       sets: {
@@ -225,13 +229,22 @@ export interface Store {
   endRelationship(coachId: string, clientId: string, now: Date): Promise<boolean>;
   /** Lists global exercises and the caller's own custom exercises. */
   listExercises(userId: string, query?: string): Promise<ExerciseRecord[]>;
-  /** Lists non-template plans owned by `coachId`. */
+  /** Lists the plans and templates owned by `coachId`. */
   listPlans(coachId: string): Promise<PlanSummaryRecord[]>;
-  /** Returns a plan owned by `coachId`, or null if missing or owned by someone else. */
+  /** Returns a plan or template owned by `coachId`, or null if missing or owned by someone else. */
   getPlan(coachId: string, planId: string): Promise<PlanDetailRecord | null>;
   createPlan(coachId: string, input: PlanCreateInput): Promise<PlanDetailRecord>;
   savePlan(coachId: string, planId: string, input: PlanSaveInput): Promise<SavePlanResult>;
   deletePlan(coachId: string, planId: string): Promise<boolean>;
+  /**
+   * Copies a plan or template owned by `coachId` into a new, independent plan (`asTemplate`
+   * false) or template (true). Null if the source is missing or owned by someone else.
+   */
+  copyPlan(
+    coachId: string,
+    planId: string,
+    options: { asTemplate: boolean; title?: string | undefined },
+  ): Promise<PlanDetailRecord | null>;
   /**
    * Makes `planId` (owned by `coachId`) the client's active assignment, ending the previous one.
    * A template is copied first, so the client gets their own plan (PRD §5). Assigning the plan
@@ -320,6 +333,7 @@ function toPlanDetail(plan: PrismaPlanDetail): PlanDetailRecord {
     title: plan.title,
     description: plan.description,
     weeklyTarget: plan.weeklyTarget,
+    isTemplate: plan.isTemplate,
     updatedAt: plan.updatedAt.toISOString(),
     days: plan.days.map((day) => ({
       id: day.id,
@@ -330,6 +344,7 @@ function toPlanDetail(plan: PrismaPlanDetail): PlanDetailRecord {
         id: pe.id,
         position: pe.position,
         exerciseId: pe.exerciseId,
+        supersetGroup: pe.supersetGroup,
         restSeconds: pe.restSeconds,
         cues: pe.cues,
         exercise: pe.exercise,
@@ -344,6 +359,57 @@ function toPlanDetail(plan: PrismaPlanDetail): PlanDetailRecord {
         })),
       })),
     })),
+  };
+}
+
+const planCopyInclude = {
+  days: { include: { exercises: { include: { sets: true } } } },
+} satisfies Prisma.PlanInclude;
+
+type PrismaPlanForCopy = Prisma.PlanGetPayload<{ include: typeof planCopyInclude }>;
+
+/**
+ * Create data for an independent deep copy of a plan (PRD §5): new rows for every day, exercise
+ * and set, so editing the copy never changes the source, and vice versa.
+ */
+function planCopyData(
+  source: PrismaPlanForCopy,
+  ownerId: string,
+  isTemplate: boolean,
+): Prisma.PlanUncheckedCreateInput {
+  return {
+    ownerId,
+    title: source.title,
+    description: source.description,
+    weeklyTarget: source.weeklyTarget,
+    isTemplate,
+    days: {
+      create: source.days.map((day) => ({
+        position: day.position,
+        title: day.title,
+        description: day.description,
+        muscleTagsOverride: day.muscleTagsOverride,
+        exercises: {
+          create: day.exercises.map((pe) => ({
+            position: pe.position,
+            exerciseId: pe.exerciseId,
+            supersetGroup: pe.supersetGroup,
+            restSeconds: pe.restSeconds,
+            cues: pe.cues,
+            sets: {
+              create: pe.sets.map((s) => ({
+                position: s.position,
+                setType: s.setType,
+                repMin: s.repMin,
+                repMax: s.repMax,
+                targetLoadKg: s.targetLoadKg,
+                targetRir: s.targetRir,
+              })),
+            },
+          })),
+        },
+      })),
+    },
   };
 }
 
@@ -424,13 +490,14 @@ export function prismaStore(getDb: () => PrismaClient): Store {
 
     async listPlans(coachId) {
       const plans = await getDb().plan.findMany({
-        where: { ownerId: coachId, isTemplate: false },
+        where: { ownerId: coachId },
         orderBy: { updatedAt: "desc" },
         select: {
           id: true,
           title: true,
           description: true,
           weeklyTarget: true,
+          isTemplate: true,
           updatedAt: true,
           _count: { select: { days: true } },
         },
@@ -440,6 +507,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         title: p.title,
         description: p.description,
         weeklyTarget: p.weeklyTarget,
+        isTemplate: p.isTemplate,
         dayCount: p._count.days,
         updatedAt: p.updatedAt.toISOString(),
       }));
@@ -447,7 +515,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
 
     async getPlan(coachId, planId) {
       const plan = await getDb().plan.findFirst({
-        where: { id: planId, ownerId: coachId, isTemplate: false },
+        where: { id: planId, ownerId: coachId },
         include: planDetailInclude,
       });
       return plan ? toPlanDetail(plan) : null;
@@ -471,7 +539,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       const db = getDb();
       return db.$transaction(async (tx) => {
         const existing = await tx.plan.findFirst({
-          where: { id: planId, ownerId: coachId, isTemplate: false },
+          where: { id: planId, ownerId: coachId },
           select: { id: true, days: { select: { id: true } } },
         });
         if (!existing) return { kind: "notFound" as const };
@@ -522,6 +590,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           const exercisesCreate = day.exercises.map((ex, exIndex) => ({
             position: exIndex,
             exerciseId: ex.exerciseId,
+            supersetGroup: ex.supersetGroup ?? null,
             restSeconds: ex.restSeconds,
             cues: ex.cues,
             sets: {
@@ -572,9 +641,24 @@ export function prismaStore(getDb: () => PrismaClient): Store {
 
     async deletePlan(coachId, planId) {
       const deleted = await getDb().plan.deleteMany({
-        where: { id: planId, ownerId: coachId, isTemplate: false },
+        where: { id: planId, ownerId: coachId },
       });
       return deleted.count > 0;
+    },
+
+    async copyPlan(coachId, planId, { asTemplate, title }) {
+      return getDb().$transaction(async (tx) => {
+        const source = await tx.plan.findFirst({
+          where: { id: planId, ownerId: coachId },
+          include: planCopyInclude,
+        });
+        if (!source) return null;
+        const copy = await tx.plan.create({
+          data: { ...planCopyData(source, coachId, asTemplate), title: title ?? source.title },
+          include: planDetailInclude,
+        });
+        return toPlanDetail(copy);
+      });
     },
 
     async listActiveClients(coachId) {
@@ -814,7 +898,7 @@ export function prismaAssignmentStore(
         return await getDb().$transaction(async (tx) => {
           const source = await tx.plan.findFirst({
             where: { id: planId, ownerId: coachId },
-            include: { days: { include: { exercises: { include: { sets: true } } } } },
+            include: planCopyInclude,
           });
           if (!source) throw new AssignAborted();
 
@@ -833,40 +917,7 @@ export function prismaAssignmentStore(
           let assignedPlanId = source.id;
           if (source.isTemplate) {
             const copy = await tx.plan.create({
-              data: {
-                ownerId: coachId,
-                title: source.title,
-                description: source.description,
-                weeklyTarget: source.weeklyTarget,
-                isTemplate: false,
-                days: {
-                  create: source.days.map((day) => ({
-                    position: day.position,
-                    title: day.title,
-                    description: day.description,
-                    muscleTagsOverride: day.muscleTagsOverride,
-                    exercises: {
-                      create: day.exercises.map((pe) => ({
-                        position: pe.position,
-                        exerciseId: pe.exerciseId,
-                        supersetGroup: pe.supersetGroup,
-                        restSeconds: pe.restSeconds,
-                        cues: pe.cues,
-                        sets: {
-                          create: pe.sets.map((s) => ({
-                            position: s.position,
-                            setType: s.setType,
-                            repMin: s.repMin,
-                            repMax: s.repMax,
-                            targetLoadKg: s.targetLoadKg,
-                            targetRir: s.targetRir,
-                          })),
-                        },
-                      })),
-                    },
-                  })),
-                },
-              },
+              data: planCopyData(source, coachId, false),
               select: { id: true },
             });
             assignedPlanId = copy.id;

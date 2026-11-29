@@ -21,6 +21,10 @@ export const PlanExerciseSchema = z
     id: z.uuid(),
     position: z.int().min(0),
     exerciseId: z.uuid(),
+    supersetGroup: z.int().min(1).nullable().openapi({
+      description:
+        "Adjacent exercises in a day with the same number form a superset (PRD §6). Null = none.",
+    }),
     restSeconds: z.int().min(0),
     cues: z.array(z.string()),
     exercise: ExerciseSummarySchema,
@@ -44,6 +48,7 @@ export const PlanSummarySchema = z
     title: z.string(),
     description: z.string().nullable(),
     weeklyTarget: z.int().min(MIN_WEEKLY_TARGET).max(MAX_WEEKLY_TARGET).nullable(),
+    isTemplate: z.boolean(),
     dayCount: z.int().min(0),
     updatedAt: z.iso.datetime(),
   })
@@ -55,6 +60,7 @@ export const PlanDetailSchema = z
     title: z.string(),
     description: z.string().nullable(),
     weeklyTarget: z.int().min(MIN_WEEKLY_TARGET).max(MAX_WEEKLY_TARGET).nullable(),
+    isTemplate: z.boolean(),
     days: z.array(PlanDaySchema),
     updatedAt: z.iso.datetime(),
   })
@@ -76,6 +82,7 @@ export const PlanSetInputSchema = z
 export const PlanExerciseInputSchema = z
   .object({
     exerciseId: z.uuid(),
+    supersetGroup: z.int().min(1).max(40).nullable().optional(),
     restSeconds: z.int().min(0).max(3600),
     cues: z.array(z.string().trim().min(1).max(200)).max(20),
     sets: z.array(PlanSetInputSchema).max(50),
@@ -110,6 +117,18 @@ export const PlanSaveSchema = z
   .strict()
   .openapi("PlanSave");
 
+export const PlanCopySchema = z
+  .object({
+    asTemplate: z.boolean().openapi({
+      description: "true saves a reusable template; false creates a plan from it.",
+    }),
+    title: z.string().trim().min(1).max(120).optional().openapi({
+      description: "The copy's title. Defaults to the source's title.",
+    }),
+  })
+  .strict()
+  .openapi("PlanCopy");
+
 const PlanIdParamSchema = z.object({ id: z.uuid() });
 
 const errorResponse = {
@@ -125,7 +144,7 @@ export const listPlansRoute = createRoute({
   method: "get",
   path: "/plans",
   tags: ["Plans"],
-  summary: "List the signed-in coach's plans",
+  summary: "List the signed-in coach's plans and templates",
   security: [{ bearerAuth: [] }],
   responses: {
     200: {
@@ -211,5 +230,30 @@ export const deletePlanRoute = createRoute({
     403: { ...errorResponse, description: "Coach capability required" },
     404: { ...errorResponse, description: "Plan not found" },
     422: { ...errorResponse, description: "Invalid plan id" },
+  },
+});
+
+export const copyPlanRoute = createRoute({
+  method: "post",
+  path: "/plans/{id}/copy",
+  tags: ["Plans"],
+  summary: "Copy a plan or template",
+  description:
+    "Save as template, or create a plan from a template (PRD §6). The copy is independent: " +
+    "editing either one never changes the other.",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: PlanIdParamSchema,
+    body: { required: true, content: { "application/json": { schema: PlanCopySchema } } },
+  },
+  responses: {
+    201: {
+      description: "The new copy",
+      content: { "application/json": { schema: PlanDetailSchema } },
+    },
+    401: { ...errorResponse, description: "Not signed in" },
+    403: { ...errorResponse, description: "Coach capability required" },
+    404: { ...errorResponse, description: "Plan not found" },
+    422: { ...errorResponse, description: "The request is not valid" },
   },
 });
