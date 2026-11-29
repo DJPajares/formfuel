@@ -3,26 +3,34 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
+import { ErrorNotice } from "@/components/error-notice";
+import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { getSupabase } from "@/lib/supabase/client";
+
+type Step = "checking" | "choose" | "saving" | "failed" | "invited";
 
 function browserTimeZone(): string | undefined {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return tz && Intl.supportedValuesOf("timeZone").includes(tz) ? tz : undefined;
 }
 
+/** Moves focus to a heading that replaces the control the user just pressed. */
+const focusOnMount = (element: HTMLElement | null) => element?.focus();
+
 /** First sign-in: "I'm a coach" or "I was invited by a coach" (PRD §3.6). */
 export function FirstRun() {
   const t = useTranslations("Welcome");
   const router = useRouter();
-  const [step, setStep] = useState<"choose" | "saving" | "failed" | "invited">("choose");
+  const [step, setStep] = useState<Step>("checking");
 
   useEffect(() => {
     void getSupabase()
       .auth.getSession()
       .then(({ data }) => {
-        if (!data.session) router.replace("/sign-in");
+        if (data.session) setStep("choose");
+        else router.replace("/sign-in");
       });
   }, [router]);
 
@@ -45,18 +53,36 @@ export function FirstRun() {
     }
   }
 
+  // Not signed in, or signed in with the wrong account: always offer a way out.
+  const signOut = (
+    <SignOutButton label={t("useAnother")} onSignedOut={() => router.replace("/sign-in")} />
+  );
+
+  if (step === "checking") {
+    return (
+      <p className="text-muted-foreground text-sm" aria-live="polite">
+        {t("checking")}
+      </p>
+    );
+  }
+
   if (step === "invited") {
     return (
-      <div className="flex flex-col gap-4" aria-live="polite">
-        <h2 className="text-xl font-semibold">{t("invitedTitle")}</h2>
+      <div className="flex flex-col gap-4">
+        <h2 ref={focusOnMount} tabIndex={-1} className="text-xl font-semibold outline-none">
+          {t("invitedTitle")}
+        </h2>
         <p className="text-muted-foreground">{t("invitedBody")}</p>
-        <Button
-          variant="outline"
-          className="h-11 w-full md:w-auto"
-          onClick={() => setStep("choose")}
-        >
-          {t("back")}
-        </Button>
+        <div className="flex flex-col gap-3 md:flex-row md:items-start">
+          <Button
+            variant="outline"
+            className="h-11 w-full md:w-auto"
+            onClick={() => setStep("choose")}
+          >
+            {t("back")}
+          </Button>
+          {signOut}
+        </div>
       </div>
     );
   }
@@ -64,16 +90,13 @@ export function FirstRun() {
   const saving = step === "saving";
   return (
     <div className="flex flex-col gap-4">
-      {step === "failed" && (
-        <p className="border-destructive/50 rounded-lg border p-3 text-sm" role="alert">
-          {t("saveFailed")}
-        </p>
-      )}
-      <div className="grid gap-3 md:grid-cols-2">
+      {step === "failed" && <ErrorNotice>{t("saveFailed")}</ErrorNotice>}
+      <div className="grid gap-3 md:grid-cols-2" aria-busy={saving}>
         {(["coach", "invited"] as const).map((role) => (
           <Button
             key={role}
             variant="outline"
+            focusableWhenDisabled
             disabled={saving}
             onClick={() => void choose(role)}
             className="h-auto min-h-24 flex-col items-start gap-1 p-4 text-left whitespace-normal"
@@ -83,11 +106,10 @@ export function FirstRun() {
           </Button>
         ))}
       </div>
-      {saving && (
-        <p className="text-muted-foreground text-sm" aria-live="polite">
-          {t("saving")}
-        </p>
-      )}
+      <p className="text-muted-foreground min-h-5 text-sm" aria-live="polite">
+        {saving ? t("saving") : ""}
+      </p>
+      {signOut}
     </div>
   );
 }

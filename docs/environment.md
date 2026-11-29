@@ -27,6 +27,11 @@ later by decision. To stay separate inside the shared project:
 - Supabase Auth is project-wide, so a person who signs up in another app on this project has the
   same auth user. FormFuel only creates its `User` row on first FormFuel sign-in. Moving to a
   dedicated project later means users sign in again; product data moves with a schema dump.
+- **Before production (open decision):** the API accepts any valid `wProject` token, so a person
+  who signed up only for another app gets a FormFuel `User` row (with their Google name) the first
+  time their token reaches the API, and FormFuel sign-ups are visible to other apps' admins.
+  Production must use a dedicated project, or gate first-user creation (for example on a
+  FormFuel-specific `app_metadata` claim). Record the choice in an ADR.
 
 | Variable                                   | Where to find it                                                                                            |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |

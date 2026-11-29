@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
+import { SignOutButton } from "@/components/sign-out-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { signOut } from "@/lib/sign-out";
 import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
 
@@ -27,7 +27,8 @@ export function AccountPanel() {
   const format = useFormatter();
   const router = useRouter();
   const [state, setState] = useState<State>({ kind: "loading" });
-  const [signingOut, setSigningOut] = useState(false);
+  // After signing out here, focus moves to the Sign in link that replaced the button.
+  const [signedOutHere, setSignedOutHere] = useState(false);
 
   const load = useCallback(async () => {
     const { data } = await getSupabase().auth.getSession();
@@ -72,6 +73,7 @@ export function AccountPanel() {
   if (state.kind === "signedOut") {
     return (
       <Link
+        ref={signedOutHere ? (element) => element?.focus() : undefined}
         href="/sign-in"
         className={buttonVariants({ size: "lg", className: "h-11 w-full md:w-auto md:px-6" })}
       >
@@ -116,19 +118,12 @@ export function AccountPanel() {
           })}
         </p>
       </div>
-      <Button
-        variant="outline"
-        className="h-11 w-full md:w-auto"
-        disabled={signingOut}
-        onClick={async () => {
-          setSigningOut(true);
-          await signOut();
-          setSigningOut(false);
+      <SignOutButton
+        onSignedOut={() => {
+          setSignedOutHere(true);
           setState({ kind: "signedOut" });
         }}
-      >
-        {signingOut ? t("signingOut") : t("signOut")}
-      </Button>
+      />
     </section>
   );
 }

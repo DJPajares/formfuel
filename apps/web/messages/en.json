@@ -25,7 +25,8 @@
     "roleCoach": "Coach",
     "roleClient": "Client",
     "units": "Units: {unit, select, lb {pounds} other {kilograms}}",
-    "summary": "{roles} · {units}"
+    "summary": "{roles} · {units}",
+    "signOutFailed": "We couldn't sign you out. Try again."
   },
   "SignIn": {
     "title": "Sign in to FormFuel",
@@ -41,7 +42,10 @@
     "useAnother": "Use a different email",
     "sendFailed": "We couldn't send the link. Check the address and try again.",
     "googleFailed": "We couldn't start Google sign-in. Try again.",
-    "callbackFailed": "That sign-in link didn't work. It may have expired or been used already. Request a new one."
+    "callbackFailed": "That sign-in link didn't work. It may have expired or been used already. Request a new one.",
+    "offline": "You're offline. Connect to the internet and try again.",
+    "googleStarting": "Opening Google…",
+    "backHome": "Back to home"
   },
   "Welcome": {
     "title": "How will you use FormFuel?",
@@ -54,6 +58,8 @@
     "saveFailed": "We couldn't save that. Check your connection and try again.",
     "invitedTitle": "Open your coach's invite link",
     "invitedBody": "Your coach sent you a link. Open it on this device and you'll be connected to them.",
-    "back": "Back"
+    "back": "Back",
+    "checking": "Checking your account…",
+    "useAnother": "Use a different account"
   }
 }
