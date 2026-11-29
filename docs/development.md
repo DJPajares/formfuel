@@ -52,10 +52,6 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 CI runs the same steps on every pull request (`.github/workflows/quality.yml`); the `Quality gates`
 check is required to merge. A pre-commit hook (Husky + lint-staged) formats and lints staged files.
 
-After the gates pass, the `Claude review` job runs the `review-pr` skill and approves or requests
-changes as `github-actions[bot]`. Merging stays with the owner. It skips drafts, forks and
-Dependabot PRs, and skips itself when neither the `CLAUDE_CODE_OAUTH_TOKEN` nor the `ANTHROPIC_API_KEY` secret is set.
-
 ## Testing offline behavior
 
 1. Run `pnpm build` and start the web app in production mode (`pnpm --filter @formfuel/web start`):

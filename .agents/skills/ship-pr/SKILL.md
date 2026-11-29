@@ -12,6 +12,4 @@ description: Use before every commit, push or PR. Enforces branch safety, writes
    Validation steps, Post-merge action.
 5. Confirm that the `Quality gates` check started and that the issue shows the PR under
    Development. Never merge, and never enable auto-merge.
-6. After `Quality gates`, the `Claude review` job runs `review-pr` and approves or requests
-   changes. Fix its Blocking findings. If the job was skipped (no Claude secret set), run the
-   `pr-reviewer` agent locally and post its report as a `COMMENT` review.
+6. Run the review loop in `review-pr` (section 6) until the PR is ready for the owner to approve.
