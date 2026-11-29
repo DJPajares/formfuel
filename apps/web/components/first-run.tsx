@@ -1,5 +1,6 @@
 "use client";
 
+import { isTimeZone } from "@formfuel/shared";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -11,8 +12,10 @@ import { getSupabase } from "@/lib/supabase/client";
 
 type Step = "checking" | "choose" | "saving" | "failed" | "invited";
 
+/** The browser's zone, or nothing if the API wouldn't accept it (e.g. `Etc/Unknown`). */
 function browserTimeZone(): string | undefined {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return tz && isTimeZone(tz) ? tz : undefined;
 }
 
 /** Moves focus to a heading that replaces the control the user just pressed. */

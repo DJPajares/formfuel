@@ -1,16 +1,5 @@
+import { isTimeZone } from "@formfuel/shared";
 import { createRoute, z } from "@hono/zod-openapi";
-
-/**
- * Any IANA name the runtime's Intl accepts. Not `Intl.supportedValuesOf`: it lists one name per
- * zone (on Node often the old one), so current names like `Asia/Ho_Chi_Minh` would be rejected.
- */
-function isTimeZone(tz: string): boolean {
-  try {
-    return Boolean(new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions().timeZone);
-  } catch {
-    return false;
-  }
-}
 
 export const MeSchema = z
   .object({

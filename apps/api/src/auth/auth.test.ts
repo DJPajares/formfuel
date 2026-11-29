@@ -187,6 +187,7 @@ describe("PATCH /me", () => {
 
   it.each([
     ["an unknown time zone", { timezone: "Mars/Olympus" }],
+    ["a UTC offset instead of a zone", { timezone: "+05:30" }],
     ["removing coach capability", { isCoach: false }],
     ["a field outside the allowed set", { displayName: "x" }],
     ["changing the id", { id: CLIENT_2 }],
