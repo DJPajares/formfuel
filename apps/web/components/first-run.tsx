@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
+import { useMe } from "@/components/me-provider";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -18,6 +19,7 @@ const focusOnMount = (element: HTMLElement | null) => element?.focus();
 export function FirstRun() {
   const t = useTranslations("Welcome");
   const router = useRouter();
+  const { reload } = useMe();
   const [step, setStep] = useState<Step>("checking");
 
   useEffect(() => {
@@ -39,8 +41,11 @@ export function FirstRun() {
       });
       if (res.status === 401) return router.replace("/sign-in");
       if (!res.ok) return setStep("failed");
-      if (role === "coach") router.replace("/");
-      else setStep("invited");
+      if (role === "coach") {
+        // Load the new role before leaving, so `/` sends the user to the coach view.
+        await reload();
+        router.replace("/");
+      } else setStep("invited");
     } catch {
       setStep("failed");
     }

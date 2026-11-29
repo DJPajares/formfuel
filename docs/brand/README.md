@@ -1,8 +1,9 @@
 # FormFuel design system
 
 Dark-mode first, glanceable, one-thumb. This doc sets the tokens and rules; components come from
-shadcn/ui and are themed with these tokens in `apps/web`. Exact color values are set in the design
-system issue (#10) and must pass WCAG 2.2 AA contrast in both themes.
+shadcn/ui and are themed with these tokens in `apps/web`. The color values live in
+`apps/web/app/globals.css` (dark by default, light when the system asks for it), and
+`apps/web/lib/contrast.test.ts` fails `pnpm test` (and CI) if any text or control token drops below WCAG 2.2 AA.
 
 ## Principles
 

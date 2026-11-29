@@ -1,0 +1,168 @@
+"use client";
+
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { api } from "@/lib/api";
+import { getSupabase } from "@/lib/supabase/client";
+import { isAuthConfigured } from "@/lib/supabase/env";
+
+export interface Me {
+  displayName: string;
+  unitPreference: "kg" | "lb";
+  isCoach: boolean;
+  hasActiveCoach: boolean;
+}
+
+export type MeState =
+  | { kind: "notConfigured" }
+  | { kind: "loading" }
+  | { kind: "signedOut" }
+  | { kind: "failed" }
+  | { kind: "ready"; me: Me };
+
+interface MeContextValue {
+  state: MeState;
+  /** Loads the account again, for example after first run changes the user's roles. */
+  reload: () => Promise<void>;
+}
+
+const MeContext = createContext<MeContextValue | null>(null);
+
+/** Who is signed in, loaded once for the whole app and refreshed on sign-in and sign-out. */
+export function MeProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<MeState>(
+    isAuthConfigured ? { kind: "loading" } : { kind: "notConfigured" },
+  );
+
+  // Each load gets a number; only the latest may set state, so a slow older response can't
+  // overwrite a newer one.
+  const latest = useRef(0);
+
+  const reload = useCallback(async () => {
+    const id = ++latest.current;
+    const apply = (next: MeState | ((prev: MeState) => MeState)) => {
+      if (id === latest.current) setState(next);
+    };
+    // A failed load keeps what is already showing, or falls back to the account saved on this
+    // device, so going offline never replaces the page with an error (PRD §20.1).
+    const keepOrCached = (prev: MeState): MeState => {
+      if (prev.kind === "ready") return prev;
+      const cached = readCachedMe();
+      return cached ? { kind: "ready", me: cached } : { kind: "failed" };
+    };
+
+    const { data, error } = await getSupabase().auth.getSession();
+    if (!data.session) {
+      // No session and no error means signed out. An error here is usually a token refresh that
+      // failed for lack of network, which is not a sign-out.
+      if (error) return apply(keepOrCached);
+      clearCachedMe();
+      return apply({ kind: "signedOut" });
+    }
+    try {
+      const res = await api.me.$get();
+      if (res.status === 401) {
+        clearCachedMe();
+        return apply({ kind: "signedOut" });
+      }
+      if (!res.ok) return apply(keepOrCached);
+      const me: Me = await res.json();
+      cacheMe(me);
+      apply({ kind: "ready", me });
+    } catch {
+      apply(keepOrCached);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthConfigured) return;
+    // INITIAL_SESSION fires on subscribe, so this also does the first load. Supabase calls made
+    // inside this callback can deadlock, hence the setTimeout.
+    const { data } = getSupabase().auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") clearCachedMe();
+      if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT") {
+        setTimeout(() => void reload(), 0);
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [reload]);
+
+  const value = useMemo(() => ({ state, reload }), [state, reload]);
+  return <MeContext value={value}>{children}</MeContext>;
+}
+
+export function useMe(): MeContextValue {
+  const value = useContext(MeContext);
+  if (!value) throw new Error("useMe must be used inside <MeProvider>");
+  return value;
+}
+
+export type View = "client" | "coach";
+
+const VIEW_KEY = "formfuel:view";
+const ME_KEY = "formfuel:me";
+
+// The account summary is saved on this device so the app opens offline. It holds only what the
+// shell needs (name, units, roles) and is removed on sign-out.
+function readCachedMe(): Me | undefined {
+  try {
+    const raw = localStorage.getItem(ME_KEY);
+    return raw ? (JSON.parse(raw) as Me) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function cacheMe(me: Me): void {
+  try {
+    localStorage.setItem(ME_KEY, JSON.stringify(me));
+  } catch {
+    // Without storage the app just needs the network to open.
+  }
+}
+
+function clearCachedMe(): void {
+  try {
+    localStorage.removeItem(ME_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+/** Which views the user can open: coach with coach capability, client with an active coach. */
+export function viewsFor(me: Me): View[] {
+  return [
+    ...(me.isCoach ? (["coach"] as const) : []),
+    ...(me.hasActiveCoach ? (["client"] as const) : []),
+  ];
+}
+
+/** The view to open from `/`: the last one used on this device if still allowed, else the first. */
+export function homeViewFor(me: Me): View | undefined {
+  const views = viewsFor(me);
+  let last: string | null = null;
+  try {
+    last = localStorage.getItem(VIEW_KEY);
+  } catch {
+    // Storage can be blocked; fall back to the first view.
+  }
+  return views.find((view) => view === last) ?? views[0];
+}
+
+export function rememberView(view: View): void {
+  try {
+    localStorage.setItem(VIEW_KEY, view);
+  } catch {
+    // Not remembering the view is harmless.
+  }
+}
+
+export const VIEW_HOME: Record<View, string> = { client: "/today", coach: "/coach/clients" };

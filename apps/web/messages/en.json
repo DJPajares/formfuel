@@ -4,24 +4,17 @@
     "tagline": "Plans your clients can follow mid-set. Adherence you can trust."
   },
   "Home": {
-    "sharedCheck": "Shared package check: {stored} displays as <value>{display}</value>.",
     "signIn": "Sign in"
-  },
-  "ApiStatus": {
-    "label": "API: <status>{state, select, loading {checking…} ok {online (v{version})} other {unreachable}}</status>"
   },
   "Units": {
     "kcal": "{value, number, integer} kcal"
   },
   "Account": {
-    "loading": "Checking your account…",
     "notConfigured": "Sign-in isn't set up in this environment yet.",
     "signedInAs": "Signed in as {name}",
     "unnamed": "Signed in",
     "signOut": "Sign out",
     "signingOut": "Signing out…",
-    "loadFailed": "We couldn't load your account. Check your connection and try again.",
-    "retry": "Try again",
     "roleCoach": "Coach",
     "roleClient": "Client",
     "units": "Units: {unit, select, lb {pounds} other {kilograms}}",
@@ -62,5 +55,71 @@
     "back": "Back",
     "checking": "Checking your account…",
     "useAnother": "Use a different account"
+  },
+  "Nav": {
+    "skip": "Skip to content",
+    "clientLabel": "Client",
+    "coachLabel": "Coach",
+    "today": "Today",
+    "plan": "Plan",
+    "nutrition": "Nutrition",
+    "profile": "Profile",
+    "clients": "Clients",
+    "plans": "Plans",
+    "exercises": "Exercises",
+    "settings": "Settings",
+    "switchToCoach": "Coach view",
+    "switchToClient": "Client view"
+  },
+  "States": {
+    "loading": "Loading…",
+    "retry": "Try again",
+    "accountFailedTitle": "Couldn't load your account",
+    "accountFailed": "Check your connection and try again.",
+    "offlineTitle": "You're offline",
+    "offlineFirst": "Connect once to open FormFuel on this device. After that it opens without a connection."
+  },
+  "Sync": {
+    "synced": "All changes saved",
+    "pending": "Saving…",
+    "offline": "Offline. Saved on this device.",
+    "offlineShort": "Offline"
+  },
+  "Today": {
+    "title": "Today",
+    "emptyTitle": "No plan yet",
+    "emptyBody": "When your coach assigns a plan, your next workout shows here."
+  },
+  "PlanPage": {
+    "title": "Plan",
+    "emptyTitle": "No plan yet",
+    "emptyBody": "Your coach's plan and its days will show here."
+  },
+  "Nutrition": {
+    "title": "Nutrition",
+    "emptyTitle": "Nothing logged today",
+    "emptyBody": "Food logging and your daily targets will show here."
+  },
+  "Profile": {
+    "title": "Profile"
+  },
+  "Clients": {
+    "title": "Clients",
+    "emptyTitle": "No clients yet",
+    "emptyBody": "Invite a client and they show up here once they accept.",
+    "selectClient": "When you have clients, pick one to see their training here."
+  },
+  "CoachPlans": {
+    "title": "Plans",
+    "emptyTitle": "No plans yet",
+    "emptyBody": "Plans you build show here, ready to assign to clients."
+  },
+  "Exercises": {
+    "title": "Exercises",
+    "emptyTitle": "No exercises yet",
+    "emptyBody": "The exercise library and your custom exercises will show here."
+  },
+  "CoachSettings": {
+    "title": "Settings"
   }
 }
