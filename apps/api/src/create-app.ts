@@ -22,6 +22,27 @@ export function parseOrigins(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Builds the CORS origin check. An entry may hold one `*` that matches a single DNS label part
+ * (letters, digits, hyphens), for Vercel preview URLs such as
+ * `https://formfuel-web-*-djpajares-projects.vercel.app`.
+ */
+export function originMatcher(webOrigins: string[]): (origin: string) => string | null {
+  const exact = new Set(webOrigins.filter((o) => !o.includes("*")));
+  const patterns = webOrigins
+    .filter((o) => o.includes("*"))
+    .map((o) => {
+      const [head = "", tail = ""] = o.split("*", 2);
+      return new RegExp(`^${escapeRegExp(head)}[a-z0-9-]+${escapeRegExp(tail)}$`);
+    });
+  return (origin) =>
+    exact.has(origin) || patterns.some((pattern) => pattern.test(origin)) ? origin : null;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export function createApp({ webOrigins }: AppOptions) {
   const app = new OpenAPIHono({
     defaultHook: (result, c) => {
@@ -49,7 +70,7 @@ export function createApp({ webOrigins }: AppOptions) {
     );
   });
 
-  app.use("*", cors({ origin: webOrigins, maxAge: 600 }));
+  app.use("*", cors({ origin: originMatcher(webOrigins), maxAge: 600 }));
 
   app.notFound((c) => c.json(errorBody("not_found", "Not found."), 404));
 
