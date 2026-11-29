@@ -21,8 +21,8 @@ implementation.
 
 ## Get started
 
-> The monorepo and web app are in place. The API (#4) and database (#7) arrive with their
-> Foundation issues; until then `pnpm dev` starts only the web app, and the database steps don't apply yet.
+> The web app and API are in place. The database (#7) arrives with its Foundation issue; until
+> then the database steps don't apply.
 
 You need **Node.js 24 LTS**, **pnpm** (version pinned in `package.json` via `packageManager`;
 enable it with `corepack enable`), and a **Supabase** project (see the environment guide).

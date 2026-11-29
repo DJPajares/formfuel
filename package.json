@@ -18,7 +18,8 @@
   "lint-staged": {
     "*": "prettier --ignore-unknown --write",
     "apps/web/**/*.{ts,tsx,mjs}": "pnpm --filter @formfuel/web exec eslint --fix --no-warn-ignored",
-    "packages/shared/**/*.{ts,mjs}": "pnpm --filter @formfuel/shared exec eslint --fix --no-warn-ignored"
+    "packages/shared/**/*.{ts,mjs}": "pnpm --filter @formfuel/shared exec eslint --fix --no-warn-ignored",
+    "apps/api/**/*.{ts,mjs}": "pnpm --filter @formfuel/api exec eslint --fix --no-warn-ignored"
   },
   "devDependencies": {
     "@formfuel/config": "workspace:*",
