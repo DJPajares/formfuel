@@ -26,5 +26,9 @@ export default defineConfig({
   },
   datasource: {
     url: migrationUrl(process.env.DIRECT_URL),
+    // Only `prisma migrate dev` uses it. Local only (docker-compose.yml): Prisma wipes it.
+    ...(process.env.SHADOW_DATABASE_URL && {
+      shadowDatabaseUrl: migrationUrl(process.env.SHADOW_DATABASE_URL),
+    }),
   },
 });

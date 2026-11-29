@@ -1,12 +1,22 @@
 # Development
 
 > Available now: `dev` (web on 3000, API on 4000), `lint`, `typecheck`, `test`, `build`, `format`,
-> `format:check`, `db:migrate`, `db:seed`.
+> `format:check`, `db:up`, `db:down`, `db:migrate`, `db:seed`.
 
 ## Database setup
 
-1. Create or get access to the Supabase development project (see [environment.md](environment.md#supabase)).
-2. Fill `DATABASE_URL`, `DIRECT_URL` and the Supabase variables in `.env`.
+Local development uses its own PostgreSQL 17 in Docker, so local work never touches the shared
+Supabase `wProject` database. Sign-in still uses hosted Supabase Auth; only product data is local.
+
+1. Copy `.env.example` to `.env`. It already points `DATABASE_URL`, `DIRECT_URL` and
+   `SHADOW_DATABASE_URL` at the local container (port `54330`, so it can run next to other
+   projects' databases). Fill in the Supabase variables (see [environment.md](environment.md#supabase)).
+2. Start Postgres (needs Docker Desktop or another Docker engine):
+
+   ```bash
+   pnpm db:up
+   ```
+
 3. Apply migrations and generate the Prisma client:
 
    ```bash
@@ -24,6 +34,22 @@
 
    Keep `SEED_DEMO` off on the shared `wProject` database. The demo users have no sign-in of their
    own, so they're only useful with a local database.
+
+5. Stop Postgres with `pnpm db:down`. Data stays in the `formfuel-postgres-data` volume. To start
+   over, run `docker compose down -v` (this deletes all local data).
+
+Your first sign-in on the local app creates your FormFuel account in the local database, separate
+from your account on the deployed app.
+
+**Migrating the hosted database:** to apply migrations to `wProject`, run `pnpm db:migrate` with
+that project's `DIRECT_URL` (Supabase > Connect, session or direct string, port 5432) set in your
+shell, which wins over `.env`:
+
+```bash
+DIRECT_URL="postgresql://..." pnpm db:migrate
+```
+
+Do this after merging any PR that adds a migration. Deploys don't run migrations.
 
 Exercise images are muscle maps drawn from each exercise's muscles. After changing an exercise's
 muscles or the colours in `packages/db/prisma/seed/muscle-map.ts`, redraw them with

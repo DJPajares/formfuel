@@ -11,6 +11,8 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose stop postgres",
     "db:migrate": "pnpm --filter @formfuel/db migrate",
     "db:seed": "pnpm --filter @formfuel/db seed",
     "format": "prettier --write .",
