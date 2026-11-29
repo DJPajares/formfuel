@@ -1,10 +1,11 @@
 // Test helpers: a local signing key standing in for Supabase's, and an in-memory store.
-import { uuidv7 } from "@formfuel/shared";
+import { type DayType, type NutritionMacros, resolveNutritionDay, uuidv7 } from "@formfuel/shared";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createTokenVerifier } from "./auth/verify-token";
 import {
   definedFields,
   type ExerciseRecord,
+  type NutritionTargetRecord,
   type PlanDetailRecord,
   type Store,
   type UserRecord,
@@ -63,10 +64,22 @@ interface StoredPlan {
   detail: PlanDetailRecord;
 }
 
-export function memoryStore(links: Link[] = [], initialExercises: MemoryExercise[] = []) {
+export interface MemorySession {
+  clientId: string;
+  localDate: string;
+  deletedAt?: string | null | undefined;
+}
+
+export function memoryStore(
+  links: Link[] = [],
+  initialExercises: MemoryExercise[] = [],
+  initialSessions: MemorySession[] = [],
+) {
   const users = new Map<string, UserRecord>();
   const exercises = new Map<string, MemoryExercise>(initialExercises.map((e) => [e.id, e]));
   const plans = new Map<string, StoredPlan>();
+  const sessions: MemorySession[] = [...initialSessions];
+  const nutritionTargets = new Map<string, NutritionTargetRecord[]>();
 
   const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord =>
     rest;
@@ -252,8 +265,60 @@ export function memoryStore(links: Link[] = [], initialExercises: MemoryExercise
       plans.delete(planId);
       return true;
     },
+    async listActiveClients(coachId) {
+      return links
+        .filter((l) => l.coachId === coachId && l.status === "active")
+        .map((l) => users.get(l.clientId))
+        .filter((u): u is UserRecord => u !== undefined)
+        .toSorted((a, b) => a.displayName.localeCompare(b.displayName))
+        .map(({ id, displayName, unitPreference }) => ({ id, displayName, unitPreference }));
+    },
+    async getNutritionTargets(clientId, localDate) {
+      const clientTargets = nutritionTargets.get(clientId) ?? [];
+      const hasWorkout = sessions.some(
+        (s) => s.clientId === clientId && s.localDate === localDate && !s.deletedAt,
+      );
+      const resolved = resolveNutritionDay({
+        localDate,
+        sessionDates: hasWorkout ? [localDate] : [],
+        targets: clientTargets,
+      });
+      return {
+        date: localDate,
+        hasWorkout,
+        dayType: resolved.dayType,
+        training: resolved.trainingTarget,
+        rest: resolved.restTarget,
+        activeTarget: resolved.activeTarget,
+      };
+    },
+    async setNutritionTargets(clientId, _setById, input) {
+      const list = [...(nutritionTargets.get(clientId) ?? [])];
+      const entries: { dayType: DayType; macros: NutritionMacros }[] = [];
+      if (input.training) entries.push({ dayType: "training", macros: input.training });
+      if (input.rest) entries.push({ dayType: "rest", macros: input.rest });
+
+      for (const { dayType, macros } of entries) {
+        const idx = list.findIndex(
+          (t) => t.dayType === dayType && t.effectiveFrom === input.effectiveFrom,
+        );
+        const record: NutritionTargetRecord = {
+          id: idx >= 0 ? list[idx]!.id : uuidv7(),
+          dayType,
+          effectiveFrom: input.effectiveFrom,
+          kcal: macros.kcal,
+          proteinG: Math.round(macros.proteinG * 10) / 10,
+          carbsG: Math.round(macros.carbsG * 10) / 10,
+          fatG: Math.round(macros.fatG * 10) / 10,
+        };
+        if (idx >= 0) list[idx] = record;
+        else list.push(record);
+      }
+      nutritionTargets.set(clientId, list);
+      return store.getNutritionTargets(clientId, input.effectiveFrom);
+    },
   };
-  return { store, users, links, invites, exercises, plans };
+  return { store, users, links, invites, exercises, plans, sessions, nutritionTargets };
 }
 
 export const COACH_A = "0193a8f0-0000-7000-8000-00000000000a";

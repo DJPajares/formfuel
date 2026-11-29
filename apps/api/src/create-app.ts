@@ -4,7 +4,7 @@ import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
 import packageJson from "../package.json" with { type: "json" };
-import { requireActiveCoachOf, requireCoach } from "./auth/access";
+import { requireActiveCoachOf, requireClientAccess, requireCoach } from "./auth/access";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
 import { inviteExpiresAt, isInviteOpen } from "@formfuel/shared";
@@ -17,8 +17,13 @@ import {
   endClientRoute,
   endMyCoachRoute,
   getMyCoachRoute,
-  listClientsRoute,
+  listCoachClientsRoute,
 } from "./routes/relationships";
+import {
+  getNutritionTargetsRoute,
+  listClientsRoute,
+  setNutritionTargetsRoute,
+} from "./routes/nutrition";
 import {
   createPlanRoute,
   deletePlanRoute,
@@ -140,6 +145,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   app.use("/coach/clients/*", signedIn);
   app.use("/exercises", signedIn);
   app.use("/plans/*", signedIn);
+  app.use("/clients/*", signedIn);
   const { store } = auth;
   const inviteGone = errorBody(
     "invite_unavailable",
@@ -200,7 +206,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       }
       return c.json({ coachName: invite.coachName }, 200);
     })
-    .openapi(listClientsRoute, async (c) => {
+    .openapi(listCoachClientsRoute, async (c) => {
       const user = c.get("user");
       if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have clients."), 403);
       const clients = await store.listClients(user.id);
@@ -268,6 +274,27 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const deleted = await auth.store.deletePlan(user.id, id);
       if (!deleted) return c.json(errorBody("not_found", "Plan not found."), 404);
       return c.body(null, 204);
+    })
+    .openapi(listClientsRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const clients = await auth.store.listActiveClients(user.id);
+      return c.json({ clients }, 200);
+    })
+    .openapi(getNutritionTargetsRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId } = c.req.valid("param");
+      const { date } = c.req.valid("query");
+      await requireClientAccess(auth.store, user, clientId);
+      const targets = await auth.store.getNutritionTargets(clientId, date);
+      return c.json(targets, 200);
+    })
+    .openapi(setNutritionTargetsRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId } = c.req.valid("param");
+      await requireActiveCoachOf(auth.store, user, clientId);
+      const targets = await auth.store.setNutritionTargets(clientId, user.id, c.req.valid("json"));
+      return c.json(targets, 200);
     });
 }
 

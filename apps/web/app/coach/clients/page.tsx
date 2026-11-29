@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("title") };
 }
 
-// Client detail (#21) builds on the detail pane; for now it shows who the client is and lets
+// Client detail (#21) builds on the detail pane; for now it holds nutrition targets and lets
 // the coach end coaching.
 export default async function ClientsPage() {
   const t = await getTranslations("Clients");

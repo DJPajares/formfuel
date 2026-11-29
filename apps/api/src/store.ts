@@ -1,5 +1,10 @@
 import { Prisma, type PrismaClient } from "@formfuel/db";
-import type { SetType } from "@formfuel/shared";
+import {
+  type DayType,
+  type NutritionMacros,
+  resolveNutritionDay,
+  type SetType,
+} from "@formfuel/shared";
 
 /** The user fields the API returns and authorizes with. */
 export interface UserRecord {
@@ -124,6 +129,33 @@ export interface PlanSaveInput {
   }[];
 }
 
+export interface ClientSummaryRecord {
+  id: string;
+  displayName: string;
+  unitPreference: "kg" | "lb";
+}
+
+export interface NutritionTargetRecord extends NutritionMacros {
+  id: string;
+  dayType: DayType;
+  effectiveFrom: string;
+}
+
+export interface NutritionTargetsDayRecord {
+  date: string;
+  hasWorkout: boolean;
+  dayType: DayType;
+  training: NutritionTargetRecord | null;
+  rest: NutritionTargetRecord | null;
+  activeTarget: NutritionTargetRecord | null;
+}
+
+export interface NutritionTargetsSetInput {
+  effectiveFrom: string;
+  training?: NutritionMacros | null | undefined;
+  rest?: NutritionMacros | null | undefined;
+}
+
 export type SavePlanResult =
   { kind: "saved"; plan: PlanDetailRecord } | { kind: "notFound" } | { kind: "invalidExercise" };
 
@@ -170,6 +202,16 @@ export interface Store {
   createPlan(coachId: string, input: PlanCreateInput): Promise<PlanDetailRecord>;
   savePlan(coachId: string, planId: string, input: PlanSaveInput): Promise<SavePlanResult>;
   deletePlan(coachId: string, planId: string): Promise<boolean>;
+  /** Lists active clients of `coachId`. */
+  listActiveClients(coachId: string): Promise<ClientSummaryRecord[]>;
+  /** Returns effective training/rest targets and workout-based day type for `localDate`. */
+  getNutritionTargets(clientId: string, localDate: string): Promise<NutritionTargetsDayRecord>;
+  /** Upserts training and/or rest targets for `effectiveFrom` and returns the resolved day. */
+  setNutritionTargets(
+    clientId: string,
+    setById: string,
+    input: NutritionTargetsSetInput,
+  ): Promise<NutritionTargetsDayRecord>;
 }
 
 /** Drops keys whose value is undefined, so an update only sets the fields it was given. */
@@ -255,6 +297,18 @@ function toPlanDetail(plan: PrismaPlanDetail): PlanDetailRecord {
 function normalizeDescription(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
+}
+
+function toUtcDate(localDate: string): Date {
+  return new Date(`${localDate}T00:00:00.000Z`);
+}
+
+function fromUtcDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function roundMacro(value: number): number {
+  return Math.round(value * 10) / 10;
 }
 
 export function prismaStore(getDb: () => PrismaClient): Store {
@@ -467,6 +521,104 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         where: { id: planId, ownerId: coachId, isTemplate: false },
       });
       return deleted.count > 0;
+    },
+
+    async listActiveClients(coachId) {
+      const links = await getDb().coachClient.findMany({
+        where: { coachId, status: "active" },
+        orderBy: { client: { displayName: "asc" } },
+        select: {
+          client: {
+            select: { id: true, displayName: true, unitPreference: true },
+          },
+        },
+      });
+      return links.map((link) => link.client);
+    },
+
+    async getNutritionTargets(clientId, localDate) {
+      const db = getDb();
+      const dateObj = toUtcDate(localDate);
+      const [targets, session] = await Promise.all([
+        db.nutritionTarget.findMany({
+          where: { clientId, effectiveFrom: { lte: dateObj } },
+          select: {
+            id: true,
+            dayType: true,
+            kcal: true,
+            proteinG: true,
+            carbsG: true,
+            fatG: true,
+            effectiveFrom: true,
+          },
+        }),
+        db.workoutSession.findFirst({
+          where: { clientId, localDate: dateObj, deletedAt: null },
+          select: { id: true },
+        }),
+      ]);
+
+      const mapped: NutritionTargetRecord[] = targets.map((t) => ({
+        id: t.id,
+        dayType: t.dayType,
+        kcal: t.kcal,
+        proteinG: Number(t.proteinG),
+        carbsG: Number(t.carbsG),
+        fatG: Number(t.fatG),
+        effectiveFrom: fromUtcDate(t.effectiveFrom),
+      }));
+      const hasWorkout = session !== null;
+      const resolved = resolveNutritionDay({
+        localDate,
+        sessionDates: hasWorkout ? [localDate] : [],
+        targets: mapped,
+      });
+      return {
+        date: localDate,
+        hasWorkout,
+        dayType: resolved.dayType,
+        training: resolved.trainingTarget,
+        rest: resolved.restTarget,
+        activeTarget: resolved.activeTarget,
+      };
+    },
+
+    async setNutritionTargets(clientId, setById, input) {
+      const db = getDb();
+      const dateObj = toUtcDate(input.effectiveFrom);
+      const entries: { dayType: DayType; macros: NutritionMacros }[] = [];
+      if (input.training) entries.push({ dayType: "training", macros: input.training });
+      if (input.rest) entries.push({ dayType: "rest", macros: input.rest });
+
+      await db.$transaction(async (tx) => {
+        for (const { dayType, macros } of entries) {
+          const data = {
+            setById,
+            kcal: macros.kcal,
+            proteinG: roundMacro(macros.proteinG),
+            carbsG: roundMacro(macros.carbsG),
+            fatG: roundMacro(macros.fatG),
+          };
+          await tx.nutritionTarget.upsert({
+            where: {
+              clientId_dayType_effectiveFrom: {
+                clientId,
+                dayType,
+                effectiveFrom: dateObj,
+              },
+            },
+            create: {
+              clientId,
+              dayType,
+              effectiveFrom: dateObj,
+              ...data,
+            },
+            update: data,
+          });
+        }
+      });
+
+      return this.getNutritionTargets(clientId, input.effectiveFrom);
     },
   };
 }

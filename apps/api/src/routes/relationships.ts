@@ -15,7 +15,7 @@ export const CoachSummarySchema = z
   .object({ coachId: z.uuid(), name: z.string(), since: z.iso.datetime() })
   .openapi("CoachSummary");
 
-export const listClientsRoute = createRoute({
+export const listCoachClientsRoute = createRoute({
   method: "get",
   path: "/coach/clients",
   tags: ["Relationships"],

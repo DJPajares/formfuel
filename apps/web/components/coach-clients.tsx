@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { InviteClient } from "@/components/invite-client";
 import { DetailHeader, ListDetail } from "@/components/list-detail";
+import { NutritionTargetForm } from "@/components/nutrition-target-form";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -36,7 +37,8 @@ async function fetchClients(): Promise<Load> {
   }
 }
 
-/** The coach's clients: invite by link, the active list, and a detail pane to end coaching. */
+/** The coach's clients: invite by link, the active list, and a detail pane with nutrition
+ * targets and ending coaching. */
 export function CoachClients() {
   const t = useTranslations("Clients");
   const format = useFormatter();
@@ -200,6 +202,8 @@ function ClientDetail({
         <DetailHeader title={name} backHref={CLIENTS_PATH} backLabel={t("back")} />
         <p className="text-muted-foreground text-base md:pl-0 md:text-sm">{since}</p>
       </div>
+
+      <NutritionTargetForm clientId={clientId} />
 
       {step === "failed" && <ErrorNotice>{t("endFailed")}</ErrorNotice>}
 
