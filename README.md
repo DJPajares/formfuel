@@ -66,7 +66,7 @@ Rules for every agent live in [AGENTS.md](AGENTS.md), and skills live in [.agent
 | Claude Code | `CLAUDE.md` imports `AGENTS.md`; skills through the `.claude/skills` symlink; subagents in `.claude/agents/`; permissions in `.claude/settings.json` |
 | Antigravity | Reads `AGENTS.md` and `.agents/skills/` natively; custom agents in `.agents/agents/` |
 
-Start any task with "start the next task" or an issue number, for example "start #4".
+Start any task with "start the next task" or an issue number, for example "start #3".
 
 On Windows, enable symlinks in Git (`git config core.symlinks true`, with Developer Mode on), or
 `.claude/skills` checks out as a plain text file.

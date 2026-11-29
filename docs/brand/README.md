@@ -2,7 +2,7 @@
 
 Dark-mode first, glanceable, one-thumb. This doc sets the tokens and rules; components come from
 shadcn/ui and are themed with these tokens in `apps/web`. Exact color values are set in the design
-system issue (#8) and must pass WCAG 2.2 AA contrast in both themes.
+system issue (#10) and must pass WCAG 2.2 AA contrast in both themes.
 
 ## Principles
 

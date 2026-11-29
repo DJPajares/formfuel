@@ -1,7 +1,7 @@
 # Development
 
-> The scripts below are planned and land with the Foundation issues (#1 monorepo scaffold, #2 API
-> scaffold, #5 database). "Every documented command works" is an acceptance criterion of those issues.
+> The scripts below are planned and land with the Foundation issues (#3 monorepo scaffold, #4 API
+> scaffold, #7 database). "Every documented command works" is an acceptance criterion of those issues.
 
 ## Database setup
 

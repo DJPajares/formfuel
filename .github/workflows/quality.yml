@@ -22,7 +22,7 @@ jobs:
           test -L .claude/skills
           test "$(readlink .claude/skills)" = "../.agents/skills"
 
-      # The Node steps run once the monorepo scaffold (issue #1) adds a lockfile.
+      # The Node steps run once the monorepo scaffold (issue #3) adds a lockfile.
       - uses: pnpm/action-setup@v6
         if: hashFiles('pnpm-lock.yaml') != ''
       - uses: actions/setup-node@v6
