@@ -1,8 +1,7 @@
 # Development
 
-> Available now: `dev` (web only), `lint`, `typecheck`, `test`, `build`, `format`, `format:check`.
-> Still planned: the API on port 4000 (#4) and the `db:*` scripts (#7). "Every documented command
-> works" is an acceptance criterion of those issues.
+> Available now: `dev` (web on 3000, API on 4000), `lint`, `typecheck`, `test`, `build`, `format`,
+> `format:check`. Still planned: the `db:*` scripts (#7).
 
 ## Database setup
 
