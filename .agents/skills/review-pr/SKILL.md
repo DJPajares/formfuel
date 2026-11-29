@@ -92,8 +92,12 @@ Write the review in this shape:
 
 Leave out empty sections. If there is nothing to report, say so in one line under the verdict.
 
-Post it as one PR review with event `COMMENT` (never `APPROVE` or `REQUEST_CHANGES`: the agent
-acts as the owner's account, and the owner's merge is the human gate), ending with the footer:
+On GitHub, the `Claude review` job in `.github/workflows/quality.yml` runs this skill on every
+same-repo, non-draft PR after `Quality gates` passes, and posts the verdict as a real review from
+`github-actions[bot]`: **Approve** or **Request changes**. It never merges; the owner does.
+
+Locally, the agent acts as the owner's account and GitHub blocks approving your own PR, so post
+the report as one review with event `COMMENT`, ending with the footer:
 
 ```bash
 gh api repos/DJPajares/formfuel/pulls/<n>/reviews -f event=COMMENT -F body=@review.md

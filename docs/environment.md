@@ -58,3 +58,13 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
 | --------------------- | ----------------------- | ---------------------------------------------------------- |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:4000` | The `formfuel-api` deployment URL                          |
 | `WEB_ORIGIN`          | `http://localhost:3000` | The `formfuel-web` deployment URL (comma-separate several) |
+
+## GitHub
+
+| Setting                                                    | Where                                                    | Used by                 |
+| ---------------------------------------------------------- | -------------------------------------------------------- | ----------------------- |
+| `ANTHROPIC_API_KEY` secret                                 | Repo Settings > Secrets and variables > Actions          | `Claude review` CI job  |
+| "Allow GitHub Actions to create and approve pull requests" | Repo Settings > Actions > General > Workflow permissions | `Claude review` approve |
+
+The [Claude GitHub App](https://github.com/apps/claude) must be installed on the repository. Each
+review run is billed to the Anthropic API key. Set a spend limit in the Anthropic Console.
