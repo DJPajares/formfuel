@@ -38,6 +38,8 @@ Source of truth is `PRD.md`; this skill links to it rather than copying it.
 - A session started but not finished: counts toward the weekly target only once completed; still a training day for nutrition.
 - Dates: a session belongs to the local date on the client's device when it started, even if it
   crosses midnight. FormFuel stores no time zone; never convert dates between zones.
+- Times: timestamps are stored in UTC (`timestamptz`); the client's and coach's devices convert
+  them to local time for display. The server never converts.
 - A client changes unit preference: history re-renders, stored values never change.
 - Nutrition: macros may not add up exactly to kcal; never "correct" user input.
 

@@ -306,7 +306,9 @@ No feature is phone-only or desktop-only.
 - **Rotation:** Next up is the day after the most recently completed day in plan order, wrapping
   to the first. A client may start any other day instead; Next up then follows that completion.
 - The week runs Monday to Sunday by the client's own calendar dates: each session keeps the date
-  on the client's device when it started, and FormFuel stores no time zone. Missing a day changes
+  on the client's device when it started, and FormFuel stores no time zone. Time logs
+  (started, completed, logged-at) are stored in UTC, and each viewer's device converts them to its
+  own local time for display. Missing a day changes
   nothing except the weekly count.
 - **Estimated duration** = for each set, 40 s (working or drop) or 30 s (warm-up), plus its rest
   (after a superset group, the rest applies once per round), plus 60 s per exercise for setup,
