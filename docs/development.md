@@ -35,7 +35,7 @@ Supabase `wProject` database. Sign-in still uses hosted Supabase Auth; only prod
    Keep `SEED_DEMO` off on the shared `wProject` database. The demo users have no sign-in of their
    own, so they're only useful with a local database.
 
-5. Stop Postgres with `pnpm db:down`. Data stays in the `formfuel-postgres-data` volume. To start
+5. Stop Postgres with `pnpm db:down`. Data stays in the Compose volume (`formfuel-local_formfuel-postgres-data`). To start
    over, run `docker compose down -v` (this deletes all local data).
 
 Your first sign-in on the local app creates your FormFuel account in the local database, separate
