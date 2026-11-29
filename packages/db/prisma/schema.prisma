@@ -1,0 +1,366 @@
+// FormFuel data model (PRD §5). Read and written only by apps/api.
+//
+// Conventions:
+// - Ids are UUIDs. Server-created rows default to UUIDv7. Rows created offline on the client
+//   (WorkoutSession, LoggedSet, Note, FoodEntry) have no default: the client sends a UUIDv7 and
+//   the API upserts by id, so replaying a sync never duplicates data (PRD §20.1).
+// - Offline rows carry the client's updatedAt (last write wins) and a soft-delete deletedAt.
+// - Loads are kilograms (PRD §5). Display converts to the user's unit.
+// - Logged history never references plan rows that can be edited or deleted: a LoggedSet copies
+//   the prescribed targets, and sessions keep only nullable links to the plan (PRD §5 invariants).
+// - Partial unique indexes enforce one active coach and one active assignment per client.
+//   Row-level security is enabled in a SQL migration.
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  moduleFormat    = "esm"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UnitPreference {
+  kg
+  lb
+}
+
+enum CoachClientStatus {
+  invited
+  active
+  ended
+}
+
+enum SetType {
+  warmup
+  working
+  drop
+}
+
+enum NoteSubject {
+  planDay
+  planExercise
+  session
+  loggedExercise
+}
+
+enum NoteKind {
+  note
+  pain
+  substitution
+  checkIn
+}
+
+enum DayType {
+  training
+  rest
+}
+
+/// One account per person. `id` is the Supabase Auth user id; identity (email, provider) stays
+/// in Supabase and is not copied here.
+model User {
+  id             String         @id @db.Uuid
+  displayName    String
+  unitPreference UnitPreference @default(kg)
+  timezone       String
+  locale         String         @default("en")
+  isCoach        Boolean        @default(false)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  coachLinks         CoachClient[]     @relation("CoachLinks")
+  clientLinks        CoachClient[]     @relation("ClientLinks")
+  invitesSent        Invite[]          @relation("InvitesSent")
+  invitesAccepted    Invite[]          @relation("InvitesAccepted")
+  exercises          Exercise[]
+  plans              Plan[]
+  assignments        Assignment[]
+  sessions           WorkoutSession[]
+  notes              Note[]
+  nutritionTargets   NutritionTarget[] @relation("TargetClient")
+  nutritionTargetSet NutritionTarget[] @relation("TargetSetBy")
+  foodEntries        FoodEntry[]
+  favoriteMeals      FavoriteMeal[]
+}
+
+/// A client has at most one active coach. Ending a relationship
+/// keeps the client's logs; the coach loses access.
+model CoachClient {
+  id        String            @id @default(uuid(7)) @db.Uuid
+  coachId   String            @db.Uuid
+  clientId  String            @db.Uuid
+  status    CoachClientStatus @default(invited)
+  createdAt DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime          @updatedAt @db.Timestamptz(3)
+  endedAt   DateTime?         @db.Timestamptz(3)
+
+  coach  User @relation("CoachLinks", fields: [coachId], references: [id], onDelete: Cascade)
+  client User @relation("ClientLinks", fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId], where: raw("status = 'active'"), map: "CoachClient_one_active_coach_per_client")
+  @@index([coachId, status])
+  @@index([clientId, status])
+}
+
+/// Single use, expires 14 days after creation. Only a SHA-256 hash of the token is stored, so a
+/// database leak doesn't leak usable invite links.
+model Invite {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  tokenHash        String    @unique
+  coachId          String    @db.Uuid
+  expiresAt        DateTime  @db.Timestamptz(3)
+  acceptedByUserId String?   @db.Uuid
+  acceptedAt       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+
+  coach      User  @relation("InvitesSent", fields: [coachId], references: [id], onDelete: Cascade)
+  acceptedBy User? @relation("InvitesAccepted", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([coachId])
+}
+
+/// `ownerCoachId` null = global library. Exercises with logged history can't be deleted.
+model Exercise {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  name             String
+  primaryMuscles   String[]
+  secondaryMuscles String[]
+  equipment        String
+  imagePath        String?
+  videoUrl         String?
+  defaultCues      String[]
+  ownerCoachId     String?  @db.Uuid
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+
+  ownerCoach    User?          @relation(fields: [ownerCoachId], references: [id], onDelete: Cascade)
+  planExercises PlanExercise[]
+  loggedSets    LoggedSet[]    @relation("Performed")
+  swappedFrom   LoggedSet[]    @relation("SwappedFrom")
+
+  @@index([ownerCoachId])
+}
+
+/// A template is copied, not shared, on assignment: the copy is a separate Plan.
+model Plan {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  ownerId      String   @db.Uuid
+  title        String
+  description  String?
+  isTemplate   Boolean  @default(false)
+  weeklyTarget Int?     @db.SmallInt
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  days        PlanDay[]
+  assignments Assignment[]
+
+  @@index([ownerId, isTemplate])
+}
+
+/// Muscle tags derive from the day's exercises unless overridden.
+model PlanDay {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  planId             String   @db.Uuid
+  position           Int      @db.SmallInt
+  title              String
+  description        String?
+  muscleTagsOverride String[]
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+
+  plan      Plan             @relation(fields: [planId], references: [id], onDelete: Cascade)
+  exercises PlanExercise[]
+  sessions  WorkoutSession[]
+
+  @@unique([planId, position])
+}
+
+/// The same `supersetGroup` within a day = a superset.
+model PlanExercise {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  planDayId     String   @db.Uuid
+  position      Int      @db.SmallInt
+  exerciseId    String   @db.Uuid
+  supersetGroup Int?     @db.SmallInt
+  restSeconds   Int      @db.SmallInt
+  cues          String[]
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  planDay  PlanDay   @relation(fields: [planDayId], references: [id], onDelete: Cascade)
+  exercise Exercise  @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  sets     PlanSet[]
+
+  @@unique([planDayId, position])
+  @@index([exerciseId])
+}
+
+model PlanSet {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  planExerciseId String   @db.Uuid
+  position       Int      @db.SmallInt
+  setType        SetType  @default(working)
+  repMin         Int      @db.SmallInt
+  repMax         Int      @db.SmallInt
+  targetLoadKg   Decimal? @db.Decimal(7, 3)
+  targetRir      Int?     @db.SmallInt
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  planExercise PlanExercise @relation(fields: [planExerciseId], references: [id], onDelete: Cascade)
+
+  @@unique([planExerciseId, position])
+}
+
+/// One active assignment per client (endedAt null).
+model Assignment {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  planId    String    @db.Uuid
+  clientId  String    @db.Uuid
+  startedAt DateTime  @default(now()) @db.Timestamptz(3)
+  endedAt   DateTime? @db.Timestamptz(3)
+
+  plan     Plan             @relation(fields: [planId], references: [id], onDelete: Cascade)
+  client   User             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  sessions WorkoutSession[]
+
+  @@unique([clientId], where: raw("\"endedAt\" IS NULL"), map: "Assignment_one_active_per_client")
+  @@index([clientId])
+  @@index([planId])
+}
+
+/// Client-generated id. Links to the assignment and day are nullable and cleared if the plan is
+/// deleted, so history survives. Readiness (energy, soreness 1-5) is sensitive health-adjacent
+/// data (PRD §20.3): never in URLs, logs or analytics.
+model WorkoutSession {
+  id                String    @id @db.Uuid
+  clientId          String    @db.Uuid
+  assignmentId      String?   @db.Uuid
+  planDayId         String?   @db.Uuid
+  planDayTitle      String?
+  startedAt         DateTime  @db.Timestamptz(3)
+  completedAt       DateTime? @db.Timestamptz(3)
+  readinessEnergy   Int?      @db.SmallInt
+  readinessSoreness Int?      @db.SmallInt
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @db.Timestamptz(3)
+  deletedAt         DateTime? @db.Timestamptz(3)
+
+  client     User        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  assignment Assignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  planDay    PlanDay?    @relation(fields: [planDayId], references: [id], onDelete: SetNull)
+  sets       LoggedSet[]
+
+  @@index([clientId, startedAt])
+  @@index([assignmentId])
+  @@index([planDayId])
+}
+
+/// Client-generated id. Records what was done, with the prescribed targets copied in; it never
+/// references PlanSet or PlanExercise, so plan edits and deletes can't change it.
+model LoggedSet {
+  id                    String    @id @db.Uuid
+  sessionId             String    @db.Uuid
+  exerciseId            String    @db.Uuid
+  swappedFromExerciseId String?   @db.Uuid
+  exercisePosition      Int       @db.SmallInt
+  position              Int       @db.SmallInt
+  setType               SetType
+  reps                  Int       @db.SmallInt
+  loadKg                Decimal   @db.Decimal(7, 3)
+  prescribedRepMin      Int?      @db.SmallInt
+  prescribedRepMax      Int?      @db.SmallInt
+  prescribedLoadKg      Decimal?  @db.Decimal(7, 3)
+  prescribedRir         Int?      @db.SmallInt
+  completedAt           DateTime  @db.Timestamptz(3)
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @db.Timestamptz(3)
+  deletedAt             DateTime? @db.Timestamptz(3)
+
+  session     WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exercise    Exercise       @relation("Performed", fields: [exerciseId], references: [id], onDelete: Restrict)
+  swappedFrom Exercise?      @relation("SwappedFrom", fields: [swappedFromExerciseId], references: [id], onDelete: Restrict)
+
+  @@index([sessionId])
+  @@index([exerciseId, completedAt])
+}
+
+/// Client-generated id (notes and pain flags can be added offline). `subjectId` points at a
+/// PlanDay, PlanExercise, WorkoutSession or LoggedSet group, by `subject`. Pain notes are
+/// sensitive health-adjacent data (PRD §20.3).
+model Note {
+  id             String      @id @db.Uuid
+  authorId       String      @db.Uuid
+  subject        NoteSubject
+  subjectId      String      @db.Uuid
+  kind           NoteKind    @default(note)
+  body           String
+  acknowledgedAt DateTime?   @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @db.Timestamptz(3)
+  deletedAt      DateTime?   @db.Timestamptz(3)
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([subject, subjectId])
+  @@index([authorId])
+}
+
+/// Set by the coach (or a solo user, who is their own coach). The row with the latest
+/// effectiveFrom on or before a date applies.
+model NutritionTarget {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  clientId      String   @db.Uuid
+  setById       String   @db.Uuid
+  dayType       DayType
+  kcal          Int
+  proteinG      Decimal  @db.Decimal(6, 1)
+  carbsG        Decimal  @db.Decimal(6, 1)
+  fatG          Decimal  @db.Decimal(6, 1)
+  effectiveFrom DateTime @db.Date
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  client User @relation("TargetClient", fields: [clientId], references: [id], onDelete: Cascade)
+  setBy  User @relation("TargetSetBy", fields: [setById], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, dayType, effectiveFrom])
+}
+
+/// Client-generated id. `localDate` is the date in the client's timezone.
+model FoodEntry {
+  id        String    @id @db.Uuid
+  clientId  String    @db.Uuid
+  localDate DateTime  @db.Date
+  name      String?
+  kcal      Int
+  proteinG  Decimal   @db.Decimal(6, 1)
+  carbsG    Decimal   @db.Decimal(6, 1)
+  fatG      Decimal   @db.Decimal(6, 1)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @db.Timestamptz(3)
+  deletedAt DateTime? @db.Timestamptz(3)
+
+  client User @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, localDate])
+}
+
+model FavoriteMeal {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  clientId  String   @db.Uuid
+  name      String
+  kcal      Int
+  proteinG  Decimal  @db.Decimal(6, 1)
+  carbsG    Decimal  @db.Decimal(6, 1)
+  fatG      Decimal  @db.Decimal(6, 1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  client User @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}

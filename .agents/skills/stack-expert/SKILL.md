@@ -100,6 +100,10 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - One `PrismaClient` per process (a module-level singleton). On serverless, keep the pool small.
 - Never edit an applied migration. Add a new one with `prisma migrate dev --name <name>`, and
   review the generated SQL for destructive steps before you commit it.
+- Partial unique indexes use the `partialIndexes` preview: `@@unique([col], where: raw("..."), map: "...")`.
+- Every migration that creates a table also runs `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` with no
+  policies (PRD §3.6). Check with `select tablename from pg_tables where schemaname = 'public' and not rowsecurity`.
+- The generated client lives in `packages/db/src/generated` (git-ignored); `build` and `typecheck` regenerate it.
 - Each multi-row write that must be all-or-nothing goes in `$transaction`. Idempotent sync writes
   use `upsert` keyed by the client UUIDv7.
 - Select only the fields the response needs. Watch for N+1 queries in loops. Use `include` or a

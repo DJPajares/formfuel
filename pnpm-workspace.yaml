@@ -5,6 +5,8 @@ packages:
 allowBuilds:
   sharp: false
   esbuild: true
+  "@prisma/engines": true
+  prisma: true
   "@swc/core": false
 
 minimumReleaseAgeExclude:

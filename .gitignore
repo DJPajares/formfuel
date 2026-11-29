@@ -33,3 +33,4 @@ pnpm-debug.log*
 
 # local Claude Code settings (shared settings stay in .claude/settings.json)
 .claude/settings.local.json
+packages/db/src/generated/
