@@ -493,7 +493,10 @@ export function PlanBuilder({ planId }: { planId: string }) {
             value={draft.weeklyTarget}
             onValueChange={(weeklyTarget) => mutateDraft((prev) => ({ ...prev, weeklyTarget }))}
           >
-            <SelectTrigger id="plan-weekly-target" className="w-full lg:h-10">
+            <SelectTrigger
+              id="plan-weekly-target"
+              className="data-placeholder:text-foreground w-full lg:h-10"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

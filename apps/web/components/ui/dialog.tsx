@@ -56,7 +56,6 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
         {closeLabel && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
@@ -72,6 +71,7 @@ function DialogContent({
             <span className="sr-only">{closeLabel}</span>
           </DialogPrimitive.Close>
         )}
+        {children}
       </DialogPrimitive.Popup>
     </DialogPortal>
   );

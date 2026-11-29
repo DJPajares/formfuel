@@ -59,7 +59,6 @@ function SheetContent({
         )}
         {...props}
       >
-        {children}
         {closeLabel && (
           <SheetPrimitive.Close
             data-slot="sheet-close"
@@ -75,6 +74,7 @@ function SheetContent({
             <span className="sr-only">{closeLabel}</span>
           </SheetPrimitive.Close>
         )}
+        {children}
       </SheetPrimitive.Popup>
     </SheetPortal>
   );

@@ -44,7 +44,7 @@ export function ExercisePicker({ open, onOpenChange, exercises, onSelect }: Exer
       <DialogContent
         initialFocus={searchRef}
         closeLabel={t("closePicker")}
-        className="bg-surface top-auto bottom-0 left-0 flex max-h-[85dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-4 rounded-none rounded-t-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-base data-closed:slide-out-to-bottom-8 data-open:slide-in-from-bottom-8 md:top-1/2 md:bottom-auto md:left-1/2 md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:p-5 md:data-closed:slide-out-to-bottom-0 md:data-open:slide-in-from-bottom-0"
+        className="bg-surface top-auto bottom-0 left-0 flex max-h-[85dvh] w-full max-w-none translate-x-0 sm:max-w-none translate-y-0 flex-col gap-4 rounded-none rounded-t-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-base data-closed:slide-out-to-bottom-8 data-open:slide-in-from-bottom-8 md:top-1/2 md:bottom-auto md:left-1/2 md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:p-5 md:data-closed:slide-out-to-bottom-0 md:data-open:slide-in-from-bottom-0"
       >
         <DialogTitle className="pr-12 text-lg leading-normal font-semibold">
           {t("pickerTitle")}

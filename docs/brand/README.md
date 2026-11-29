@@ -81,7 +81,8 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
   `pnpm dlx shadcn@latest add <name>` in `apps/web`, then theme it to these tokens.
 - Choice from a list: `Select`. Two to four mutually exclusive options shown at once: `ToggleGroup`.
   Modal on phone: `Sheet` from the bottom, or a `Dialog` styled as a bottom sheet below `md`.
-- Size triggers and items for touch: `h-11` (44 px) on phone and tablet, smaller only at `lg`.
+- Size triggers and items for touch: `h-11` (44 px) on phone and tablet. At `lg` they drop to the
+  same 36 px as `Input` and `Button`, never below 24 px.
 - Native pickers are the one allowed exception, where they are clearly better on a phone: dates
   and times use `<Input type="date">` (or `time`) so the phone's own wheel or calendar opens.
   Say why in a comment beside it.

@@ -26,9 +26,9 @@ import type { PlanSetDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
 const SET_TYPE_STYLES: Record<SetType, string> = {
-  warmup: "text-set-warmup border-set-warmup/40 bg-set-warmup/10",
-  working: "text-set-working border-set-working/40 bg-set-working/10",
-  drop: "text-set-drop border-set-drop/40 bg-set-drop/10",
+  warmup: "text-set-warmup border-set-warmup/40 bg-set-warmup/10 dark:bg-set-warmup/10",
+  working: "text-set-working border-set-working/40 bg-set-working/10 dark:bg-set-working/10",
+  drop: "text-set-drop border-set-drop/40 bg-set-drop/10 dark:bg-set-drop/10",
 };
 
 const MAX_SETS = 50;
@@ -130,10 +130,7 @@ function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
         >
           <SelectTrigger
             aria-label={t("setTypeLabel", { number })}
-            className={cn(
-              "w-full rounded-md font-medium dark:bg-transparent",
-              SET_TYPE_STYLES[set.setType],
-            )}
+            className={cn("w-full rounded-md font-medium", SET_TYPE_STYLES[set.setType])}
           >
             <SelectValue />
           </SelectTrigger>
