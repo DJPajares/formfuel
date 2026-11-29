@@ -24,7 +24,8 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - TypeScript runs side by side. `@typescript/native` (TypeScript 7) supplies the `tsc` binary that
   `typecheck` runs. `typescript` is aliased to `@typescript/typescript6` (6.0), because
   typescript-eslint and Next.js need the compiler API, and 7.0 ships none. Keep both aliases in
-  every package that type-checks, until typescript-eslint supports TypeScript 7.
+  every package that type-checks, until typescript-eslint supports TypeScript 7. `next build`
+  still type-checks with 6.0, so web code must pass both.
 
 ## Next.js (App Router, v16)
 
