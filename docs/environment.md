@@ -58,7 +58,8 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
 - `apps/web/vercel.json` lists `formfuel-api` under `relatedProjects`. At build time, `next.config.ts`
   sets `NEXT_PUBLIC_API_URL` to the API deployment of the same branch (production on `main`). So
   don't set `NEXT_PUBLIC_API_URL` in Vercel.
-- `WEB_ORIGIN` on `formfuel-api`: Production `https://formfuel-web-djpajares-projects.vercel.app`, Preview
+- `WEB_ORIGIN` on `formfuel-api`: Production `https://formfuel-web.vercel.app,https://formfuel-web-djpajares-projects.vercel.app`
+  (both production domains), Preview
   `https://formfuel-web-*-djpajares-projects.vercel.app`. The `*` matches one URL label, so any
   web preview of this team can call the API preview.
 - Vercel login (Deployment Protection) is off on both projects, so phones and the web app reach

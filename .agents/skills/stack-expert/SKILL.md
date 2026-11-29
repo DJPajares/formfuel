@@ -71,9 +71,11 @@ rule below. When a rule here and the current official docs disagree, the docs wi
   be declared in the route's `responses`.
 - Errors use `errorBody()` from `src/errors.ts`. Unknown errors become a 500 that logs `err.name`
   only. Never log request bodies, tokens or health-adjacent fields.
-- `src/server.ts` is the Vercel entrypoint and must `export default` the app itself, so `notFound`
-  and `onError` still apply. Don't add a file named `app.ts`, `index.ts` or `main.ts` at `src/`
-  root: Vercel may pick it as the entrypoint.
+- `src/server.ts` must `export default` the app itself, so `notFound` and `onError` still apply.
+  `pnpm build` bundles it with esbuild into `dist/server.mjs`, and `api/index.mjs` re-exports it
+  as the Vercel Function (`vercel.json`: framework null, every path rewritten to `/api`). Don't
+  switch back to Vercel's zero-config Hono build: it type-checks with its own setup and can't find
+  the Node types under TypeScript 7.
 - CORS allows only `WEB_ORIGIN`. Auth uses a `Bearer` token, not cookies, so no credentials mode.
 - Each handler stays thin: authorize, validate, call a `packages/shared` rule or Prisma, shape
   the response.
@@ -179,3 +181,5 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - 2026-11-29 (#31): copying an `HTTPException`'s `res` headers into `c.json` overwrote `content-type`.
 - 2026-11-29 (#42): Serwist's `defaultCache` caches cross-origin GETs (the API) by URL; put a `NetworkOnly` cross-origin rule first.
 - 2026-11-29 (#41): the TS 7 bump broke lint ("typescript-eslint does not support TS 7.0"); ESLint was replaced by oxlint.
+- 2026-11-29 (#44): Vercel's zero-config Hono build failed with TS2688 (no 'node' types) on TS 7; the API now ships an esbuild bundle.
+- 2026-11-29 (#44): `engines.node` `>=24` made Vercel use Node 26; pin `24.x`.
