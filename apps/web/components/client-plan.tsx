@@ -203,6 +203,7 @@ function OverviewStates({
 /** Client Today: the Next up day and this week's progress, with Start in the thumb zone. */
 export function TodayNextUp() {
   const t = useTranslations("Today");
+  const tDay = useTranslations("PlanDay");
   const [load, retry] = useOverview();
   const states = <OverviewStates load={load} retry={retry} namespace="Today" />;
   if (load.kind !== "ready" || !load.assignment?.nextUp) return states;
@@ -218,7 +219,7 @@ export function TodayNextUp() {
           day={nextUp}
           titleId="next-up-title"
           size="lg"
-          eyebrow={t("nextUpDay", { position: nextUp.position + 1, count: dayCount })}
+          eyebrow={tDay("nextUpDay", { position: nextUp.position + 1, count: dayCount })}
         />
         <WeekProgress week={week} />
         {/* Phone and tablet: Start is fixed at the bottom in thumb reach, above the bottom bar on
@@ -256,6 +257,7 @@ export function TodayNextUp() {
 /** Client Plan: every day as a card with the same header; any day can be started. */
 export function PlanDays() {
   const t = useTranslations("PlanPage");
+  const tDay = useTranslations("PlanDay");
   const [load, retry] = useOverview();
   const states = <OverviewStates load={load} retry={retry} namespace="PlanPage" />;
   if (load.kind !== "ready" || !load.assignment || load.assignment.days.length === 0) {
@@ -288,7 +290,7 @@ export function PlanDays() {
                 day={day}
                 titleId={titleId}
                 size="md"
-                eyebrow={isNext ? t("nextUpDay", at) : t("dayOf", at)}
+                eyebrow={isNext ? tDay("nextUpDay", at) : t("dayOf", at)}
               />
               <Link
                 href={startHref(day.dayId)}

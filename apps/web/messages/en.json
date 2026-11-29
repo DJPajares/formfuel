@@ -140,7 +140,6 @@
     "noDaysBody": "Your coach is still building it. Your next workout shows here once it has days.",
     "loadFailedTitle": "Couldn't load your plan",
     "loadFailedBody": "Check your connection and try again.",
-    "nextUpDay": "Next up · Day {position} of {count}",
     "planName": "Your plan: {title}"
   },
   "PlanPage": {
@@ -150,8 +149,7 @@
     "dayOf": "Day {position} of {count}",
     "start": "Start",
     "startDay": "Start {title}",
-    "anyDay": "Start any day. Next up follows the one you finish.",
-    "nextUpDay": "Next up · Day {position} of {count}"
+    "anyDay": "Start any day. Next up follows the one you finish."
   },
   "Nutrition": {
     "title": "Nutrition",
@@ -425,7 +423,8 @@
     "minutes": "About {minutes} min",
     "week": "{completed} of {target} {target, plural, one {session} other {sessions}} this week",
     "weekNoTarget": "{completed, plural, one {# session} other {# sessions}} this week",
-    "muscles": "Target muscles"
+    "muscles": "Target muscles",
+    "nextUpDay": "Next up · Day {position} of {count}"
   },
   "Workout": {
     "title": "Workout",

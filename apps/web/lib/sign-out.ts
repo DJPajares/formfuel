@@ -4,7 +4,7 @@ import { getSupabase } from "@/lib/supabase/client";
 /** Prefix of the client's last plan overview kept on this device (components/client-plan.tsx). */
 export const OVERVIEW_CACHE_PREFIX = "formfuel:overview:";
 
-function clearCachedOverviews(): void {
+export function clearCachedOverviews(): void {
   try {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith(OVERVIEW_CACHE_PREFIX)) localStorage.removeItem(key);
