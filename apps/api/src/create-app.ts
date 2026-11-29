@@ -4,10 +4,19 @@ import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
 import packageJson from "../package.json" with { type: "json" };
+import { requireCoach } from "./auth/access";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
+import { listExercisesRoute } from "./routes/exercises";
 import { healthRoute } from "./routes/health";
 import { getMeRoute, updateMeRoute } from "./routes/me";
+import {
+  createPlanRoute,
+  deletePlanRoute,
+  getPlanRoute,
+  listPlansRoute,
+  savePlanRoute,
+} from "./routes/plans";
 
 export interface AppOptions {
   /** Browser origins allowed to call the API (CORS). Anything else gets no CORS headers. */
@@ -111,9 +120,12 @@ export function createApp({ webOrigins, auth }: AppOptions) {
   });
   app.get("/docs", swaggerUI({ url: "/openapi.json" }));
 
-  // `app.use("/me")` matches only the exact path. Each new signed-in route needs its own
-  // requireAuth line, and client-data routes also call the helpers in auth/access.ts.
-  app.use("/me", requireAuth(auth));
+  // Each signed-in route path needs its own requireAuth middleware.
+  const authMiddleware = requireAuth(auth);
+  app.use("/me", authMiddleware);
+  app.use("/exercises", authMiddleware);
+  app.use("/plans", authMiddleware);
+  app.use("/plans/*", authMiddleware);
 
   const meBody = async (user: AuthEnv["Variables"]["user"]) => ({
     ...user,
@@ -127,6 +139,50 @@ export function createApp({ webOrigins, auth }: AppOptions) {
     .openapi(updateMeRoute, async (c) => {
       const user = await auth.store.updateUser(c.get("user").id, c.req.valid("json"));
       return c.json(await meBody(user), 200);
+    })
+    .openapi(listExercisesRoute, async (c) => {
+      const { q } = c.req.valid("query");
+      const exercises = await auth.store.listExercises(c.get("user").id, q);
+      return c.json({ exercises }, 200);
+    })
+    .openapi(listPlansRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const plans = await auth.store.listPlans(user.id);
+      return c.json({ plans }, 200);
+    })
+    .openapi(createPlanRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const plan = await auth.store.createPlan(user.id, c.req.valid("json"));
+      return c.json(plan, 201);
+    })
+    .openapi(getPlanRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const { id } = c.req.valid("param");
+      const plan = await auth.store.getPlan(user.id, id);
+      if (!plan) return c.json(errorBody("not_found", "Plan not found."), 404);
+      return c.json(plan, 200);
+    })
+    .openapi(savePlanRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const { id } = c.req.valid("param");
+      const result = await auth.store.savePlan(user.id, id, c.req.valid("json"));
+      if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
+      if (result.kind === "invalidExercise") {
+        return c.json(errorBody("validation_error", "One or more exercises are not valid."), 422);
+      }
+      return c.json(result.plan, 200);
+    })
+    .openapi(deletePlanRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const { id } = c.req.valid("param");
+      const deleted = await auth.store.deletePlan(user.id, id);
+      if (!deleted) return c.json(errorBody("not_found", "Plan not found."), 404);
+      return c.body(null, 204);
     });
 }
 

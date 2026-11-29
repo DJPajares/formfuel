@@ -236,6 +236,9 @@ importers:
       '@formfuel/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@formfuel/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@hono/swagger-ui':
         specifier: ^0.6.2
         version: 0.6.2(hono@4.13.23)
