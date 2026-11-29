@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { NextIntlClientProvider } from "next-intl";
+import { getTranslations } from "next-intl/server";
 import { PwaProvider } from "@/components/pwa-provider";
+import { locale } from "@/i18n/request";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,12 +16,15 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "FormFuel",
-  description: "Plans your clients can follow mid-set. Adherence you can trust.",
-  applicationName: "FormFuel",
-  appleWebApp: { capable: true, title: "FormFuel", statusBarStyle: "black-translucent" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("App");
+  return {
+    title: t("name"),
+    description: t("tagline"),
+    applicationName: t("name"),
+    appleWebApp: { capable: true, title: t("name"), statusBarStyle: "black-translucent" },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#0a0a0a",
@@ -31,11 +37,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang={locale}
       className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="bg-background text-foreground flex min-h-full flex-col">
-        <PwaProvider>{children}</PwaProvider>
+        <NextIntlClientProvider>
+          <PwaProvider>{children}</PwaProvider>
+        </NextIntlClientProvider>
       </body>
     </html>
   );
