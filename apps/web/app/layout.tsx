@@ -31,8 +31,8 @@ export async function generateMetadata(): Promise<Metadata> {
 // `--background` tokens in globals.css.
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4f5f7" },
-    { media: "(prefers-color-scheme: dark)", color: "#0c0d0f" },
+    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1120" },
   ],
   colorScheme: "dark light",
   viewportFit: "cover",
