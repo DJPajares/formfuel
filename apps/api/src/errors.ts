@@ -2,7 +2,17 @@ import { HTTPException } from "hono/http-exception";
 
 /** The one JSON error shape every API failure uses: `{ error: { code, message } }`. */
 export type ApiErrorCode =
-  "validation_error" | "unauthorized" | "forbidden" | "not_found" | "internal_error" | "http_error";
+  | "validation_error"
+  | "unauthorized"
+  | "forbidden"
+  | "not_found"
+  | "internal_error"
+  | "http_error"
+  // Invites (PRD §14): the link was used, expired or never existed; the client already has a
+  // coach; a coach opened their own link.
+  | "invite_unavailable"
+  | "has_coach"
+  | "own_invite";
 
 export interface ApiErrorBody {
   error: { code: ApiErrorCode; message: string };

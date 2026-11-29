@@ -7,9 +7,18 @@ import packageJson from "../package.json" with { type: "json" };
 import { requireActiveCoachOf, requireClientAccess, requireCoach } from "./auth/access";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
+import { inviteExpiresAt, isInviteOpen } from "@formfuel/shared";
+import { hashInviteToken, newInviteToken } from "./invite-token";
 import { listExercisesRoute } from "./routes/exercises";
 import { healthRoute } from "./routes/health";
+import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { getMeRoute, updateMeRoute } from "./routes/me";
+import {
+  endClientRoute,
+  endMyCoachRoute,
+  getMyCoachRoute,
+  listCoachClientsRoute,
+} from "./routes/relationships";
 import {
   getNutritionTargetsRoute,
   listClientsRoute,
@@ -28,6 +37,8 @@ export interface AppOptions {
   webOrigins: string[];
   /** Token verification and data access for signed-in routes. */
   auth: AuthDeps;
+  /** The clock, so tests can move past an invite's expiry. */
+  now?: () => Date;
 }
 
 const STATUS_CODES: Partial<Record<number, ApiErrorCode>> = {
@@ -69,7 +80,7 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function createApp({ webOrigins, auth }: AppOptions) {
+export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptions) {
   const app = new OpenAPIHono<AuthEnv>({
     defaultHook: (result, c) => {
       if (!result.success) {
@@ -125,14 +136,25 @@ export function createApp({ webOrigins, auth }: AppOptions) {
   });
   app.get("/docs", swaggerUI({ url: "/openapi.json" }));
 
-  // Each signed-in route path needs its own requireAuth middleware.
-  const authMiddleware = requireAuth(auth);
-  app.use("/me", authMiddleware);
-  app.use("/exercises", authMiddleware);
-  app.use("/plans", authMiddleware);
-  app.use("/plans/*", authMiddleware);
-  app.use("/clients", authMiddleware);
-  app.use("/clients/*", authMiddleware);
+  // Each signed-in route path needs its own requireAuth middleware; `/x/*` also matches `/x`.
+  const signedIn = requireAuth(auth);
+  app.use("/me", signedIn);
+  app.use("/me/coach", signedIn);
+  app.use("/invites", signedIn);
+  app.use("/invites/accept", signedIn);
+  app.use("/coach/clients/*", signedIn);
+  app.use("/exercises", signedIn);
+  app.use("/plans/*", signedIn);
+  app.use("/clients/*", signedIn);
+  const { store } = auth;
+  const inviteGone = errorBody(
+    "invite_unavailable",
+    "This invite link has expired or was already used. Ask your coach for a new one.",
+  );
+  const findOpenInvite = async (token: string) => {
+    const invite = await store.findInvite(hashInviteToken(token));
+    return invite && isInviteOpen(invite, now()) ? invite : null;
+  };
 
   const meBody = async (user: AuthEnv["Variables"]["user"]) => ({
     ...user,
@@ -146,6 +168,68 @@ export function createApp({ webOrigins, auth }: AppOptions) {
     .openapi(updateMeRoute, async (c) => {
       const user = await auth.store.updateUser(c.get("user").id, c.req.valid("json"));
       return c.json(await meBody(user), 200);
+    })
+    .openapi(createInviteRoute, async (c) => {
+      const user = c.get("user");
+      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches can invite."), 403);
+      const token = newInviteToken();
+      const invite = await store.createInvite({
+        coachId: user.id,
+        tokenHash: hashInviteToken(token),
+        clientName: c.req.valid("json").clientName || null,
+        expiresAt: inviteExpiresAt(now()),
+      });
+      return c.json({ ...invite, token, expiresAt: invite.expiresAt.toISOString() }, 201);
+    })
+    .openapi(lookupInviteRoute, async (c) => {
+      const invite = await findOpenInvite(c.req.valid("json").token);
+      if (!invite) return c.json(inviteGone, 404);
+      return c.json(
+        { coachName: invite.coachName, expiresAt: invite.expiresAt.toISOString() },
+        200,
+      );
+    })
+    .openapi(acceptInviteRoute, async (c) => {
+      const user = c.get("user");
+      const invite = await findOpenInvite(c.req.valid("json").token);
+      if (!invite) return c.json(inviteGone, 404);
+      if (invite.coachId === user.id) {
+        return c.json(errorBody("own_invite", "This is your own invite link."), 409);
+      }
+      const result = await store.acceptInvite(invite.id, user.id, now());
+      if (result === "unavailable") return c.json(inviteGone, 404);
+      if (result === "hasCoach") {
+        return c.json(
+          errorBody("has_coach", "You already have a coach. End that first in Profile."),
+          409,
+        );
+      }
+      return c.json({ coachName: invite.coachName }, 200);
+    })
+    .openapi(listCoachClientsRoute, async (c) => {
+      const user = c.get("user");
+      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have clients."), 403);
+      const clients = await store.listClients(user.id);
+      return c.json(
+        clients.map((client) => ({ ...client, since: client.since.toISOString() })),
+        200,
+      );
+    })
+    .openapi(endClientRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      await requireActiveCoachOf(store, c.get("user"), clientId);
+      await store.endRelationship(c.get("user").id, clientId, now());
+      return c.body(null, 204);
+    })
+    .openapi(getMyCoachRoute, async (c) => {
+      const coach = await store.findCoach(c.get("user").id);
+      return c.json({ coach: coach && { ...coach, since: coach.since.toISOString() } }, 200);
+    })
+    .openapi(endMyCoachRoute, async (c) => {
+      const user = c.get("user");
+      const coach = await store.findCoach(user.id);
+      if (coach) await store.endRelationship(coach.coachId, user.id, now());
+      return c.body(null, 204);
     })
     .openapi(listExercisesRoute, async (c) => {
       const { q } = c.req.valid("query");

@@ -123,11 +123,13 @@ model CoachClient {
 }
 
 /// Single use, expires 14 days after creation. Only a SHA-256 hash of the token is stored, so a
-/// database leak doesn't leak usable invite links.
+/// database leak doesn't leak usable invite links. `clientName` is the coach's own label for the
+/// person invited; the client's profile name stays theirs.
 model Invite {
   id               String    @id @default(uuid(7)) @db.Uuid
   tokenHash        String    @unique
   coachId          String    @db.Uuid
+  clientName       String?
   expiresAt        DateTime  @db.Timestamptz(3)
   acceptedByUserId String?   @db.Uuid
   acceptedAt       DateTime? @db.Timestamptz(3)
