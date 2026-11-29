@@ -41,6 +41,7 @@ describe("plan assignment and rotation API", () => {
       [
         { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
         { coachId: COACH_A, clientId: CLIENT_2, status: "ended" },
+        { coachId: COACH_B, clientId: CLIENT_2, status: "invited" },
       ],
       EXERCISES,
     );
@@ -121,6 +122,8 @@ describe("plan assignment and rotation API", () => {
     expect((await call("GET", overviewPath(CLIENT_1), tokens.coachB)).status).toBe(403);
     expect((await call("GET", overviewPath(CLIENT_1), tokens.client2)).status).toBe(403);
     expect((await call("GET", overviewPath(CLIENT_2), tokens.coachA)).status).toBe(403);
+    // An invite that isn't accepted yet gives no access.
+    expect((await call("GET", overviewPath(CLIENT_2), tokens.coachB)).status).toBe(403);
     // The date is required and must be a calendar date.
     expect((await call("GET", `/clients/${CLIENT_1}/assignment`, tokens.client1)).status).toBe(422);
     expect((await call("GET", overviewPath(CLIENT_1, "2026-13-01"), tokens.client1)).status).toBe(
@@ -285,5 +288,27 @@ describe("plan assignment and rotation API", () => {
     expect(new Set([template.id, c1.planId, c2.planId]).size).toBe(3);
     expect(plans.get(c1.planId)?.isTemplate).toBeFalsy();
     expect(plans.get(c1.planId)?.detail.days[0]?.id).not.toBe(template.days[0]!.id);
+  });
+
+  it("ends the assignment when coaching ends, so the ex-coach can't steer it", async () => {
+    const { call, tokens, createPlan, sessions } = await setup();
+    const plan = await createPlan();
+    const res = await call("PUT", `/clients/${CLIENT_1}/assignment`, tokens.coachA, {
+      planId: plan.id,
+    });
+    const { id: assignmentId } = (await res.json()) as { id: string };
+    sessions.push({
+      clientId: CLIENT_1,
+      assignmentId,
+      planDayId: plan.days[0]!.id,
+      localDate: TODAY,
+      completedAt: "2026-11-26T03:00:00Z",
+    });
+
+    expect((await call("DELETE", `/coach/clients/${CLIENT_1}`, tokens.coachA)).status).toBe(204);
+    const after = await call("GET", overviewPath(CLIENT_1), tokens.client1);
+    expect(await after.json()).toEqual({ assignment: null });
+    // The logged session is untouched.
+    expect(sessions.find((s) => s.assignmentId === assignmentId)).toBeDefined();
   });
 });

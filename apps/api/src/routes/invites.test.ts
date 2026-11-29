@@ -261,7 +261,7 @@ describe("the client's coach", () => {
 });
 
 describe("ending a relationship in the database", () => {
-  it("changes only the CoachClient row, so the client's history stays", async () => {
+  it("ends the link and the coach's assignment, and never touches history", async () => {
     const calls: string[] = [];
     const recorder = (model: string) =>
       new Proxy(
@@ -273,10 +273,11 @@ describe("ending a relationship in the database", () => {
           },
         },
       );
-    const db = new Proxy({}, { get: (_target, model: string) => recorder(model) });
+    const tx = new Proxy({}, { get: (_target, model: string) => recorder(model) });
+    const db = { $transaction: (fn: (t: unknown) => unknown) => fn(tx) };
     const store = prismaRelationshipStore(() => db as never);
     expect(await store.endRelationship(COACH_A, CLIENT_1, new Date())).toBe(true);
-    expect(calls).toEqual(["coachClient.updateMany"]);
+    expect(calls).toEqual(["coachClient.updateMany", "assignment.updateMany"]);
   });
 });
 

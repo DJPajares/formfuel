@@ -218,8 +218,9 @@ export interface Store {
   /** The client's active coach, if any. */
   findCoach(clientId: string): Promise<CoachSummary | null>;
   /**
-   * Ends the active relationship between them. Only the CoachClient row changes, so the client's
-   * logs stay theirs. Returns false when there was no active relationship.
+   * Ends the active relationship between them, and the client's active assignment of a plan the
+   * coach owns. Logged sessions don't change, so the client's history stays theirs. Returns
+   * false when there was no active relationship.
    */
   endRelationship(coachId: string, clientId: string, now: Date): Promise<boolean>;
   /** Lists global exercises and the caller's own custom exercises. */
@@ -777,11 +778,20 @@ export function prismaRelationshipStore(
     },
 
     async endRelationship(coachId, clientId, now) {
-      const ended = await getDb().coachClient.updateMany({
-        where: { coachId, clientId, status: "active" },
-        data: { status: "ended", endedAt: now },
+      return getDb().$transaction(async (tx) => {
+        const ended = await tx.coachClient.updateMany({
+          where: { coachId, clientId, status: "active" },
+          data: { status: "ended", endedAt: now },
+        });
+        if (ended.count === 0) return false;
+        // The coach loses control of the client's plan too: end the assignment of a plan they
+        // own, so later edits to it can't change the client's Next up. Sessions keep their links.
+        await tx.assignment.updateMany({
+          where: { clientId, endedAt: null, plan: { ownerId: coachId } },
+          data: { endedAt: now },
+        });
+        return true;
       });
-      return ended.count > 0;
     },
   };
 }

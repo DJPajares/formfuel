@@ -179,6 +179,15 @@ export function memoryStore(
       if (!link) return false;
       link.status = "ended";
       link.endedAt = now;
+      for (const a of assignments) {
+        if (
+          a.clientId === clientId &&
+          a.endedAt === null &&
+          plans.get(a.planId)?.ownerId === coachId
+        ) {
+          a.endedAt = now;
+        }
+      }
       return true;
     },
     async listExercises(userId, query) {
