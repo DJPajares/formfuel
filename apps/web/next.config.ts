@@ -1,5 +1,6 @@
 import { withRelatedProject } from "@vercel/related-projects";
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
 
 // On Vercel, point each web deployment at the formfuel-api deployment of the same Git branch
 // (production at production), through `relatedProjects` in vercel.json. Locally, and wherever the
@@ -23,4 +24,7 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Loads the request config from src/i18n/request.ts.
+const withNextIntl = createNextIntlPlugin();
+
+export default withNextIntl(nextConfig);

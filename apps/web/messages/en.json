@@ -1,0 +1,16 @@
+{
+  "App": {
+    "name": "FormFuel",
+    "tagline": "Plans your clients can follow mid-set. Adherence you can trust."
+  },
+  "Home": {
+    "sharedCheck": "Shared package check: {stored} displays as <value>{display}</value>.",
+    "comingSoon": "Coming soon"
+  },
+  "ApiStatus": {
+    "label": "API: <status>{state, select, loading {checking…} ok {online (v{version})} other {unreachable}}</status>"
+  },
+  "Units": {
+    "kcal": "{value, number, integer} kcal"
+  }
+}

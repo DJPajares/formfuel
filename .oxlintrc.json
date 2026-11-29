@@ -27,6 +27,27 @@
     "typescript/no-unsafe-function-type": "error",
     "typescript/no-namespace": "error",
     "prefer-const": "error",
-    "no-var": "error"
-  }
+    "no-var": "error",
+    "react/jsx-no-literals": [
+      "error",
+      {
+        "noStrings": false,
+        "ignoreProps": true
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["apps/web/src/app/spike/**"],
+      "rules": {
+        "react/jsx-no-literals": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.*", "apps/api/**", "packages/**"],
+      "rules": {
+        "react/jsx-no-literals": "off"
+      }
+    }
+  ]
 }
