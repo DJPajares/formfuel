@@ -24,7 +24,8 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - TypeScript 7 (`typescript@^7`) in every package that type-checks, as in the owner's other
   projects. Lint is oxlint (root `.oxlintrc.json`, `oxlint --deny-warnings .` per package), not
   ESLint: typescript-eslint has no TypeScript 7 support until 7.1 ships a compiler API. Disable a
-  rule inline only with a reason (`// oxlint-disable-next-line <rule> -- <why>`).
+  rule inline only with a reason (`// oxlint-disable-next-line <rule> -- <why>`). Linting isn't
+  type-aware, so rules such as `no-floating-promises` don't run: await or `void` promises yourself.
 
 ## Next.js (App Router, v16)
 

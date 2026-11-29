@@ -49,3 +49,8 @@ runs on other runtimes (Node servers, Cloudflare, Supabase Edge Functions) if ho
 - Revisit if: the iPhone PWA spike fails (add an Expo app in `apps/mobile` against the same API);
   API cold starts hurt live-mode sync (move the API to a long-running host such as Fly or Railway);
   Vercel cost grows with commercial use.
+
+## Amendments
+
+- 2026-11-29 (#43): ESLint was replaced by oxlint so the repo can use TypeScript 7, which
+  typescript-eslint doesn't support yet (PRD §22).

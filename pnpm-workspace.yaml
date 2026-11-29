@@ -4,7 +4,6 @@ packages:
 
 allowBuilds:
   sharp: false
-  unrs-resolver: false
   esbuild: true
   "@swc/core": false
 

@@ -19,6 +19,14 @@
       {
         "allow": ["**/*.css"]
       }
-    ]
+    ],
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/no-namespace": "error",
+    "prefer-const": "error",
+    "no-var": "error"
   }
 }
