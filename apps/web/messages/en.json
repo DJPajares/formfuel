@@ -116,7 +116,7 @@
     "back": "Back to clients",
     "notFound": "This person isn't one of your clients anymore.",
     "end": "End coaching",
-    "endConfirm": "End coaching {name}?",
+    "endConfirm": "Stop coaching {name}?",
     "endExplain": "You lose access to their plan, logs and notes straight away. They keep their history.",
     "endConfirmButton": "Yes, end coaching",
     "ending": "Ending…",
@@ -180,7 +180,10 @@
     "useAnother": "Use a different account",
     "hasCoach": "You already train with a coach. End that in Profile first, then open this link again.",
     "ownInvite": "This is your own invite link. Send it to your client instead.",
-    "acceptFailed": "We couldn't accept the invite. Check your connection and try again."
+    "acceptFailed": "We couldn't accept the invite. Check your connection and try again.",
+    "signedInAs": "You're signed in as {name}. Accepting links this account to {coach}.",
+    "signedInUnnamed": "Accepting links the account you're signed in with to {coach}.",
+    "openProfile": "Go to Profile"
   },
   "CoachSection": {
     "title": "Your coach",
@@ -192,6 +195,8 @@
     "endConfirmButton": "Yes, stop",
     "ending": "Stopping…",
     "cancel": "Cancel",
-    "endFailed": "We couldn't do that. Check your connection and try again."
+    "endFailed": "We couldn't do that. Check your connection and try again.",
+    "loadFailed": "We couldn't load your coach. Check your connection and try again.",
+    "retry": "Try again"
   }
 }

@@ -156,25 +156,43 @@ export function InviteAccept() {
       </section>
 
       {acceptError && <ErrorNotice>{acceptError}</ErrorNotice>}
+      {accept === "hasCoach" && (
+        <Link
+          href="/profile"
+          className={buttonVariants({
+            variant: "outline",
+            className: "h-11 w-full md:w-auto md:self-start",
+          })}
+        >
+          {t("openProfile")}
+        </Link>
+      )}
 
       {signedIn ? (
-        <div className="flex flex-col gap-3 md:flex-row md:items-start">
-          <Button
-            size="lg"
-            className="h-11 w-full md:w-auto md:px-6"
-            focusableWhenDisabled
-            disabled={accept === "accepting"}
-            onClick={() => void acceptInvite(token)}
-          >
-            {accept === "accepting" ? t("accepting") : t("accept")}
-          </Button>
-          <SignOutButton
-            label={t("useAnother")}
-            onSignedOut={() => {
-              savePendingInvite(token);
-              router.push("/sign-in");
-            }}
-          />
+        <div className="flex flex-col gap-3">
+          <p className="text-muted-foreground text-base md:text-sm">
+            {state.me.displayName
+              ? t("signedInAs", { name: state.me.displayName, coach })
+              : t("signedInUnnamed", { coach })}
+          </p>
+          <div className="flex flex-col gap-3 md:flex-row md:items-start">
+            <Button
+              size="lg"
+              className="h-11 w-full md:w-auto md:px-6"
+              focusableWhenDisabled
+              disabled={accept === "accepting" || accept === "hasCoach" || accept === "ownInvite"}
+              onClick={() => void acceptInvite(token)}
+            >
+              {accept === "accepting" ? t("accepting") : t("accept")}
+            </Button>
+            <SignOutButton
+              label={t("useAnother")}
+              onSignedOut={() => {
+                savePendingInvite(token);
+                router.push("/sign-in");
+              }}
+            />
+          </div>
         </div>
       ) : (
         <div className="flex flex-col gap-3">

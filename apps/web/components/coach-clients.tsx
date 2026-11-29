@@ -24,6 +24,9 @@ type Load = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; clients:
 
 const CLIENTS_PATH = "/coach/clients";
 
+/** Moves focus to what replaced the control the user just pressed. */
+const focusOnMount = (element: HTMLElement | null) => element?.focus();
+
 async function fetchClients(): Promise<Load> {
   try {
     const res = await api.coach.clients.$get();
@@ -39,6 +42,7 @@ export function CoachClients() {
   const format = useFormatter();
   const selectedId = useSearchParams().get("client");
   const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const [ended, setEnded] = useState(false);
 
   useEffect(() => {
     void fetchClients().then(setLoad);
@@ -103,7 +107,16 @@ export function CoachClients() {
   let detail;
   if (selectedId) {
     detail =
-      selected === undefined ? (
+      load.kind === "failed" ? (
+        <div className="flex flex-col gap-4">
+          <DetailHeader title={t("unnamed")} backHref={CLIENTS_PATH} backLabel={t("back")} />
+          <ErrorState
+            title={t("loadFailedTitle")}
+            description={t("loadFailed")}
+            onRetry={() => void refresh()}
+          />
+        </div>
+      ) : selected === undefined ? (
         <LoadingState rows={1} />
       ) : selected === null ? (
         <div className="flex flex-col gap-4">
@@ -116,7 +129,10 @@ export function CoachClients() {
           name={nameOf(selected)}
           since={sinceOf(selected)}
           clientId={selected.clientId}
-          onEnded={refresh}
+          onEnded={async () => {
+            setEnded(true);
+            await refresh();
+          }}
         />
       );
   }
@@ -126,6 +142,15 @@ export function CoachClients() {
       list={
         <div className="flex flex-col gap-4">
           <InviteClient />
+          {/* Announced, and focused so keyboard users land on it after the detail closes. */}
+          <p
+            ref={ended ? focusOnMount : undefined}
+            tabIndex={-1}
+            className="text-sm outline-none empty:hidden"
+            aria-live="polite"
+          >
+            {ended ? t("ended") : ""}
+          </p>
           {list}
         </div>
       }
@@ -153,6 +178,8 @@ function ClientDetail({
   const t = useTranslations("Clients");
   const router = useRouter();
   const [step, setStep] = useState<"idle" | "confirm" | "ending" | "failed">("idle");
+  // After Cancel, focus goes back to the button that opened the confirmation.
+  const [cancelled, setCancelled] = useState(false);
 
   async function end() {
     setStep("ending");
@@ -178,6 +205,7 @@ function ClientDetail({
 
       {step === "idle" ? (
         <Button
+          ref={cancelled ? focusOnMount : undefined}
           variant="destructive"
           className="h-11 w-full md:w-auto md:self-start"
           onClick={() => setStep("confirm")}
@@ -189,7 +217,12 @@ function ClientDetail({
           aria-labelledby="end-coaching"
           className="bg-surface flex flex-col gap-3 rounded-lg border p-4"
         >
-          <h3 id="end-coaching" className="font-medium">
+          <h3
+            id="end-coaching"
+            ref={focusOnMount}
+            tabIndex={-1}
+            className="font-medium outline-none"
+          >
             {t("endConfirm", { name })}
           </h3>
           <p className="text-muted-foreground text-base md:text-sm">{t("endExplain")}</p>
@@ -207,7 +240,10 @@ function ClientDetail({
               variant="outline"
               className="h-11 w-full md:w-auto"
               disabled={step === "ending"}
-              onClick={() => setStep("idle")}
+              onClick={() => {
+                setCancelled(true);
+                setStep("idle");
+              }}
             >
               {t("cancel")}
             </Button>

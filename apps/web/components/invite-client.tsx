@@ -170,8 +170,8 @@ export function InviteClient() {
           {t("done")}
         </Button>
       </div>
-      <p className="text-sm empty:hidden" aria-live="polite">
-        {copy === "failed" ? t("copyFailed") : ""}
+      <p className="text-sm" aria-live="polite">
+        {copy === "failed" ? t("copyFailed") : copy === "copied" ? t("copied") : ""}
       </p>
     </section>
   );

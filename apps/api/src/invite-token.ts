@@ -11,6 +11,3 @@ export function newInviteToken(): string {
 export function hashInviteToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
-
-/** The shape `newInviteToken` produces, checked before any lookup. */
-export const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;

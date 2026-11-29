@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { INVITE_TOKEN_PATTERN } from "../invite-token";
+import { INVITE_TOKEN_PATTERN } from "@formfuel/shared";
 
 const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const error = (description: string) => ({
@@ -27,10 +27,10 @@ export const CreatedInviteSchema = z
   })
   .openapi("CreatedInvite");
 
+// No `clientName`: it's the coach's private label, and anyone holding the link can call this.
 export const InvitePreviewSchema = z
   .object({
     coachName: z.string(),
-    clientName: z.string().nullable(),
     expiresAt: z.iso.datetime(),
   })
   .openapi("InvitePreview");

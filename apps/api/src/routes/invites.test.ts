@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { requireActiveCoachOf } from "../auth/access";
 import { createApp } from "../create-app";
 import { hashInviteToken } from "../invite-token";
+import { Prisma } from "@formfuel/db";
 import { prismaRelationshipStore } from "../store";
 import { CLIENT_1, CLIENT_2, COACH_A, COACH_B, memoryStore, testKeys } from "../test-support";
 
@@ -89,13 +90,12 @@ describe("POST /invites", () => {
 });
 
 describe("POST /invites/lookup", () => {
-  it("shows who sent an open invite, without signing in", async () => {
+  it("shows who sent an open invite, without signing in or the coach's label", async () => {
     const { body } = await s.invite(COACH_A, { clientName: "Mika" });
     const res = await s.call("POST", "/invites/lookup", undefined, { token: body.token });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       coachName: "Coach Ana",
-      clientName: "Mika",
       expiresAt: "2026-12-13T10:00:00.000Z",
     });
   });
@@ -277,5 +277,59 @@ describe("ending a relationship in the database", () => {
     const store = prismaRelationshipStore(() => db as never);
     expect(await store.endRelationship(COACH_A, CLIENT_1, new Date())).toBe(true);
     expect(calls).toEqual(["coachClient.updateMany"]);
+  });
+});
+
+// A fake transaction client: `tx` answers like Prisma, and `create` can be made to fail.
+function fakeDb({ hasCoach = false, updated = 1, createFails = false } = {}) {
+  const calls: string[] = [];
+  const tx = {
+    coachClient: {
+      findFirst: async () => (calls.push("findFirst"), hasCoach ? { id: "x" } : null),
+      create: async () => {
+        calls.push("create");
+        if (createFails) {
+          throw new Prisma.PrismaClientKnownRequestError("unique", {
+            code: "P2002",
+            clientVersion: "test",
+          });
+        }
+        return {};
+      },
+    },
+    invite: {
+      updateMany: async () => (calls.push("updateMany"), { count: updated }),
+      findUniqueOrThrow: async () => ({ coachId: COACH_A }),
+    },
+  };
+  const db = { $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx) };
+  return { store: prismaRelationshipStore(() => db as never), calls };
+}
+
+const accept = (store: ReturnType<typeof fakeDb>["store"]) =>
+  store.acceptInvite("invite", CLIENT_1, new Date());
+
+describe("accepting an invite in the database", () => {
+  it("uses the invite, then links the coach", async () => {
+    const { store, calls } = fakeDb();
+    expect(await accept(store)).toBe("accepted");
+    expect(calls).toEqual(["findFirst", "updateMany", "create"]);
+  });
+
+  it("is unavailable when another accept used the invite first", async () => {
+    const { store, calls } = fakeDb({ updated: 0 });
+    expect(await accept(store)).toBe("unavailable");
+    expect(calls).not.toContain("create");
+  });
+
+  it("refuses a client who already has a coach before using the invite", async () => {
+    const { store, calls } = fakeDb({ hasCoach: true });
+    expect(await accept(store)).toBe("hasCoach");
+    expect(calls).toEqual(["findFirst"]);
+  });
+
+  it("reports a lost race on the one-coach index as hasCoach (the transaction rolls back)", async () => {
+    const { store } = fakeDb({ createFails: true });
+    expect(await accept(store)).toBe("hasCoach");
   });
 });

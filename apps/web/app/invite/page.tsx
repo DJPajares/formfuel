@@ -8,9 +8,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** `/invite#<token>`: what the coach will see, then sign in and accept (PRD §14). */
-export default function InvitePage() {
+export default async function InvitePage() {
+  const tApp = await getTranslations("App");
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-4 py-12 md:max-w-xl">
+      <p className="text-primary text-lg font-semibold tracking-tight">{tApp("name")}</p>
       <InviteAccept />
     </main>
   );

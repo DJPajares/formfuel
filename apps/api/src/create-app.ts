@@ -130,7 +130,6 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   app.use("/me/coach", signedIn);
   app.use("/invites", signedIn);
   app.use("/invites/accept", signedIn);
-  app.use("/coach/clients", signedIn);
   app.use("/coach/clients/*", signedIn);
 
   const { store } = auth;
@@ -171,8 +170,10 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     .openapi(lookupInviteRoute, async (c) => {
       const invite = await findOpenInvite(c.req.valid("json").token);
       if (!invite) return c.json(inviteGone, 404);
-      const { coachName, clientName, expiresAt } = invite;
-      return c.json({ coachName, clientName, expiresAt: expiresAt.toISOString() }, 200);
+      return c.json(
+        { coachName: invite.coachName, expiresAt: invite.expiresAt.toISOString() },
+        200,
+      );
     })
     .openapi(acceptInviteRoute, async (c) => {
       const user = c.get("user");
