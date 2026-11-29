@@ -17,14 +17,13 @@
   },
   "lint-staged": {
     "*": "prettier --ignore-unknown --write",
-    "apps/web/**/*.{ts,tsx,mjs}": "pnpm --filter @formfuel/web exec eslint --fix --no-warn-ignored",
-    "packages/shared/**/*.{ts,mjs}": "pnpm --filter @formfuel/shared exec eslint --fix --no-warn-ignored",
-    "apps/api/**/*.{ts,mjs}": "pnpm --filter @formfuel/api exec eslint --fix --no-warn-ignored"
+    "*.{ts,tsx,mjs}": "oxlint --fix --deny-warnings"
   },
   "devDependencies": {
     "@formfuel/config": "workspace:*",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.3",
+    "oxlint": "^1.95.0",
     "prettier": "^3.10.1",
     "turbo": "^2.11.13"
   }

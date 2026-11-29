@@ -21,11 +21,10 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - Postinstall scripts are opt-in through `allowBuilds` in `pnpm-workspace.yaml`. Allow only what
   the build actually needs.
 - Code in `packages/shared` stays pure and framework-free: no React, Hono, Prisma or `process.env`.
-- TypeScript runs side by side. `@typescript/native` (TypeScript 7) supplies the `tsc` binary that
-  `typecheck` runs. `typescript` is aliased to `@typescript/typescript6` (6.0), because
-  typescript-eslint and Next.js need the compiler API, and 7.0 ships none. Keep both aliases in
-  every package that type-checks, until typescript-eslint supports TypeScript 7. `next build`
-  still type-checks with 6.0, so web code must pass both.
+- TypeScript 7 (`typescript@^7`) in every package that type-checks, as in the owner's other
+  projects. Lint is oxlint (root `.oxlintrc.json`, `oxlint --deny-warnings .` per package), not
+  ESLint: typescript-eslint has no TypeScript 7 support until 7.1 ships a compiler API. Disable a
+  rule inline only with a reason (`// oxlint-disable-next-line <rule> -- <why>`).
 
 ## Next.js (App Router, v16)
 
@@ -175,4 +174,4 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - 2026-11-29 (#31): `cp .env.example .env` sets empty vars to `""`, so `??` defaults never apply; use `||`.
 - 2026-11-29 (#31): copying an `HTTPException`'s `res` headers into `c.json` overwrote `content-type`.
 - 2026-11-29 (#42): Serwist's `defaultCache` caches cross-origin GETs (the API) by URL; put a `NetworkOnly` cross-origin rule first.
-- 2026-11-29 (#41): the TS 7 bump broke lint ("typescript-eslint does not support TS 7.0"); TS 7 now runs `tsc` and TS 6 stays as `typescript`.
+- 2026-11-29 (#41): the TS 7 bump broke lint ("typescript-eslint does not support TS 7.0"); ESLint was replaced by oxlint.

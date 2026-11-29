@@ -11,7 +11,7 @@
   },
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/dev.ts",
-    "lint": "eslint .",
+    "lint": "oxlint --deny-warnings .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -25,10 +25,8 @@
     "@formfuel/config": "workspace:*",
     "@hono/node-server": "^2.1.11",
     "@types/node": "^24.19.4",
-    "@typescript/native": "npm:typescript@^7.0.2",
-    "eslint": "^10.15.0",
     "tsx": "^4.23.15",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
 }

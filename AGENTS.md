@@ -51,7 +51,7 @@ not silently amend the product contract.
 - Backend: Hono API in `apps/api`, Zod validation, OpenAPI docs, typed client for the web app
 - Data/Auth/Storage: Supabase Postgres (via Prisma), Supabase Auth, Supabase Storage
 - i18n: next-intl, English at launch
-- Repo tooling: pnpm workspaces + Turborepo, Prettier, ESLint, Vitest, Husky + lint-staged
+- Repo tooling: pnpm workspaces + Turborepo, Prettier, oxlint, Vitest, Husky + lint-staged
 - Hosting: Vercel (web and API, region `sin1`), Supabase (`ap-southeast-1`)
 
 Architecture changes need an ADR in `docs/decisions/` and the user's approval.

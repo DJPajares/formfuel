@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable } from "dexie";
+import { Dexie, type EntityTable } from "dexie";
 
 // Throwaway IndexedDB store for the PWA spike (#6). Not the real offline store (#18).
 export interface SpikeSet {

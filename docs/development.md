@@ -34,7 +34,7 @@ Run from the repository root. Turborepo runs each task in every package that def
 | Command                             | Purpose                                                                          |
 | ----------------------------------- | -------------------------------------------------------------------------------- |
 | `pnpm dev`                          | Web app on port 3000 and API on port 4000, with hot reload                       |
-| `pnpm lint`                         | ESLint in every package                                                          |
+| `pnpm lint`                         | oxlint in every package (config in `.oxlintrc.json`)                             |
 | `pnpm typecheck`                    | `tsc --noEmit` in every package                                                  |
 | `pnpm test`                         | Vitest unit tests                                                                |
 | `pnpm build`                        | Production builds of web and API                                                 |

@@ -20,7 +20,7 @@ and the Philippines. A native app may follow if the PWA can't meet in-gym needs 
 | Data and auth | Supabase Postgres (via Prisma, API only), Supabase Auth (JWT verified in the API via JWKS), Supabase Storage                           |
 | i18n          | next-intl                                                                                                                              |
 | Repo          | pnpm workspaces + Turborepo                                                                                                            |
-| Quality       | Prettier, ESLint, `tsc --noEmit`, Vitest, Husky + lint-staged, GitHub Actions                                                          |
+| Quality       | Prettier, oxlint, `tsc --noEmit` (TypeScript 7), Vitest, Husky + lint-staged, GitHub Actions                                           |
 | Hosting       | Vercel (web and API as two projects, region `sin1`), Supabase (`ap-southeast-1`)                                                       |
 | Tracker       | GitHub Issues + GitHub Projects                                                                                                        |
 
