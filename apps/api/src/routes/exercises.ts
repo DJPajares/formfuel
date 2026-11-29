@@ -43,5 +43,6 @@ export const listExercisesRoute = createRoute({
       },
     },
     401: errorResponse,
+    422: { ...errorResponse, description: "The query is not valid" },
   },
 });

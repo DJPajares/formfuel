@@ -74,13 +74,23 @@ function MobileSetsSheet({
   useEffect(() => {
     const dialog = dialogRef.current;
     const previousFocus = document.activeElement as HTMLElement | null;
+    const mq = window.matchMedia("(min-width: 768px)");
+    if (mq.matches) {
+      onClose();
+      return;
+    }
     if (dialog && !dialog.open) dialog.showModal();
     closeRef.current?.focus();
+    const onMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) onClose();
+    };
+    mq.addEventListener("change", onMediaChange);
     return () => {
+      mq.removeEventListener("change", onMediaChange);
       if (dialog?.open) dialog.close();
       previousFocus?.focus();
     };
-  }, []);
+  }, [onClose]);
 
   return (
     <dialog
@@ -146,86 +156,85 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const dragExerciseIndex = useRef<number | null>(null);
   const [dragOverDayIndex, setDragOverDayIndex] = useState<number | null>(null);
 
+  const draftRef = useRef<PlanDraft | null>(null);
+  const dayServerIds = useRef<Map<string, string>>(new Map());
   const dirtySeq = useRef(0);
   const inFlight = useRef(false);
-  const queued = useRef<{ snapshot: PlanDraft; seq: number } | null>(null);
+  const saveRequested = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const flushSave = useCallback(
-    async (initialSnapshot: PlanDraft, initialSeq: number) => {
-      if (inFlight.current) {
-        queued.current = { snapshot: initialSnapshot, seq: initialSeq };
-        return;
-      }
+  const flushSave = useCallback(async () => {
+    if (inFlight.current) {
+      saveRequested.current = true;
+      return;
+    }
 
-      inFlight.current = true;
-      let pending: { snapshot: PlanDraft; seq: number } | null = {
-        snapshot: initialSnapshot,
-        seq: initialSeq,
-      };
+    inFlight.current = true;
+    try {
+      do {
+        saveRequested.current = false;
+        const current = draftRef.current;
+        if (!current) break;
 
-      try {
-        while (pending) {
-          const { snapshot, seq } = pending;
-          pending = null;
+        const seq = dirtySeq.current;
+        const snapshot: PlanDraft = {
+          ...current,
+          days: current.days.map((day) => {
+            const knownServerId = dayServerIds.current.get(day.clientId) ?? day.serverId;
+            return knownServerId ? { ...day, serverId: knownServerId } : day;
+          }),
+        };
 
-          const hasValidTitles =
-            snapshot.title.trim().length > 0 &&
-            snapshot.days.every((d) => d.title.trim().length > 0);
-          if (!hasValidTitles) {
-            if (seq === dirtySeq.current) setSaveState("needsTitle");
-            pending = queued.current;
-            queued.current = null;
-            continue;
-          }
-
-          setSaveState("saving");
-          try {
-            const res = await api.plans[":id"].$put({
-              param: { id: planId },
-              json: toSavePayload(snapshot),
-            });
-            if (!res.ok) {
-              if (seq === dirtySeq.current) setSaveState("error");
-            } else {
-              const saved = (await res.json()) as ApiPlanDetail;
-              // Map newly created server day IDs by the snapshot's clientId (never by current array index).
-              const newServerIds = new Map<string, string>();
-              snapshot.days.forEach((day, idx) => {
-                const serverDay = saved.days[idx];
-                if (!day.serverId && serverDay) newServerIds.set(day.clientId, serverDay.id);
-              });
-
-              setDraft((current) => {
-                if (!current) return current;
-                return {
-                  ...current,
-                  updatedAt: saved.updatedAt,
-                  days: current.days.map((day) => {
-                    const assigned = newServerIds.get(day.clientId);
-                    return assigned && !day.serverId ? { ...day, serverId: assigned } : day;
-                  }),
-                };
-              });
-
-              if (seq === dirtySeq.current) {
-                clearLocalDraft(planId);
-                setSaveState("saved");
-              }
-            }
-          } catch {
-            if (seq === dirtySeq.current) setSaveState("error");
-          }
-
-          pending = queued.current;
-          queued.current = null;
+        const hasValidTitles =
+          snapshot.title.trim().length > 0 && snapshot.days.every((d) => d.title.trim().length > 0);
+        if (!hasValidTitles) {
+          if (seq === dirtySeq.current) setSaveState("needsTitle");
+          continue;
         }
-      } finally {
-        inFlight.current = false;
-      }
-    },
-    [planId],
-  );
+
+        setSaveState("saving");
+        try {
+          const res = await api.plans[":id"].$put({
+            param: { id: planId },
+            json: toSavePayload(snapshot),
+          });
+          if (!res.ok) {
+            if (seq === dirtySeq.current) setSaveState("error");
+          } else {
+            const saved = (await res.json()) as ApiPlanDetail;
+            snapshot.days.forEach((day, idx) => {
+              const serverDay = saved.days[idx];
+              if (serverDay) dayServerIds.current.set(day.clientId, serverDay.id);
+            });
+
+            const syncedLatest = draftRef.current
+              ? {
+                  ...draftRef.current,
+                  updatedAt: saved.updatedAt,
+                  days: draftRef.current.days.map((day) => {
+                    const assigned = dayServerIds.current.get(day.clientId);
+                    return assigned ? { ...day, serverId: assigned } : day;
+                  }),
+                }
+              : null;
+            if (syncedLatest) {
+              draftRef.current = syncedLatest;
+              setDraft(syncedLatest);
+            }
+
+            if (seq === dirtySeq.current) {
+              clearLocalDraft(planId);
+              setSaveState("saved");
+            }
+          }
+        } catch {
+          if (seq === dirtySeq.current) setSaveState("error");
+        }
+      } while (saveRequested.current);
+    } finally {
+      inFlight.current = false;
+    }
+  }, [planId]);
 
   useEffect(() => {
     if (loadState !== "loading") return;
@@ -254,13 +263,17 @@ export function PlanBuilder({ planId }: { planId: string }) {
         if (local && !useLocal) clearLocalDraft(planId);
 
         const initial = useLocal ? local : toPlanDraft(serverPlan);
+        dayServerIds.current = new Map(
+          initial.days.filter((d) => d.serverId).map((d) => [d.clientId, d.serverId!]),
+        );
+        draftRef.current = initial;
         setDraft(initial);
         setActiveDayId(initial.days[0]?.clientId ?? null);
         setLoadState("ready");
 
         if (useLocal) {
-          const seq = ++dirtySeq.current;
-          void flushSave(initial, seq);
+          ++dirtySeq.current;
+          void flushSave();
         } else {
           setSaveState("saved");
         }
@@ -279,17 +292,17 @@ export function PlanBuilder({ planId }: { planId: string }) {
   }
 
   function mutateDraft(updater: (prev: PlanDraft) => PlanDraft) {
-    setDraft((prev) => {
-      if (!prev) return prev;
-      const next = updater(prev);
-      writeLocalDraft(planId, next);
-      const seq = ++dirtySeq.current;
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => {
-        void flushSave(next, seq);
-      }, 600);
-      return next;
-    });
+    const prev = draftRef.current;
+    if (!prev) return;
+    const next = updater(prev);
+    draftRef.current = next;
+    setDraft(next);
+    writeLocalDraft(planId, next);
+    ++dirtySeq.current;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      void flushSave();
+    }, 600);
   }
 
   if (loadState === "loading") return <LoadingState rows={3} />;
@@ -437,7 +450,10 @@ export function PlanBuilder({ planId }: { planId: string }) {
               type="button"
               variant="outline"
               className="h-11 gap-1.5 lg:h-9"
-              onClick={() => void flushSave(draft, ++dirtySeq.current)}
+              onClick={() => {
+                ++dirtySeq.current;
+                void flushSave();
+              }}
             >
               <RefreshCw className="size-4" aria-hidden="true" />
               {t("retrySave")}
@@ -558,6 +574,10 @@ export function PlanBuilder({ planId }: { planId: string }) {
                           draggable
                           onDragStart={() => {
                             dragDayIndex.current = index;
+                          }}
+                          onDragEnd={() => {
+                            dragDayIndex.current = null;
+                            setDragOverDayIndex(null);
                           }}
                           className="text-muted-foreground hidden cursor-grab md:inline-flex"
                           aria-hidden="true"
@@ -709,6 +729,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
                       onOpenMobileSets={() => setMobileSetsExerciseId(item.id)}
                       onDragStart={(from) => {
                         dragExerciseIndex.current = from;
+                      }}
+                      onDragEnd={() => {
+                        dragExerciseIndex.current = null;
                       }}
                       onDropOn={(to) => {
                         if (

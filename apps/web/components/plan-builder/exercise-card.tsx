@@ -29,6 +29,7 @@ interface ExerciseCardProps {
   onRemove: () => void;
   onOpenMobileSets: () => void;
   onDragStart: (index: number) => void;
+  onDragEnd: () => void;
   onDropOn: (targetIndex: number) => void;
 }
 
@@ -43,6 +44,7 @@ export function ExerciseCard({
   onRemove,
   onOpenMobileSets,
   onDragStart,
+  onDragEnd,
   onDropOn,
 }: ExerciseCardProps) {
   const t = useTranslations("PlanBuilder");
@@ -90,6 +92,10 @@ export function ExerciseCard({
             <span
               draggable
               onDragStart={() => onDragStart(index)}
+              onDragEnd={() => {
+                setDragOver(false);
+                onDragEnd();
+              }}
               className="text-muted-foreground hidden cursor-grab pt-1 md:inline-flex"
               aria-hidden="true"
             >

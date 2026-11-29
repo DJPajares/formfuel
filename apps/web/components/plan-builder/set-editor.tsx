@@ -136,7 +136,14 @@ function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
             placeholder={t("repMinPlaceholder")}
             className="h-11 text-base tabular-nums lg:h-9 lg:text-sm"
             value={repMinText ?? String(set.repMin)}
-            onChange={(event) => setRepMinText(event.target.value)}
+            onChange={(event) => {
+              const raw = event.target.value;
+              setRepMinText(raw);
+              const parsed = Number.parseInt(raw, 10);
+              if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= set.repMax) {
+                onUpdate({ repMin: Math.min(500, parsed) });
+              }
+            }}
             onBlur={(event) => commitReps(event.target.value, repMaxText ?? String(set.repMax))}
           />
         </div>
@@ -151,7 +158,14 @@ function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
             placeholder={t("repMaxPlaceholder")}
             className="h-11 text-base tabular-nums lg:h-9 lg:text-sm"
             value={repMaxText ?? String(set.repMax)}
-            onChange={(event) => setRepMaxText(event.target.value)}
+            onChange={(event) => {
+              const raw = event.target.value;
+              setRepMaxText(raw);
+              const parsed = Number.parseInt(raw, 10);
+              if (!Number.isNaN(parsed) && parsed >= set.repMin) {
+                onUpdate({ repMax: Math.min(500, parsed) });
+              }
+            }}
             onBlur={(event) => commitReps(repMinText ?? String(set.repMin), event.target.value)}
           />
         </div>
@@ -168,7 +182,19 @@ function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
           placeholder={t("loadPlaceholder", { unit })}
           className="h-11 text-base tabular-nums lg:h-9 lg:text-sm"
           value={loadText ?? formattedLoad}
-          onChange={(event) => setLoadText(event.target.value)}
+          onChange={(event) => {
+            const raw = event.target.value;
+            setLoadText(raw);
+            const trimmed = raw.trim();
+            if (!trimmed) {
+              onUpdate({ targetLoadKg: null });
+            } else if (!trimmed.endsWith(".")) {
+              const num = Number.parseFloat(trimmed);
+              if (!Number.isNaN(num) && num >= 0) {
+                onUpdate({ targetLoadKg: Math.min(2000, toStoredKg(num, unit)) });
+              }
+            }
+          }}
           onBlur={(event) => commitLoad(event.target.value)}
         />
       </div>
@@ -182,7 +208,19 @@ function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
           placeholder={t("rirPlaceholder")}
           className="h-11 text-base tabular-nums lg:h-9 lg:text-sm"
           value={rirText ?? (set.targetRir !== null ? String(set.targetRir) : "")}
-          onChange={(event) => setRirText(event.target.value)}
+          onChange={(event) => {
+            const raw = event.target.value;
+            setRirText(raw);
+            const trimmed = raw.trim();
+            if (!trimmed) {
+              onUpdate({ targetRir: null });
+            } else {
+              const num = Number.parseInt(trimmed, 10);
+              if (!Number.isNaN(num) && num >= 0 && num <= 10) {
+                onUpdate({ targetRir: num });
+              }
+            }
+          }}
           onBlur={(event) => commitRir(event.target.value)}
         />
       </div>
