@@ -56,7 +56,10 @@ export function createApp({ webOrigins }: AppOptions) {
   app.onError((err, c) => {
     if (err instanceof HTTPException) {
       // Keep headers the exception carries (for example WWW-Authenticate once auth lands).
+      // Drop the body headers so the JSON error keeps its own content type and length.
       const headers = err.res ? Object.fromEntries(err.res.headers) : undefined;
+      delete headers?.["content-type"];
+      delete headers?.["content-length"];
       return c.json(errorBody("http_error", err.message || "Request failed."), err.status, headers);
     }
     console.error(JSON.stringify({ requestId: c.get("requestId"), error: err.name }));
