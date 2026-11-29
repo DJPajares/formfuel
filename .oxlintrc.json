@@ -34,9 +34,42 @@
         "noStrings": true,
         "ignoreProps": true
       }
+    ],
+    "react/forbid-elements": [
+      "error",
+      {
+        "forbid": [
+          {
+            "element": "button",
+            "message": "Use the shadcn/ui Button from @/components/ui (docs/brand/README.md, Controls)."
+          },
+          {
+            "element": "input",
+            "message": "Use the shadcn/ui Input (or Checkbox, RadioGroup, Switch) from @/components/ui (docs/brand/README.md, Controls)."
+          },
+          {
+            "element": "select",
+            "message": "Use the shadcn/ui Select from @/components/ui (docs/brand/README.md, Controls)."
+          },
+          {
+            "element": "textarea",
+            "message": "Use the shadcn/ui Textarea from @/components/ui (docs/brand/README.md, Controls)."
+          },
+          {
+            "element": "dialog",
+            "message": "Use the shadcn/ui Dialog or Sheet from @/components/ui (docs/brand/README.md, Controls)."
+          }
+        ]
+      }
     ]
   },
   "overrides": [
+    {
+      "files": ["apps/web/components/ui/**"],
+      "rules": {
+        "react/forbid-elements": "off"
+      }
+    },
     {
       "files": ["apps/web/app/spike/**"],
       "rules": {

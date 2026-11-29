@@ -16,7 +16,6 @@ import {
   Plus,
   RefreshCw,
   Trash2,
-  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -29,6 +28,14 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { api } from "@/lib/api";
 import {
   type ApiPlanDetail,
@@ -55,37 +62,25 @@ const WEEKLY_TARGETS = Array.from(
   (_, i) => MIN_WEEKLY_TARGET + i,
 );
 
-/** Phone bottom sheet for editing sets, using native showModal() for focus trap & restoration. */
+/** Phone bottom sheet for editing sets. Tablet and desktop edit sets inline instead. */
 function MobileSetsSheet({
+  open,
   exercise,
   unit,
   onChange,
   onClose,
 }: {
-  exercise: PlanExerciseDraft;
+  open: boolean;
+  exercise: PlanExerciseDraft | null;
   unit: LoadUnit;
   onChange: (next: PlanExerciseDraft) => void;
   onClose: () => void;
 }) {
   const t = useTranslations("PlanBuilder");
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const closeRef = useRef<HTMLButtonElement | null>(null);
-
-  // Mount-only: open the modal once and restore focus when unmounted.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    if (window.matchMedia("(min-width: 768px)").matches) return;
-    if (dialog && !dialog.open) dialog.showModal();
-    closeRef.current?.focus();
-    return () => {
-      if (dialog?.open) dialog.close();
-      previousFocus?.focus();
-    };
-  }, []);
 
   // Close automatically when rotating or resizing to tablet/desktop where inline SetEditor renders.
   useEffect(() => {
+    if (!open) return;
     const mq = window.matchMedia("(min-width: 768px)");
     if (mq.matches) {
       onClose();
@@ -96,49 +91,31 @@ function MobileSetsSheet({
     };
     mq.addEventListener("change", onMediaChange);
     return () => mq.removeEventListener("change", onMediaChange);
-  }, [onClose]);
+  }, [open, onClose]);
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby="mobile-sets-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      className="fixed inset-0 m-0 flex h-dvh max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 text-inherit backdrop:bg-black/60 md:hidden"
-    >
-      <button
-        type="button"
-        aria-label={t("closeSetsSheet")}
-        className="fixed inset-0 cursor-default"
-        tabIndex={-1}
-        onClick={onClose}
-      />
-      <div className="bg-surface relative z-10 flex max-h-[85dvh] w-full flex-col gap-4 overflow-y-auto rounded-t-2xl border-t p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="mobile-sets-title" className="truncate text-lg font-semibold">
-            {exercise.exercise.name}
-          </h2>
-          <Button
-            ref={closeRef}
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 shrink-0"
-            aria-label={t("closeSetsSheet")}
-            onClick={onClose}
-          >
-            <X className="size-5" aria-hidden="true" />
-          </Button>
-        </div>
-        <SetEditor
-          sets={exercise.sets}
-          unit={unit}
-          onChange={(nextSets) => onChange({ ...exercise, sets: nextSets })}
-        />
-      </div>
-    </dialog>
+    <Sheet open={open && exercise !== null} onOpenChange={(next) => !next && onClose()}>
+      <SheetContent
+        side="bottom"
+        closeLabel={t("closeSetsSheet")}
+        className="bg-surface max-h-[85dvh] gap-4 rounded-t-2xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:hidden"
+      >
+        {exercise && (
+          <>
+            <SheetTitle className="truncate pr-12 text-lg font-semibold">
+              {exercise.exercise.name}
+            </SheetTitle>
+            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+              <SetEditor
+                sets={exercise.sets}
+                unit={unit}
+                onChange={(nextSets) => onChange({ ...exercise, sets: nextSets })}
+              />
+            </div>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -157,7 +134,12 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [mobileSetsExerciseId, setMobileSetsExerciseId] = useState<string | null>(null);
-  const closeMobileSets = useCallback(() => setMobileSetsExerciseId(null), []);
+  const [mobileSetsOpen, setMobileSetsOpen] = useState(false);
+  const weeklyTargetItems: { value: number | null; label: string }[] = [
+    { value: null, label: t("weeklyTargetNone") },
+    ...WEEKLY_TARGETS.map((count) => ({ value: count, label: t("weeklyTargetOption", { count }) })),
+  ];
+  const closeMobileSets = useCallback(() => setMobileSetsOpen(false), []);
 
   const dragDayIndex = useRef<number | null>(null);
   const dragExerciseIndex = useRef<number | null>(null);
@@ -417,7 +399,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
       ...day,
       exercises: day.exercises.filter((ex) => ex.id !== exerciseId),
     }));
-    if (mobileSetsExerciseId === exerciseId) setMobileSetsExerciseId(null);
+    if (mobileSetsExerciseId === exerciseId) setMobileSetsOpen(false);
   }
 
   const planTitleMissing = draft.title.trim().length === 0;
@@ -506,25 +488,22 @@ export function PlanBuilder({ planId }: { planId: string }) {
 
         <div className="flex flex-col gap-1.5 md:col-span-2 lg:col-span-1">
           <Label htmlFor="plan-weekly-target">{t("weeklyTargetLabel")}</Label>
-          <select
-            id="plan-weekly-target"
-            value={draft.weeklyTarget ?? ""}
-            onChange={(event) => {
-              const raw = event.target.value;
-              mutateDraft((prev) => ({
-                ...prev,
-                weeklyTarget: raw ? Number.parseInt(raw, 10) : null,
-              }));
-            }}
-            className="border-input bg-background focus-visible:ring-ring h-11 rounded-md border px-2.5 text-base outline-none focus-visible:ring-3 lg:h-10 lg:text-sm"
+          <Select
+            items={weeklyTargetItems}
+            value={draft.weeklyTarget}
+            onValueChange={(weeklyTarget) => mutateDraft((prev) => ({ ...prev, weeklyTarget }))}
           >
-            <option value="">{t("weeklyTargetNone")}</option>
-            {WEEKLY_TARGETS.map((count) => (
-              <option key={count} value={count}>
-                {t("weeklyTargetOption", { count })}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id="plan-weekly-target" className="w-full lg:h-10">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {weeklyTargetItems.map((item) => (
+                <SelectItem key={item.value ?? "none"} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </section>
 
@@ -591,11 +570,12 @@ export function PlanBuilder({ planId }: { planId: string }) {
                         >
                           <GripVertical className="size-4" />
                         </span>
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
                           aria-current={selected ? "true" : undefined}
                           onClick={() => setActiveDayId(day.clientId)}
-                          className="focus-visible:ring-ring flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center rounded-md px-1.5 text-left outline-none focus-visible:ring-3 lg:min-h-9"
+                          className="h-auto min-h-11 min-w-0 flex-1 flex-col items-start justify-center gap-0 rounded-md px-1.5 text-left font-normal whitespace-normal lg:min-h-9"
                         >
                           <span className="w-full truncate text-sm font-medium">
                             {day.title || t("untitledDay")}
@@ -603,7 +583,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
                           <span className="text-muted-foreground text-sm">
                             {t("exerciseCount", { count: day.exercises.length })}
                           </span>
-                        </button>
+                        </Button>
                       </div>
 
                       <div className="flex items-center justify-end gap-1 border-t pt-1.5">
@@ -733,7 +713,10 @@ export function PlanBuilder({ planId }: { planId: string }) {
                       onChange={(next) => updateExercise(item.id, next)}
                       onMove={moveExercise}
                       onRemove={() => removeExercise(item.id)}
-                      onOpenMobileSets={() => setMobileSetsExerciseId(item.id)}
+                      onOpenMobileSets={() => {
+                        setMobileSetsExerciseId(item.id);
+                        setMobileSetsOpen(true);
+                      }}
                       onDragStart={(from) => {
                         dragExerciseIndex.current = from;
                       }}
@@ -777,23 +760,21 @@ export function PlanBuilder({ planId }: { planId: string }) {
       </div>
 
       {/* Exercise picker dialog */}
-      {pickerOpen && (
-        <ExercisePicker
-          exercises={exercises}
-          onSelect={addExercise}
-          onClose={() => setPickerOpen(false)}
-        />
-      )}
+      <ExercisePicker
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        exercises={exercises}
+        onSelect={addExercise}
+      />
 
       {/* Phone sets bottom sheet */}
-      {mobileSetsExercise && (
-        <MobileSetsSheet
-          exercise={mobileSetsExercise}
-          unit={unit}
-          onChange={(next) => updateExercise(mobileSetsExercise.id, next)}
-          onClose={closeMobileSets}
-        />
-      )}
+      <MobileSetsSheet
+        open={mobileSetsOpen}
+        exercise={mobileSetsExercise}
+        unit={unit}
+        onChange={(next) => updateExercise(next.id, next)}
+        onClose={closeMobileSets}
+      />
     </div>
   );
 }

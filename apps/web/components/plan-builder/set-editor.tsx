@@ -15,6 +15,13 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { PlanSetDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +34,12 @@ const SET_TYPE_STYLES: Record<SetType, string> = {
 const MAX_SETS = 50;
 const BATCH_COUNTS = [1, 2, 3, 4, 5, 6] as const;
 
+/** Set type options with translated labels, for the Select `items` prop. */
+function useSetTypeItems(): { value: SetType; label: string }[] {
+  const t = useTranslations("PlanBuilder");
+  return SET_TYPES.map((type) => ({ value: type, label: t(`setType_${type}`) }));
+}
+
 interface SetRowProps {
   set: PlanSetDraft;
   index: number;
@@ -38,6 +51,7 @@ interface SetRowProps {
 /** Single set row with local string inputs while editing so mid-keystroke values never snap. */
 function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
   const t = useTranslations("PlanBuilder");
+  const setTypeItems = useSetTypeItems();
   const formattedLoad =
     set.targetLoadKg !== null ? String(toDisplayLoad(set.targetLoadKg, unit)) : "";
 
@@ -107,21 +121,30 @@ function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
 
       <div className="col-span-2 flex flex-col gap-1 @[34rem]:col-span-1">
         <span className="text-muted-foreground text-sm @[34rem]:hidden">{t("setColType")}</span>
-        <select
-          aria-label={t("setTypeLabel", { number })}
+        <Select
+          items={setTypeItems}
           value={set.setType}
-          onChange={(event) => onUpdate({ setType: event.target.value as SetType })}
-          className={cn(
-            "focus-visible:ring-ring h-11 w-full rounded-md border px-2 text-base font-medium outline-none focus-visible:ring-3 lg:h-9 lg:text-sm",
-            SET_TYPE_STYLES[set.setType],
-          )}
+          onValueChange={(setType) => {
+            if (setType) onUpdate({ setType });
+          }}
         >
-          {SET_TYPES.map((type) => (
-            <option key={type} value={type} className="bg-popover text-popover-foreground">
-              {t(`setType_${type}`)}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger
+            aria-label={t("setTypeLabel", { number })}
+            className={cn(
+              "w-full rounded-md font-medium dark:bg-transparent",
+              SET_TYPE_STYLES[set.setType],
+            )}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {setTypeItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="col-span-2 grid grid-cols-2 gap-1.5 @[34rem]:col-span-1">
@@ -252,6 +275,11 @@ export function SetEditor({ sets, unit, onChange }: SetEditorProps) {
   const t = useTranslations("PlanBuilder");
   const [batchCount, setBatchCount] = useState<number>(3);
   const [batchType, setBatchType] = useState<SetType>("working");
+  const setTypeItems = useSetTypeItems();
+  const batchCountItems = BATCH_COUNTS.map((count) => ({
+    value: count as number,
+    label: t("addSetsCount", { count }),
+  }));
 
   function updateSet(id: string, patch: Partial<PlanSetDraft>) {
     onChange(sets.map((set) => (set.id === id ? { ...set, ...patch } : set)));
@@ -304,31 +332,43 @@ export function SetEditor({ sets, unit, onChange }: SetEditorProps) {
       )}
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <select
-          aria-label={t("addSetsCountLabel")}
+        <Select
+          items={batchCountItems}
           value={batchCount}
-          onChange={(event) => setBatchCount(Number.parseInt(event.target.value, 10) || 1)}
-          className="border-input bg-background focus-visible:ring-ring h-11 rounded-md border px-2.5 text-base outline-none focus-visible:ring-3 lg:h-9 lg:text-sm"
+          onValueChange={(count) => {
+            if (count) setBatchCount(count);
+          }}
         >
-          {BATCH_COUNTS.map((count) => (
-            <option key={count} value={count}>
-              {t("addSetsCount", { count })}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger aria-label={t("addSetsCountLabel")} className="rounded-md">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {batchCountItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
 
-        <select
-          aria-label={t("addSetsTypeLabel")}
+        <Select
+          items={setTypeItems}
           value={batchType}
-          onChange={(event) => setBatchType(event.target.value as SetType)}
-          className="border-input bg-background focus-visible:ring-ring h-11 rounded-md border px-2.5 text-base outline-none focus-visible:ring-3 lg:h-9 lg:text-sm"
+          onValueChange={(type) => {
+            if (type) setBatchType(type);
+          }}
         >
-          {SET_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {t(`setType_${type}`)}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger aria-label={t("addSetsTypeLabel")} className="rounded-md">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {setTypeItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
 
         <Button
           type="button"

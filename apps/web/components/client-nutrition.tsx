@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/empty-state";
 import { useMe } from "@/components/me-provider";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { formatEnergy, formatGrams } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -162,32 +163,34 @@ export function ClientNutrition() {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <ToggleGroup
+          aria-label={t("todayDayType")}
+          value={[resolved.dayType]}
+          onValueChange={(groupValue) => {
+            const next = groupValue[0] as DayType | undefined;
+            if (next) selectDayType(next);
+          }}
+          className="grid w-full grid-cols-2 gap-2"
+        >
           {DAY_TYPES.map((type) => {
             const active = resolved.dayType === type;
             const Icon = type === "training" ? Dumbbell : Moon;
             return (
-              <button
+              <ToggleGroupItem
                 key={type}
-                type="button"
-                aria-pressed={active}
-                onClick={() => selectDayType(type)}
-                className={cn(
-                  "focus-visible:ring-ring flex min-h-12 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3",
-                  active
-                    ? "border-primary bg-primary/15 text-foreground"
-                    : "border-border bg-surface-raised/40 text-muted-foreground hover:text-foreground",
-                )}
+                value={type}
+                variant="outline"
+                className="border-border bg-surface-raised/40 text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-foreground h-auto min-h-12 gap-2 px-3"
               >
                 <Icon
                   className={cn("size-4 shrink-0", active && "text-primary")}
                   aria-hidden="true"
                 />
                 {t(`dayType_${type}`)}
-              </button>
+              </ToggleGroupItem>
             );
           })}
-        </div>
+        </ToggleGroup>
       </section>
 
       {!hasAnyTarget ? (
