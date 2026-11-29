@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { HTTPException } from "hono/http-exception";
 import { createApp, parseOrigins } from "./create-app";
 
 const WEB = "http://localhost:3000";
@@ -38,6 +39,22 @@ describe("error shape", () => {
       error: { code: "internal_error", message: "Something went wrong." },
     });
     expect(text).not.toContain("hunter2");
+  });
+
+  it("keeps an HTTPException's headers but returns JSON", async () => {
+    const app = makeApp();
+    app.get("/locked", () => {
+      const res = new Response("Unauthorized", {
+        status: 401,
+        headers: { "WWW-Authenticate": "Bearer" },
+      });
+      throw new HTTPException(401, { message: "Sign in first.", res });
+    });
+    const res = await app.request("/locked");
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toBe("Bearer");
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(await res.json()).toEqual({ error: { code: "http_error", message: "Sign in first." } });
   });
 });
 
