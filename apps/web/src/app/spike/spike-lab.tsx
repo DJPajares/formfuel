@@ -102,6 +102,8 @@ export function SpikeLab() {
   const [wakeLockOn, setWakeLockOn] = useState(false);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [copied, setCopied] = useState(false);
+  const [reportText, setReportText] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const audioRef = useRef<AudioContext | null>(null);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const wantWakeLock = useRef(false);
@@ -267,13 +269,27 @@ export function SpikeLab() {
         id: undefined,
       })),
     };
-    await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
-    setCopied(true);
+    const text = JSON.stringify(report, null, 2);
+    // Always show the report too, so it can be selected by hand if the clipboard refuses.
+    setReportText(text);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch (error) {
+      logEvent("copy-results", `error ${(error as Error).name}`);
+    }
   };
 
+  // Two taps, so a stray tap can't wipe the evidence before it's copied.
   const clearAll = async () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
     await Promise.all([spikeDb.sets.clear(), spikeDb.events.clear()]);
+    setConfirmClear(false);
     setCopied(false);
+    setReportText(null);
   };
 
   const caps = isClient ? capabilities() : null;
@@ -404,14 +420,9 @@ export function SpikeLab() {
           className="bg-card flex flex-col gap-3 rounded-xl border p-4 md:col-span-2"
           aria-labelledby="events-h"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h2 id="events-h" className="font-medium">
-              Event log
-            </h2>
-            <Button className="h-12" variant="ghost" onClick={clearAll}>
-              Clear all
-            </Button>
-          </div>
+          <h2 id="events-h" className="font-medium">
+            Event log
+          </h2>
           <ol className="flex max-h-72 flex-col gap-1 overflow-y-auto font-mono text-xs">
             {(events ?? []).map((event) => (
               <li key={event.id}>
@@ -419,6 +430,19 @@ export function SpikeLab() {
               </li>
             ))}
           </ol>
+          {reportText && (
+            <pre className="bg-muted max-h-72 overflow-auto rounded-lg p-3 text-xs select-all">
+              {reportText}
+            </pre>
+          )}
+          <Button
+            className="h-12 self-start"
+            variant={confirmClear ? "destructive" : "outline"}
+            onClick={clearAll}
+            onBlur={() => setConfirmClear(false)}
+          >
+            {confirmClear ? "Tap again to clear sets and log" : "Clear all"}
+          </Button>
         </section>
       </div>
     </main>

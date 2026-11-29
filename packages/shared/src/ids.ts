@@ -1,6 +1,7 @@
 /**
  * Client-generated ids for offline-capable records (PRD §20.1): UUIDv7 (RFC 9562), so ids sort
- * by creation time and a replayed sync upserts the same row instead of creating a duplicate.
+ * by creation time to the millisecond (ids from the same millisecond order randomly) and a
+ * replayed sync upserts the same row instead of creating a duplicate.
  */
 // Web Crypto exists in browsers and Node 19+; packages/shared has no DOM or Node types.
 const webCrypto = (
