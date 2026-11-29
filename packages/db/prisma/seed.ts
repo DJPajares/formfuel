@@ -9,6 +9,7 @@ import { isEquipment, isMuscle } from "@formfuel/shared";
 import { getDb } from "../src/index";
 import { DEMO_CLIENT, DEMO_COACH, DEMO_PLAN } from "./seed/demo";
 import { EXERCISES } from "./seed/exercises";
+import { exerciseIdFor } from "./seed/ids";
 import { exerciseImagePath } from "./seed/images";
 
 try {
@@ -17,14 +18,14 @@ try {
   // No local .env (CI): variables come from the environment.
 }
 
-/** A fixed UUIDv7-shaped id: `group` keeps kinds of rows apart, `n` numbers them. */
+/** A fixed UUIDv7-shaped id for demo rows: `group` keeps them apart from library rows. */
 function fixedId(group: number, n: number): string {
   const g = group.toString(16).padStart(2, "0");
   return `0193a8f0-${g}00-7000-8000-${n.toString(16).padStart(12, "0")}`;
 }
 
-const GROUP = { exercise: 0x0e, demo: 0x0d } as const;
-const exerciseIds = new Map(EXERCISES.map((e, i) => [e.slug, fixedId(GROUP.exercise, i + 1)]));
+const DEMO_GROUP = 0x0d;
+const exerciseIds = new Map(EXERCISES.map((e) => [e.slug, exerciseIdFor(e.slug)]));
 
 function exerciseId(slug: string): string {
   const id = exerciseIds.get(slug);
@@ -69,86 +70,93 @@ async function seedExercises(): Promise<void> {
 }
 
 async function seedDemo(): Promise<void> {
-  const coachId = fixedId(GROUP.demo, 0xc1);
-  const clientId = fixedId(GROUP.demo, 0xc2);
-  const planId = fixedId(GROUP.demo, 0x100);
+  const coachId = fixedId(DEMO_GROUP, 0xc1);
+  const clientId = fixedId(DEMO_GROUP, 0xc2);
+  const planId = fixedId(DEMO_GROUP, 0x100);
 
-  await db.$transaction(async (tx) => {
-    for (const [id, name, isCoach] of [
-      [coachId, DEMO_COACH.name, true],
-      [clientId, DEMO_CLIENT.name, false],
-    ] as const) {
-      await tx.user.upsert({
-        where: { id },
-        create: { id, displayName: name, isCoach },
-        update: { displayName: name, isCoach },
-      });
-    }
+  await db.$transaction(
+    async (tx) => {
+      for (const [id, name, isCoach] of [
+        [coachId, DEMO_COACH.name, true],
+        [clientId, DEMO_CLIENT.name, false],
+      ] as const) {
+        await tx.user.upsert({
+          where: { id },
+          create: { id, displayName: name, isCoach },
+          update: { displayName: name, isCoach },
+        });
+      }
 
-    const linkId = fixedId(GROUP.demo, 0x10);
-    await tx.coachClient.upsert({
-      where: { id: linkId },
-      create: { id: linkId, coachId, clientId, status: "active" },
-      update: { coachId, clientId, status: "active", endedAt: null },
-    });
-
-    const plan = {
-      ownerId: coachId,
-      title: DEMO_PLAN.title,
-      description: DEMO_PLAN.description,
-      weeklyTarget: DEMO_PLAN.weeklyTarget,
-    };
-    await tx.plan.upsert({ where: { id: planId }, create: { id: planId, ...plan }, update: plan });
-
-    for (const [d, day] of DEMO_PLAN.days.entries()) {
-      const dayId = fixedId(GROUP.demo, 0x200 + d);
-      const dayData = { planId, position: d, title: day.title, description: day.description };
-      await tx.planDay.upsert({
-        where: { id: dayId },
-        create: { id: dayId, ...dayData },
-        update: dayData,
+      const linkId = fixedId(DEMO_GROUP, 0x10);
+      await tx.coachClient.upsert({
+        where: { id: linkId },
+        create: { id: linkId, coachId, clientId, status: "active" },
+        update: { coachId, clientId, status: "active", endedAt: null },
       });
 
-      for (const [x, ex] of day.exercises.entries()) {
-        const peId = fixedId(GROUP.demo, 0x1000 + d * 0x100 + x);
-        const peData = {
-          planDayId: dayId,
-          position: x,
-          exerciseId: exerciseId(ex.slug),
-          restSeconds: ex.restSeconds,
-        };
-        await tx.planExercise.upsert({
-          where: { id: peId },
-          create: { id: peId, ...peData },
-          update: peData,
+      const plan = {
+        ownerId: coachId,
+        title: DEMO_PLAN.title,
+        description: DEMO_PLAN.description,
+        weeklyTarget: DEMO_PLAN.weeklyTarget,
+      };
+      await tx.plan.upsert({
+        where: { id: planId },
+        create: { id: planId, ...plan },
+        update: plan,
+      });
+
+      for (const [d, day] of DEMO_PLAN.days.entries()) {
+        const dayId = fixedId(DEMO_GROUP, 0x200 + d);
+        const dayData = { planId, position: d, title: day.title, description: day.description };
+        await tx.planDay.upsert({
+          where: { id: dayId },
+          create: { id: dayId, ...dayData },
+          update: dayData,
         });
 
-        for (const [s, set] of ex.sets.entries()) {
-          const setId = fixedId(GROUP.demo, 0x10000 + d * 0x1000 + x * 0x10 + s);
-          const setData = {
-            planExerciseId: peId,
-            position: s,
-            setType: set.type,
-            repMin: set.reps[0],
-            repMax: set.reps[1],
-            targetRir: set.rir ?? null,
+        for (const [x, ex] of day.exercises.entries()) {
+          const peId = fixedId(DEMO_GROUP, 0x1000 + d * 0x100 + x);
+          const peData = {
+            planDayId: dayId,
+            position: x,
+            exerciseId: exerciseId(ex.slug),
+            restSeconds: ex.restSeconds,
           };
-          await tx.planSet.upsert({
-            where: { id: setId },
-            create: { id: setId, ...setData },
-            update: setData,
+          await tx.planExercise.upsert({
+            where: { id: peId },
+            create: { id: peId, ...peData },
+            update: peData,
           });
+
+          for (const [s, set] of ex.sets.entries()) {
+            const setId = fixedId(DEMO_GROUP, 0x10000 + d * 0x1000 + x * 0x10 + s);
+            const setData = {
+              planExerciseId: peId,
+              position: s,
+              setType: set.type,
+              repMin: set.reps[0],
+              repMax: set.reps[1],
+              targetRir: set.rir ?? null,
+            };
+            await tx.planSet.upsert({
+              where: { id: setId },
+              create: { id: setId, ...setData },
+              update: setData,
+            });
+          }
         }
       }
-    }
 
-    const assignmentId = fixedId(GROUP.demo, 0x20);
-    await tx.assignment.upsert({
-      where: { id: assignmentId },
-      create: { id: assignmentId, planId, clientId },
-      update: { planId, clientId, endedAt: null },
-    });
-  });
+      const assignmentId = fixedId(DEMO_GROUP, 0x20);
+      await tx.assignment.upsert({
+        where: { id: assignmentId },
+        create: { id: assignmentId, planId, clientId },
+        update: { planId, clientId, endedAt: null },
+      });
+    },
+    { timeout: 30_000 },
+  );
   console.info(`Seeded the demo coach (${coachId}), client (${clientId}) and plan.`);
 }
 

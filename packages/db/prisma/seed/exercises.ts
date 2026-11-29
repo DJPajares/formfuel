@@ -11,8 +11,8 @@ export interface SeedExercise {
 }
 
 /**
- * The global exercise library (PRD §7). Order matters: each exercise's id comes from its
- * position, so add new exercises at the end and never reorder or remove one.
+ * The global exercise library (PRD §7). Each exercise's id comes from its slug, so never rename a
+ * slug: a renamed slug becomes a new exercise and the old row stays behind.
  */
 export const EXERCISES: SeedExercise[] = [
   // Chest
@@ -242,7 +242,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["rearDelts"],
     secondary: ["upperBack"],
     equipment: "dumbbell",
-    cues: ["Hinge forward, back flat", "Arms out wide", "Don't squeeze the shoulder blades"],
+    cues: ["Hinge forward, back flat", "Arms out wide", "Keep the shoulder blades still"],
   },
   {
     slug: "reverse-pec-deck",
