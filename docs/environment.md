@@ -28,12 +28,12 @@ later by decision. To stay separate inside the shared project:
   same auth user. FormFuel only creates its `User` row on first FormFuel sign-in. Moving to a
   dedicated project later means users sign in again; product data moves with a schema dump.
 
-| Variable                                   | Where to find it                                                                                    |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_URL` | Dashboard: Project Settings > API > Project URL                                                     |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`     | Dashboard: Project Settings > API Keys > publishable (or legacy anon) key                           |
-| `DATABASE_URL`                             | Dashboard: Connect > ORMs > Prisma: the pooled connection string (port 6543, add `?pgbouncer=true`) |
-| `DIRECT_URL`                               | Same screen: the direct or session connection string (port 5432), plus `?schema=formfuel`           |
+| Variable                                   | Where to find it                                                                                            |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_URL` | Dashboard: Project Settings > API > Project URL                                                             |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`     | Dashboard: Project Settings > API Keys > publishable (or legacy anon) key                                   |
+| `DATABASE_URL`                             | Dashboard: Connect > ORMs > Prisma: the pooled connection string (port 6543, add `?pgbouncer=true`)         |
+| `DIRECT_URL`                               | Same screen: the direct or session connection string (port 5432). `prisma.config.ts` adds `schema=formfuel` |
 
 **First-time setup**
 

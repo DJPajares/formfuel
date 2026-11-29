@@ -9,6 +9,15 @@ try {
   // No local .env (CI, Vercel): variables come from the environment.
 }
 
+// Prisma keeps its _prisma_migrations table in the connection's schema. Force `formfuel` so it
+// never lands in Supabase's exposed `public` schema, even if DIRECT_URL lacks the parameter.
+function migrationUrl(raw: string | undefined): string {
+  if (!raw) return "";
+  const url = new URL(raw);
+  url.searchParams.set("schema", "formfuel");
+  return url.toString();
+}
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
@@ -16,6 +25,6 @@ export default defineConfig({
     seed: "tsx prisma/seed.ts",
   },
   datasource: {
-    url: process.env.DIRECT_URL ?? "",
+    url: migrationUrl(process.env.DIRECT_URL),
   },
 });
