@@ -3,7 +3,7 @@
 @import "shadcn/tailwind.css";
 
 /* Dark first (PRD §4.1): the dark tokens are the default, and the light theme follows the system
-   setting. Values come from docs/brand/README.md; lib/contrast.test.ts checks WCAG AA. */
+   setting. Palette: Cobalt & Cyan (docs/brand/README.md); lib/contrast.test.ts checks WCAG AA. */
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
 @theme inline {
@@ -51,49 +51,49 @@
 :root {
   color-scheme: dark;
   --radius: 0.75rem;
-  --background: oklch(0.16 0.005 260);
-  --surface: oklch(0.205 0.006 260);
-  --surface-raised: oklch(0.25 0.008 260);
-  --foreground: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.7 0.01 260);
-  --primary: oklch(0.86 0.19 128);
-  --primary-foreground: oklch(0.2 0.03 128);
-  --set-warmup: oklch(0.82 0.14 75);
-  --set-working: oklch(0.76 0.12 240);
-  --set-drop: oklch(0.76 0.13 300);
-  --pr: oklch(0.86 0.15 95);
-  --danger: oklch(0.72 0.17 25);
-  --success: oklch(0.8 0.15 150);
-  --warning: oklch(0.82 0.14 75);
-  --muscle-primary: oklch(0.8 0.17 128);
-  --muscle-secondary: oklch(0.55 0.1 128);
+  --background: oklch(0.18 0.032 266.6); /* #0B1120 */
+  --surface: oklch(0.22 0.042 264.8); /* #111A2E */
+  --surface-raised: oklch(0.269 0.053 266.2); /* #1A2540 */
+  --foreground: oklch(0.968 0.007 247.9); /* #F1F5F9 */
+  --muted-foreground: oklch(0.711 0.035 256.8); /* #94A3B8 */
+  --primary: oklch(0.724 0.147 240.3); /* #38B0F8 */
+  --primary-foreground: oklch(0.191 0.042 249.3); /* #041526 */
+  --set-warmup: oklch(0.837 0.164 84.4); /* #FBBF24 */
+  --set-working: oklch(0.709 0.159 293.5); /* #A78BFA */
+  --set-drop: oklch(0.725 0.175 349.8); /* #F472B6 */
+  --pr: oklch(0.861 0.173 91.9); /* #FACC15 */
+  --danger: oklch(0.711 0.166 22.2); /* #F87171 */
+  --success: oklch(0.773 0.153 163.2); /* #34D399 */
+  --warning: oklch(0.837 0.164 84.4); /* #FBBF24 */
+  --muscle-primary: oklch(0.724 0.147 240.3); /* #38B0F8 */
+  --muscle-secondary: oklch(0.603 0.147 254.5); /* #3B82D6 */
+  --input: oklch(0.554 0.041 257.4); /* #64748B */
+  --ring: oklch(0.724 0.147 240.3); /* #38B0F8 */
   --border: oklch(1 0 0 / 12%);
-  --input: oklch(0.55 0.01 260);
-  --ring: oklch(0.86 0.19 128);
 }
 
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
-    --background: oklch(0.97 0.003 260);
-    --surface: oklch(0.995 0.001 260);
-    --surface-raised: oklch(1 0 0);
-    --foreground: oklch(0.18 0.01 260);
-    --muted-foreground: oklch(0.46 0.015 260);
-    --primary: oklch(0.48 0.14 145);
-    --primary-foreground: oklch(0.99 0 0);
-    --set-warmup: oklch(0.52 0.11 60);
-    --set-working: oklch(0.5 0.15 255);
-    --set-drop: oklch(0.5 0.17 305);
-    --pr: oklch(0.5 0.1 85);
-    --danger: oklch(0.53 0.2 27);
-    --success: oklch(0.5 0.13 150);
-    --warning: oklch(0.53 0.11 65);
-    --muscle-primary: oklch(0.55 0.15 145);
-    --muscle-secondary: oklch(0.62 0.12 145);
-    --border: oklch(0.18 0.01 260 / 12%);
-    --input: oklch(0.6 0.012 260);
-    --ring: oklch(0.48 0.14 145);
+    --background: oklch(0.984 0.003 247.9); /* #F8FAFC */
+    --surface: oklch(1 0 0); /* #FFFFFF */
+    --surface-raised: oklch(0.96 0.008 253.9); /* #EEF2F7 */
+    --foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
+    --muted-foreground: oklch(0.464 0.041 257.9); /* #4B5A70 */
+    --primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+    --primary-foreground: oklch(1 0 0); /* #FFFFFF */
+    --set-warmup: oklch(0.502 0.126 51.1); /* #9A4A0A */
+    --set-working: oklch(0.491 0.241 292.6); /* #6D28D9 */
+    --set-drop: oklch(0.525 0.199 4); /* #BE185D */
+    --pr: oklch(0.508 0.106 72.6); /* #8A5A06 */
+    --danger: oklch(0.505 0.19 27.5); /* #B91C1C */
+    --success: oklch(0.508 0.105 165.6); /* #047857 */
+    --warning: oklch(0.502 0.126 51.1); /* #9A4A0A */
+    --muscle-primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+    --muscle-secondary: oklch(0.632 0.157 265.4); /* #5B84E8 */
+    --input: oklch(0.62 0.031 258.4); /* #7B8799 */
+    --ring: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+    --border: oklch(0.18 0.032 266.6 / 12%);
   }
 }
 

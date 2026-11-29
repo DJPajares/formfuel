@@ -29,6 +29,31 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 | `muscle-primary`, `muscle-secondary`      | Muscle indicator fills on body diagrams                                       |
 | `radius`                                  | 12 px cards, 999 px pills                                                     |
 
+## Palette: Cobalt & Cyan
+
+Electric cyan on midnight navy in dark mode; royal cobalt on snow in light mode (cyan is only 2.4:1
+on white, so it never carries light-mode text). Blue belongs to the brand, so set-type labels use
+other hues. `globals.css` holds these as `oklch()`; the hex values are for design tools.
+
+| Token                   | Dark      | Light     |
+| ----------------------- | --------- | --------- |
+| `background`            | `#0B1120` | `#F8FAFC` |
+| `surface`               | `#111A2E` | `#FFFFFF` |
+| `surface-raised`        | `#1A2540` | `#EEF2F7` |
+| `foreground`            | `#F1F5F9` | `#0B1120` |
+| `muted-foreground`      | `#94A3B8` | `#4B5A70` |
+| `primary`, `ring`       | `#38B0F8` | `#1D4ED8` |
+| `primary-foreground`    | `#041526` | `#FFFFFF` |
+| `set-warmup`, `warning` | `#FBBF24` | `#9A4A0A` |
+| `set-working`           | `#A78BFA` | `#6D28D9` |
+| `set-drop`              | `#F472B6` | `#BE185D` |
+| `pr`                    | `#FACC15` | `#8A5A06` |
+| `success`               | `#34D399` | `#047857` |
+| `danger`                | `#F87171` | `#B91C1C` |
+| `muscle-primary`        | `#38B0F8` | `#1D4ED8` |
+| `muscle-secondary`      | `#3B82D6` | `#5B84E8` |
+| `input`                 | `#64748B` | `#7B8799` |
+
 ## Type
 
 - One sans-serif family with tabular numerals for all weights, reps, timers and macros.
