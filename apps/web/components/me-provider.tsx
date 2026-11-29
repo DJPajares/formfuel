@@ -15,6 +15,7 @@ import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
 
 export interface Me {
+  id: string;
   displayName: string;
   unitPreference: "kg" | "lb";
   isCoach: boolean;
@@ -53,32 +54,41 @@ export function MeProvider({ children }: { children: ReactNode }) {
     };
     // A failed load keeps what is already showing, or falls back to the account saved on this
     // device, so going offline never replaces the page with an error (PRD §20.1).
-    const keepOrCached = (prev: MeState): MeState => {
-      if (prev.kind === "ready") return prev;
-      const cached = readCachedMe();
-      return cached ? { kind: "ready", me: cached } : { kind: "failed" };
+    // When the session is known, only that user's account may be kept, so a second person who
+    // signs in on a shared device never sees the previous person's account.
+    const keepOrCached = (userId?: string) => {
+      const mine = (me: Me) => userId === undefined || me.id === userId;
+      return (prev: MeState): MeState => {
+        if (prev.kind === "ready" && mine(prev.me)) return prev;
+        const cached = readCachedMe();
+        if (cached && mine(cached)) return { kind: "ready", me: cached };
+        if (cached) clearCachedMe();
+        return { kind: "failed" };
+      };
     };
 
     const { data, error } = await getSupabase().auth.getSession();
     if (!data.session) {
       // No session and no error means signed out. An error here is usually a token refresh that
       // failed for lack of network, which is not a sign-out.
-      if (error) return apply(keepOrCached);
+      if (error) return apply(keepOrCached());
       clearCachedMe();
       return apply({ kind: "signedOut" });
     }
+    const keep = keepOrCached(data.session.user.id);
     try {
       const res = await api.me.$get();
       if (res.status === 401) {
         clearCachedMe();
         return apply({ kind: "signedOut" });
       }
-      if (!res.ok) return apply(keepOrCached);
-      const me: Me = await res.json();
+      if (!res.ok) return apply(keep);
+      const { id: userId, displayName, unitPreference, isCoach, hasActiveCoach } = await res.json();
+      const me: Me = { id: userId, displayName, unitPreference, isCoach, hasActiveCoach };
       cacheMe(me);
       apply({ kind: "ready", me });
     } catch {
-      apply(keepOrCached);
+      apply(keep);
     }
   }, []);
 
@@ -111,7 +121,7 @@ const VIEW_KEY = "formfuel:view";
 const ME_KEY = "formfuel:me";
 
 // The account summary is saved on this device so the app opens offline. It holds only what the
-// shell needs (name, units, roles) and is removed on sign-out.
+// shell needs (user id, name, units, roles) and is removed on sign-out.
 function readCachedMe(): Me | undefined {
   try {
     const raw = localStorage.getItem(ME_KEY);

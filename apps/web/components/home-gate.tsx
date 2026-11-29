@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { homeViewFor, useMe, VIEW_HOME } from "@/components/me-provider";
+import { CloudOff } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
 import { ErrorState, LoadingState } from "@/components/states";
+import { useOnline } from "@/components/sync-status";
 import { buttonVariants } from "@/components/ui/button";
 
 /** `/`: signed-out visitors see Sign in; signed-in users go to their coach or client view. */
@@ -15,6 +18,7 @@ export function HomeGate() {
   const tStates = useTranslations("States");
   const router = useRouter();
   const { state, reload } = useMe();
+  const online = useOnline();
 
   const target =
     state.kind === "ready"
@@ -31,6 +35,15 @@ export function HomeGate() {
 
   if (state.kind === "notConfigured") {
     return <p className="text-muted-foreground text-sm">{tAccount("notConfigured")}</p>;
+  }
+  if (state.kind === "failed" && !online) {
+    return (
+      <EmptyState
+        icon={CloudOff}
+        title={tStates("offlineTitle")}
+        description={tStates("offlineFirst")}
+      />
+    );
   }
   if (state.kind === "failed") {
     return (
