@@ -41,12 +41,12 @@ tokens with the project's public JWKS. Don't add it to any env file.
 
 ## Vercel
 
-**What it's for:** hosting `apps/web` (project `formfuel-web`) and `apps/api` (project
+**What it's for:** hosting `apps/web` (project `formfuel`) and `apps/api` (project
 `formfuel-api`), with a preview deploy per pull request. Function region: `sin1` (Singapore).
 
 | Project        | Root directory | Variables to set                                                   |
 | -------------- | -------------- | ------------------------------------------------------------------ |
-| `formfuel-web` | `apps/web`     | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+| `formfuel`     | `apps/web`     | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
 | `formfuel-api` | `apps/api`     | `SUPABASE_URL`, `DATABASE_URL`, `WEB_ORIGIN`                       |
 
 Set them in each project's Settings > Environment Variables, per environment (Preview, Production).
@@ -60,22 +60,25 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
 - `apps/web/vercel.json` lists `formfuel-api` under `relatedProjects`. At build time, `next.config.ts`
   sets `NEXT_PUBLIC_API_URL` to the API deployment of the same branch (production on `main`). So
   don't set `NEXT_PUBLIC_API_URL` in Vercel.
-- `WEB_ORIGIN` on `formfuel-api`: Production `https://formfuel-web.vercel.app,https://formfuel-web-djpajares-projects.vercel.app,https://formfuel-web-git-main-djpajares-projects.vercel.app`
+- `WEB_ORIGIN` on `formfuel-api`: Production `https://formfuel-web.vercel.app,https://formfuel-djpajares-projects.vercel.app,https://formfuel-git-main-djpajares-projects.vercel.app`
   (the production domains and the `main` branch alias), Preview
-  `https://formfuel-web-*-djpajares-projects.vercel.app`. The `*` matches one URL label, so any
+  `https://formfuel-*-djpajares-projects.vercel.app`. The `*` matches one URL label, so any
   web preview of this team can call the API preview. It could also match a project named
-  `formfuel-web-<x>-djpajares-projects` in another account; that's acceptable because auth is a
+  `formfuel-<x>-djpajares-projects` in another account; that's acceptable because auth is a
   Bearer token (no cookies), and the wildcard is only on Preview.
+- The web project was renamed from `formfuel-web` to `formfuel`. `formfuel.vercel.app` belongs to
+  another Vercel account, so production keeps `formfuel-web.vercel.app`, plus the team URL
+  `formfuel-djpajares-projects.vercel.app`.
 - Vercel login (Deployment Protection) is off on both projects, so phones and the web app reach
   previews without signing in. Turn it back on before previews hold real user data.
 - `ENABLE_EXPERIMENTAL_COREPACK=1` on both, so Vercel installs with the repo's pinned pnpm.
   Node 24.x, region `sin1` (also in each `vercel.json`).
-- `NEXT_PUBLIC_ENABLE_SPIKE=1` on `formfuel-web` Preview only, for the PWA spike (#6).
+- `NEXT_PUBLIC_ENABLE_SPIKE=1` on `formfuel` Preview only, for the PWA spike (#6).
 
 ## App and deployment values
 
 | Variable                   | Local value                        | Preview / Production                                                              |
 | -------------------------- | ---------------------------------- | --------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_API_URL`      | `http://localhost:4000`            | Not set: derived from the related `formfuel-api` deployment (see Vercel above)    |
-| `WEB_ORIGIN`               | `http://localhost:3000`            | The `formfuel-web` URL; one `*` allowed per entry (comma-separate several)        |
+| `WEB_ORIGIN`               | `http://localhost:3000`            | The `formfuel` URL; one `*` allowed per entry (comma-separate several)            |
 | `NEXT_PUBLIC_ENABLE_SPIKE` | Empty (dev serves `/spike` anyway) | `1` only on a preview built for the PWA spike (#6, ADR 0002); empty in production |
