@@ -15,15 +15,25 @@ Variables starting with `NEXT_PUBLIC_` are exposed to the browser. Never put a s
 **What it's for:** Postgres (product data, via Prisma in the API), Auth (magic link and Google sign-in),
 Storage (exercise images).
 
-**Project:** development project `formfuel-dev` in `ap-southeast-1` (Singapore). Production is a
-separate project, created later by decision.
+**Project:** for development, FormFuel shares the existing Supabase project `wProject`
+(`ap-southeast-1`, Singapore) with other apps for now. Production gets its own project, created
+later by decision. To stay separate inside the shared project:
 
-| Variable                                   | Where to find it                                                                                    |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_URL` | Dashboard: Project Settings > API > Project URL                                                     |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`     | Dashboard: Project Settings > API Keys > publishable (or legacy anon) key                           |
-| `DATABASE_URL`                             | Dashboard: Connect > ORMs > Prisma: the pooled connection string (port 6543, add `?pgbouncer=true`) |
-| `DIRECT_URL`                               | Same screen: the direct or session connection string (port 5432)                                    |
+- All FormFuel tables, enums and Prisma's `_prisma_migrations` live in the Postgres schema
+  `formfuel`. Nothing goes in `public`. Other apps have their own schemas; never touch them.
+- `formfuel` is not in the API's exposed schemas, and `anon` and `authenticated` have no access to
+  it. RLS is also on for every table, with no policies.
+- Storage buckets are prefixed: `formfuel-exercise-images`.
+- Supabase Auth is project-wide, so a person who signs up in another app on this project has the
+  same auth user. FormFuel only creates its `User` row on first FormFuel sign-in. Moving to a
+  dedicated project later means users sign in again; product data moves with a schema dump.
+
+| Variable                                   | Where to find it                                                                                            |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_URL` | Dashboard: Project Settings > API > Project URL                                                             |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`     | Dashboard: Project Settings > API Keys > publishable (or legacy anon) key                                   |
+| `DATABASE_URL`                             | Dashboard: Connect > ORMs > Prisma: the pooled connection string (port 6543, add `?pgbouncer=true`)         |
+| `DIRECT_URL`                               | Same screen: the direct or session connection string (port 5432). `prisma.config.ts` adds `schema=formfuel` |
 
 **First-time setup**
 
@@ -31,7 +41,7 @@ separate project, created later by decision.
    Supabase guide linked from that screen).
 2. Auth > URL Configuration: set the Site URL to `http://localhost:3000` for development and add
    Vercel preview and production URLs to the redirect allow list.
-3. Storage: create a public bucket `exercise-images` (read-only to the public; uploads only through the API or seed).
+3. Storage: create a public bucket `formfuel-exercise-images` (read-only to the public; uploads only through the API or seed).
 4. Run `pnpm db:migrate` and `pnpm db:seed` (see [development.md](development.md#database-setup)).
 
 The service role key is not needed: the API reaches Postgres through Prisma and verifies user
@@ -54,9 +64,9 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
 
 **How it's set up** (team `djpajares-projects`, both projects linked to `DJPajares/formfuel`):
 
-- Every push to a PR branch deploys both projects. The PR shows both preview URLs. Keep API builds
-  running on every push (no "Skip unaffected projects" or Ignored Build Step on `formfuel-api`): each web
-  preview points at the API preview of the same branch, which must exist.
+- Every push to a PR branch deploys both projects. The PR shows both preview URLs. "Skip
+  unaffected projects" is off on both, and neither has an Ignored Build Step: each web preview points
+  at the API preview of the same branch, which must exist.
 - `apps/web/vercel.json` lists `formfuel-api` under `relatedProjects`. At build time, `next.config.ts`
   sets `NEXT_PUBLIC_API_URL` to the API deployment of the same branch (production on `main`). So
   don't set `NEXT_PUBLIC_API_URL` in Vercel.

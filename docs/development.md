@@ -1,7 +1,7 @@
 # Development
 
 > Available now: `dev` (web on 3000, API on 4000), `lint`, `typecheck`, `test`, `build`, `format`,
-> `format:check`. Still planned: the `db:*` scripts (#7).
+> `format:check`, `db:migrate`, `db:seed`.
 
 ## Database setup
 

@@ -100,6 +100,11 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - One `PrismaClient` per process (a module-level singleton). On serverless, keep the pool small.
 - Never edit an applied migration. Add a new one with `prisma migrate dev --name <name>`, and
   review the generated SQL for destructive steps before you commit it.
+- Every model and enum has `@@schema("formfuel")`; never use `public` (the Supabase project is shared).
+- Partial unique indexes use the `partialIndexes` preview: `@@unique([col], where: raw("..."), map: "...")`.
+- Every migration that creates a table also runs `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` with no
+  policies (PRD §3.6). Check with `select tablename from pg_tables where schemaname = 'formfuel' and not rowsecurity`.
+- The generated client lives in `packages/db/src/generated` (git-ignored); `build` and `typecheck` regenerate it.
 - Each multi-row write that must be all-or-nothing goes in `$transaction`. Idempotent sync writes
   use `upsert` keyed by the client UUIDv7.
 - Select only the fields the response needs. Watch for N+1 queries in loops. Use `include` or a
@@ -116,7 +121,7 @@ rule below. When a rule here and the current official docs disagree, the docs wi
   user object from `getSession()`.
 - No service role key anywhere (`docs/environment.md`). RLS stays enabled with no policies on
   product tables.
-- Storage: the `exercise-images` bucket is public-read. Uploads only through the API or seed.
+- Storage: the `formfuel-exercise-images` bucket is public-read (prefixed: the Supabase project is shared). Uploads only through the API or seed.
 
 ## Serwist (PWA)
 

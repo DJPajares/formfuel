@@ -18,7 +18,7 @@ not silently amend the product contract.
   Every issue belongs to this repository and the project board. Never file one elsewhere.
 - Milestones: `1 Foundation`, `2 Core training loop`, `3 Nutrition`, `4 Should-haves`
 - Deploy: Vercel team `djpajares-projects`, projects `formfuel` (web) and `formfuel-api` (Git-linked, previews per PR)
-- Data: Supabase development project `formfuel-dev`, region `ap-southeast-1` (_not connected yet_)
+- Data: Supabase project `wProject` (`ap-southeast-1`), shared with other apps for development; FormFuel uses only the `formfuel` schema
 
 ## Working Rules
 
