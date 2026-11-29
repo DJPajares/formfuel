@@ -54,7 +54,8 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
 
 ## App and deployment values
 
-| Variable              | Local value             | Preview / Production                                       |
-| --------------------- | ----------------------- | ---------------------------------------------------------- |
-| `NEXT_PUBLIC_API_URL` | `http://localhost:4000` | The `formfuel-api` deployment URL                          |
-| `WEB_ORIGIN`          | `http://localhost:3000` | The `formfuel-web` deployment URL (comma-separate several) |
+| Variable                   | Local value                        | Preview / Production                                                              |
+| -------------------------- | ---------------------------------- | --------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_API_URL`      | `http://localhost:4000`            | The `formfuel-api` deployment URL                                                 |
+| `WEB_ORIGIN`               | `http://localhost:3000`            | The `formfuel-web` deployment URL (comma-separate several)                        |
+| `NEXT_PUBLIC_ENABLE_SPIKE` | Empty (dev serves `/spike` anyway) | `1` only on a preview built for the PWA spike (#6, ADR 0002); empty in production |
