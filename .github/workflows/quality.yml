@@ -2,6 +2,9 @@ name: Pull request quality
 
 on:
   pull_request:
+  # Runs on main too, so its Turborepo cache seeds new PRs (PR caches are scoped to that PR).
+  push:
+    branches: [main]
 
 permissions:
   contents: read
