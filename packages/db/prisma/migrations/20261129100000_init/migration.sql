@@ -1,29 +1,29 @@
 -- CreateSchema
-CREATE SCHEMA IF NOT EXISTS "public";
+CREATE SCHEMA IF NOT EXISTS "formfuel";
 
 -- CreateEnum
-CREATE TYPE "UnitPreference" AS ENUM ('kg', 'lb');
+CREATE TYPE "formfuel"."UnitPreference" AS ENUM ('kg', 'lb');
 
 -- CreateEnum
-CREATE TYPE "CoachClientStatus" AS ENUM ('invited', 'active', 'ended');
+CREATE TYPE "formfuel"."CoachClientStatus" AS ENUM ('invited', 'active', 'ended');
 
 -- CreateEnum
-CREATE TYPE "SetType" AS ENUM ('warmup', 'working', 'drop');
+CREATE TYPE "formfuel"."SetType" AS ENUM ('warmup', 'working', 'drop');
 
 -- CreateEnum
-CREATE TYPE "NoteSubject" AS ENUM ('planDay', 'planExercise', 'session', 'loggedExercise');
+CREATE TYPE "formfuel"."NoteSubject" AS ENUM ('planDay', 'planExercise', 'session', 'loggedExercise');
 
 -- CreateEnum
-CREATE TYPE "NoteKind" AS ENUM ('note', 'pain', 'substitution', 'checkIn');
+CREATE TYPE "formfuel"."NoteKind" AS ENUM ('note', 'pain', 'substitution', 'checkIn');
 
 -- CreateEnum
-CREATE TYPE "DayType" AS ENUM ('training', 'rest');
+CREATE TYPE "formfuel"."DayType" AS ENUM ('training', 'rest');
 
 -- CreateTable
-CREATE TABLE "User" (
+CREATE TABLE "formfuel"."User" (
     "id" UUID NOT NULL,
     "displayName" TEXT NOT NULL,
-    "unitPreference" "UnitPreference" NOT NULL DEFAULT 'kg',
+    "unitPreference" "formfuel"."UnitPreference" NOT NULL DEFAULT 'kg',
     "timezone" TEXT NOT NULL,
     "locale" TEXT NOT NULL DEFAULT 'en',
     "isCoach" BOOLEAN NOT NULL DEFAULT false,
@@ -34,11 +34,11 @@ CREATE TABLE "User" (
 );
 
 -- CreateTable
-CREATE TABLE "CoachClient" (
+CREATE TABLE "formfuel"."CoachClient" (
     "id" UUID NOT NULL,
     "coachId" UUID NOT NULL,
     "clientId" UUID NOT NULL,
-    "status" "CoachClientStatus" NOT NULL DEFAULT 'invited',
+    "status" "formfuel"."CoachClientStatus" NOT NULL DEFAULT 'invited',
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMPTZ(3) NOT NULL,
     "endedAt" TIMESTAMPTZ(3),
@@ -47,7 +47,7 @@ CREATE TABLE "CoachClient" (
 );
 
 -- CreateTable
-CREATE TABLE "Invite" (
+CREATE TABLE "formfuel"."Invite" (
     "id" UUID NOT NULL,
     "tokenHash" TEXT NOT NULL,
     "coachId" UUID NOT NULL,
@@ -60,7 +60,7 @@ CREATE TABLE "Invite" (
 );
 
 -- CreateTable
-CREATE TABLE "Exercise" (
+CREATE TABLE "formfuel"."Exercise" (
     "id" UUID NOT NULL,
     "name" TEXT NOT NULL,
     "primaryMuscles" TEXT[],
@@ -77,7 +77,7 @@ CREATE TABLE "Exercise" (
 );
 
 -- CreateTable
-CREATE TABLE "Plan" (
+CREATE TABLE "formfuel"."Plan" (
     "id" UUID NOT NULL,
     "ownerId" UUID NOT NULL,
     "title" TEXT NOT NULL,
@@ -91,7 +91,7 @@ CREATE TABLE "Plan" (
 );
 
 -- CreateTable
-CREATE TABLE "PlanDay" (
+CREATE TABLE "formfuel"."PlanDay" (
     "id" UUID NOT NULL,
     "planId" UUID NOT NULL,
     "position" SMALLINT NOT NULL,
@@ -105,7 +105,7 @@ CREATE TABLE "PlanDay" (
 );
 
 -- CreateTable
-CREATE TABLE "PlanExercise" (
+CREATE TABLE "formfuel"."PlanExercise" (
     "id" UUID NOT NULL,
     "planDayId" UUID NOT NULL,
     "position" SMALLINT NOT NULL,
@@ -120,11 +120,11 @@ CREATE TABLE "PlanExercise" (
 );
 
 -- CreateTable
-CREATE TABLE "PlanSet" (
+CREATE TABLE "formfuel"."PlanSet" (
     "id" UUID NOT NULL,
     "planExerciseId" UUID NOT NULL,
     "position" SMALLINT NOT NULL,
-    "setType" "SetType" NOT NULL DEFAULT 'working',
+    "setType" "formfuel"."SetType" NOT NULL DEFAULT 'working',
     "repMin" SMALLINT NOT NULL,
     "repMax" SMALLINT NOT NULL,
     "targetLoadKg" DECIMAL(7,3),
@@ -136,7 +136,7 @@ CREATE TABLE "PlanSet" (
 );
 
 -- CreateTable
-CREATE TABLE "Assignment" (
+CREATE TABLE "formfuel"."Assignment" (
     "id" UUID NOT NULL,
     "planId" UUID NOT NULL,
     "clientId" UUID NOT NULL,
@@ -147,7 +147,7 @@ CREATE TABLE "Assignment" (
 );
 
 -- CreateTable
-CREATE TABLE "WorkoutSession" (
+CREATE TABLE "formfuel"."WorkoutSession" (
     "id" UUID NOT NULL,
     "clientId" UUID NOT NULL,
     "assignmentId" UUID,
@@ -165,14 +165,14 @@ CREATE TABLE "WorkoutSession" (
 );
 
 -- CreateTable
-CREATE TABLE "LoggedSet" (
+CREATE TABLE "formfuel"."LoggedSet" (
     "id" UUID NOT NULL,
     "sessionId" UUID NOT NULL,
     "exerciseId" UUID NOT NULL,
     "swappedFromExerciseId" UUID,
     "exercisePosition" SMALLINT NOT NULL,
     "position" SMALLINT NOT NULL,
-    "setType" "SetType" NOT NULL,
+    "setType" "formfuel"."SetType" NOT NULL,
     "reps" SMALLINT NOT NULL,
     "loadKg" DECIMAL(7,3) NOT NULL,
     "prescribedRepMin" SMALLINT,
@@ -188,13 +188,13 @@ CREATE TABLE "LoggedSet" (
 );
 
 -- CreateTable
-CREATE TABLE "Note" (
+CREATE TABLE "formfuel"."Note" (
     "id" UUID NOT NULL,
     "authorId" UUID NOT NULL,
-    "subject" "NoteSubject" NOT NULL,
+    "subject" "formfuel"."NoteSubject" NOT NULL,
     "subjectId" UUID NOT NULL,
     "subjectPosition" SMALLINT,
-    "kind" "NoteKind" NOT NULL DEFAULT 'note',
+    "kind" "formfuel"."NoteKind" NOT NULL DEFAULT 'note',
     "body" TEXT NOT NULL,
     "acknowledgedAt" TIMESTAMPTZ(3),
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -205,11 +205,11 @@ CREATE TABLE "Note" (
 );
 
 -- CreateTable
-CREATE TABLE "NutritionTarget" (
+CREATE TABLE "formfuel"."NutritionTarget" (
     "id" UUID NOT NULL,
     "clientId" UUID NOT NULL,
     "setById" UUID,
-    "dayType" "DayType" NOT NULL,
+    "dayType" "formfuel"."DayType" NOT NULL,
     "kcal" INTEGER NOT NULL,
     "proteinG" DECIMAL(6,1) NOT NULL,
     "carbsG" DECIMAL(6,1) NOT NULL,
@@ -221,7 +221,7 @@ CREATE TABLE "NutritionTarget" (
 );
 
 -- CreateTable
-CREATE TABLE "FoodEntry" (
+CREATE TABLE "formfuel"."FoodEntry" (
     "id" UUID NOT NULL,
     "clientId" UUID NOT NULL,
     "localDate" DATE NOT NULL,
@@ -239,7 +239,7 @@ CREATE TABLE "FoodEntry" (
 );
 
 -- CreateTable
-CREATE TABLE "FavoriteMeal" (
+CREATE TABLE "formfuel"."FavoriteMeal" (
     "id" UUID NOT NULL,
     "clientId" UUID NOT NULL,
     "name" TEXT NOT NULL,
@@ -254,149 +254,149 @@ CREATE TABLE "FavoriteMeal" (
 );
 
 -- CreateIndex
-CREATE INDEX "CoachClient_coachId_status_idx" ON "CoachClient"("coachId", "status");
+CREATE INDEX "CoachClient_coachId_status_idx" ON "formfuel"."CoachClient"("coachId", "status");
 
 -- CreateIndex
-CREATE INDEX "CoachClient_clientId_status_idx" ON "CoachClient"("clientId", "status");
+CREATE INDEX "CoachClient_clientId_status_idx" ON "formfuel"."CoachClient"("clientId", "status");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "CoachClient_one_active_coach_per_client" ON "CoachClient"("clientId") WHERE (status = 'active');
+CREATE UNIQUE INDEX "CoachClient_one_active_coach_per_client" ON "formfuel"."CoachClient"("clientId") WHERE (status = 'active');
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Invite_tokenHash_key" ON "Invite"("tokenHash");
+CREATE UNIQUE INDEX "Invite_tokenHash_key" ON "formfuel"."Invite"("tokenHash");
 
 -- CreateIndex
-CREATE INDEX "Invite_coachId_idx" ON "Invite"("coachId");
+CREATE INDEX "Invite_coachId_idx" ON "formfuel"."Invite"("coachId");
 
 -- CreateIndex
-CREATE INDEX "Exercise_ownerCoachId_idx" ON "Exercise"("ownerCoachId");
+CREATE INDEX "Exercise_ownerCoachId_idx" ON "formfuel"."Exercise"("ownerCoachId");
 
 -- CreateIndex
-CREATE INDEX "Plan_ownerId_isTemplate_idx" ON "Plan"("ownerId", "isTemplate");
+CREATE INDEX "Plan_ownerId_isTemplate_idx" ON "formfuel"."Plan"("ownerId", "isTemplate");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "PlanDay_planId_position_key" ON "PlanDay"("planId", "position");
+CREATE UNIQUE INDEX "PlanDay_planId_position_key" ON "formfuel"."PlanDay"("planId", "position");
 
 -- CreateIndex
-CREATE INDEX "PlanExercise_exerciseId_idx" ON "PlanExercise"("exerciseId");
+CREATE INDEX "PlanExercise_exerciseId_idx" ON "formfuel"."PlanExercise"("exerciseId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "PlanExercise_planDayId_position_key" ON "PlanExercise"("planDayId", "position");
+CREATE UNIQUE INDEX "PlanExercise_planDayId_position_key" ON "formfuel"."PlanExercise"("planDayId", "position");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "PlanSet_planExerciseId_position_key" ON "PlanSet"("planExerciseId", "position");
+CREATE UNIQUE INDEX "PlanSet_planExerciseId_position_key" ON "formfuel"."PlanSet"("planExerciseId", "position");
 
 -- CreateIndex
-CREATE INDEX "Assignment_clientId_idx" ON "Assignment"("clientId");
+CREATE INDEX "Assignment_clientId_idx" ON "formfuel"."Assignment"("clientId");
 
 -- CreateIndex
-CREATE INDEX "Assignment_planId_idx" ON "Assignment"("planId");
+CREATE INDEX "Assignment_planId_idx" ON "formfuel"."Assignment"("planId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Assignment_one_active_per_client" ON "Assignment"("clientId") WHERE ("endedAt" IS NULL);
+CREATE UNIQUE INDEX "Assignment_one_active_per_client" ON "formfuel"."Assignment"("clientId") WHERE ("endedAt" IS NULL);
 
 -- CreateIndex
-CREATE INDEX "WorkoutSession_clientId_startedAt_idx" ON "WorkoutSession"("clientId", "startedAt");
+CREATE INDEX "WorkoutSession_clientId_startedAt_idx" ON "formfuel"."WorkoutSession"("clientId", "startedAt");
 
 -- CreateIndex
-CREATE INDEX "WorkoutSession_assignmentId_idx" ON "WorkoutSession"("assignmentId");
+CREATE INDEX "WorkoutSession_assignmentId_idx" ON "formfuel"."WorkoutSession"("assignmentId");
 
 -- CreateIndex
-CREATE INDEX "WorkoutSession_planDayId_idx" ON "WorkoutSession"("planDayId");
+CREATE INDEX "WorkoutSession_planDayId_idx" ON "formfuel"."WorkoutSession"("planDayId");
 
 -- CreateIndex
-CREATE INDEX "LoggedSet_sessionId_idx" ON "LoggedSet"("sessionId");
+CREATE INDEX "LoggedSet_sessionId_idx" ON "formfuel"."LoggedSet"("sessionId");
 
 -- CreateIndex
-CREATE INDEX "LoggedSet_exerciseId_completedAt_idx" ON "LoggedSet"("exerciseId", "completedAt");
+CREATE INDEX "LoggedSet_exerciseId_completedAt_idx" ON "formfuel"."LoggedSet"("exerciseId", "completedAt");
 
 -- CreateIndex
-CREATE INDEX "LoggedSet_swappedFromExerciseId_idx" ON "LoggedSet"("swappedFromExerciseId");
+CREATE INDEX "LoggedSet_swappedFromExerciseId_idx" ON "formfuel"."LoggedSet"("swappedFromExerciseId");
 
 -- CreateIndex
-CREATE INDEX "Note_subject_subjectId_idx" ON "Note"("subject", "subjectId");
+CREATE INDEX "Note_subject_subjectId_idx" ON "formfuel"."Note"("subject", "subjectId");
 
 -- CreateIndex
-CREATE INDEX "Note_authorId_idx" ON "Note"("authorId");
+CREATE INDEX "Note_authorId_idx" ON "formfuel"."Note"("authorId");
 
 -- CreateIndex
-CREATE INDEX "NutritionTarget_setById_idx" ON "NutritionTarget"("setById");
+CREATE INDEX "NutritionTarget_setById_idx" ON "formfuel"."NutritionTarget"("setById");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "NutritionTarget_clientId_dayType_effectiveFrom_key" ON "NutritionTarget"("clientId", "dayType", "effectiveFrom");
+CREATE UNIQUE INDEX "NutritionTarget_clientId_dayType_effectiveFrom_key" ON "formfuel"."NutritionTarget"("clientId", "dayType", "effectiveFrom");
 
 -- CreateIndex
-CREATE INDEX "FoodEntry_clientId_localDate_idx" ON "FoodEntry"("clientId", "localDate");
+CREATE INDEX "FoodEntry_clientId_localDate_idx" ON "formfuel"."FoodEntry"("clientId", "localDate");
 
 -- CreateIndex
-CREATE INDEX "FavoriteMeal_clientId_idx" ON "FavoriteMeal"("clientId");
+CREATE INDEX "FavoriteMeal_clientId_idx" ON "formfuel"."FavoriteMeal"("clientId");
 
 -- AddForeignKey
-ALTER TABLE "CoachClient" ADD CONSTRAINT "CoachClient_coachId_fkey" FOREIGN KEY ("coachId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."CoachClient" ADD CONSTRAINT "CoachClient_coachId_fkey" FOREIGN KEY ("coachId") REFERENCES "formfuel"."User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "CoachClient" ADD CONSTRAINT "CoachClient_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."CoachClient" ADD CONSTRAINT "CoachClient_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "formfuel"."User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Invite" ADD CONSTRAINT "Invite_coachId_fkey" FOREIGN KEY ("coachId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."Invite" ADD CONSTRAINT "Invite_coachId_fkey" FOREIGN KEY ("coachId") REFERENCES "formfuel"."User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Invite" ADD CONSTRAINT "Invite_acceptedByUserId_fkey" FOREIGN KEY ("acceptedByUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."Invite" ADD CONSTRAINT "Invite_acceptedByUserId_fkey" FOREIGN KEY ("acceptedByUserId") REFERENCES "formfuel"."User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Exercise" ADD CONSTRAINT "Exercise_ownerCoachId_fkey" FOREIGN KEY ("ownerCoachId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."Exercise" ADD CONSTRAINT "Exercise_ownerCoachId_fkey" FOREIGN KEY ("ownerCoachId") REFERENCES "formfuel"."User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Plan" ADD CONSTRAINT "Plan_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."Plan" ADD CONSTRAINT "Plan_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "formfuel"."User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "PlanDay" ADD CONSTRAINT "PlanDay_planId_fkey" FOREIGN KEY ("planId") REFERENCES "Plan"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."PlanDay" ADD CONSTRAINT "PlanDay_planId_fkey" FOREIGN KEY ("planId") REFERENCES "formfuel"."Plan"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "PlanExercise" ADD CONSTRAINT "PlanExercise_planDayId_fkey" FOREIGN KEY ("planDayId") REFERENCES "PlanDay"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."PlanExercise" ADD CONSTRAINT "PlanExercise_planDayId_fkey" FOREIGN KEY ("planDayId") REFERENCES "formfuel"."PlanDay"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "PlanExercise" ADD CONSTRAINT "PlanExercise_exerciseId_fkey" FOREIGN KEY ("exerciseId") REFERENCES "Exercise"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."PlanExercise" ADD CONSTRAINT "PlanExercise_exerciseId_fkey" FOREIGN KEY ("exerciseId") REFERENCES "formfuel"."Exercise"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "PlanSet" ADD CONSTRAINT "PlanSet_planExerciseId_fkey" FOREIGN KEY ("planExerciseId") REFERENCES "PlanExercise"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."PlanSet" ADD CONSTRAINT "PlanSet_planExerciseId_fkey" FOREIGN KEY ("planExerciseId") REFERENCES "formfuel"."PlanExercise"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Assignment" ADD CONSTRAINT "Assignment_planId_fkey" FOREIGN KEY ("planId") REFERENCES "Plan"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."Assignment" ADD CONSTRAINT "Assignment_planId_fkey" FOREIGN KEY ("planId") REFERENCES "formfuel"."Plan"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Assignment" ADD CONSTRAINT "Assignment_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."Assignment" ADD CONSTRAINT "Assignment_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "formfuel"."User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WorkoutSession" ADD CONSTRAINT "WorkoutSession_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."WorkoutSession" ADD CONSTRAINT "WorkoutSession_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "formfuel"."User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WorkoutSession" ADD CONSTRAINT "WorkoutSession_assignmentId_fkey" FOREIGN KEY ("assignmentId") REFERENCES "Assignment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."WorkoutSession" ADD CONSTRAINT "WorkoutSession_assignmentId_fkey" FOREIGN KEY ("assignmentId") REFERENCES "formfuel"."Assignment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WorkoutSession" ADD CONSTRAINT "WorkoutSession_planDayId_fkey" FOREIGN KEY ("planDayId") REFERENCES "PlanDay"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."WorkoutSession" ADD CONSTRAINT "WorkoutSession_planDayId_fkey" FOREIGN KEY ("planDayId") REFERENCES "formfuel"."PlanDay"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "LoggedSet" ADD CONSTRAINT "LoggedSet_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "WorkoutSession"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."LoggedSet" ADD CONSTRAINT "LoggedSet_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "formfuel"."WorkoutSession"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "LoggedSet" ADD CONSTRAINT "LoggedSet_exerciseId_fkey" FOREIGN KEY ("exerciseId") REFERENCES "Exercise"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."LoggedSet" ADD CONSTRAINT "LoggedSet_exerciseId_fkey" FOREIGN KEY ("exerciseId") REFERENCES "formfuel"."Exercise"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "LoggedSet" ADD CONSTRAINT "LoggedSet_swappedFromExerciseId_fkey" FOREIGN KEY ("swappedFromExerciseId") REFERENCES "Exercise"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."LoggedSet" ADD CONSTRAINT "LoggedSet_swappedFromExerciseId_fkey" FOREIGN KEY ("swappedFromExerciseId") REFERENCES "formfuel"."Exercise"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Note" ADD CONSTRAINT "Note_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."Note" ADD CONSTRAINT "Note_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "formfuel"."User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "NutritionTarget" ADD CONSTRAINT "NutritionTarget_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."NutritionTarget" ADD CONSTRAINT "NutritionTarget_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "formfuel"."User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "NutritionTarget" ADD CONSTRAINT "NutritionTarget_setById_fkey" FOREIGN KEY ("setById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."NutritionTarget" ADD CONSTRAINT "NutritionTarget_setById_fkey" FOREIGN KEY ("setById") REFERENCES "formfuel"."User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "FoodEntry" ADD CONSTRAINT "FoodEntry_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."FoodEntry" ADD CONSTRAINT "FoodEntry_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "formfuel"."User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "FavoriteMeal" ADD CONSTRAINT "FavoriteMeal_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "formfuel"."FavoriteMeal" ADD CONSTRAINT "FavoriteMeal_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "formfuel"."User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 

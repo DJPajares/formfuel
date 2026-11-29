@@ -8,6 +8,8 @@
 // - Loads are kilograms (PRD §5). Display converts to the user's unit.
 // - Logged history never references plan rows that can be edited or deleted: a LoggedSet copies
 //   the prescribed targets, and sessions keep only nullable links to the plan (PRD §5 invariants).
+// - Everything lives in the `formfuel` Postgres schema. The Supabase project is shared with other
+//   apps for now, each in its own schema, so nothing here touches `public`.
 // - Partial unique indexes enforce one active coach and one active assignment per client.
 //   Row-level security is enabled in a SQL migration.
 
@@ -20,23 +22,30 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  schemas  = ["formfuel"]
 }
 
 enum UnitPreference {
   kg
   lb
+
+  @@schema("formfuel")
 }
 
 enum CoachClientStatus {
   invited
   active
   ended
+
+  @@schema("formfuel")
 }
 
 enum SetType {
   warmup
   working
   drop
+
+  @@schema("formfuel")
 }
 
 enum NoteSubject {
@@ -44,6 +53,8 @@ enum NoteSubject {
   planExercise
   session
   loggedExercise
+
+  @@schema("formfuel")
 }
 
 enum NoteKind {
@@ -51,11 +62,15 @@ enum NoteKind {
   pain
   substitution
   checkIn
+
+  @@schema("formfuel")
 }
 
 enum DayType {
   training
   rest
+
+  @@schema("formfuel")
 }
 
 /// One account per person. `id` is the Supabase Auth user id; identity (email, provider) stays
@@ -83,6 +98,8 @@ model User {
   nutritionTargetSet NutritionTarget[] @relation("TargetSetBy")
   foodEntries        FoodEntry[]
   favoriteMeals      FavoriteMeal[]
+
+  @@schema("formfuel")
 }
 
 /// A client has at most one active coach. Ending a relationship
@@ -102,6 +119,7 @@ model CoachClient {
   @@unique([clientId], where: raw("status = 'active'"), map: "CoachClient_one_active_coach_per_client")
   @@index([coachId, status])
   @@index([clientId, status])
+  @@schema("formfuel")
 }
 
 /// Single use, expires 14 days after creation. Only a SHA-256 hash of the token is stored, so a
@@ -119,6 +137,7 @@ model Invite {
   acceptedBy User? @relation("InvitesAccepted", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
 
   @@index([coachId])
+  @@schema("formfuel")
 }
 
 /// `ownerCoachId` null = global library. Exercises used by plans or logged history can't be
@@ -143,6 +162,7 @@ model Exercise {
   swappedFrom   LoggedSet[]    @relation("SwappedFrom")
 
   @@index([ownerCoachId])
+  @@schema("formfuel")
 }
 
 /// A template is copied, not shared, on assignment: the copy is a separate Plan.
@@ -161,6 +181,7 @@ model Plan {
   assignments Assignment[]
 
   @@index([ownerId, isTemplate])
+  @@schema("formfuel")
 }
 
 /// Muscle tags derive from the day's exercises unless overridden.
@@ -180,6 +201,7 @@ model PlanDay {
   sessions  WorkoutSession[]
 
   @@unique([planId, position])
+  @@schema("formfuel")
 }
 
 /// The same `supersetGroup` within a day = a superset.
@@ -200,6 +222,7 @@ model PlanExercise {
 
   @@unique([planDayId, position])
   @@index([exerciseId])
+  @@schema("formfuel")
 }
 
 model PlanSet {
@@ -217,6 +240,7 @@ model PlanSet {
   planExercise PlanExercise @relation(fields: [planExerciseId], references: [id], onDelete: Cascade)
 
   @@unique([planExerciseId, position])
+  @@schema("formfuel")
 }
 
 /// One active assignment per client (endedAt null).
@@ -234,6 +258,7 @@ model Assignment {
   @@unique([clientId], where: raw("\"endedAt\" IS NULL"), map: "Assignment_one_active_per_client")
   @@index([clientId])
   @@index([planId])
+  @@schema("formfuel")
 }
 
 /// Client-generated id. Links to the assignment and day are nullable and cleared if the plan is
@@ -261,6 +286,7 @@ model WorkoutSession {
   @@index([clientId, startedAt])
   @@index([assignmentId])
   @@index([planDayId])
+  @@schema("formfuel")
 }
 
 /// Client-generated id. Records what was done, with the prescribed targets copied in; it never
@@ -291,6 +317,7 @@ model LoggedSet {
   @@index([sessionId])
   @@index([exerciseId, completedAt])
   @@index([swappedFromExerciseId])
+  @@schema("formfuel")
 }
 
 /// Client-generated id (notes and pain flags can be added offline). `subjectId` points at a
@@ -314,6 +341,7 @@ model Note {
 
   @@index([subject, subjectId])
   @@index([authorId])
+  @@schema("formfuel")
 }
 
 /// Set by the coach (or a solo user, who is their own coach). The row with the latest
@@ -336,6 +364,7 @@ model NutritionTarget {
 
   @@unique([clientId, dayType, effectiveFrom])
   @@index([setById])
+  @@schema("formfuel")
 }
 
 /// Client-generated id. `localDate` is the date in the client's timezone. `sourceRef` is kept
@@ -357,6 +386,7 @@ model FoodEntry {
   client User @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@index([clientId, localDate])
+  @@schema("formfuel")
 }
 
 model FavoriteMeal {
@@ -373,4 +403,5 @@ model FavoriteMeal {
   client User @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@index([clientId])
+  @@schema("formfuel")
 }
