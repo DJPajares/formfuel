@@ -61,6 +61,7 @@ export interface MemoryExercise extends ExerciseRecord {
 
 interface StoredPlan {
   ownerId: string;
+  isTemplate?: boolean;
   detail: PlanDetailRecord;
 }
 
@@ -68,6 +69,17 @@ export interface MemorySession {
   clientId: string;
   localDate: string;
   deletedAt?: string | null | undefined;
+  assignmentId?: string | null;
+  planDayId?: string | null;
+  completedAt?: string | null;
+}
+
+export interface MemoryAssignment {
+  id: string;
+  planId: string;
+  clientId: string;
+  startedAt: Date;
+  endedAt: Date | null;
 }
 
 export function memoryStore(
@@ -80,6 +92,7 @@ export function memoryStore(
   const plans = new Map<string, StoredPlan>();
   const sessions: MemorySession[] = [...initialSessions];
   const nutritionTargets = new Map<string, NutritionTargetRecord[]>();
+  const assignments: MemoryAssignment[] = [];
 
   const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord =>
     rest;
@@ -166,6 +179,15 @@ export function memoryStore(
       if (!link) return false;
       link.status = "ended";
       link.endedAt = now;
+      for (const a of assignments) {
+        if (
+          a.clientId === clientId &&
+          a.endedAt === null &&
+          plans.get(a.planId)?.ownerId === coachId
+        ) {
+          a.endedAt = now;
+        }
+      }
       return true;
     },
     async listExercises(userId, query) {
@@ -178,7 +200,7 @@ export function memoryStore(
     },
     async listPlans(coachId) {
       return [...plans.values()]
-        .filter((p) => p.ownerId === coachId)
+        .filter((p) => p.ownerId === coachId && !p.isTemplate)
         .toSorted((a, b) => b.detail.updatedAt.localeCompare(a.detail.updatedAt))
         .map(({ detail }) => ({
           id: detail.id,
@@ -191,7 +213,7 @@ export function memoryStore(
     },
     async getPlan(coachId, planId) {
       const entry = plans.get(planId);
-      if (!entry || entry.ownerId !== coachId) return null;
+      if (!entry || entry.ownerId !== coachId || entry.isTemplate) return null;
       return structuredClone(entry.detail);
     },
     async createPlan(coachId, input) {
@@ -265,6 +287,83 @@ export function memoryStore(
       plans.delete(planId);
       return true;
     },
+    async assignPlan(coachId, clientId, planId, now) {
+      const source = plans.get(planId);
+      if (!source || source.ownerId !== coachId) return { kind: "notFound" };
+      const current = assignments.find((a) => a.clientId === clientId && a.endedAt === null);
+      const planTitle = source.detail.title;
+      if (current && current.planId === planId && !source.isTemplate) {
+        const { id, startedAt } = current;
+        return { kind: "assigned", assignment: { id, planId, planTitle, startedAt } };
+      }
+      let assignedPlanId = planId;
+      if (source.isTemplate) {
+        const detail = structuredClone(source.detail);
+        detail.id = uuidv7();
+        for (const day of detail.days) day.id = uuidv7();
+        plans.set(detail.id, { ownerId: coachId, detail });
+        assignedPlanId = detail.id;
+      }
+      if (current) current.endedAt = now;
+      const created = {
+        id: uuidv7(),
+        planId: assignedPlanId,
+        clientId,
+        startedAt: now,
+        endedAt: null,
+      };
+      assignments.push(created);
+      return {
+        kind: "assigned",
+        assignment: { id: created.id, planId: assignedPlanId, planTitle, startedAt: now },
+      };
+    },
+    async findActiveAssignment(clientId) {
+      const assignment = assignments.find((a) => a.clientId === clientId && a.endedAt === null);
+      const plan = assignment && plans.get(assignment.planId);
+      if (!assignment || !plan) return null;
+      return {
+        id: assignment.id,
+        planId: assignment.planId,
+        planTitle: plan.detail.title,
+        startedAt: assignment.startedAt,
+        weeklyTarget: plan.detail.weeklyTarget,
+        days: plan.detail.days.map((day) => ({
+          id: day.id,
+          position: day.position,
+          title: day.title,
+          description: day.description,
+          muscleTagsOverride: [],
+          exercises: day.exercises.map((pe) => ({
+            restSeconds: pe.restSeconds,
+            supersetGroup: null,
+            primaryMuscles: pe.exercise.primaryMuscles,
+            sets: pe.sets.map((s) => ({ setType: s.setType })),
+          })),
+        })),
+      };
+    },
+    async latestCompletionsByDay(assignmentId) {
+      const latest = new Map<string | null, string>();
+      for (const s of sessions) {
+        if (s.assignmentId !== assignmentId || !s.completedAt || s.deletedAt) continue;
+        const key = s.planDayId ?? null;
+        const prev = latest.get(key);
+        if (!prev || Date.parse(s.completedAt) > Date.parse(prev)) latest.set(key, s.completedAt);
+      }
+      return [...latest].map(([planDayId, completedAt]) => ({
+        planDayId,
+        completedAt: new Date(completedAt),
+      }));
+    },
+    async listSessionsBetween(clientId, from, to) {
+      return sessions
+        .filter(
+          (s) =>
+            s.clientId === clientId && !s.deletedAt && s.localDate >= from && s.localDate <= to,
+        )
+        .map((s) => ({ localDate: s.localDate, completed: Boolean(s.completedAt) }));
+    },
     async listActiveClients(coachId) {
       return links
         .filter((l) => l.coachId === coachId && l.status === "active")
@@ -318,7 +417,17 @@ export function memoryStore(
       return store.getNutritionTargets(clientId, input.effectiveFrom);
     },
   };
-  return { store, users, links, invites, exercises, plans, sessions, nutritionTargets };
+  return {
+    store,
+    users,
+    links,
+    invites,
+    exercises,
+    plans,
+    sessions,
+    nutritionTargets,
+    assignments,
+  };
 }
 
 export const COACH_A = "0193a8f0-0000-7000-8000-00000000000a";

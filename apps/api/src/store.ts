@@ -156,6 +156,35 @@ export interface NutritionTargetsSetInput {
   rest?: NutritionMacros | null | undefined;
 }
 
+/** A client's plan assignment (PRD §5). */
+export interface AssignmentRecord {
+  id: string;
+  planId: string;
+  planTitle: string;
+  startedAt: Date;
+}
+
+export type AssignPlanResult =
+  { kind: "assigned"; assignment: AssignmentRecord } | { kind: "notFound" } | { kind: "conflict" };
+
+/** What rotation, duration and muscle tags need from the active plan (PRD §8). */
+export interface ActiveAssignmentRecord extends AssignmentRecord {
+  weeklyTarget: number | null;
+  days: {
+    id: string;
+    position: number;
+    title: string;
+    description: string | null;
+    muscleTagsOverride: string[];
+    exercises: {
+      restSeconds: number;
+      supersetGroup: number | null;
+      primaryMuscles: string[];
+      sets: { setType: SetType }[];
+    }[];
+  }[];
+}
+
 export type SavePlanResult =
   { kind: "saved"; plan: PlanDetailRecord } | { kind: "notFound" } | { kind: "invalidExercise" };
 
@@ -189,8 +218,9 @@ export interface Store {
   /** The client's active coach, if any. */
   findCoach(clientId: string): Promise<CoachSummary | null>;
   /**
-   * Ends the active relationship between them. Only the CoachClient row changes, so the client's
-   * logs stay theirs. Returns false when there was no active relationship.
+   * Ends the active relationship between them, and the client's active assignment of a plan the
+   * coach owns. Logged sessions don't change, so the client's history stays theirs. Returns
+   * false when there was no active relationship.
    */
   endRelationship(coachId: string, clientId: string, now: Date): Promise<boolean>;
   /** Lists global exercises and the caller's own custom exercises. */
@@ -202,6 +232,29 @@ export interface Store {
   createPlan(coachId: string, input: PlanCreateInput): Promise<PlanDetailRecord>;
   savePlan(coachId: string, planId: string, input: PlanSaveInput): Promise<SavePlanResult>;
   deletePlan(coachId: string, planId: string): Promise<boolean>;
+  /**
+   * Makes `planId` (owned by `coachId`) the client's active assignment, ending the previous one.
+   * A template is copied first, so the client gets their own plan (PRD §5). Assigning the plan
+   * that is already active returns that assignment unchanged.
+   */
+  assignPlan(
+    coachId: string,
+    clientId: string,
+    planId: string,
+    now: Date,
+  ): Promise<AssignPlanResult>;
+  /** The client's active assignment with its plan days, or null. */
+  findActiveAssignment(clientId: string): Promise<ActiveAssignmentRecord | null>;
+  /** For each plan day, the latest completion of a non-deleted session under this assignment. */
+  latestCompletionsByDay(
+    assignmentId: string,
+  ): Promise<{ planDayId: string | null; completedAt: Date }[]>;
+  /** The client's non-deleted sessions whose start date is between `from` and `to`, inclusive. */
+  listSessionsBetween(
+    clientId: string,
+    from: string,
+    to: string,
+  ): Promise<{ localDate: string; completed: boolean }[]>;
   /** Lists active clients of `coachId`. */
   listActiveClients(coachId: string): Promise<ClientSummaryRecord[]>;
   /** Returns effective training/rest targets and workout-based day type for `localDate`. */
@@ -314,6 +367,7 @@ function roundMacro(value: number): number {
 export function prismaStore(getDb: () => PrismaClient): Store {
   return {
     ...prismaRelationshipStore(getDb),
+    ...prismaAssignmentStore(getDb),
     async ensureUser(id, { displayName }) {
       const db = getDb();
       const existing = await db.user.findUnique({ where: { id }, select: userSelect });
@@ -724,11 +778,197 @@ export function prismaRelationshipStore(
     },
 
     async endRelationship(coachId, clientId, now) {
-      const ended = await getDb().coachClient.updateMany({
-        where: { coachId, clientId, status: "active" },
-        data: { status: "ended", endedAt: now },
+      return getDb().$transaction(async (tx) => {
+        const ended = await tx.coachClient.updateMany({
+          where: { coachId, clientId, status: "active" },
+          data: { status: "ended", endedAt: now },
+        });
+        if (ended.count === 0) return false;
+        // The coach loses control of the client's plan too: end the assignment of a plan they
+        // own, so later edits to it can't change the client's Next up. Sessions keep their links.
+        await tx.assignment.updateMany({
+          where: { clientId, endedAt: null, plan: { ownerId: coachId } },
+          data: { endedAt: now },
+        });
+        return true;
       });
-      return ended.count > 0;
+    },
+  };
+}
+
+class AssignAborted extends Error {
+  constructor() {
+    super("notFound");
+  }
+}
+
+export function prismaAssignmentStore(
+  getDb: () => PrismaClient,
+): Pick<
+  Store,
+  "assignPlan" | "findActiveAssignment" | "latestCompletionsByDay" | "listSessionsBetween"
+> {
+  return {
+    async assignPlan(coachId, clientId, planId, now) {
+      try {
+        return await getDb().$transaction(async (tx) => {
+          const source = await tx.plan.findFirst({
+            where: { id: planId, ownerId: coachId },
+            include: { days: { include: { exercises: { include: { sets: true } } } } },
+          });
+          if (!source) throw new AssignAborted();
+
+          const current = await tx.assignment.findFirst({
+            where: { clientId, endedAt: null },
+            select: { id: true, planId: true, startedAt: true },
+          });
+          if (current && current.planId === planId && !source.isTemplate) {
+            return {
+              kind: "assigned" as const,
+              assignment: { ...current, planTitle: source.title },
+            };
+          }
+
+          // A template is copied, never shared: the client's plan is a separate Plan row.
+          let assignedPlanId = source.id;
+          if (source.isTemplate) {
+            const copy = await tx.plan.create({
+              data: {
+                ownerId: coachId,
+                title: source.title,
+                description: source.description,
+                weeklyTarget: source.weeklyTarget,
+                isTemplate: false,
+                days: {
+                  create: source.days.map((day) => ({
+                    position: day.position,
+                    title: day.title,
+                    description: day.description,
+                    muscleTagsOverride: day.muscleTagsOverride,
+                    exercises: {
+                      create: day.exercises.map((pe) => ({
+                        position: pe.position,
+                        exerciseId: pe.exerciseId,
+                        supersetGroup: pe.supersetGroup,
+                        restSeconds: pe.restSeconds,
+                        cues: pe.cues,
+                        sets: {
+                          create: pe.sets.map((s) => ({
+                            position: s.position,
+                            setType: s.setType,
+                            repMin: s.repMin,
+                            repMax: s.repMax,
+                            targetLoadKg: s.targetLoadKg,
+                            targetRir: s.targetRir,
+                          })),
+                        },
+                      })),
+                    },
+                  })),
+                },
+              },
+              select: { id: true },
+            });
+            assignedPlanId = copy.id;
+          }
+
+          // Ending the old assignment keeps its sessions and their links (PRD §5).
+          if (current) {
+            await tx.assignment.update({ where: { id: current.id }, data: { endedAt: now } });
+          }
+          const created = await tx.assignment.create({
+            data: { planId: assignedPlanId, clientId, startedAt: now },
+            select: { id: true, planId: true, startedAt: true },
+          });
+          return {
+            kind: "assigned" as const,
+            assignment: { ...created, planTitle: source.title },
+          };
+        });
+      } catch (err) {
+        if (err instanceof AssignAborted) return { kind: "notFound" };
+        // Another assignment for this client won the race on the one-active index.
+        if (isUniqueViolation(err)) return { kind: "conflict" };
+        throw err;
+      }
+    },
+
+    async findActiveAssignment(clientId) {
+      const assignment = await getDb().assignment.findFirst({
+        where: { clientId, endedAt: null },
+        select: {
+          id: true,
+          planId: true,
+          startedAt: true,
+          plan: {
+            select: {
+              title: true,
+              weeklyTarget: true,
+              days: {
+                orderBy: { position: "asc" },
+                select: {
+                  id: true,
+                  position: true,
+                  title: true,
+                  description: true,
+                  muscleTagsOverride: true,
+                  exercises: {
+                    orderBy: { position: "asc" },
+                    select: {
+                      restSeconds: true,
+                      supersetGroup: true,
+                      exercise: { select: { primaryMuscles: true } },
+                      sets: { orderBy: { position: "asc" }, select: { setType: true } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+      if (!assignment) return null;
+      const { plan, ...rest } = assignment;
+      return {
+        ...rest,
+        planTitle: plan.title,
+        weeklyTarget: plan.weeklyTarget,
+        days: plan.days.map((day) => ({
+          ...day,
+          exercises: day.exercises.map(({ exercise, ...pe }) => ({
+            ...pe,
+            primaryMuscles: exercise.primaryMuscles,
+          })),
+        })),
+      };
+    },
+
+    async latestCompletionsByDay(assignmentId) {
+      const rows = await getDb().workoutSession.groupBy({
+        by: ["planDayId"],
+        where: { assignmentId, completedAt: { not: null }, deletedAt: null },
+        _max: { completedAt: true },
+      });
+      return rows.flatMap((row) =>
+        row._max.completedAt
+          ? [{ planDayId: row.planDayId, completedAt: row._max.completedAt }]
+          : [],
+      );
+    },
+
+    async listSessionsBetween(clientId, from, to) {
+      const sessions = await getDb().workoutSession.findMany({
+        where: {
+          clientId,
+          deletedAt: null,
+          localDate: { gte: toUtcDate(from), lte: toUtcDate(to) },
+        },
+        select: { localDate: true, completedAt: true },
+      });
+      return sessions.map((s) => ({
+        localDate: fromUtcDate(s.localDate),
+        completed: s.completedAt !== null,
+      }));
     },
   };
 }

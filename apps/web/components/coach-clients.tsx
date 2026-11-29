@@ -7,6 +7,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
+import { ClientPlanAssignment } from "@/components/client-plan-assignment";
 import { InviteClient } from "@/components/invite-client";
 import { DetailHeader, ListDetail } from "@/components/list-detail";
 import { NutritionTargetForm } from "@/components/nutrition-target-form";
@@ -202,6 +203,8 @@ function ClientDetail({
         <DetailHeader title={name} backHref={CLIENTS_PATH} backLabel={t("back")} />
         <p className="text-muted-foreground text-base md:pl-0 md:text-sm">{since}</p>
       </div>
+
+      <ClientPlanAssignment clientId={clientId} />
 
       <NutritionTargetForm clientId={clientId} />
 
