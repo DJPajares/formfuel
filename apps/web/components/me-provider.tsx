@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { api } from "@/lib/api";
+import { clearCachedOverviews } from "@/lib/sign-out";
 import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
 
@@ -140,6 +141,8 @@ function cacheMe(me: Me): void {
 }
 
 function clearCachedMe(): void {
+  // The saved plan overview belongs to the same account, so it goes too.
+  clearCachedOverviews();
   try {
     localStorage.removeItem(ME_KEY);
   } catch {

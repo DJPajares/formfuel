@@ -133,12 +133,23 @@
   "Today": {
     "title": "Today",
     "emptyTitle": "No plan yet",
-    "emptyBody": "When your coach assigns a plan, your next workout shows here."
+    "emptyBody": "When your coach assigns a plan, your next workout shows here.",
+    "start": "Start workout",
+    "pickAnother": "Train a different day",
+    "noDaysTitle": "This plan has no days yet",
+    "noDaysBody": "Your coach is still building it. Your next workout shows here once it has days.",
+    "loadFailedTitle": "Couldn't load your plan",
+    "loadFailedBody": "Check your connection and try again.",
+    "planName": "Your plan: {title}"
   },
   "PlanPage": {
     "title": "Plan",
     "emptyTitle": "No plan yet",
-    "emptyBody": "Your coach's plan and its days will show here."
+    "emptyBody": "Your coach's plan and its days will show here.",
+    "dayOf": "Day {position} of {count}",
+    "start": "Start",
+    "startDay": "Start {title}",
+    "anyDay": "Start any day. Next up follows the one you finish."
   },
   "Nutrition": {
     "title": "Nutrition",
@@ -407,5 +418,39 @@
     "endFailed": "We couldn't do that. Check your connection and try again.",
     "loadFailed": "We couldn't load your coach. Check your connection and try again.",
     "retry": "Try again"
+  },
+  "PlanDay": {
+    "minutes": "About {minutes} min",
+    "week": "{completed} of {target} {target, plural, one {session} other {sessions}} this week",
+    "weekNoTarget": "{completed, plural, one {# session} other {# sessions}} this week",
+    "muscles": "Target muscles",
+    "nextUpDay": "Next up · Day {position} of {count}"
+  },
+  "Workout": {
+    "title": "Workout",
+    "comingTitle": "Live workout is coming soon",
+    "comingBody": "Soon you'll log every set here with one tap, even offline.",
+    "back": "Back to Today"
+  },
+  "Muscles": {
+    "chest": "Chest",
+    "frontDelts": "Front Delts",
+    "sideDelts": "Side Delts",
+    "rearDelts": "Rear Delts",
+    "traps": "Traps",
+    "upperBack": "Upper Back",
+    "lats": "Lats",
+    "lowerBack": "Lower Back",
+    "biceps": "Biceps",
+    "triceps": "Triceps",
+    "forearms": "Forearms",
+    "abs": "Abs",
+    "obliques": "Obliques",
+    "glutes": "Glutes",
+    "quads": "Quads",
+    "hamstrings": "Hamstrings",
+    "adductors": "Adductors",
+    "abductors": "Abductors",
+    "calves": "Calves"
   }
 }
