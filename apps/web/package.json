@@ -2,7 +2,7 @@
   "name": "@formfuel/web",
   "private": true,
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "next dev --port 3000",
@@ -16,6 +16,7 @@
     "@formfuel/api": "workspace:*",
     "@formfuel/shared": "workspace:*",
     "@serwist/turbopack": "^9.6.0",
+    "@vercel/related-projects": "^1.1.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "dexie": "^4.4.7",

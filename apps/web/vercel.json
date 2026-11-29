@@ -1,0 +1,5 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
+  "relatedProjects": ["prj_SS2hEyaw8kAZZRRPJqHG3TeXWbWL"]
+}

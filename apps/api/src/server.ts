@@ -1,6 +1,5 @@
-// Vercel entrypoint (zero-config Node backend). Vercel detects Hono from this file's `hono` import
-// and serves the default export. Export the app itself, not a wrapper, so its notFound and
-// onError handlers apply.
+// API entrypoint. esbuild bundles it into dist/server.mjs, which api/index.mjs serves on Vercel.
+// Export the app itself, not a wrapper, so its notFound and onError handlers apply.
 import { Hono } from "hono";
 import { createApp, parseOrigins } from "./create-app";
 
@@ -13,7 +12,7 @@ if (webOrigins.length === 0) {
 
 const app = createApp({ webOrigins });
 
-// Guards the framework import Vercel relies on for detection.
+// Guards against exporting a wrapper instead of the Hono app.
 if (!(app instanceof Hono)) throw new Error("The API app must be a Hono instance.");
 
 export default app;
