@@ -280,7 +280,7 @@ export function SpikeLab() {
   const remaining = timer ? timer.endAt - now : 0;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold">PWA spike</h1>
         <p className="text-muted-foreground text-sm">
