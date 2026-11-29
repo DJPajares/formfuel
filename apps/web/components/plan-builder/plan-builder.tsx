@@ -377,6 +377,8 @@ export function PlanBuilder({ planId }: { planId: string }) {
     const prev = draftRef.current;
     if (!prev) return;
     const next = updater(prev);
+    // A copy result describes the plan as it was; it goes stale once the plan changes.
+    setCopyState((state) => (state.kind === "copying" ? state : { kind: "idle" }));
     draftRef.current = next;
     setDraft(next);
     writeLocalDraft(planId, next);
@@ -482,10 +484,13 @@ export function PlanBuilder({ planId }: { planId: string }) {
 
   /** Move buttons: one step, never splitting a superset (see `stepExercise`). */
   function stepActiveExercise(index: number, direction: -1 | 1) {
-    if (!activeDay) return;
-    const item = activeDay.exercises[index];
-    const next = stepExercise(activeDay.exercises, index, direction);
-    updateActiveDay((day) => ({ ...day, exercises: next }));
+    const item = activeDay?.exercises[index];
+    let next: PlanExerciseDraft[] = [];
+    // Compute from the latest day, so two quick presses both apply.
+    updateActiveDay((day) => {
+      next = stepExercise(day.exercises, index, direction);
+      return { ...day, exercises: next };
+    });
     if (!item) return;
     const position = next.findIndex((ex) => ex.id === item.id);
     const name = item.exercise.name;
@@ -596,7 +601,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
       </div>
 
       {/* Template status and copy result */}
-      <div aria-live="polite">
+      <div>
         {(isTemplate || copyState.kind !== "idle") && copyState.kind !== "copying" && (
           <div className="bg-card flex flex-col gap-1.5 rounded-xl border p-4 md:flex-row md:flex-wrap md:items-center md:gap-3">
             {isTemplate && (
@@ -610,9 +615,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
                 {copyState.kind === "failed" ? t("copyFailed") : t("copyNeedsTitle")}
               </ErrorNotice>
             ) : (
-              <p className="text-muted-foreground text-sm">
+              <output className="text-muted-foreground text-sm">
                 {copyState.kind === "savedTemplate" ? t("savedAsTemplate") : t("templateHint")}
-              </p>
+              </output>
             )}
             {copyState.kind === "savedTemplate" && (
               <Link
