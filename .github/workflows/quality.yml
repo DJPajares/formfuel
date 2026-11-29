@@ -44,8 +44,9 @@ jobs:
         run: pnpm test
 
   # Full-context review by Claude (the review-pr skill), after the gates pass. It approves or
-  # requests changes as github-actions[bot]; merging stays with the owner. Needs the
-  # ANTHROPIC_API_KEY secret and "Allow GitHub Actions to create and approve pull requests".
+  # requests changes as github-actions[bot]; merging stays with the owner. Needs either the
+  # CLAUDE_CODE_OAUTH_TOKEN secret (a Claude subscription, from `claude setup-token`) or the
+  # ANTHROPIC_API_KEY secret, plus "Allow GitHub Actions to create and approve pull requests".
   review:
     name: Claude review
     needs: quality
@@ -62,12 +63,13 @@ jobs:
       - name: Check that the review is configured
         id: check
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -n "$ANTHROPIC_API_KEY" ]; then
+          if [ -n "$OAUTH_TOKEN" ] || [ -n "$API_KEY" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::ANTHROPIC_API_KEY is not set, so the Claude review is skipped."
+            echo "::notice::No CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret, so the Claude review is skipped."
           fi
 
       - uses: actions/checkout@v7
@@ -80,6 +82,7 @@ jobs:
         if: steps.check.outputs.enabled == 'true'
         uses: anthropics/claude-code-action@v1
         with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
             REPO: ${{ github.repository }}

@@ -61,10 +61,12 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
 
 ## GitHub
 
-| Setting                                                    | Where                                                    | Used by                 |
-| ---------------------------------------------------------- | -------------------------------------------------------- | ----------------------- |
-| `ANTHROPIC_API_KEY` secret                                 | Repo Settings > Secrets and variables > Actions          | `Claude review` CI job  |
-| "Allow GitHub Actions to create and approve pull requests" | Repo Settings > Actions > General > Workflow permissions | `Claude review` approve |
+| Setting                                                             | Where                                                    | Used by                 |
+| ------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------- |
+| `CLAUDE_CODE_OAUTH_TOKEN` secret (preferred) or `ANTHROPIC_API_KEY` | Repo Settings > Secrets and variables > Actions          | `Claude review` CI job  |
+| "Allow GitHub Actions to create and approve pull requests"          | Repo Settings > Actions > General > Workflow permissions | `Claude review` approve |
 
-The [Claude GitHub App](https://github.com/apps/claude) must be installed on the repository. Each
-review run is billed to the Anthropic API key. Set a spend limit in the Anthropic Console.
+The [Claude GitHub App](https://github.com/apps/claude) must be installed on the repository. Get the OAuth
+token by running `claude setup-token` on your computer; reviews then count against your Claude
+subscription's usage limits. With an API key instead, each run is billed per token, so set a spend
+limit in the Anthropic Console.

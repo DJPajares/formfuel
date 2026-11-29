@@ -54,7 +54,7 @@ check is required to merge. A pre-commit hook (Husky + lint-staged) formats and 
 
 After the gates pass, the `Claude review` job runs the `review-pr` skill and approves or requests
 changes as `github-actions[bot]`. Merging stays with the owner. It skips drafts, forks and
-Dependabot PRs, and skips itself when the `ANTHROPIC_API_KEY` secret isn't set.
+Dependabot PRs, and skips itself when neither the `CLAUDE_CODE_OAUTH_TOKEN` nor the `ANTHROPIC_API_KEY` secret is set.
 
 ## Testing offline behavior
 
