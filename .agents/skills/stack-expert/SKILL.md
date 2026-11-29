@@ -78,6 +78,15 @@ rule below. When a rule here and the current official docs disagree, the docs wi
   as the Vercel Function (`vercel.json`: framework null, every path rewritten to `/api`). Don't
   switch back to Vercel's zero-config Hono build: it type-checks with its own setup and can't find
   the Node types under TypeScript 7.
+- Signed-in routes sit behind `requireAuth` (`src/auth/middleware.ts`), which puts the caller in
+  `c.get("user")`. `app.use("/me")` matches only that exact path, so each new route path needs
+  its own `requireAuth`. Routes that touch a client's data call `requireSelf`, `requireActiveCoachOf` or
+  `requireClientAccess` from `src/auth/access.ts`, with deny tests. Data access goes through the
+  `Store` interface (`src/store.ts`), so tests use `memoryStore()` from `src/test-support.ts`.
+- The esbuild bundle is ESM with a `createRequire` banner, because `pg` (under Prisma's adapter)
+  is CommonJS and calls `require("events")`. Without it the function crashes on first DB use.
+  Vercel runs `pnpm build` in `apps/api` without Turborepo, so that script generates the Prisma
+  client itself first.
 - CORS allows only `WEB_ORIGIN`. Auth uses a `Bearer` token, not cookies, so no credentials mode.
 - Each handler stays thin: authorize, validate, call a `packages/shared` rule or Prisma, shape
   the response.
@@ -115,8 +124,12 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 
 ## Supabase
 
-- The web app uses Supabase only for auth (`@supabase/ssr` in Next.js, browser and server
-  clients). Product data goes through the API.
+- The web app uses Supabase only for auth (`@supabase/ssr`: `lib/supabase/{client,server,proxy}.ts`
+  and the root `proxy.ts` that refreshes the session). Product data goes through the API, which
+  `lib/api.ts` calls with the session's access token.
+- Sign-in uses PKCE: magic links and Google return a `code` to `/auth/callback`. Never change the
+  project's Site URL or email templates: the project is shared. Add redirect URLs only.
+- Inside `onAuthStateChange`, defer Supabase calls with `setTimeout`, or they can deadlock.
 - The API verifies `Authorization: Bearer <access token>` against the project JWKS
   (`<SUPABASE_URL>/auth/v1/.well-known/jwks.json`, cached), checking `issuer` and
   `audience: "authenticated"`. On the web server, trust `getClaims()` (or `getUser()`), never the

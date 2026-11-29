@@ -74,12 +74,12 @@ enum DayType {
 }
 
 /// One account per person. `id` is the Supabase Auth user id; identity (email, provider) stays
-/// in Supabase and is not copied here.
+/// in Supabase and is not copied here. No time zone: dates are the client's own calendar dates,
+/// recorded by their device (PRD §8).
 model User {
   id             String         @id @db.Uuid
   displayName    String
   unitPreference UnitPreference @default(kg)
-  timezone       String
   locale         String         @default("en")
   isCoach        Boolean        @default(false)
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
@@ -263,13 +263,15 @@ model Assignment {
 
 /// Client-generated id. Links to the assignment and day are nullable and cleared if the plan is
 /// deleted, so history survives. Readiness (energy, soreness 1-5) is sensitive health-adjacent
-/// data (PRD §20.3): never in URLs, logs or analytics.
+/// data (PRD §20.3): never in URLs, logs or analytics. `localDate` is the calendar date on the
+/// client's device when the session started; the week (Monday to Sunday) is counted from it.
 model WorkoutSession {
   id                String    @id @db.Uuid
   clientId          String    @db.Uuid
   assignmentId      String?   @db.Uuid
   planDayId         String?   @db.Uuid
   planDayTitle      String?
+  localDate         DateTime  @db.Date
   startedAt         DateTime  @db.Timestamptz(3)
   completedAt       DateTime? @db.Timestamptz(3)
   readinessEnergy   Int?      @db.SmallInt
@@ -284,6 +286,7 @@ model WorkoutSession {
   sets       LoggedSet[]
 
   @@index([clientId, startedAt])
+  @@index([clientId, localDate])
   @@index([assignmentId])
   @@index([planDayId])
   @@schema("formfuel")
@@ -367,7 +370,7 @@ model NutritionTarget {
   @@schema("formfuel")
 }
 
-/// Client-generated id. `localDate` is the date in the client's timezone. `sourceRef` is kept
+/// Client-generated id. `localDate` is the calendar date on the client's device. `sourceRef` is kept
 /// null until a food database exists (PRD §17).
 model FoodEntry {
   id        String    @id @db.Uuid

@@ -5,12 +5,62 @@
   },
   "Home": {
     "sharedCheck": "Shared package check: {stored} displays as <value>{display}</value>.",
-    "comingSoon": "Coming soon"
+    "signIn": "Sign in"
   },
   "ApiStatus": {
     "label": "API: <status>{state, select, loading {checking…} ok {online (v{version})} other {unreachable}}</status>"
   },
   "Units": {
     "kcal": "{value, number, integer} kcal"
+  },
+  "Account": {
+    "loading": "Checking your account…",
+    "notConfigured": "Sign-in isn't set up in this environment yet.",
+    "signedInAs": "Signed in as {name}",
+    "unnamed": "Signed in",
+    "signOut": "Sign out",
+    "signingOut": "Signing out…",
+    "loadFailed": "We couldn't load your account. Check your connection and try again.",
+    "retry": "Try again",
+    "roleCoach": "Coach",
+    "roleClient": "Client",
+    "units": "Units: {unit, select, lb {pounds} other {kilograms}}",
+    "summary": "{roles} · {units}",
+    "signOutFailed": "We couldn't sign you out. Try again."
+  },
+  "SignIn": {
+    "title": "Sign in to FormFuel",
+    "intro": "New here? Signing in creates your account.",
+    "emailLabel": "Email",
+    "emailPlaceholder": "you@example.com",
+    "sendLink": "Email me a sign-in link",
+    "sending": "Sending…",
+    "or": "or",
+    "google": "Continue with Google",
+    "sentTitle": "Check your email",
+    "sentBody": "We sent a sign-in link to {email}. Open it on this device to continue.",
+    "useAnother": "Use a different email",
+    "sendFailed": "We couldn't send the link. Check the address and try again.",
+    "googleFailed": "We couldn't start Google sign-in. Try again.",
+    "callbackFailed": "That sign-in link didn't work. It may have expired or been used already. Request a new one.",
+    "offline": "You're offline. Connect to the internet and try again.",
+    "googleStarting": "Opening Google…",
+    "backHome": "Back to home",
+    "rateLimited": "Too many sign-in links were requested. Wait a few minutes and try again."
+  },
+  "Welcome": {
+    "title": "How will you use FormFuel?",
+    "intro": "You can add the other role later.",
+    "coach": "I'm a coach",
+    "coachHint": "Build plans and follow your clients' training.",
+    "invited": "I was invited by a coach",
+    "invitedHint": "Follow the plan your coach assigns you.",
+    "saving": "Saving…",
+    "saveFailed": "We couldn't save that. Check your connection and try again.",
+    "invitedTitle": "Open your coach's invite link",
+    "invitedBody": "Your coach sent you a link. Open it on this device and you'll be connected to them.",
+    "back": "Back",
+    "checking": "Checking your account…",
+    "useAnother": "Use a different account"
   }
 }

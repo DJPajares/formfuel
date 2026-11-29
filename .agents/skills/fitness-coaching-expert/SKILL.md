@@ -14,7 +14,7 @@ Source of truth is `PRD.md`; this skill links to it rather than copying it.
 - **Rep range:** min-max reps (8-12); a single number means min = max.
 - **RIR:** reps in reserve (0 = failure). Optional target per set.
 - **Superset:** exercises sharing a `supersetGroup` within a day, done back to back; rest after the round.
-- **Rotation / Next up:** PRD §8. **Weekly target:** sessions per Monday-Sunday week in the client's timezone.
+- **Rotation / Next up:** PRD §8. **Weekly target:** sessions per Monday-Sunday week of the client's local calendar dates (no time zone stored).
 - **Volume:** sum of load x reps over working and drop sets (PRD §11).
 - **e1RM:** Epley, load x (1 + reps / 30), only for 1-12 reps.
 - **Training day / rest day:** PRD §12; decides which nutrition target applies.
@@ -36,7 +36,10 @@ Source of truth is `PRD.md`; this skill links to it rather than copying it.
 - Unilateral exercises: one logged set per side only if the plan says so; don't double volume silently.
 - Swapped exercises: PRs and history belong to the exercise actually performed.
 - A session started but not finished: counts toward the weekly target only once completed; still a training day for nutrition.
-- Timezones: a session that crosses midnight belongs to the local date it started.
+- Dates: a session belongs to the local date on the client's device when it started, even if it
+  crosses midnight. FormFuel stores no time zone; never convert dates between zones.
+- Times: timestamps are stored in UTC (`timestamptz`); the client's and coach's devices convert
+  them to local time for display. The server never converts.
 - A client changes unit preference: history re-renders, stored values never change.
 - Nutrition: macros may not add up exactly to kcal; never "correct" user input.
 

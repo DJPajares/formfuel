@@ -51,3 +51,7 @@ Requirements: PRD §20.1, §9. Results of the iPhone spike (issue #6) go in Less
 ## Lessons
 
 <!-- One line per mistake that happened on this project, with date. -->
+
+- 2026-11-29: `localDate` (sessions, food) comes from the device as a `YYYY-MM-DD` string. Never
+  derive it on the server from `startedAt` or `new Date()` (Vercel runs in UTC). For a Prisma
+  `@db.Date`, store UTC midnight of that string. Timestamps stay UTC; devices convert for display.
