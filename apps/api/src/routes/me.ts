@@ -48,7 +48,7 @@ export const updateMeRoute = createRoute({
   method: "patch",
   path: "/me",
   tags: ["Account"],
-  summary: "Update units, time zone, or become a coach",
+  summary: "Update units, or become a coach",
   security: [{ bearerAuth: [] }],
   request: {
     body: { required: true, content: { "application/json": { schema: MeUpdateSchema } } },

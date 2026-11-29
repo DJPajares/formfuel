@@ -545,6 +545,7 @@ adherence digest (§18), solo mode (§19).
 | 2026-11-29 | Solo builder, no fixed MVP date                                                      | assumed  | Interview                                                                              | 23                      |
 | 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client) | approved | User request                                                                           | 1.1, 1.2, 3.1, 4.3, 4.4 |
 | 2026-11-29 | TypeScript 7, with oxlint instead of ESLint                                          | approved | User request; typescript-eslint has no TS 7 support; matches the user's other projects | 3.4, 3.5                |
+| 2026-11-29 | No stored time zone: dates are the client's device calendar dates; time logs in UTC  | approved | User decision; the coach reads the client's own dates, devices convert times           | 5, 8                    |
 
 # 23. Delivery Phases and Dependency Guidance
 
