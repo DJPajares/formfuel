@@ -9,6 +9,8 @@ import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
 import { inviteExpiresAt, isInviteOpen } from "@formfuel/shared";
 import { hashInviteToken, newInviteToken } from "./invite-token";
+import { assignmentOverview } from "./assignment-overview";
+import { assignPlanRoute, getAssignmentRoute } from "./routes/assignments";
 import { listExercisesRoute } from "./routes/exercises";
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
@@ -295,6 +297,28 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       await requireActiveCoachOf(auth.store, user, clientId);
       const targets = await auth.store.setNutritionTargets(clientId, user.id, c.req.valid("json"));
       return c.json(targets, 200);
+    })
+    .openapi(getAssignmentRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      await requireClientAccess(store, c.get("user"), clientId);
+      const assignment = await assignmentOverview(store, clientId, c.req.valid("query").date);
+      return c.json({ assignment }, 200);
+    })
+    .openapi(assignPlanRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId } = c.req.valid("param");
+      requireCoach(user);
+      await requireActiveCoachOf(store, user, clientId);
+      const result = await store.assignPlan(user.id, clientId, c.req.valid("json").planId, now());
+      if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
+      if (result.kind === "conflict") {
+        return c.json(
+          errorBody("assignment_conflict", "This client's plan just changed. Try again."),
+          409,
+        );
+      }
+      const { assignment } = result;
+      return c.json({ ...assignment, startedAt: assignment.startedAt.toISOString() }, 200);
     });
 }
 

@@ -1,0 +1,205 @@
+"use client";
+
+import { toLocalDateString } from "@formfuel/shared";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { type FormEvent, useEffect, useState } from "react";
+import { ErrorNotice } from "@/components/error-notice";
+import { ErrorState, LoadingState } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { api } from "@/lib/api";
+
+interface PlanOption {
+  id: string;
+  title: string;
+}
+
+interface Overview {
+  planId: string;
+  planTitle: string;
+  dayCount: number;
+  nextUp: { title: string; estimatedMinutes: number } | null;
+  week: { completed: number; target: number | null };
+}
+
+type Load =
+  | { kind: "loading" }
+  | { kind: "failed" }
+  | { kind: "ready"; plans: PlanOption[]; assignment: Overview | null };
+
+async function fetchAll(clientId: string): Promise<Load> {
+  try {
+    const [plansRes, assignmentRes] = await Promise.all([
+      api.plans.$get(),
+      api.clients[":clientId"].assignment.$get({
+        param: { clientId },
+        query: { date: toLocalDateString() },
+      }),
+    ]);
+    if (!plansRes.ok || !assignmentRes.ok) return { kind: "failed" };
+    const [{ plans }, { assignment }] = await Promise.all([plansRes.json(), assignmentRes.json()]);
+    return { kind: "ready", plans, assignment };
+  } catch {
+    return { kind: "failed" };
+  }
+}
+
+/** Coach: the client's current plan, its Next up and week, and assigning another plan (PRD §8). */
+export function ClientPlanAssignment({ clientId }: { clientId: string }) {
+  const t = useTranslations("ClientPlan");
+  const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const [choice, setChoice] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed" | "conflict">(
+    "idle",
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (load.kind === "loading") {
+      void fetchAll(clientId).then((next) => {
+        if (active) setLoad(next);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [clientId, load.kind]);
+
+  if (load.kind === "loading") return <LoadingState rows={1} />;
+  if (load.kind === "failed") {
+    return (
+      <ErrorState
+        title={t("loadFailedTitle")}
+        description={t("loadFailedBody")}
+        onRetry={() => setLoad({ kind: "loading" })}
+      />
+    );
+  }
+
+  const { plans, assignment } = load;
+  // The active plan may not be one of this coach's (a previous coach's plan): then nothing is selected.
+  const ownsCurrent = plans.some((plan) => plan.id === assignment?.planId);
+  const selected = choice ?? (ownsCurrent ? assignment?.planId : null) ?? null;
+  const unchanged = selected === null || selected === assignment?.planId;
+  const items = plans.map((plan) => ({ value: plan.id, label: plan.title }));
+
+  async function assign(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected || unchanged) return;
+    setSaveState("saving");
+    try {
+      const res = await api.clients[":clientId"].assignment.$put({
+        param: { clientId },
+        json: { planId: selected },
+      });
+      if (res.status === 409) {
+        // Someone else changed the plan meanwhile: show what is assigned now.
+        setChoice(null);
+        setLoad(await fetchAll(clientId));
+        return setSaveState("conflict");
+      }
+      if (!res.ok) return setSaveState("failed");
+      const next = await fetchAll(clientId);
+      setChoice(null);
+      // Keep the page if only the refresh failed: the plan is assigned either way.
+      if (next.kind === "ready") setLoad(next);
+      setSaveState("saved");
+    } catch {
+      setSaveState("failed");
+    }
+  }
+
+  return (
+    <section aria-labelledby="client-plan" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h3 id="client-plan" className="text-base font-semibold">
+          {t("heading")}
+        </h3>
+        {assignment ? (
+          <div className="bg-surface flex flex-col gap-1 rounded-lg border p-4">
+            <p className="font-medium">{assignment.planTitle}</p>
+            <p className="text-muted-foreground text-base md:text-sm">
+              {assignment.nextUp
+                ? t("nextUp", {
+                    title: assignment.nextUp.title,
+                    minutes: assignment.nextUp.estimatedMinutes,
+                  })
+                : t("noDays")}
+            </p>
+            <p className="text-muted-foreground text-base tabular-nums md:text-sm">
+              {assignment.week.target === null
+                ? t("weekNoTarget", { completed: assignment.week.completed })
+                : t("week", {
+                    completed: assignment.week.completed,
+                    target: assignment.week.target,
+                  })}
+            </p>
+          </div>
+        ) : (
+          <p className="text-muted-foreground text-base md:text-sm">{t("none")}</p>
+        )}
+      </div>
+
+      {plans.length === 0 ? (
+        <div className="flex flex-col gap-1">
+          <p className="text-muted-foreground text-base md:text-sm">{t("noPlans")}</p>
+          <Link
+            href="/coach/plans"
+            className="text-primary focus-visible:ring-ring self-start rounded-sm py-2 underline underline-offset-4 outline-none focus-visible:ring-3"
+          >
+            {t("goToPlans")}
+          </Link>
+        </div>
+      ) : (
+        <form className="flex flex-col gap-3" onSubmit={assign}>
+          <div className="flex flex-col gap-1.5">
+            <Label id="assign-plan-label">{t("planLabel")}</Label>
+            <Select
+              items={items}
+              value={selected}
+              onValueChange={(value) => {
+                setChoice(value);
+                setSaveState("idle");
+              }}
+            >
+              <SelectTrigger
+                aria-labelledby="assign-plan-label"
+                className="h-11 w-full md:max-w-sm lg:h-9"
+              >
+                <SelectValue placeholder={t("planPlaceholder")} />
+              </SelectTrigger>
+              <SelectContent>
+                {items.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {assignment && <p className="text-muted-foreground text-sm">{t("replaceHint")}</p>}
+          </div>
+          {saveState === "failed" && <ErrorNotice>{t("assignFailed")}</ErrorNotice>}
+          <p className="min-h-5 text-sm" aria-live="polite">
+            {saveState === "saved" ? t("assigned") : saveState === "conflict" ? t("conflict") : ""}
+          </p>
+          <Button
+            type="submit"
+            className="h-11 w-full md:w-auto md:self-start"
+            focusableWhenDisabled
+            disabled={unchanged || saveState === "saving"}
+          >
+            {saveState === "saving" ? t("assigning") : t("assign")}
+          </Button>
+        </form>
+      )}
+    </section>
+  );
+}

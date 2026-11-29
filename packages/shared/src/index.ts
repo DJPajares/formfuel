@@ -4,3 +4,4 @@ export * from "./muscles";
 export * from "./invites";
 export * from "./plans";
 export * from "./nutrition";
+export * from "./rotation";

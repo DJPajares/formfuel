@@ -12,7 +12,9 @@ export type ApiErrorCode =
   // coach; a coach opened their own link.
   | "invite_unavailable"
   | "has_coach"
-  | "own_invite";
+  | "own_invite"
+  // Assignments (PRD §8): a concurrent assignment for the same client won.
+  | "assignment_conflict";
 
 export interface ApiErrorBody {
   error: { code: ApiErrorCode; message: string };
