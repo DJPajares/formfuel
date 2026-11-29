@@ -65,12 +65,12 @@ First users are in **Singapore and the Philippines** (affects hosting region and
 
 ## 1.4 Alternatives and Our Angle
 
-| Alternative | Falls short because |
-| --- | --- |
-| Spreadsheets and PDFs over chat | No logging, no adherence data, edits are manual and error-prone |
+| Alternative                                                                                                       | Falls short because                                                                                   |
+| ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Spreadsheets and PDFs over chat                                                                                   | No logging, no adherence data, edits are manual and error-prone                                       |
 | [ABC Trainerize](https://www.trainerize.com/), [TrueCoach](https://truecoach.co/), [Everfit](https://everfit.io/) | Broad business suites; the in-gym client screen is one small part of them; calendar-based programming |
-| Hevy, Strong (solo loggers) | Fast logging, but the coach relationship is missing or bolted on |
-| [MacroFactor](https://macrofactor.com/), MyFitnessPal | A separate app with separate data; the coach never sees it next to training |
+| Hevy, Strong (solo loggers)                                                                                       | Fast logging, but the coach relationship is missing or bolted on                                      |
+| [MacroFactor](https://macrofactor.com/), MyFitnessPal                                                             | A separate app with separate data; the coach never sees it next to training                           |
 
 Positioning is from public comparisons and general knowledge; confirm in coach interviews.
 **The one differentiator:** the fastest, offline-proof in-gym logging for coached clients, which
@@ -78,12 +78,12 @@ produces adherence data a coach can trust.
 
 ## 1.5 Riskiest Assumptions
 
-| Assumption | Why it matters | How we'll test it | Status |
-| --- | --- | --- | --- |
-| Coaches will move clients off their current tool or spreadsheets | No coaches, no clients, no revenue | 5 to 8 coach interviews, then a concierge pilot: port one coach's plans and run 3 clients for 2 weeks | Open |
-| A PWA can log sets offline and alert at the end of a rest timer on iPhone Safari | Decides PWA vs native | Spike issue in the Foundation milestone (§21 Phase 1) | Open |
-| Clients keep logging food without a food database | Otherwise nutrition needs a paid or large food data source | Days logged per week in the pilot; target 5 of 7 | Open |
-| One tap per set is fast enough that clients log every set | Adherence data is only as good as logging | Time 5 lifters on a real session; target under 2 s per set | Open |
+| Assumption                                                                       | Why it matters                                             | How we'll test it                                                                                     | Status |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------ |
+| Coaches will move clients off their current tool or spreadsheets                 | No coaches, no clients, no revenue                         | 5 to 8 coach interviews, then a concierge pilot: port one coach's plans and run 3 clients for 2 weeks | Open   |
+| A PWA can log sets offline and alert at the end of a rest timer on iPhone Safari | Decides PWA vs native                                      | Spike issue in the Foundation milestone (§21 Phase 1)                                                 | Open   |
+| Clients keep logging food without a food database                                | Otherwise nutrition needs a paid or large food data source | Days logged per week in the pilot; target 5 of 7                                                      | Open   |
+| One tap per set is fast enough that clients log every set                        | Adherence data is only as good as logging                  | Time 5 lifters on a real session; target under 2 s per set                                            | Open   |
 
 # 2. Goals
 
@@ -162,11 +162,11 @@ docs/         development, environment, decisions (ADRs), brand
 
 ## 3.7 External Providers and Cost Boundaries
 
-| Provider | Used for | Cost boundary |
-| --- | --- | --- |
-| Supabase | Postgres, Auth, Storage | Free tier during development; production tier by decision |
-| Vercel | Hosting web and API | Hobby during development; Pro required once FormFuel is commercial |
-| Video hosts (YouTube or Vimeo embeds, or Storage) | Optional exercise demos | Loaded only on tap; never prefetched |
+| Provider                                          | Used for                | Cost boundary                                                      |
+| ------------------------------------------------- | ----------------------- | ------------------------------------------------------------------ |
+| Supabase                                          | Postgres, Auth, Storage | Free tier during development; production tier by decision          |
+| Vercel                                            | Hosting web and API     | Hobby during development; Pro required once FormFuel is commercial |
+| Video hosts (YouTube or Vimeo embeds, or Storage) | Optional exercise demos | Loaded only on tap; never prefetched                               |
 
 No paid per-call providers (AI, maps, SMS) are in the MVP.
 
@@ -189,11 +189,11 @@ Native semantics: actions are buttons, navigation is links.
 Every screen, for coaches and clients, supports three layouts with the same capabilities in each.
 No feature is phone-only or desktop-only.
 
-| Layout | Width | Typical devices | Shape |
-| --- | --- | --- | --- |
-| Phone | 360 to 767 px | Phones, portrait | Single column, bottom navigation, sheets for secondary actions |
-| Tablet | 768 to 1023 px | Tablets portrait and landscape, small laptops | Navigation rail, up to two panes (list and detail) |
-| Desktop | 1024 px and up | Laptops and desktops | Sidebar, list and detail panes, content max width so lines stay readable |
+| Layout  | Width          | Typical devices                               | Shape                                                                    |
+| ------- | -------------- | --------------------------------------------- | ------------------------------------------------------------------------ |
+| Phone   | 360 to 767 px  | Phones, portrait                              | Single column, bottom navigation, sheets for secondary actions           |
+| Tablet  | 768 to 1023 px | Tablets portrait and landscape, small laptops | Navigation rail, up to two panes (list and detail)                       |
+| Desktop | 1024 px and up | Laptops and desktops                          | Sidebar, list and detail panes, content max width so lines stay readable |
 
 - Client screens are designed phone-first (most training happens on a phone) and must work
   one-handed on a phone. On tablet and desktop they use the extra space (for example plan days in a
@@ -229,23 +229,23 @@ No feature is phone-only or desktop-only.
 
 # 5. Core Concepts and Data Model
 
-| Entity | Key fields | Notes |
-| --- | --- | --- |
-| User | id (Supabase auth id), displayName, unitPreference (kg or lb), timezone, locale, isCoach | One account; capabilities, not separate accounts |
-| CoachClient | coachId, clientId, status (invited, active, ended) | A client has at most one active coach |
-| Invite | token, coachId, expiresAt, acceptedByUserId | Single use, expires in 14 days |
-| Exercise | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId? | `ownerCoachId` null = global library |
-| Plan | ownerId, title, description, isTemplate, weeklyTarget | A template is copied, not shared, on assignment |
-| PlanDay | planId, position, title, description, muscleTagsOverride? | Muscle tags derive from exercises unless overridden |
-| PlanExercise | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[] | Same `supersetGroup` within a day = superset |
-| PlanSet | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir? | |
-| Assignment | planId, clientId, startedAt, endedAt? | One active assignment per client |
-| WorkoutSession | id (client-generated), clientId, assignmentId?, planDayId?, startedAt, completedAt?, readiness? | |
-| LoggedSet | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt | Records what was done, with prescribed targets copied in |
-| Note | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body | |
-| NutritionTarget | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom | |
-| FoodEntry | id (client-generated), clientId, localDate, name, kcal, proteinG, carbsG, fatG | |
-| FavoriteMeal | clientId, name, kcal, proteinG, carbsG, fatG | |
+| Entity          | Key fields                                                                                                          | Notes                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| User            | id (Supabase auth id), displayName, unitPreference (kg or lb), timezone, locale, isCoach                            | One account; capabilities, not separate accounts         |
+| CoachClient     | coachId, clientId, status (invited, active, ended)                                                                  | A client has at most one active coach                    |
+| Invite          | token, coachId, expiresAt, acceptedByUserId                                                                         | Single use, expires in 14 days                           |
+| Exercise        | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?           | `ownerCoachId` null = global library                     |
+| Plan            | ownerId, title, description, isTemplate, weeklyTarget                                                               | A template is copied, not shared, on assignment          |
+| PlanDay         | planId, position, title, description, muscleTagsOverride?                                                           | Muscle tags derive from exercises unless overridden      |
+| PlanExercise    | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[]                                                | Same `supersetGroup` within a day = superset             |
+| PlanSet         | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir?                  |                                                          |
+| Assignment      | planId, clientId, startedAt, endedAt?                                                                               | One active assignment per client                         |
+| WorkoutSession  | id (client-generated), clientId, assignmentId?, planDayId?, startedAt, completedAt?, readiness?                     |                                                          |
+| LoggedSet       | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt  | Records what was done, with prescribed targets copied in |
+| Note            | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body |                                                          |
+| NutritionTarget | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom                            |                                                          |
+| FoodEntry       | id (client-generated), clientId, localDate, name, kcal, proteinG, carbsG, fatG                                      |                                                          |
+| FavoriteMeal    | clientId, name, kcal, proteinG, carbsG, fatG                                                                        |                                                          |
 
 **Invariants**
 
@@ -434,16 +434,16 @@ one tap, skippable. Stored on the session and charted for the coach.
 
 # 17. Future Features Register
 
-| Feature | Why deferred | Compatibility to preserve now |
-| --- | --- | --- |
-| Food database and barcode scanning | Cost and complexity; test quick-add first | FoodEntry keeps a nullable source reference |
-| AI plan import (paste a spreadsheet or PDF) | Not needed to prove the core loop; per-call cost | Plans are created through API endpoints an importer can reuse |
-| In-app billing for coaches (freemium per active client) | Validate willingness to pay first | Count active clients per coach cheaply |
-| Chat or messaging | Notes cover check-ins for now | Notes have authors and subjects |
-| Native apps (Expo) | PWA first; revisit if the spike fails | All product logic behind the API and `packages/shared` |
-| Wearables, progress photos, body measurements | Scope | None |
-| Multi-coach teams and gyms | Scope | CoachClient stays a separate table |
-| Weekly adherence digest by email | Needs an email provider | Adherence is computable per week |
+| Feature                                                 | Why deferred                                     | Compatibility to preserve now                                 |
+| ------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
+| Food database and barcode scanning                      | Cost and complexity; test quick-add first        | FoodEntry keeps a nullable source reference                   |
+| AI plan import (paste a spreadsheet or PDF)             | Not needed to prove the core loop; per-call cost | Plans are created through API endpoints an importer can reuse |
+| In-app billing for coaches (freemium per active client) | Validate willingness to pay first                | Count active clients per coach cheaply                        |
+| Chat or messaging                                       | Notes cover check-ins for now                    | Notes have authors and subjects                               |
+| Native apps (Expo)                                      | PWA first; revisit if the spike fails            | All product logic behind the API and `packages/shared`        |
+| Wearables, progress photos, body measurements           | Scope                                            | None                                                          |
+| Multi-coach teams and gyms                              | Scope                                            | CoachClient stays a separate table                            |
+| Weekly adherence digest by email                        | Needs an email provider                          | Adherence is computable per week                              |
 
 # 18. Weekly Adherence Digest — should-have
 
@@ -521,26 +521,26 @@ adherence digest (§18), solo mode (§19).
 
 # 22. Decision Log
 
-| Date | Decision | Status | Why | Sections affected |
-| --- | --- | --- | --- | --- |
-| 2026-11-29 | PWA first; native only if the iPhone spike fails | approved | User choice; one codebase | 3.1, 1.5 |
-| 2026-11-29 | Audience: coaches and clients together; solo mode as should-have | approved | User choice | 1.2, 19 |
-| 2026-11-29 | Rotation scheduling, no calendar dates | approved | User choice; solves "missed day breaks the week" | 8 |
-| 2026-11-29 | Monorepo (pnpm + Turborepo) with a separate API | approved | User choice | 3.2, 3.5 |
-| 2026-11-29 | API framework: Hono | approved | Chosen by agent at user's request; see ADR 0001 | 3.2 |
-| 2026-11-29 | GitHub Issues and GitHub Projects as tracker | approved | User choice | AGENTS.md |
-| 2026-11-29 | AI tools: Claude Code and Antigravity | approved | User choice | AGENTS.md |
-| 2026-11-29 | Hosting in Singapore; PDPA and PH DPA apply | approved | First users in SG and PH | 3.3, 20.3 |
-| 2026-11-29 | Wedge: independent online coaches with 5 to 30 strength clients | assumed | Idea Brief suggestion | 1.2 |
-| 2026-11-29 | Weekly adherence digest | assumed | Idea Brief suggestion | 18 |
-| 2026-11-29 | Invite links as growth loop | assumed | Idea Brief suggestion | 14 |
-| 2026-11-29 | Freemium per active client (billing later) | assumed | Idea Brief suggestion | 17 |
-| 2026-11-29 | English only at launch, i18n-ready | assumed | Default | 20.2 |
-| 2026-11-29 | Sign-in by magic link and Google | assumed | Default | 3.6 |
-| 2026-11-29 | kg default, lb per user | assumed | SG and PH use metric | 5 |
-| 2026-11-29 | Drop sets count toward volume but not PRs | assumed | Matches "warm-ups don't skew PRs or volume" | 11 |
-| 2026-11-29 | Solo builder, no fixed MVP date | assumed | Interview | 23 |
-| 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client) | approved | User request | 1.1, 1.2, 3.1, 4.3, 4.4 |
+| Date       | Decision                                                                             | Status   | Why                                              | Sections affected       |
+| ---------- | ------------------------------------------------------------------------------------ | -------- | ------------------------------------------------ | ----------------------- |
+| 2026-11-29 | PWA first; native only if the iPhone spike fails                                     | approved | User choice; one codebase                        | 3.1, 1.5                |
+| 2026-11-29 | Audience: coaches and clients together; solo mode as should-have                     | approved | User choice                                      | 1.2, 19                 |
+| 2026-11-29 | Rotation scheduling, no calendar dates                                               | approved | User choice; solves "missed day breaks the week" | 8                       |
+| 2026-11-29 | Monorepo (pnpm + Turborepo) with a separate API                                      | approved | User choice                                      | 3.2, 3.5                |
+| 2026-11-29 | API framework: Hono                                                                  | approved | Chosen by agent at user's request; see ADR 0001  | 3.2                     |
+| 2026-11-29 | GitHub Issues and GitHub Projects as tracker                                         | approved | User choice                                      | AGENTS.md               |
+| 2026-11-29 | AI tools: Claude Code and Antigravity                                                | approved | User choice                                      | AGENTS.md               |
+| 2026-11-29 | Hosting in Singapore; PDPA and PH DPA apply                                          | approved | First users in SG and PH                         | 3.3, 20.3               |
+| 2026-11-29 | Wedge: independent online coaches with 5 to 30 strength clients                      | assumed  | Idea Brief suggestion                            | 1.2                     |
+| 2026-11-29 | Weekly adherence digest                                                              | assumed  | Idea Brief suggestion                            | 18                      |
+| 2026-11-29 | Invite links as growth loop                                                          | assumed  | Idea Brief suggestion                            | 14                      |
+| 2026-11-29 | Freemium per active client (billing later)                                           | assumed  | Idea Brief suggestion                            | 17                      |
+| 2026-11-29 | English only at launch, i18n-ready                                                   | assumed  | Default                                          | 20.2                    |
+| 2026-11-29 | Sign-in by magic link and Google                                                     | assumed  | Default                                          | 3.6                     |
+| 2026-11-29 | kg default, lb per user                                                              | assumed  | SG and PH use metric                             | 5                       |
+| 2026-11-29 | Drop sets count toward volume but not PRs                                            | assumed  | Matches "warm-ups don't skew PRs or volume"      | 11                      |
+| 2026-11-29 | Solo builder, no fixed MVP date                                                      | assumed  | Interview                                        | 23                      |
+| 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client) | approved | User request                                     | 1.1, 1.2, 3.1, 4.3, 4.4 |
 
 # 23. Delivery Phases and Dependency Guidance
 
@@ -572,9 +572,9 @@ UI, including a narrow mobile viewport and airplane mode. E2E tests only when ex
 
 # 25. Success Criteria
 
-| Metric | Target | How measured |
-| --- | --- | --- |
-| Completed workouts per active client per week vs target (north star) | 80% of target in the pilot | Sessions completed / weekly target |
-| Median time to log a set | Under 2 s | Time between rest end and next set completion |
-| Clients still logging in week 2 | 70% | Clients with at least 1 session in week 2 |
-| Food-logging days per week | 5 of 7 | Distinct local dates with an entry |
+| Metric                                                               | Target                     | How measured                                  |
+| -------------------------------------------------------------------- | -------------------------- | --------------------------------------------- |
+| Completed workouts per active client per week vs target (north star) | 80% of target in the pilot | Sessions completed / weekly target            |
+| Median time to log a set                                             | Under 2 s                  | Time between rest end and next set completion |
+| Clients still logging in week 2                                      | 70%                        | Clients with at least 1 session in week 2     |
+| Food-logging days per week                                           | 5 of 7                     | Distinct local dates with an entry            |

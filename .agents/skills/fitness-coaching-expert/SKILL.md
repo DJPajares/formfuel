@@ -2,11 +2,13 @@
 name: fitness-coaching-expert
 description: Use for any FormFuel product behavior or data-model work, or issues tagged Expertise domain. Holds the glossary, invariants and edge cases of strength coaching and nutrition in FormFuel.
 ---
+
 # Fitness coaching for FormFuel
 
 Source of truth is `PRD.md`; this skill links to it rather than copying it.
 
 ## Glossary
+
 - **Plan / day / exercise / set:** PRD §5-6. A plan is an ordered rotation of days.
 - **Set type:** warm-up, working, drop (PRD §10). Drop = immediately reduced load after a working set.
 - **Rep range:** min-max reps (8-12); a single number means min = max.
@@ -18,6 +20,7 @@ Source of truth is `PRD.md`; this skill links to it rather than copying it.
 - **Training day / rest day:** PRD §12; decides which nutrition target applies.
 
 ## Rules (must)
+
 - Warm-up sets never count toward PRs or volume. Drop sets count toward volume, never PRs.
 - A tie is not a PR. PRs consider working sets only.
 - Editing or deleting a plan never changes logged history; logged sets carry their own copy of the prescription.
@@ -28,6 +31,7 @@ Source of truth is `PRD.md`; this skill links to it rather than copying it.
 - Pre-fill = last logged reps and load for the same exercise and set position; else plan targets.
 
 ## Edge cases
+
 - Bodyweight exercises (load 0 or added load only): volume uses added load; PRs by reps.
 - Unilateral exercises: one logged set per side only if the plan says so; don't double volume silently.
 - Swapped exercises: PRs and history belong to the exercise actually performed.
@@ -37,14 +41,17 @@ Source of truth is `PRD.md`; this skill links to it rather than copying it.
 - Nutrition: macros may not add up exactly to kcal; never "correct" user input.
 
 ## Checklist
+
 - [ ] Warm-ups excluded from PRs and volume; drop sets excluded from PRs.
 - [ ] Logged history unchanged by plan edits (test).
 - [ ] Rotation wrap and out-of-order completion covered by tests.
 - [ ] Units stored in kg.
 
 ## References
+
 - PRD.md §5, §8, §10, §11, §12
 - Epley formula: https://en.wikipedia.org/wiki/One-repetition_maximum
 
 ## Lessons
+
 <!-- One line per mistake that happened on this project, with date. -->

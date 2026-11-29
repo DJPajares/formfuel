@@ -2,6 +2,7 @@
 name: plan-backlog
 description: Use when turning PRD sections, a feature idea, or a gap report into GitHub issues. Produces issues in the AGENTS.md task structure with real Blocked-by relationships, after the user approves the list.
 ---
+
 1. Read the PRD sections in question.
 2. Avoid duplicates: search issues in every state (`gh issue list --state all --search "<keywords>"`)
    by keyword as well as by milestone.

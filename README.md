@@ -21,8 +21,8 @@ implementation.
 
 ## Get started
 
-> The monorepo is scaffolded by the first Foundation issues. Until those PRs merge, the commands
-> below describe the planned scripts.
+> The monorepo and web app are in place. The API (#4) and database (#7) arrive with their
+> Foundation issues; until then `pnpm dev` starts only the web app, and the database steps don't apply yet.
 
 You need **Node.js 24 LTS**, **pnpm** (version pinned in `package.json` via `packageManager`;
 enable it with `corepack enable`), and a **Supabase** project (see the environment guide).
@@ -48,23 +48,23 @@ Open [localhost:3000](http://localhost:3000) for the web app; the API runs on
 
 ## Stack and layout
 
-| Area | Location | Main technologies |
-|---|---|---|
-| Web app (client and coach) | `apps/web` | Next.js, React, TypeScript, Tailwind CSS, shadcn/ui, Serwist, Dexie, next-intl |
-| API | `apps/api` | Hono, Zod, OpenAPI |
-| Database | `packages/db` | Prisma, Supabase Postgres |
-| Shared rules and schemas | `packages/shared` | TypeScript, Zod, Vitest |
-| Shared config | `packages/config` | TypeScript, ESLint, Prettier |
-| Hosting | Vercel and Supabase | Singapore region |
+| Area                       | Location            | Main technologies                                                              |
+| -------------------------- | ------------------- | ------------------------------------------------------------------------------ |
+| Web app (client and coach) | `apps/web`          | Next.js, React, TypeScript, Tailwind CSS, shadcn/ui, Serwist, Dexie, next-intl |
+| API                        | `apps/api`          | Hono, Zod, OpenAPI                                                             |
+| Database                   | `packages/db`       | Prisma, Supabase Postgres                                                      |
+| Shared rules and schemas   | `packages/shared`   | TypeScript, Zod, Vitest                                                        |
+| Shared config              | `packages/config`   | TypeScript, ESLint, Prettier                                                   |
+| Hosting                    | Vercel and Supabase | Singapore region                                                               |
 
 ## Working with AI coding agents
 
 Rules for every agent live in [AGENTS.md](AGENTS.md), and skills live in [.agents/skills/](.agents/skills/).
 
-| Tool | How it picks up the project |
-|---|---|
+| Tool        | How it picks up the project                                                                                                                          |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Claude Code | `CLAUDE.md` imports `AGENTS.md`; skills through the `.claude/skills` symlink; subagents in `.claude/agents/`; permissions in `.claude/settings.json` |
-| Antigravity | Reads `AGENTS.md` and `.agents/skills/` natively; custom agents in `.agents/agents/` |
+| Antigravity | Reads `AGENTS.md` and `.agents/skills/` natively; custom agents in `.agents/agents/`                                                                 |
 
 Start any task with "start the next task" or an issue number, for example "start #3".
 
@@ -73,11 +73,11 @@ On Windows, enable symlinks in Git (`git config core.symlinks true`, with Develo
 
 ## Documentation
 
-| Read about | Guide |
-|---|---|
-| Product requirements | [PRD](PRD.md) |
-| AI agent rules and skills | [AGENTS.md](AGENTS.md) · [.agents/skills/](.agents/skills/) |
-| Local development and checks | [Development](docs/development.md) |
-| Environment variables and providers | [Environment](docs/environment.md) |
-| Architecture decisions | [Decisions](docs/decisions/) |
-| Design system | [Brand](docs/brand/README.md) |
+| Read about                          | Guide                                                       |
+| ----------------------------------- | ----------------------------------------------------------- |
+| Product requirements                | [PRD](PRD.md)                                               |
+| AI agent rules and skills           | [AGENTS.md](AGENTS.md) · [.agents/skills/](.agents/skills/) |
+| Local development and checks        | [Development](docs/development.md)                          |
+| Environment variables and providers | [Environment](docs/environment.md)                          |
+| Architecture decisions              | [Decisions](docs/decisions/)                                |
+| Design system                       | [Brand](docs/brand/README.md)                               |

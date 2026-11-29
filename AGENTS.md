@@ -76,12 +76,12 @@ Architecture changes need an ADR in `docs/decisions/` and the user's approval.
 Load the matching expertise skill before building or reviewing work in its area. An issue's
 **Expertise** field lists tags from this table.
 
-| Tag | Area | Skill | Expert review | Load when |
-|---|---|---|---|---|
-| `domain` | Strength coaching and nutrition | `fitness-coaching-expert` | — | Any product behavior or data-model work |
-| `ux` | Mobile in-gym and coach UX | `ux-mobile-gym` | `ux-review` | New or changed screens and flows |
-| `offline` | Offline-first PWA and sync | `offline-sync` | — | Service worker, IndexedDB, sync, anything in live mode or food logging |
-| `privacy` | Data privacy and access control | `data-privacy` | `privacy-review` | Auth, API authorization, personal or health-adjacent data, logging |
+| Tag       | Area                            | Skill                     | Expert review    | Load when                                                              |
+| --------- | ------------------------------- | ------------------------- | ---------------- | ---------------------------------------------------------------------- |
+| `domain`  | Strength coaching and nutrition | `fitness-coaching-expert` | —                | Any product behavior or data-model work                                |
+| `ux`      | Mobile in-gym and coach UX      | `ux-mobile-gym`           | `ux-review`      | New or changed screens and flows                                       |
+| `offline` | Offline-first PWA and sync      | `offline-sync`            | —                | Service worker, IndexedDB, sync, anything in live mode or food logging |
+| `privacy` | Data privacy and access control | `data-privacy`            | `privacy-review` | Auth, API authorization, personal or health-adjacent data, logging     |
 
 When a mistake in an area repeats, add one line to that skill's Lessons section.
 
@@ -167,10 +167,12 @@ there is one. Don't propose follow-up issues unless the user asks.
 For tracker-backed tasks, use:
 
 ### Current
+
 - PR: `<link>`
 - Issue: `<link>`
 
 ### Next
+
 - Issue: `<next unblocked task link>`
 - Model: `<recommended model + reasoning level/platform>`
 - Reason: `<one short sentence>`

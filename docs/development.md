@@ -1,7 +1,8 @@
 # Development
 
-> The scripts below are planned and land with the Foundation issues (#3 monorepo scaffold, #4 API
-> scaffold, #7 database). "Every documented command works" is an acceptance criterion of those issues.
+> Available now: `dev` (web only), `lint`, `typecheck`, `test`, `build`, `format`, `format:check`.
+> Still planned: the API on port 4000 (#4) and the `db:*` scripts (#7). "Every documented command
+> works" is an acceptance criterion of those issues.
 
 ## Database setup
 
@@ -31,17 +32,17 @@ Never edit a migration that has been applied anywhere; add a new one.
 
 Run from the repository root. Turborepo runs each task in every package that defines it.
 
-| Command | Purpose |
-|---|---|
-| `pnpm dev` | Web app on port 3000 and API on port 4000, with hot reload |
-| `pnpm lint` | ESLint in every package |
-| `pnpm typecheck` | `tsc --noEmit` in every package |
-| `pnpm test` | Vitest unit tests |
-| `pnpm build` | Production builds of web and API |
-| `pnpm format` / `pnpm format:check` | Prettier write / check |
-| `pnpm db:migrate` | Apply Prisma migrations (development) and generate the client |
-| `pnpm db:seed` | Seed exercises and demo data |
-| `pnpm --filter <package> <script>` | Run one script in one package, for example `pnpm --filter @formfuel/shared test` |
+| Command                             | Purpose                                                                          |
+| ----------------------------------- | -------------------------------------------------------------------------------- |
+| `pnpm dev`                          | Web app on port 3000 and API on port 4000, with hot reload                       |
+| `pnpm lint`                         | ESLint in every package                                                          |
+| `pnpm typecheck`                    | `tsc --noEmit` in every package                                                  |
+| `pnpm test`                         | Vitest unit tests                                                                |
+| `pnpm build`                        | Production builds of web and API                                                 |
+| `pnpm format` / `pnpm format:check` | Prettier write / check                                                           |
+| `pnpm db:migrate`                   | Apply Prisma migrations (development) and generate the client                    |
+| `pnpm db:seed`                      | Seed exercises and demo data                                                     |
+| `pnpm --filter <package> <script>`  | Run one script in one package, for example `pnpm --filter @formfuel/shared test` |
 
 ## Running checks before a PR
 
@@ -64,10 +65,10 @@ To test on an iPhone, deploy a Vercel preview (each PR gets one) and add it to t
 
 ## Troubleshooting
 
-| Symptom | Fix |
-|---|---|
-| `prisma migrate` hangs or fails on port 6543 | Migrations need `DIRECT_URL` (port 5432), not the pooled URL |
-| API returns 401 locally | Check `SUPABASE_URL` matches the project the web app signs in to |
-| CORS error in the browser | Set `WEB_ORIGIN=http://localhost:3000` for the API |
-| Stale UI after deploy | The service worker serves the old shell once; reload twice or clear site data |
-| `.claude/skills` is a text file on Windows | `git config core.symlinks true` (Developer Mode on), then re-checkout |
+| Symptom                                      | Fix                                                                           |
+| -------------------------------------------- | ----------------------------------------------------------------------------- |
+| `prisma migrate` hangs or fails on port 6543 | Migrations need `DIRECT_URL` (port 5432), not the pooled URL                  |
+| API returns 401 locally                      | Check `SUPABASE_URL` matches the project the web app signs in to              |
+| CORS error in the browser                    | Set `WEB_ORIGIN=http://localhost:3000` for the API                            |
+| Stale UI after deploy                        | The service worker serves the old shell once; reload twice or clear site data |
+| `.claude/skills` is a text file on Windows   | `git config core.symlinks true` (Developer Mode on), then re-checkout         |

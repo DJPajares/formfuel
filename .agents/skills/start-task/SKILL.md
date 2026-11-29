@@ -2,6 +2,7 @@
 name: start-task
 description: Use when the user gives a GitHub issue number or URL, or says "start the next task". Runs the issue-backed delivery loop from AGENTS.md end to end and stops for human review.
 ---
+
 1. Fetch the issue and comments: `gh issue view <n> --comments`. Read its `Blocked by` relationships
    (Relationships panel, or `gh api repos/DJPajares/formfuel/issues/<n>/dependencies/blocked_by`).
    If a blocker is open, report it and stop.
