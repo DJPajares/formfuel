@@ -121,7 +121,9 @@ model Invite {
   @@index([coachId])
 }
 
-/// `ownerCoachId` null = global library. Exercises with logged history can't be deleted.
+/// `ownerCoachId` null = global library. Exercises used by plans or logged history can't be
+/// deleted, and a coach who owns custom exercises can't be deleted until account deletion
+/// decides what happens to them (Restrict, so the database never drops a client's history).
 model Exercise {
   id               String   @id @default(uuid(7)) @db.Uuid
   name             String
@@ -135,7 +137,7 @@ model Exercise {
   createdAt        DateTime @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime @updatedAt @db.Timestamptz(3)
 
-  ownerCoach    User?          @relation(fields: [ownerCoachId], references: [id], onDelete: Cascade)
+  ownerCoach    User?          @relation(fields: [ownerCoachId], references: [id], onDelete: Restrict)
   planExercises PlanExercise[]
   loggedSets    LoggedSet[]    @relation("Performed")
   swappedFrom   LoggedSet[]    @relation("SwappedFrom")
@@ -162,6 +164,7 @@ model Plan {
 }
 
 /// Muscle tags derive from the day's exercises unless overridden.
+/// Positions are unique per parent; reorder in a transaction via temporary positions.
 model PlanDay {
   id                 String   @id @default(uuid(7)) @db.Uuid
   planId             String   @db.Uuid
@@ -287,22 +290,25 @@ model LoggedSet {
 
   @@index([sessionId])
   @@index([exerciseId, completedAt])
+  @@index([swappedFromExerciseId])
 }
 
 /// Client-generated id (notes and pain flags can be added offline). `subjectId` points at a
-/// PlanDay, PlanExercise, WorkoutSession or LoggedSet group, by `subject`. Pain notes are
+/// PlanDay, PlanExercise or WorkoutSession, by `subject`. For `loggedExercise`, `subjectId` is
+/// the session and `subjectPosition` the exercise's position in it. Pain notes are
 /// sensitive health-adjacent data (PRD §20.3).
 model Note {
-  id             String      @id @db.Uuid
-  authorId       String      @db.Uuid
-  subject        NoteSubject
-  subjectId      String      @db.Uuid
-  kind           NoteKind    @default(note)
-  body           String
-  acknowledgedAt DateTime?   @db.Timestamptz(3)
-  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime    @db.Timestamptz(3)
-  deletedAt      DateTime?   @db.Timestamptz(3)
+  id              String      @id @db.Uuid
+  authorId        String      @db.Uuid
+  subject         NoteSubject
+  subjectId       String      @db.Uuid
+  subjectPosition Int?        @db.SmallInt
+  kind            NoteKind    @default(note)
+  body            String
+  acknowledgedAt  DateTime?   @db.Timestamptz(3)
+  createdAt       DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime    @db.Timestamptz(3)
+  deletedAt       DateTime?   @db.Timestamptz(3)
 
   author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
@@ -311,11 +317,12 @@ model Note {
 }
 
 /// Set by the coach (or a solo user, who is their own coach). The row with the latest
-/// effectiveFrom on or before a date applies.
+/// effectiveFrom on or before a date applies. Targets belong to the client: deleting the coach
+/// who set them keeps them (setById becomes null).
 model NutritionTarget {
   id            String   @id @default(uuid(7)) @db.Uuid
   clientId      String   @db.Uuid
-  setById       String   @db.Uuid
+  setById       String?  @db.Uuid
   dayType       DayType
   kcal          Int
   proteinG      Decimal  @db.Decimal(6, 1)
@@ -324,18 +331,21 @@ model NutritionTarget {
   effectiveFrom DateTime @db.Date
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
 
-  client User @relation("TargetClient", fields: [clientId], references: [id], onDelete: Cascade)
-  setBy  User @relation("TargetSetBy", fields: [setById], references: [id], onDelete: Cascade)
+  client User  @relation("TargetClient", fields: [clientId], references: [id], onDelete: Cascade)
+  setBy  User? @relation("TargetSetBy", fields: [setById], references: [id], onDelete: SetNull)
 
   @@unique([clientId, dayType, effectiveFrom])
+  @@index([setById])
 }
 
-/// Client-generated id. `localDate` is the date in the client's timezone.
+/// Client-generated id. `localDate` is the date in the client's timezone. `sourceRef` is kept
+/// null until a food database exists (PRD §17).
 model FoodEntry {
   id        String    @id @db.Uuid
   clientId  String    @db.Uuid
   localDate DateTime  @db.Date
   name      String?
+  sourceRef String?
   kcal      Int
   proteinG  Decimal   @db.Decimal(6, 1)
   carbsG    Decimal   @db.Decimal(6, 1)

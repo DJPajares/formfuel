@@ -193,6 +193,7 @@ CREATE TABLE "Note" (
     "authorId" UUID NOT NULL,
     "subject" "NoteSubject" NOT NULL,
     "subjectId" UUID NOT NULL,
+    "subjectPosition" SMALLINT,
     "kind" "NoteKind" NOT NULL DEFAULT 'note',
     "body" TEXT NOT NULL,
     "acknowledgedAt" TIMESTAMPTZ(3),
@@ -207,7 +208,7 @@ CREATE TABLE "Note" (
 CREATE TABLE "NutritionTarget" (
     "id" UUID NOT NULL,
     "clientId" UUID NOT NULL,
-    "setById" UUID NOT NULL,
+    "setById" UUID,
     "dayType" "DayType" NOT NULL,
     "kcal" INTEGER NOT NULL,
     "proteinG" DECIMAL(6,1) NOT NULL,
@@ -225,6 +226,7 @@ CREATE TABLE "FoodEntry" (
     "clientId" UUID NOT NULL,
     "localDate" DATE NOT NULL,
     "name" TEXT,
+    "sourceRef" TEXT,
     "kcal" INTEGER NOT NULL,
     "proteinG" DECIMAL(6,1) NOT NULL,
     "carbsG" DECIMAL(6,1) NOT NULL,
@@ -309,10 +311,16 @@ CREATE INDEX "LoggedSet_sessionId_idx" ON "LoggedSet"("sessionId");
 CREATE INDEX "LoggedSet_exerciseId_completedAt_idx" ON "LoggedSet"("exerciseId", "completedAt");
 
 -- CreateIndex
+CREATE INDEX "LoggedSet_swappedFromExerciseId_idx" ON "LoggedSet"("swappedFromExerciseId");
+
+-- CreateIndex
 CREATE INDEX "Note_subject_subjectId_idx" ON "Note"("subject", "subjectId");
 
 -- CreateIndex
 CREATE INDEX "Note_authorId_idx" ON "Note"("authorId");
+
+-- CreateIndex
+CREATE INDEX "NutritionTarget_setById_idx" ON "NutritionTarget"("setById");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "NutritionTarget_clientId_dayType_effectiveFrom_key" ON "NutritionTarget"("clientId", "dayType", "effectiveFrom");
@@ -336,7 +344,7 @@ ALTER TABLE "Invite" ADD CONSTRAINT "Invite_coachId_fkey" FOREIGN KEY ("coachId"
 ALTER TABLE "Invite" ADD CONSTRAINT "Invite_acceptedByUserId_fkey" FOREIGN KEY ("acceptedByUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Exercise" ADD CONSTRAINT "Exercise_ownerCoachId_fkey" FOREIGN KEY ("ownerCoachId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "Exercise" ADD CONSTRAINT "Exercise_ownerCoachId_fkey" FOREIGN KEY ("ownerCoachId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Plan" ADD CONSTRAINT "Plan_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -384,7 +392,7 @@ ALTER TABLE "Note" ADD CONSTRAINT "Note_authorId_fkey" FOREIGN KEY ("authorId") 
 ALTER TABLE "NutritionTarget" ADD CONSTRAINT "NutritionTarget_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "NutritionTarget" ADD CONSTRAINT "NutritionTarget_setById_fkey" FOREIGN KEY ("setById") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "NutritionTarget" ADD CONSTRAINT "NutritionTarget_setById_fkey" FOREIGN KEY ("setById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "FoodEntry" ADD CONSTRAINT "FoodEntry_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
