@@ -8,7 +8,7 @@ import {
 import type { Store } from "./store";
 
 /**
- * The client's active plan with Next up and this week's progress (PRD §8). The rules live in
+ * The client's active plan with its days, Next up and this week's progress (PRD §8). The rules live in
  * `packages/shared`; this only gathers their inputs. `today` is the caller's device date.
  */
 export async function assignmentOverview(store: Store, clientId: string, today: string) {
@@ -21,7 +21,15 @@ export async function assignmentOverview(store: Store, clientId: string, today: 
     store.latestCompletionsByDay(assignment.id),
   ]);
   const index = nextUpIndex(assignment.days, completions);
-  const day = index === null ? undefined : assignment.days[index];
+  // Each day with the same header the Plan screen and Next up show (PRD §8).
+  const days = assignment.days.map((day) => ({
+    dayId: day.id,
+    position: day.position,
+    title: day.title,
+    description: day.description,
+    muscleTags: dayMuscleTags(day.muscleTagsOverride, day.exercises),
+    estimatedMinutes: estimateDayMinutes(day.exercises),
+  }));
 
   return {
     id: assignment.id,
@@ -29,16 +37,8 @@ export async function assignmentOverview(store: Store, clientId: string, today: 
     planTitle: assignment.planTitle,
     startedAt: assignment.startedAt.toISOString(),
     dayCount: assignment.days.length,
-    nextUp: day
-      ? {
-          dayId: day.id,
-          position: day.position,
-          title: day.title,
-          description: day.description,
-          muscleTags: dayMuscleTags(day.muscleTagsOverride, day.exercises),
-          estimatedMinutes: estimateDayMinutes(day.exercises),
-        }
-      : null,
+    nextUp: (index === null ? undefined : days[index]) ?? null,
+    days,
     week: weeklyProgress({
       today,
       weeklyTarget: assignment.weeklyTarget,

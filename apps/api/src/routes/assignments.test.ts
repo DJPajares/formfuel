@@ -184,6 +184,12 @@ describe("plan assignment and rotation API", () => {
       },
       week: { weekStart: "2026-11-23", weekEnd: "2026-11-29", completed: 0, target: 3 },
     });
+    // Every day in plan order, with the same header as Next up, for the Plan screen.
+    const days = assignment.days as { dayId: string; position: number; title: string }[];
+    expect(days.map((day) => [day.dayId, day.position, day.title])).toEqual(
+      plan.days.map((day, i) => [day.id, i, `Day ${i + 1}`]),
+    );
+    expect(days[0]).toEqual(assignment.nextUp);
   });
 
   it("rotates by completion, wrapping and following out-of-order days", async () => {

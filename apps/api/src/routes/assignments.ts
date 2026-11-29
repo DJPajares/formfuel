@@ -17,7 +17,7 @@ export const AssignmentSchema = z
   })
   .openapi("Assignment");
 
-export const NextUpSchema = z
+export const PlanDaySummarySchema = z
   .object({
     dayId: z.uuid(),
     position: z.int().min(0),
@@ -26,7 +26,7 @@ export const NextUpSchema = z
     muscleTags: z.array(z.string()),
     estimatedMinutes: z.int().min(0),
   })
-  .openapi("NextUp");
+  .openapi("PlanDaySummary");
 
 export const WeeklyProgressSchema = z
   .object({
@@ -41,7 +41,8 @@ export const AssignmentOverviewSchema = z
   .object({
     assignment: AssignmentSchema.extend({
       dayCount: z.int().min(0),
-      nextUp: NextUpSchema.nullable(),
+      nextUp: PlanDaySummarySchema.nullable(),
+      days: z.array(PlanDaySummarySchema),
       week: WeeklyProgressSchema,
     }).nullable(),
   })
@@ -53,7 +54,7 @@ export const getAssignmentRoute = createRoute({
   method: "get",
   path: "/clients/{clientId}/assignment",
   tags: ["Assignments"],
-  summary: "The client's active plan with Next up and this week's progress",
+  summary: "The client's active plan with its days, Next up and this week's progress",
   description:
     "Next up follows rotation, not dates (PRD §8). `date` is today's calendar date on the " +
     "caller's device; the week is the Monday to Sunday that contains it.",
