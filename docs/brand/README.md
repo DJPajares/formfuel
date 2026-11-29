@@ -17,17 +17,17 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 
 ## Tokens
 
-| Token                                     | Purpose                                                                       |
-| ----------------------------------------- | ----------------------------------------------------------------------------- |
-| `background`, `surface`, `surface-raised` | Near-black base and two elevation steps (dark); off-white equivalents (light) |
-| `foreground`, `muted-foreground`          | Primary and secondary text; both AA on every surface                          |
-| `primary` / `primary-foreground`          | The one accent: start workout, complete set, save                             |
-| `set-warmup`, `set-working`, `set-drop`   | Set-type labels; always paired with a text label                              |
-| `pr`                                      | PR highlights in summaries and history                                        |
-| `danger`                                  | Pain flags and destructive actions                                            |
-| `success`, `warning`                      | Sync status, targets met or exceeded                                          |
-| `muscle-primary`, `muscle-secondary`      | Muscle indicator fills on body diagrams                                       |
-| `radius`                                  | 12 px cards, 999 px pills                                                     |
+| Token                                     | Purpose                                                                      |
+| ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `background`, `surface`, `surface-raised` | Navy base and two elevation steps (dark); snow and white equivalents (light) |
+| `foreground`, `muted-foreground`          | Primary and secondary text; both AA on every surface                         |
+| `primary` / `primary-foreground`          | The one accent: start workout, complete set, save                            |
+| `set-warmup`, `set-working`, `set-drop`   | Set-type labels; always paired with a text label                             |
+| `pr`                                      | PR highlights in summaries and history                                       |
+| `danger`                                  | Pain flags and destructive actions                                           |
+| `success`, `warning`                      | Sync status, targets met or exceeded                                         |
+| `muscle-primary`, `muscle-secondary`      | Muscle indicator fills on body diagrams                                      |
+| `radius`                                  | 12 px cards, 999 px pills                                                    |
 
 ## Palette: Cobalt & Cyan
 
