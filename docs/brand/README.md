@@ -38,8 +38,14 @@ system issue (#10) and must pass WCAG 2.2 AA contrast in both themes.
 
 - Live workout mode and food quick-add: every tappable control at least **48 x 48 px**, with 8 px
   minimum spacing.
-- Elsewhere on mobile: at least 44 x 44 px. Coach desktop: at least 24 x 24 px (WCAG 2.2 AA minimum).
-- Client layouts at 360 to 430 px first; coach layouts at 1280 px first and usable at 768 px.
+- Elsewhere on phone and tablet: at least 44 x 44 px. Desktop with a pointer: at least 24 x 24 px
+  (WCAG 2.2 AA minimum), but use 44 px wherever the same component also renders on touch.
+- Three layouts for every screen and every role (PRD §4.3): phone 360 to 767 px, tablet 768 to
+  1023 px, desktop 1024 px and up. Tailwind breakpoints: base = phone, `md` (768) = tablet,
+  `lg` (1024) = desktop. Use container queries for components that sit in panes of varying width.
+- Navigation: bottom bar (phone), rail (tablet), sidebar (desktop), same destinations everywhere.
+- Content max width about 1200 px on desktop; text columns about 70 characters.
+- Client screens start phone-first; coach screens start desktop-first; both must be complete on all three.
 
 ## Motion
 
@@ -61,3 +67,4 @@ system issue (#10) and must pass WCAG 2.2 AA contrast in both themes.
 | Show "Saved on this device" calmly when offline | Show error banners or spinners because the network is down |
 | Use set-type labels with color | Use color alone to show a set type or a flag |
 | Load video only on tap | Autoplay or prefetch video |
+| Rearrange the same content per layout (columns, panes) | Hide a feature on phone or show a "use desktop" message |
