@@ -3,7 +3,7 @@
 **Plans your clients can follow mid-set. Adherence you can trust.**
 
 FormFuel is a workout and nutrition app for independent fitness coaches and their clients. Coaches
-build and assign structured plans on desktop; clients follow them on their phone in the gym with
+build and assign structured plans on any device; clients follow them on their phone in the gym with
 one-tap, offline-proof logging, and track calories and macros without a food-database slog.
 
 ## What you can do

@@ -7,8 +7,13 @@ description: Use when building or reviewing any FormFuel screen or flow (issues 
 Tokens and visual rules: `docs/brand/README.md`. Requirements: PRD §4, §8, §9, §12.
 
 ## Rules (must)
-- Live mode and food quick-add: tappable controls at least 48 x 48 px with 8 px spacing; primary
-  actions in the bottom half of a 390 px wide screen.
+- Every screen supports phone (360-767 px), tablet (768-1023 px) and desktop (1024 px+) for both
+  coaches and clients, with the same capabilities on each (PRD §4.3). Never phone-only or desktop-only.
+- Live mode and food quick-add: tappable controls at least 48 x 48 px with 8 px spacing on every
+  layout; primary actions in the bottom half of a phone screen and within thumb reach on tablet.
+- Navigation: bottom bar on phone, rail on tablet, sidebar on desktop; same destinations; a
+  coach/client view switch for users with both capabilities.
+- State survives resize, rotation and split-screen (in-progress workout, unsaved plan edits).
 - Completing a set with correct pre-filled values takes exactly one tap. No confirm dialogs in live mode.
 - Never block a tap on the network. Offline state is a calm "Saved on this device" indicator.
 - All user-facing text comes from next-intl messages.
@@ -21,16 +26,21 @@ Tokens and visual rules: `docs/brand/README.md`. Requirements: PRD §4, §8, §9
 - Steppers for weight and reps (weight step 2.5 kg / 5 lb, long-press for faster); tap the number to type.
 - Day header order: title, muscle tags, estimated duration, weekly progress.
 - Empty states offer the next action ("Start from a template"); errors say what happened and what to do.
-- Bottom sheets for secondary actions on mobile; dialogs only on desktop.
+- Bottom sheets for secondary actions on phone; dialogs or popovers on tablet and desktop.
+- List and detail side by side on tablet and desktop; pushed screen with back on phone.
+- Coach plan builder on phone: one column, reorder with move buttons, sets edited in a sheet.
 
 ## Anti-patterns
 - Small icon-only buttons in live mode, or primary actions at the top of the screen.
+- A screen that only stretches the phone layout on desktop, or hides features on phone ("open on desktop").
+- Breakpoints keyed on user agent or device type instead of width.
 - Spinners or toasts after each set; modals interrupting rest.
 - Tables on mobile client screens; walls of exercise text.
 - Hard-coded strings, raw `<div onClick>` instead of buttons.
 
 ## Checklist
-- [ ] Works at 360 and 390 px widths and one-handed.
+- [ ] Checked at 360 px, 390 px, 768 px (portrait tablet), 1024 px and 1440 px, in both roles where the screen applies.
+- [ ] One-handed on a phone; rotation and resize keep state.
 - [ ] Targets >= 48 px in live mode and quick-add.
 - [ ] Empty, loading, error and offline states designed.
 - [ ] AA contrast in both themes; no color-only meaning.

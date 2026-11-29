@@ -33,11 +33,14 @@ back trustworthy adherence data.
 - Rotation, not the calendar. A missed day moves the plan along; it never breaks the week.
 - Keep the user in control: suggestions and pre-fills never silently change logged data.
 - Dark-mode first, zero clutter. If a screen element doesn't help the next action, it goes.
+- Every screen works on phone, tablet and desktop for every role. Device size never limits what a
+  coach or client can do.
 
 ## 1.2 Target Users
 
 - **Primary buyer: the coach.** An independent online or hybrid coach with roughly 5 to 30 clients,
-  mostly strength and hypertrophy. Works at a desk (laptop) building plans and reviewing clients.
+  mostly strength and hypertrophy. Builds plans and reviews clients on a laptop, a tablet or a phone
+  (for example on the gym floor between sessions).
 - **Primary daily user: the client.** Trains in a commercial or home gym with a phone in one hand,
   60 to 120 seconds between sets, often on weak or no signal.
 - **Secondary (should-have): the solo lifter**, who acts as their own coach (§19).
@@ -108,7 +111,7 @@ produces adherence data a coach can trust.
 
 `apps/web`: Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui. Installable PWA with a
 service worker (Serwist) for the app shell and an IndexedDB store (Dexie) for offline data and the
-write queue (§20.1). Mobile-first client screens; desktop-first coach workspace.
+write queue (§20.1). Responsive for every role on phone, tablet and desktop (§4.3).
 
 ## 3.2 Backend
 
@@ -183,15 +186,37 @@ Native semantics: actions are buttons, navigation is links.
 
 ## 4.3 Responsive Design
 
-- Client screens are designed at 360 to 430 px wide first and must work one-handed.
-- Coach workspace is designed for 1280 px and up and must remain usable at 768 px.
-- In live workout mode, every tappable control is at least 48 x 48 px, with primary actions in the
-  bottom half of the screen.
+Every screen, for coaches and clients, supports three layouts with the same capabilities in each.
+No feature is phone-only or desktop-only.
+
+| Layout | Width | Typical devices | Shape |
+| --- | --- | --- | --- |
+| Phone | 360 to 767 px | Phones, portrait | Single column, bottom navigation, sheets for secondary actions |
+| Tablet | 768 to 1023 px | Tablets portrait and landscape, small laptops | Navigation rail, up to two panes (list and detail) |
+| Desktop | 1024 px and up | Laptops and desktops | Sidebar, list and detail panes, content max width so lines stay readable |
+
+- Client screens are designed phone-first (most training happens on a phone) and must work
+  one-handed on a phone. On tablet and desktop they use the extra space (for example plan days in a
+  grid, live mode with the exercise image beside the sets) without hiding anything.
+- Coach screens are designed desktop-first (plan building is the heaviest task) and must be fully
+  usable on a phone: plan builder, client list and client detail all work in one column, with
+  reordering by buttons as well as drag.
+- Users with both capabilities (a coach who trains, or solo mode) switch between coach and client
+  views from the navigation on every layout.
+- Layouts respond to width, not device type, and handle orientation changes and split-screen
+  without losing state (an in-progress workout or unsaved plan edit survives a resize).
+- In live workout mode, every tappable control is at least 48 x 48 px on every layout, with primary
+  actions in the bottom half of the screen on phone and within thumb reach on tablet.
 
 ## 4.4 Navigation
 
-- Client: bottom navigation with Today (Next up), Plan, Nutrition, Profile.
-- Coach: sidebar with Clients, Plans, Exercises, Settings. Client detail opens in the main pane.
+- Client destinations: Today (Next up), Plan, Nutrition, Profile.
+- Coach destinations: Clients, Plans, Exercises, Settings.
+- The same destinations appear on every layout: bottom navigation on phone, a navigation rail on
+  tablet, a sidebar on desktop. A coach-client view switch sits in the same place when a user has
+  both capabilities.
+- List and detail screens (coach clients, plans, exercises) show the detail beside the list on
+  tablet and desktop, and as a pushed screen with a back action on phone.
 - Live workout mode is full-screen with no navigation chrome; leaving it asks to confirm only if
   sets are unsaved locally (they never are, see §20.1, so this is a "Finish or keep going" choice).
 
@@ -515,6 +540,7 @@ adherence digest (§18), solo mode (§19).
 | 2026-11-29 | kg default, lb per user | assumed | SG and PH use metric | 5 |
 | 2026-11-29 | Drop sets count toward volume but not PRs | assumed | Matches "warm-ups don't skew PRs or volume" | 11 |
 | 2026-11-29 | Solo builder, no fixed MVP date | assumed | Interview | 23 |
+| 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client) | approved | User request | 1.1, 1.2, 3.1, 4.3, 4.4 |
 
 # 23. Delivery Phases and Dependency Guidance
 

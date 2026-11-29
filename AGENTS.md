@@ -23,6 +23,7 @@ not silently amend the product contract.
 ## Working Rules
 
 - Follow accepted product decisions. Don't reopen scope unless a task requires it.
+- Every screen works on phone, tablet and desktop for both coaches and clients (PRD §4.3).
 - Keep UX simple, contextual and progressively disclosed. In live workout mode, every action is one
   tap and reachable with one thumb.
 - Prefer the smallest implementation that satisfies the task and its acceptance criteria.
@@ -184,8 +185,8 @@ For tracker-backed tasks, use:
 
 ## Testing
 
-- Check screens and behavior by hand in the built-in browser or a browser MCP, including a 390 px
-  wide viewport and offline mode for live workout and food logging.
+- Check screens and behavior by hand in the built-in browser or a browser MCP, at phone (390 px),
+  tablet (768 px) and desktop (1440 px) widths for each role the screen serves, and offline mode for live workout and food logging.
 - Add unit tests only for important logic: business rules in `packages/shared`, API authorization,
   sync idempotency, data integrity. Don't add them for incidental code.
 - Don't add E2E tests unless explicitly requested.

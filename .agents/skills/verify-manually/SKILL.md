@@ -4,7 +4,7 @@ description: Use after implementing a UI or behavior change, to verify it in the
 ---
 1. Start the dev servers (`pnpm dev`, see `docs/development.md`). Open the web app in the built-in
    browser or a browser MCP. If neither is available, give the user the steps and ask for the results.
-2. Follow each Manual Test step. Also check empty, error and loading states, a 390 px wide viewport,
+2. Follow each Manual Test step. Also check empty, error and loading states, phone (390 px), tablet (768 px) and desktop (1440 px) widths in each role the screen serves,
    and keyboard access on coach screens.
 3. For live workout or food logging changes, also test offline with a production build
    (`docs/development.md#testing-offline-behavior`): log while offline, reload, reconnect, confirm sync.
