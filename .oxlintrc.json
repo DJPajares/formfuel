@@ -31,7 +31,7 @@
     "react/jsx-no-literals": [
       "error",
       {
-        "noStrings": false,
+        "noStrings": true,
         "ignoreProps": true
       }
     ]
@@ -44,7 +44,7 @@
       }
     },
     {
-      "files": ["**/*.test.*", "apps/api/**", "packages/**"],
+      "files": ["**/*.test.*"],
       "rules": {
         "react/jsx-no-literals": "off"
       }
