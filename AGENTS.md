@@ -17,7 +17,7 @@ not silently amend the product contract.
 - Tracker: GitHub Issues in this repository, on the GitHub Project `FormFuel` (owner `DJPajares`).
   Every issue belongs to this repository and the project board. Never file one elsewhere.
 - Milestones: `1 Foundation`, `2 Core training loop`, `3 Nutrition`, `4 Should-haves`
-- Deploy: Vercel team `djpajares-projects`, projects `formfuel` (web) and `formfuel-api` (Git-linked, previews per PR)
+- Deploy: Vercel team `djpajares-projects`, projects `formfuel` (web) and `formfuel-api` (Git-linked; only `main` deploys, preview deployments are off for now)
 - Data: Supabase project `wProject` (`ap-southeast-1`), shared with other apps for development; FormFuel uses only the `formfuel` schema
 
 ## Working Rules
