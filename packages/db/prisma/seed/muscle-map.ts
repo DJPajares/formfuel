@@ -6,8 +6,9 @@ import type { Muscle } from "@formfuel/shared";
  * dark setting. Change a colour here and run `pnpm --filter @formfuel/db images` to redraw all.
  */
 export const MUSCLE_MAP_COLORS = {
-  dark: { body: "#2b2f36", idle: "#3b4049", primary: "#a3d23a", secondary: "#5f7d2c" },
-  light: { body: "#e3e6eb", idle: "#cbd0d8", primary: "#2f8a3a", secondary: "#8cc493" },
+  // Primary and secondary match the --muscle-primary and --muscle-secondary tokens.
+  dark: { body: "#1a2540", idle: "#2a3858", primary: "#38b0f8", secondary: "#3b82d6" },
+  light: { body: "#e2e8f0", idle: "#cbd5e1", primary: "#1d4ed8", secondary: "#5b84e8" },
 } as const;
 
 type Shape = string;
