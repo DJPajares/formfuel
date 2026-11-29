@@ -16,17 +16,17 @@ system issue (#10) and must pass WCAG 2.2 AA contrast in both themes.
 
 ## Tokens
 
-| Token | Purpose |
-|---|---|
+| Token                                     | Purpose                                                                       |
+| ----------------------------------------- | ----------------------------------------------------------------------------- |
 | `background`, `surface`, `surface-raised` | Near-black base and two elevation steps (dark); off-white equivalents (light) |
-| `foreground`, `muted-foreground` | Primary and secondary text; both AA on every surface |
-| `primary` / `primary-foreground` | The one accent: start workout, complete set, save |
-| `set-warmup`, `set-working`, `set-drop` | Set-type labels; always paired with a text label |
-| `pr` | PR highlights in summaries and history |
-| `danger` | Pain flags and destructive actions |
-| `success`, `warning` | Sync status, targets met or exceeded |
-| `muscle-primary`, `muscle-secondary` | Muscle indicator fills on body diagrams |
-| `radius` | 12 px cards, 999 px pills |
+| `foreground`, `muted-foreground`          | Primary and secondary text; both AA on every surface                          |
+| `primary` / `primary-foreground`          | The one accent: start workout, complete set, save                             |
+| `set-warmup`, `set-working`, `set-drop`   | Set-type labels; always paired with a text label                              |
+| `pr`                                      | PR highlights in summaries and history                                        |
+| `danger`                                  | Pain flags and destructive actions                                            |
+| `success`, `warning`                      | Sync status, targets met or exceeded                                          |
+| `muscle-primary`, `muscle-secondary`      | Muscle indicator fills on body diagrams                                       |
+| `radius`                                  | 12 px cards, 999 px pills                                                     |
 
 ## Type
 
@@ -61,10 +61,10 @@ system issue (#10) and must pass WCAG 2.2 AA contrast in both themes.
 
 ## Do and don't
 
-| Do | Don't |
-|---|---|
-| Pre-fill and let the user confirm with one tap | Ask the user to type values that are probably unchanged |
-| Show "Saved on this device" calmly when offline | Show error banners or spinners because the network is down |
-| Use set-type labels with color | Use color alone to show a set type or a flag |
-| Load video only on tap | Autoplay or prefetch video |
-| Rearrange the same content per layout (columns, panes) | Hide a feature on phone or show a "use desktop" message |
+| Do                                                     | Don't                                                      |
+| ------------------------------------------------------ | ---------------------------------------------------------- |
+| Pre-fill and let the user confirm with one tap         | Ask the user to type values that are probably unchanged    |
+| Show "Saved on this device" calmly when offline        | Show error banners or spinners because the network is down |
+| Use set-type labels with color                         | Use color alone to show a set type or a flag               |
+| Load video only on tap                                 | Autoplay or prefetch video                                 |
+| Rearrange the same content per layout (columns, panes) | Hide a feature on phone or show a "use desktop" message    |

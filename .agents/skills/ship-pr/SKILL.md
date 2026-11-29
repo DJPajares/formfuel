@@ -2,6 +2,7 @@
 name: ship-pr
 description: Use before every commit, push or PR. Enforces branch safety, writes the PR body, and links the issue.
 ---
+
 1. `git branch --show-current` must not be `main`.
 2. `gh pr list --head <branch> --state all --json number,state`: if any PR is MERGED or CLOSED,
    pull `main`, cut a new branch, and move the work there.

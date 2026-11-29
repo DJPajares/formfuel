@@ -2,11 +2,11 @@
 
 ## Environment files
 
-| File | Holds | Committed |
-|---|---|---|
-| `.env.example` | Every variable name, with comments, no values | Yes |
-| `.env` | Your local values, read by all apps and packages | No (git-ignored) |
-| Vercel project settings | Values for preview and production deploys | Not in Git |
+| File                    | Holds                                            | Committed        |
+| ----------------------- | ------------------------------------------------ | ---------------- |
+| `.env.example`          | Every variable name, with comments, no values    | Yes              |
+| `.env`                  | Your local values, read by all apps and packages | No (git-ignored) |
+| Vercel project settings | Values for preview and production deploys        | Not in Git       |
 
 Variables starting with `NEXT_PUBLIC_` are exposed to the browser. Never put a secret in one.
 
@@ -18,12 +18,12 @@ Storage (exercise images).
 **Project:** development project `formfuel-dev` in `ap-southeast-1` (Singapore). Production is a
 separate project, created later by decision.
 
-| Variable | Where to find it |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_URL` | Dashboard: Project Settings > API > Project URL |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Dashboard: Project Settings > API Keys > publishable (or legacy anon) key |
-| `DATABASE_URL` | Dashboard: Connect > ORMs > Prisma: the pooled connection string (port 6543, add `?pgbouncer=true`) |
-| `DIRECT_URL` | Same screen: the direct or session connection string (port 5432) |
+| Variable                                   | Where to find it                                                                                    |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_URL` | Dashboard: Project Settings > API > Project URL                                                     |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`     | Dashboard: Project Settings > API Keys > publishable (or legacy anon) key                           |
+| `DATABASE_URL`                             | Dashboard: Connect > ORMs > Prisma: the pooled connection string (port 6543, add `?pgbouncer=true`) |
+| `DIRECT_URL`                               | Same screen: the direct or session connection string (port 5432)                                    |
 
 **First-time setup**
 
@@ -44,17 +44,17 @@ tokens with the project's public JWKS. Don't add it to any env file.
 **What it's for:** hosting `apps/web` (project `formfuel-web`) and `apps/api` (project
 `formfuel-api`), with a preview deploy per pull request. Function region: `sin1` (Singapore).
 
-| Project | Root directory | Variables to set |
-|---|---|---|
-| `formfuel-web` | `apps/web` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_API_URL` |
-| `formfuel-api` | `apps/api` | `SUPABASE_URL`, `DATABASE_URL`, `WEB_ORIGIN` |
+| Project        | Root directory | Variables to set                                                                          |
+| -------------- | -------------- | ----------------------------------------------------------------------------------------- |
+| `formfuel-web` | `apps/web`     | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_API_URL` |
+| `formfuel-api` | `apps/api`     | `SUPABASE_URL`, `DATABASE_URL`, `WEB_ORIGIN`                                              |
 
 Set them in each project's Settings > Environment Variables, per environment (Preview, Production).
 Hobby plan is for non-commercial use only; move to Pro before FormFuel charges coaches.
 
 ## App and deployment values
 
-| Variable | Local value | Preview / Production |
-|---|---|---|
-| `NEXT_PUBLIC_API_URL` | `http://localhost:4000` | The `formfuel-api` deployment URL |
-| `WEB_ORIGIN` | `http://localhost:3000` | The `formfuel-web` deployment URL (comma-separate several) |
+| Variable              | Local value             | Preview / Production                                       |
+| --------------------- | ----------------------- | ---------------------------------------------------------- |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:4000` | The `formfuel-api` deployment URL                          |
+| `WEB_ORIGIN`          | `http://localhost:3000` | The `formfuel-web` deployment URL (comma-separate several) |

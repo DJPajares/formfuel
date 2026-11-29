@@ -2,11 +2,13 @@
 name: ux-mobile-gym
 description: Use when building or reviewing any FormFuel screen or flow (issues tagged Expertise ux), especially live workout mode, the Today screen and food logging. Ensures one-thumb, glanceable, dark-first, accessible UI.
 ---
+
 # Mobile in-gym and coach UX for FormFuel
 
 Tokens and visual rules: `docs/brand/README.md`. Requirements: PRD §4, §8, §9, §12.
 
 ## Rules (must)
+
 - Every screen supports phone (360-767 px), tablet (768-1023 px) and desktop (1024 px+) for both
   coaches and clients, with the same capabilities on each (PRD §4.3). Never phone-only or desktop-only.
 - Live mode and food quick-add: tappable controls at least 48 x 48 px with 8 px spacing on every
@@ -23,6 +25,7 @@ Tokens and visual rules: `docs/brand/README.md`. Requirements: PRD §4, §8, §9
 - Coach workspace is fully keyboard operable with visible focus; drag-and-drop has a button alternative.
 
 ## Defaults (should)
+
 - Steppers for weight and reps (weight step 2.5 kg / 5 lb, long-press for faster); tap the number to type.
 - Day header order: title, muscle tags, estimated duration, weekly progress.
 - Empty states offer the next action ("Start from a template"); errors say what happened and what to do.
@@ -31,6 +34,7 @@ Tokens and visual rules: `docs/brand/README.md`. Requirements: PRD §4, §8, §9
 - Coach plan builder on phone: one column, reorder with move buttons, sets edited in a sheet.
 
 ## Anti-patterns
+
 - Small icon-only buttons in live mode, or primary actions at the top of the screen.
 - A screen that only stretches the phone layout on desktop, or hides features on phone ("open on desktop").
 - Breakpoints keyed on user agent or device type instead of width.
@@ -39,6 +43,7 @@ Tokens and visual rules: `docs/brand/README.md`. Requirements: PRD §4, §8, §9
 - Hard-coded strings, raw `<div onClick>` instead of buttons.
 
 ## Checklist
+
 - [ ] Checked at 360 px, 390 px, 768 px (portrait tablet), 1024 px and 1440 px, in both roles where the screen applies.
 - [ ] One-handed on a phone; rotation and resize keep state.
 - [ ] Targets >= 48 px in live mode and quick-add.
@@ -47,9 +52,11 @@ Tokens and visual rules: `docs/brand/README.md`. Requirements: PRD §4, §8, §9
 - [ ] Keyboard access and focus order on coach screens.
 
 ## References
+
 - WCAG 2.2: https://www.w3.org/TR/WCAG22/
 - Material touch target guidance: https://m3.material.io/foundations/designing/structure
 - Apple HIG, layout and touch targets: https://developer.apple.com/design/human-interface-guidelines/layout
 
 ## Lessons
+
 <!-- One line per mistake that happened on this project, with date. -->
