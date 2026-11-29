@@ -54,14 +54,18 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
 
 **How it's set up** (team `djpajares-projects`, both projects linked to `DJPajares/formfuel`):
 
-- Every push to a PR branch deploys both projects. The PR shows both preview URLs.
+- Every push to a PR branch deploys both projects. The PR shows both preview URLs. Keep API builds
+  running on every push (no "Skip unaffected projects" or Ignored Build Step on `formfuel-api`): each web
+  preview points at the API preview of the same branch, which must exist.
 - `apps/web/vercel.json` lists `formfuel-api` under `relatedProjects`. At build time, `next.config.ts`
   sets `NEXT_PUBLIC_API_URL` to the API deployment of the same branch (production on `main`). So
   don't set `NEXT_PUBLIC_API_URL` in Vercel.
-- `WEB_ORIGIN` on `formfuel-api`: Production `https://formfuel-web.vercel.app,https://formfuel-web-djpajares-projects.vercel.app`
-  (both production domains), Preview
+- `WEB_ORIGIN` on `formfuel-api`: Production `https://formfuel-web.vercel.app,https://formfuel-web-djpajares-projects.vercel.app,https://formfuel-web-git-main-djpajares-projects.vercel.app`
+  (the production domains and the `main` branch alias), Preview
   `https://formfuel-web-*-djpajares-projects.vercel.app`. The `*` matches one URL label, so any
-  web preview of this team can call the API preview.
+  web preview of this team can call the API preview. It could also match a project named
+  `formfuel-web-<x>-djpajares-projects` in another account; that's acceptable because auth is a
+  Bearer token (no cookies), and the wildcard is only on Preview.
 - Vercel login (Deployment Protection) is off on both projects, so phones and the web app reach
   previews without signing in. Turn it back on before previews hold real user data.
 - `ENABLE_EXPERIMENTAL_COREPACK=1` on both, so Vercel installs with the repo's pinned pnpm.

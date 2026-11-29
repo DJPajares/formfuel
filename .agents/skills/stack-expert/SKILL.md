@@ -183,3 +183,4 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - 2026-11-29 (#41): the TS 7 bump broke lint ("typescript-eslint does not support TS 7.0"); ESLint was replaced by oxlint.
 - 2026-11-29 (#44): Vercel's zero-config Hono build failed with TS2688 (no 'node' types) on TS 7; the API now ships an esbuild bundle.
 - 2026-11-29 (#44): `engines.node` `>=24` made Vercel use Node 26; pin `24.x`.
+- 2026-11-29 (#44): the API esbuild bundle inlines all dependencies; when Prisma lands, mark `@prisma/client` external.

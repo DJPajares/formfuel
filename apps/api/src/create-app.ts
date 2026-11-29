@@ -32,7 +32,9 @@ export function originMatcher(webOrigins: string[]): (origin: string) => string 
   const patterns = webOrigins
     .filter((o) => o.includes("*"))
     .map((o) => {
-      const [head = "", tail = ""] = o.split("*", 2);
+      const parts = o.split("*");
+      if (parts.length > 2) throw new Error(`WEB_ORIGIN entry has more than one "*": ${o}`);
+      const [head = "", tail = ""] = parts;
       return new RegExp(`^${escapeRegExp(head)}[a-z0-9-]+${escapeRegExp(tail)}$`);
     });
   return (origin) =>

@@ -71,6 +71,10 @@ describe("CORS", () => {
 });
 
 describe("originMatcher", () => {
+  it("rejects an entry with more than one *", () => {
+    expect(() => originMatcher(["https://a*b*c.test"])).toThrow("more than one");
+  });
+
   const match = originMatcher([
     "https://formfuel-web.vercel.app",
     "https://formfuel-web-*-djpajares-projects.vercel.app",
