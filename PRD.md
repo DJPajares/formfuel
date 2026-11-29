@@ -1,0 +1,554 @@
+# FormFuel: Product Requirements Document
+
+**Status:** Draft as the product-requirements source for implementation
+**Product:** FormFuel
+**Category:** Fitness coaching (training and nutrition) for coaches and their clients
+**Core idea:** **Plans your clients can follow mid-set. Adherence you can trust.**
+
+This document defines the approved product. It is a requirements contract, not a claim that a
+requirement has shipped. GitHub Issues (with the FormFuel GitHub Project board) tracks
+implementation, status and known gaps. README and `docs/` describe setup and operations.
+Implementation differences do not silently amend this contract; changes go through the Decision
+Log (§22) using the `update-prd` skill.
+
+---
+
+# 1. Product Overview
+
+FormFuel helps independent online coaches run training and nutrition plans their clients can follow
+in seconds mid-set, so coaches see real adherence and clients stick with the plan.
+
+Coaches today send plans as spreadsheets or PDFs and chase check-ins over chat. Clients log lifts in
+one app (or not at all) and food in another, and in-gym logging is slow, fiddly and breaks when the
+gym Wi-Fi drops. FormFuel's angle is that **the client's in-gym moment is the product**: one-tap
+sets that work with zero signal, a glanceable day header (focus, target muscles, estimated
+duration), and image-first form cues. The coach workspace exists to feed that moment and to read
+back trustworthy adherence data.
+
+## 1.1 Product Principles
+
+- Speed in the gym beats completeness. Every in-workout action is one tap, reachable with one thumb.
+- Never lose a logged set. Logging works offline and syncs later, silently.
+- Glanceable first, detail on demand: static images before video, summaries before tables.
+- Rotation, not the calendar. A missed day moves the plan along; it never breaks the week.
+- Keep the user in control: suggestions and pre-fills never silently change logged data.
+- Dark-mode first, zero clutter. If a screen element doesn't help the next action, it goes.
+
+## 1.2 Target Users
+
+- **Primary buyer: the coach.** An independent online or hybrid coach with roughly 5 to 30 clients,
+  mostly strength and hypertrophy. Works at a desk (laptop) building plans and reviewing clients.
+- **Primary daily user: the client.** Trains in a commercial or home gym with a phone in one hand,
+  60 to 120 seconds between sets, often on weak or no signal.
+- **Secondary (should-have): the solo lifter**, who acts as their own coach (§19).
+- **Not served in this version:** gyms and studios with many coaches, group classes, team sports,
+  medical or rehabilitation programs.
+
+First users are in **Singapore and the Philippines** (affects hosting region and privacy law, §20.3).
+
+## 1.3 Major User Journeys
+
+1. **Build:** a coach builds a plan of training days from the exercise library, with sets, rep
+   ranges, rest, supersets, set types and form cues, and saves it as a reusable template.
+2. **Invite and assign:** the coach invites a client by link; the client signs up, accepts, and the
+   coach assigns a plan with a weekly session target.
+3. **Train:** the client opens the app, sees "Next up" with the day's focus, muscles and duration,
+   starts the workout and completes sets with one tap each, with rest timers starting by themselves,
+   even offline. They finish with a summary of PRs and volume.
+4. **Eat:** the client logs food by quick-add, a saved favorite or "copy yesterday" against
+   training-day or rest-day calorie and macro targets.
+5. **Review:** the coach sees each client's sessions, logged sets, adherence against target, notes,
+   pain flags and food-logging days, and adjusts the plan.
+
+## 1.4 Alternatives and Our Angle
+
+| Alternative | Falls short because |
+| --- | --- |
+| Spreadsheets and PDFs over chat | No logging, no adherence data, edits are manual and error-prone |
+| [ABC Trainerize](https://www.trainerize.com/), [TrueCoach](https://truecoach.co/), [Everfit](https://everfit.io/) | Broad business suites; the in-gym client screen is one small part of them; calendar-based programming |
+| Hevy, Strong (solo loggers) | Fast logging, but the coach relationship is missing or bolted on |
+| [MacroFactor](https://macrofactor.com/), MyFitnessPal | A separate app with separate data; the coach never sees it next to training |
+
+Positioning is from public comparisons and general knowledge; confirm in coach interviews.
+**The one differentiator:** the fastest, offline-proof in-gym logging for coached clients, which
+produces adherence data a coach can trust.
+
+## 1.5 Riskiest Assumptions
+
+| Assumption | Why it matters | How we'll test it | Status |
+| --- | --- | --- | --- |
+| Coaches will move clients off their current tool or spreadsheets | No coaches, no clients, no revenue | 5 to 8 coach interviews, then a concierge pilot: port one coach's plans and run 3 clients for 2 weeks | Open |
+| A PWA can log sets offline and alert at the end of a rest timer on iPhone Safari | Decides PWA vs native | Spike issue in the Foundation milestone (§21 Phase 1) | Open |
+| Clients keep logging food without a food database | Otherwise nutrition needs a paid or large food data source | Days logged per week in the pilot; target 5 of 7 | Open |
+| One tap per set is fast enough that clients log every set | Adherence data is only as good as logging | Time 5 lifters on a real session; target under 2 s per set | Open |
+
+# 2. Goals
+
+## 2.1 Primary Goals
+
+- A coach can go from a blank account to a client training on an assigned plan in under 15 minutes.
+- A client can log a full session with one tap per set, with or without connectivity.
+- A coach can see, per client per week, what was done against what was planned.
+- A client can log a day of food in under 60 seconds once favorites exist.
+
+## 2.2 Non-Goals for the Current Product
+
+- Food database search or barcode scanning (quick-add, favorites and copy only).
+- In-app payments, subscriptions or invoicing for coaches.
+- Chat or messaging (in-context notes cover check-ins, §15).
+- Native iOS or Android apps (PWA only; see §21 and the spike).
+- Wearables, progress photos, body measurements.
+- Gyms, teams of coaches, group programming.
+- AI-generated plans or AI plan import (Future Features Register, §17).
+- Calendar-date scheduling of workouts.
+
+# 3. Technical Direction
+
+## 3.1 Frontend
+
+`apps/web`: Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui. Installable PWA with a
+service worker (Serwist) for the app shell and an IndexedDB store (Dexie) for offline data and the
+write queue (§20.1). Mobile-first client screens; desktop-first coach workspace.
+
+## 3.2 Backend
+
+`apps/api`: a separate API built with **Hono** (TypeScript), Zod request and response validation,
+OpenAPI documentation generated from the route schemas, and a typed client consumed by `apps/web`.
+All reads and writes of product data go through the API. Business rules (PRs, volume, rotation,
+estimated duration, day type) live in `packages/shared` as pure functions with unit tests, used by
+both the API and the web app (for offline computation).
+
+## 3.3 Platform (data, auth, storage, hosting)
+
+- **Database:** Supabase Postgres, accessed only by the API through Prisma (`packages/db`).
+- **Auth:** Supabase Auth (email magic link and Google). The web app obtains the session; the API
+  verifies the Supabase access token on every request.
+- **Storage:** Supabase Storage for exercise images (public, read-only bucket).
+- **Hosting:** Vercel, two projects (web and API), region Singapore (`sin1`); Supabase project in
+  Singapore (`ap-southeast-1`). A development Supabase project first; production by later decision.
+
+## 3.4 Tooling
+
+pnpm workspaces and Turborepo; TypeScript strict; Prettier; ESLint; `tsc --noEmit`; Vitest; Husky
+with lint-staged; GitHub Actions for PR quality gates; Dependabot.
+
+## 3.5 Repository Structure
+
+```text
+apps/
+  web/        Next.js PWA (client and coach UI)
+  api/        Hono API
+packages/
+  db/         Prisma schema, migrations, generated client, seed
+  shared/     Zod schemas, domain types, business rules (pure, tested)
+  config/     Shared TypeScript, ESLint and Prettier config
+docs/         development, environment, decisions (ADRs), brand
+.agents/      skills and agent roles for AI coding tools
+```
+
+## 3.6 Authentication
+
+- Sign-in with email magic link or Google. No passwords stored by FormFuel.
+- A user has one account and can hold two capabilities: **coach** (owns plans and clients) and
+  **client** (trains under one coach, or under themselves in solo mode).
+- First sign-in asks "I'm a coach" or "I was invited by a coach" (the invite link pre-selects it).
+- Authorization is enforced in the API: a coach reads and writes only data of their own active
+  clients; a client reads and writes only their own logs and reads only plans assigned to them.
+- Row-level security is enabled on every table with no policies for the `anon` and
+  `authenticated` roles, so the Supabase REST endpoints cannot read product data directly.
+
+## 3.7 External Providers and Cost Boundaries
+
+| Provider | Used for | Cost boundary |
+| --- | --- | --- |
+| Supabase | Postgres, Auth, Storage | Free tier during development; production tier by decision |
+| Vercel | Hosting web and API | Hobby during development; Pro required once FormFuel is commercial |
+| Video hosts (YouTube or Vimeo embeds, or Storage) | Optional exercise demos | Loaded only on tap; never prefetched |
+
+No paid per-call providers (AI, maps, SMS) are in the MVP.
+
+# 4. Design Requirements
+
+## 4.1 Design Language
+
+Dark-mode first (a light theme exists and follows the system setting). High contrast, large
+numerals for weights and reps, one accent color for the primary action, color reserved for meaning
+(set types, PRs, pain flags). Visual muscle indicators on day cards and exercises. Details in
+`docs/brand/README.md`.
+
+## 4.2 UI Foundation
+
+shadcn/ui components on Radix or Base UI primitives; Tailwind tokens from the design system doc.
+Native semantics: actions are buttons, navigation is links.
+
+## 4.3 Responsive Design
+
+- Client screens are designed at 360 to 430 px wide first and must work one-handed.
+- Coach workspace is designed for 1280 px and up and must remain usable at 768 px.
+- In live workout mode, every tappable control is at least 48 x 48 px, with primary actions in the
+  bottom half of the screen.
+
+## 4.4 Navigation
+
+- Client: bottom navigation with Today (Next up), Plan, Nutrition, Profile.
+- Coach: sidebar with Clients, Plans, Exercises, Settings. Client detail opens in the main pane.
+- Live workout mode is full-screen with no navigation chrome; leaving it asks to confirm only if
+  sets are unsaved locally (they never are, see §20.1, so this is a "Finish or keep going" choice).
+
+## 4.5 Accessibility (target: WCAG 2.2 AA)
+
+- Contrast meets AA in both themes, including disabled and secondary text.
+- All actions are reachable by keyboard on the coach workspace; focus is always visible.
+- Rest timer and set completion announce changes to screen readers (polite live region).
+- Respect `prefers-reduced-motion`; no essential information conveyed by animation or color alone.
+
+# 5. Core Concepts and Data Model
+
+| Entity | Key fields | Notes |
+| --- | --- | --- |
+| User | id (Supabase auth id), displayName, unitPreference (kg or lb), timezone, locale, isCoach | One account; capabilities, not separate accounts |
+| CoachClient | coachId, clientId, status (invited, active, ended) | A client has at most one active coach |
+| Invite | token, coachId, expiresAt, acceptedByUserId | Single use, expires in 14 days |
+| Exercise | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId? | `ownerCoachId` null = global library |
+| Plan | ownerId, title, description, isTemplate, weeklyTarget | A template is copied, not shared, on assignment |
+| PlanDay | planId, position, title, description, muscleTagsOverride? | Muscle tags derive from exercises unless overridden |
+| PlanExercise | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[] | Same `supersetGroup` within a day = superset |
+| PlanSet | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir? | |
+| Assignment | planId, clientId, startedAt, endedAt? | One active assignment per client |
+| WorkoutSession | id (client-generated), clientId, assignmentId?, planDayId?, startedAt, completedAt?, readiness? | |
+| LoggedSet | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt | Records what was done, with prescribed targets copied in |
+| Note | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body | |
+| NutritionTarget | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom | |
+| FoodEntry | id (client-generated), clientId, localDate, name, kcal, proteinG, carbsG, fatG | |
+| FavoriteMeal | clientId, name, kcal, proteinG, carbsG, fatG | |
+
+**Invariants**
+
+- Editing or deleting a plan never changes logged history: a LoggedSet keeps its own exercise,
+  set type, reps, load and a copy of the prescribed targets.
+- Assigning a template creates a copy owned by the coach for that client; editing the copy does not
+  change the template, and vice versa.
+- Warm-up sets never count toward PRs or volume (§11).
+- Loads are stored in kilograms; display converts to the user's unit.
+- Client-generated ids (UUIDv7) make every offline write idempotent: replaying a sync never
+  duplicates a set, session or food entry.
+- Ending a coach relationship never deletes the client's logs; the coach loses access.
+
+# 6. Coach Plan Builder
+
+## 6.1 Behavior
+
+- A plan has a title, description, weekly target (1 to 7 sessions) and an ordered list of days.
+- A day has a title (for example "Shoulder Day"), optional description, and ordered exercises.
+- An exercise entry has ordered sets, rest in seconds (default 90), optional superset group, and
+  form cues (pre-filled from the exercise's default cues, editable).
+- Each set has a type (warm-up, working, drop), a rep range (min and max, or a single number), and
+  optional target load and target RIR.
+- Quick actions: add N sets of the same shape, duplicate a day, reorder by drag or by move up and
+  down buttons (keyboard accessible).
+- Plans save as drafts automatically; "Save as template" makes a reusable copy.
+- Empty state: "Start from a template" or "Start blank". Error state: unsaved changes are kept
+  locally and retried.
+
+## 6.2 Acceptance
+
+- A coach can build a 4-day plan with supersets and mixed set types without leaving the builder.
+- A saved template can be assigned to two clients and each copy edited independently.
+- Reordering works by keyboard alone.
+
+# 7. Exercise Library and Visuals
+
+## 7.1 Behavior
+
+- A seeded global library of common strength exercises, each with a clean static image or
+  illustration, primary and secondary muscles, equipment and default form cues.
+- Coaches can add their own exercises (visible only to them and their clients).
+- In plans and live mode the image and cues show by default; an optional "Watch demo" loads the
+  video only when tapped and never autoplays with sound.
+
+## 7.2 Acceptance
+
+- Every seeded exercise has an image, at least one primary muscle and at least one cue.
+- No video bytes are requested until the user taps "Watch demo".
+
+# 8. Client Plan Overview and Rotation
+
+## 8.1 Behavior
+
+- Today screen shows **Next up**: the day title, description, target muscle tags (for example
+  "Shoulder Day: Side Delts, Rear Delts, Traps"), estimated duration, and this week's progress
+  ("2 of 4 sessions").
+- **Rotation:** Next up is the day after the most recently completed day in plan order, wrapping
+  to the first. A client may start any other day instead; Next up then follows that completion.
+- The week runs Monday to Sunday in the client's timezone. Missing a day changes nothing except
+  the weekly count.
+- **Estimated duration** = for each set, 40 s (working or drop) or 30 s (warm-up), plus its rest
+  (after a superset group, the rest applies once per round), plus 60 s per exercise for setup,
+  rounded to the nearest 5 minutes. Computed in `packages/shared`.
+- Plan screen lists all days as scannable cards with the same header information.
+
+## 8.2 Acceptance
+
+- After completing day 2 of 4, Next up shows day 3; after completing day 4, it shows day 1.
+- Starting day 4 out of order, then completing it, makes Next up day 1.
+- Estimated duration matches the formula in unit tests for plans with supersets and warm-ups.
+
+# 9. Active Workout Execution (Live Mode)
+
+## 9.1 Behavior
+
+- Starting a day opens full-screen live mode showing the current exercise, its image and cues,
+  and its sets.
+- Each set row is pre-filled with the client's last logged reps and load for that exercise and set
+  position; if none, with the plan's target. Values are editable with large steppers.
+- One tap on the set's check button completes it, saves it locally, and starts the rest timer.
+- The rest timer counts down in a persistent bar, can be extended (+15 s) or skipped, vibrates and
+  alerts at zero where the platform allows, and keeps time correctly after the screen locks.
+- Supersets advance between grouped exercises before starting rest.
+- **Swap:** replace an exercise for this session with another exercise (suggested by shared primary
+  muscles); the logged sets record the original exercise.
+- Finishing shows a summary: duration, sets completed vs planned, total volume, and PRs (§11).
+- Leaving the app or reloading resumes the session exactly where it was.
+
+## 9.2 Acceptance
+
+- With the device in airplane mode, a client can complete a full session and see it on the coach's
+  view within 1 minute of reconnecting.
+- Completing a set takes one tap when the pre-filled values are correct.
+- Reloading the page mid-session loses no completed sets and restores the rest timer.
+
+# 10. Set Tagging
+
+## 10.1 Behavior
+
+Each planned and logged set has a type: warm-up, working or drop. Types are shown with a short
+label and color, and can be changed in live mode before or after completion.
+
+## 10.2 Acceptance
+
+- Changing a logged set from working to warm-up removes it from volume and PR calculations.
+
+# 11. PRs and Volume
+
+## 11.1 Behavior
+
+- **Volume** for a session = sum of load x reps over working and drop sets. Warm-ups are excluded.
+- **PRs** per exercise consider working sets only: heaviest load for any reps, best estimated 1RM
+  (Epley: load x (1 + reps / 30), for sets of 1 to 12 reps), and most reps at a given load.
+- The workout summary lists new PRs; exercise history shows PR markers.
+
+## 11.2 Acceptance
+
+- Unit tests cover warm-up and drop exclusions, the 12-rep cap and ties (a tie is not a PR).
+
+# 12. Nutrition: Calorie and Macro Counter
+
+## 12.1 Behavior
+
+- The coach (or a solo user) sets two targets: training day and rest day (kcal, protein, carbs, fat).
+- A day is a **training day** if the client completed or started a workout that local date;
+  otherwise a rest day. The client can override the day type for that date.
+- Logging: **quick-add** (name optional, kcal and macros), **favorites** (save any entry or a set of
+  entries as a meal, add with one tap) and **copy yesterday** (copies all of yesterday's entries).
+- Today shows remaining kcal and macros as simple bars. Entries can be edited or deleted.
+- Works offline with the same queue as workouts.
+
+## 12.2 Acceptance
+
+- Copy yesterday on an empty day reproduces yesterday's totals exactly.
+- Completing a workout switches today's target to the training-day target.
+
+# 13. Coach Client View
+
+## 13.1 Behavior
+
+- Client list with, per client: sessions this week vs target, last session date, open pain flags,
+  food-logging days this week.
+- Client detail: assigned plan, session history with logged sets vs prescribed, PRs, notes and pain
+  flags, readiness history, nutrition totals by day.
+- From the client detail the coach can edit the client's plan copy.
+
+## 13.2 Acceptance
+
+- A coach cannot open or query any data of a client who is not their active client (API test).
+
+# 14. Invites and Relationships
+
+## 14.1 Behavior
+
+- A coach creates an invite link (optionally with the client's name). Opening it leads to sign-up
+  or sign-in and an accept screen stating what the coach will see.
+- Accepting creates an active CoachClient. Either side can end it; the client keeps their history.
+
+## 14.2 Acceptance
+
+- An invite link works once and expires after 14 days.
+
+# 15. In-Context Feedback (Notes and Pain Flags) — should-have
+
+## 15.1 Behavior
+
+Lightweight notes attached to a plan day, a plan exercise, a session or a logged exercise. Kinds:
+note, pain flag, substitution, coach check-in. Pain flags are highlighted for the coach until
+acknowledged.
+
+## 15.2 Acceptance
+
+- A pain flag added offline mid-session appears on the coach's client list after sync.
+
+# 16. Quick Readiness Pulse — should-have
+
+## 16.1 Behavior
+
+Before starting a workout, an optional 3-second check: energy (1 to 5) and soreness (1 to 5), each
+one tap, skippable. Stored on the session and charted for the coach.
+
+## 16.2 Acceptance
+
+- The pulse never blocks starting a workout; "Skip" is always visible.
+
+# 17. Future Features Register
+
+| Feature | Why deferred | Compatibility to preserve now |
+| --- | --- | --- |
+| Food database and barcode scanning | Cost and complexity; test quick-add first | FoodEntry keeps a nullable source reference |
+| AI plan import (paste a spreadsheet or PDF) | Not needed to prove the core loop; per-call cost | Plans are created through API endpoints an importer can reuse |
+| In-app billing for coaches (freemium per active client) | Validate willingness to pay first | Count active clients per coach cheaply |
+| Chat or messaging | Notes cover check-ins for now | Notes have authors and subjects |
+| Native apps (Expo) | PWA first; revisit if the spike fails | All product logic behind the API and `packages/shared` |
+| Wearables, progress photos, body measurements | Scope | None |
+| Multi-coach teams and gyms | Scope | CoachClient stays a separate table |
+| Weekly adherence digest by email | Needs an email provider | Adherence is computable per week |
+
+# 18. Weekly Adherence Digest — should-have
+
+## 18.1 Behavior
+
+In the coach workspace, a weekly view per client: sessions done vs target, PRs, pain flags,
+readiness trend and food-logging days. (Email delivery is a future feature.)
+
+## 18.2 Acceptance
+
+- The digest for a past week is stable: later edits to the plan do not change it.
+
+# 19. Solo / Self-Coached Mode — should-have
+
+## 19.1 Behavior
+
+A user without a coach can act as their own coach: build or copy a plan, assign it to themselves,
+set their own nutrition targets. Same data model (the user is both coach and client).
+
+## 19.2 Acceptance
+
+- A solo user can later accept a coach invite; their history stays and becomes visible to the coach
+  only after acceptance.
+
+# 20. Cross-cutting Requirements
+
+## 20.1 Offline
+
+- The app shell and the active plan are cached for offline use after first load.
+- All client writes (sets, sessions, notes, readiness, food) are written to IndexedDB first, then
+  queued for sync. The UI never waits on the network to confirm a tap.
+- Sync sends batches to an idempotent API endpoint, retries with backoff, and resumes after reload.
+- Conflicts: the latest `updatedAt` wins per record; deletes are soft until synced.
+- A small status indicator shows "Saved on this device" vs "Synced"; no blocking errors offline.
+
+## 20.2 Internationalization
+
+next-intl with English at launch; no hard-coded user-facing strings; units (kg or lb) per user.
+
+## 20.3 Security and Privacy
+
+- Applicable law for first users: Singapore PDPA and Philippine Data Privacy Act of 2012.
+- Readiness, soreness and pain flags are treated as sensitive health-adjacent data: visible only to
+  the client and their active coach, never used for advertising, never in URLs or logs.
+- Clear consent at invite acceptance about what the coach sees; data export and account deletion on
+  request.
+- Privacy notice and consent wording need review by a qualified professional before launch.
+
+## 20.4 Performance budgets
+
+- Live mode interactions respond in under 100 ms on a mid-range phone.
+- Today screen usable within 2 s on a repeat visit, including offline.
+
+## 20.5 Analytics
+
+Measure the success criteria (§24) with first-party events stored in Postgres; no third-party
+analytics in the MVP.
+
+# 21. Current Approved Scope
+
+## Core
+
+Coach plan builder (§6), exercise library with images (§7), client overview and rotation (§8), live
+mode (§9), set tagging (§10), PRs and volume (§11), nutrition (§12), coach client view (§13),
+invites (§14), offline (§20.1).
+
+## Supporting
+
+Auth (§3.6), i18n foundation, dark-first design system, PWA install.
+
+## Approved Extensions
+
+Should-haves: notes and pain flags (§15), readiness pulse (§16), optional video (§7), weekly
+adherence digest (§18), solo mode (§19).
+
+# 22. Decision Log
+
+| Date | Decision | Status | Why | Sections affected |
+| --- | --- | --- | --- | --- |
+| 2026-11-29 | PWA first; native only if the iPhone spike fails | approved | User choice; one codebase | 3.1, 1.5 |
+| 2026-11-29 | Audience: coaches and clients together; solo mode as should-have | approved | User choice | 1.2, 19 |
+| 2026-11-29 | Rotation scheduling, no calendar dates | approved | User choice; solves "missed day breaks the week" | 8 |
+| 2026-11-29 | Monorepo (pnpm + Turborepo) with a separate API | approved | User choice | 3.2, 3.5 |
+| 2026-11-29 | API framework: Hono | approved | Chosen by agent at user's request; see ADR 0001 | 3.2 |
+| 2026-11-29 | GitHub Issues and GitHub Projects as tracker | approved | User choice | AGENTS.md |
+| 2026-11-29 | AI tools: Claude Code and Antigravity | approved | User choice | AGENTS.md |
+| 2026-11-29 | Hosting in Singapore; PDPA and PH DPA apply | approved | First users in SG and PH | 3.3, 20.3 |
+| 2026-11-29 | Wedge: independent online coaches with 5 to 30 strength clients | assumed | Idea Brief suggestion | 1.2 |
+| 2026-11-29 | Weekly adherence digest | assumed | Idea Brief suggestion | 18 |
+| 2026-11-29 | Invite links as growth loop | assumed | Idea Brief suggestion | 14 |
+| 2026-11-29 | Freemium per active client (billing later) | assumed | Idea Brief suggestion | 17 |
+| 2026-11-29 | English only at launch, i18n-ready | assumed | Default | 20.2 |
+| 2026-11-29 | Sign-in by magic link and Google | assumed | Default | 3.6 |
+| 2026-11-29 | kg default, lb per user | assumed | SG and PH use metric | 5 |
+| 2026-11-29 | Drop sets count toward volume but not PRs | assumed | Matches "warm-ups don't skew PRs or volume" | 11 |
+| 2026-11-29 | Solo builder, no fixed MVP date | assumed | Interview | 23 |
+
+# 23. Delivery Phases and Dependency Guidance
+
+## Phase 1: Foundation
+
+Monorepo and web app scaffold, API scaffold, CI, iPhone PWA offline spike, database and ORM, auth
+and access rules, i18n, design system and app shell, deploys, exercise seed data.
+
+## Phase 2: Core training loop
+
+Invites, plan builder, supersets and templates, assignment with rotation, client overview, live
+mode with offline sync, rest timer and swap, summary with PRs and volume, coach client view.
+
+## Phase 3: Nutrition
+
+Targets, quick-add, favorites, copy yesterday.
+
+## Phase 4: Should-haves
+
+Notes, pain flags and readiness; optional video; weekly digest; solo mode.
+
+Dependency guidance only. GitHub Issues owns the live backlog.
+
+# 24. Testing Strategy
+
+Unit tests (Vitest) for business rules in `packages/shared` (rotation, estimated duration, PRs,
+volume, day type) and for API authorization and sync idempotency. Manual browser verification for
+UI, including a narrow mobile viewport and airplane mode. E2E tests only when explicitly required.
+
+# 25. Success Criteria
+
+| Metric | Target | How measured |
+| --- | --- | --- |
+| Completed workouts per active client per week vs target (north star) | 80% of target in the pilot | Sessions completed / weekly target |
+| Median time to log a set | Under 2 s | Time between rest end and next set completion |
+| Clients still logging in week 2 | 70% | Clients with at least 1 session in week 2 |
+| Food-logging days per week | 5 of 7 | Distinct local dates with an entry |
