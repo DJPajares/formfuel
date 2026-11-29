@@ -1,35 +1,25 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { Search } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { ExerciseOption } from "@/lib/plan-types";
 
 interface ExercisePickerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   exercises: ExerciseOption[];
   onSelect: (exercise: ExerciseOption) => void;
-  onClose: () => void;
 }
 
-/** Searchable exercise picker modal / bottom sheet using native showModal() for focus trapping. */
-export function ExercisePicker({ exercises, onSelect, onClose }: ExercisePickerProps) {
+/** Searchable exercise picker: a bottom sheet on phone, a centered dialog on tablet and desktop. */
+export function ExercisePicker({ open, onOpenChange, exercises, onSelect }: ExercisePickerProps) {
   const t = useTranslations("PlanBuilder");
   const [query, setQuery] = useState("");
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    if (dialog && !dialog.open) dialog.showModal();
-    searchRef.current?.focus();
-    return () => {
-      if (dialog?.open) dialog.close();
-      previousFocus?.focus();
-    };
-  }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -44,38 +34,21 @@ export function ExercisePicker({ exercises, onSelect, onClose }: ExercisePickerP
   }, [exercises, query]);
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby="exercise-picker-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={(isOpen) => {
+        if (!isOpen) setQuery("");
       }}
-      className="fixed inset-0 m-0 flex h-dvh max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 text-inherit backdrop:bg-black/60 md:items-center md:p-4"
     >
-      <button
-        type="button"
-        aria-label={t("closePicker")}
-        className="fixed inset-0 cursor-default"
-        tabIndex={-1}
-        onClick={onClose}
-      />
-      <div className="bg-surface relative z-10 flex max-h-[85dvh] w-full flex-col gap-4 rounded-t-2xl border-t p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:max-w-lg md:rounded-2xl md:border md:p-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="exercise-picker-title" className="text-lg font-semibold">
-            {t("pickerTitle")}
-          </h2>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11"
-            aria-label={t("closePicker")}
-            onClick={onClose}
-          >
-            <X className="size-5" aria-hidden="true" />
-          </Button>
-        </div>
+      <DialogContent
+        initialFocus={searchRef}
+        closeLabel={t("closePicker")}
+        className="bg-surface top-auto bottom-0 left-0 flex max-h-[85dvh] w-full max-w-none translate-x-0 sm:max-w-none translate-y-0 flex-col gap-4 rounded-none rounded-t-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-base data-closed:slide-out-to-bottom-8 data-open:slide-in-from-bottom-8 md:top-1/2 md:bottom-auto md:left-1/2 md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:p-5 md:data-closed:slide-out-to-bottom-0 md:data-open:slide-in-from-bottom-0"
+      >
+        <DialogTitle className="pr-12 text-lg leading-normal font-semibold">
+          {t("pickerTitle")}
+        </DialogTitle>
 
         <div className="relative">
           <Search
@@ -93,32 +66,33 @@ export function ExercisePicker({ exercises, onSelect, onClose }: ExercisePickerP
           />
         </div>
 
-        <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
           {filtered.length === 0 ? (
             <p className="text-muted-foreground py-8 text-center text-sm">{t("pickerEmpty")}</p>
           ) : (
             filtered.map((exercise) => (
-              <button
+              <Button
                 key={exercise.id}
                 type="button"
+                variant="ghost"
                 onClick={() => {
                   onSelect(exercise);
-                  onClose();
+                  onOpenChange(false);
                 }}
-                className="hover:bg-surface-raised focus-visible:ring-ring flex min-h-14 w-full flex-col items-start gap-0.5 rounded-lg border border-transparent px-3 py-2 text-left transition-colors outline-none focus-visible:ring-3"
+                className="h-auto min-h-14 w-full flex-col items-start justify-center gap-0.5 px-3 py-2 text-left text-base whitespace-normal"
               >
                 <span className="font-medium">{exercise.name}</span>
-                <span className="text-muted-foreground text-sm">
+                <span className="text-muted-foreground text-sm font-normal">
                   {t("exerciseMeta", {
                     muscles: exercise.primaryMuscles.join(", "),
                     equipment: exercise.equipment,
                   })}
                 </span>
-              </button>
+              </Button>
             ))
           )}
         </div>
-      </div>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }

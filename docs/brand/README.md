@@ -73,6 +73,20 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 - Content max width about 1200 px on desktop; text columns about 70 characters.
 - Client screens start phone-first; coach screens start desktop-first; both must be complete on all three.
 
+## Controls
+
+- Build every control from the shadcn/ui components in `apps/web/components/ui` (Base UI
+  primitives), never a raw `<button>`, `<input>`, `<select>`, `<textarea>` or `<dialog>`. oxlint's
+  `react/forbid-elements` enforces this outside `components/ui`. Missing one? Add it with
+  `pnpm dlx shadcn@latest add <name>` in `apps/web`, then theme it to these tokens.
+- Choice from a list: `Select`. Two to four mutually exclusive options shown at once: `ToggleGroup`.
+  Modal on phone: `Sheet` from the bottom, or a `Dialog` styled as a bottom sheet below `md`.
+- Size triggers and items for touch: `h-11` (44 px) on phone and tablet. At `lg` they drop to the
+  same 36 px as `Input` and `Button`, never below 24 px.
+- Native pickers are the one allowed exception, where they are clearly better on a phone: dates
+  and times use `<Input type="date">` (or `time`) so the phone's own wheel or calendar opens.
+  Say why in a comment beside it.
+
 ## Motion
 
 - Motion confirms an action (set completed, timer done) and lasts 150 to 250 ms.

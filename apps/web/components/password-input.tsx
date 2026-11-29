@@ -3,6 +3,7 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ChangeEvent, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 interface PasswordInputProps {
@@ -47,9 +48,11 @@ export function PasswordInput({
         value={value}
         onChange={onChange}
       />
-      <button
+      <Button
         type="button"
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute top-0 right-0 flex size-11 items-center justify-center rounded-r-md focus-visible:ring-3 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
+        variant="ghost"
+        size="icon"
+        className="text-muted-foreground hover:text-foreground absolute top-0 right-0 size-11 rounded-l-none hover:bg-transparent dark:hover:bg-transparent"
         aria-label={visible ? t("hidePassword") : t("showPassword")}
         disabled={disabled}
         onClick={() => setVisible((prev) => !prev)}
@@ -59,7 +62,7 @@ export function PasswordInput({
         ) : (
           <Eye className="size-4" aria-hidden="true" />
         )}
-      </button>
+      </Button>
     </div>
   );
 }
