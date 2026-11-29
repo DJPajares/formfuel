@@ -495,14 +495,6 @@ describe("plans and exercises API", () => {
       (await app.request(`/plans/${template.id}`, { method: "DELETE", headers: authB })).status,
     ).toBe(404);
 
-    // A copy can take its own title.
-    const named = await app.request(`/plans/${source.id}/copy`, {
-      method: "POST",
-      headers: authA,
-      body: JSON.stringify({ asTemplate: true, title: "Source (template)" }),
-    });
-    expect(((await named.json()) as Detail).title).toBe("Source (template)");
-
     // Deleting the template leaves its plans.
     expect(
       (await app.request(`/plans/${template.id}`, { method: "DELETE", headers: authA })).status,

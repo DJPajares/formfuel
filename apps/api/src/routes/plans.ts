@@ -122,9 +122,6 @@ export const PlanCopySchema = z
     asTemplate: z.boolean().openapi({
       description: "true saves a reusable template; false creates a plan from it.",
     }),
-    title: z.string().trim().min(1).max(120).optional().openapi({
-      description: "The copy's title. Defaults to the source's title.",
-    }),
   })
   .strict()
   .openapi("PlanCopy");

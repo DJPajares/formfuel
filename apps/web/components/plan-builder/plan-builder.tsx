@@ -360,13 +360,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
           kind: missingPlanTitle || missingDayTitle ? "needsTitle" : "failed",
         });
       }
-      const title = draftRef.current?.title.trim() ?? "";
       const res = await api.plans[":id"].copy.$post({
         param: { id: planId },
-        // A template gets its own name, so the two are easy to tell apart.
-        json: asTemplate
-          ? { asTemplate, title: t("templateCopyTitle", { title }).slice(0, 120) }
-          : { asTemplate },
+        json: { asTemplate },
       });
       if (!res.ok) return setCopyState({ kind: "failed" });
       const copy = (await res.json()) as { id: string };
@@ -908,9 +904,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
                       >
                         {slot?.first && (
                           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1">
-                            <h3 className="text-primary text-sm font-semibold">
+                            <p className="text-primary text-sm font-semibold">
                               {t("supersetLabel", { letter: slot.letter })}
-                            </h3>
+                            </p>
                             <p className="text-muted-foreground text-sm">{t("supersetHint")}</p>
                           </div>
                         )}
@@ -993,11 +989,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
                   {t("editingDayStatus", { title: activeDay.title })}
                 </p>
               )}
-              {announcement && (
-                <p className="sr-only" aria-live="polite">
-                  {announcement}
-                </p>
-              )}
+              <p className="sr-only" aria-live="polite">
+                {announcement}
+              </p>
             </>
           )}
         </section>
