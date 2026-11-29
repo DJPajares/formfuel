@@ -11,6 +11,7 @@ process.env.NEXT_PUBLIC_API_URL = withRelatedProject({
 });
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   transpilePackages: ["@formfuel/shared", "@formfuel/api"],
   cacheComponents: true,
   partialPrefetching: true,
