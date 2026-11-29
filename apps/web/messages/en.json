@@ -151,7 +151,7 @@
     "start": "Start",
     "startDay": "Start {title}",
     "anyDay": "Start any day. Next up follows the one you finish.",
-    "nextUpDay": "Day {position} of {count} · Next up"
+    "nextUpDay": "Next up · Day {position} of {count}"
   },
   "Nutrition": {
     "title": "Nutrition",

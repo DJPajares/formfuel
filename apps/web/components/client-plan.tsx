@@ -7,10 +7,11 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { useMe } from "@/components/me-provider";
-import { MuscleTags } from "@/components/muscle-tags";
+import { MuscleDiagram, MuscleTags } from "@/components/muscle-indicator";
 import { ErrorState, LoadingState } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { OVERVIEW_CACHE_PREFIX } from "@/lib/sign-out";
 import { cn } from "@/lib/utils";
 
 interface DaySummary {
@@ -33,11 +34,32 @@ interface Overview {
 type Load =
   { kind: "loading" } | { kind: "failed" } | { kind: "ready"; assignment: Overview | null };
 
+// The last overview is kept on this device so Today and Plan open offline (PRD §20.1). It is keyed
+// by user and removed on sign-out (lib/sign-out.ts).
+function readCachedOverview(clientId: string): Overview | null | undefined {
+  try {
+    const raw = localStorage.getItem(`${OVERVIEW_CACHE_PREFIX}${clientId}`);
+    return raw === null ? undefined : (JSON.parse(raw) as Overview | null);
+  } catch {
+    return undefined;
+  }
+}
+
+function cacheOverview(clientId: string, overview: Overview | null): void {
+  try {
+    localStorage.setItem(`${OVERVIEW_CACHE_PREFIX}${clientId}`, JSON.stringify(overview));
+  } catch {
+    // Without storage, Today just needs the network.
+  }
+}
+
 /** The signed-in client's active plan with Next up and this week's progress (PRD §8). */
 function useOverview(): [Load, () => void] {
   const { state } = useMe();
   const clientId = state.kind === "ready" ? state.me.id : null;
-  const [load, setLoad] = useState<Load>({ kind: "loading" });
+  // Tagged with the client it belongs to, so a different account never sees another's plan.
+  const [result, setResult] = useState<{ clientId: string; load: Load } | null>(null);
+  const load: Load = result && result.clientId === clientId ? result.load : { kind: "loading" };
 
   useEffect(() => {
     if (!clientId || load.kind !== "loading") return;
@@ -48,21 +70,25 @@ function useOverview(): [Load, () => void] {
           param: { clientId },
           query: { date: toLocalDateString() },
         });
-        if (!res.ok) return { kind: "failed" };
-        const { assignment } = await res.json();
-        return { kind: "ready", assignment };
+        if (res.ok) {
+          const { assignment } = await res.json();
+          cacheOverview(clientId, assignment);
+          return { kind: "ready", assignment };
+        }
       } catch {
-        return { kind: "failed" };
+        // Offline or unreachable: fall back to the copy on this device.
       }
+      const cached = readCachedOverview(clientId);
+      return cached === undefined ? { kind: "failed" } : { kind: "ready", assignment: cached };
     })().then((next) => {
-      if (active) setLoad(next);
+      if (active) setResult({ clientId, load: next });
     });
     return () => {
       active = false;
     };
   }, [clientId, load.kind]);
 
-  return [load, () => setLoad({ kind: "loading" })];
+  return [load, () => setResult(null)];
 }
 
 const startHref = (dayId: string) => `/workout/${dayId}` as const;
@@ -80,18 +106,24 @@ function DayHeader({
   size: "lg" | "md";
 }) {
   const t = useTranslations("PlanDay");
+  const Heading = size === "lg" ? "h2" : "h3";
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-muted-foreground text-sm font-medium">{eyebrow}</p>
-      <h2
-        id={titleId}
-        className={cn(
-          "font-semibold tracking-tight",
-          size === "lg" ? "text-2xl md:text-3xl" : "text-lg",
-        )}
-      >
-        {day.title}
-      </h2>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="text-muted-foreground text-base font-medium md:text-sm">{eyebrow}</p>
+          <Heading
+            id={titleId}
+            className={cn(
+              "font-semibold tracking-tight",
+              size === "lg" ? "text-2xl md:text-3xl" : "text-lg",
+            )}
+          >
+            {day.title}
+          </Heading>
+        </div>
+        <MuscleDiagram tags={day.muscleTags} className={size === "lg" ? "w-28 md:w-36" : "w-24"} />
+      </div>
       <MuscleTags tags={day.muscleTags} />
       <p className="text-muted-foreground flex items-center gap-1.5 text-base tabular-nums md:text-sm">
         <Clock className="size-4" aria-hidden="true" />
@@ -121,7 +153,11 @@ function WeekProgress({ week }: { week: Overview["week"] }) {
               key={i}
               className={cn(
                 "h-2 flex-1 rounded-full",
-                i < completed ? "bg-primary" : "bg-muted-foreground/25",
+                i >= completed
+                  ? "bg-muted-foreground/25"
+                  : completed >= target
+                    ? "bg-success"
+                    : "bg-primary",
               )}
             />
           ))}
@@ -185,13 +221,14 @@ export function TodayNextUp() {
           eyebrow={t("nextUpDay", { position: nextUp.position + 1, count: dayCount })}
         />
         <WeekProgress week={week} />
-        {/* On phone, Start sits fixed just above the bottom navigation, in thumb reach. */}
-        <div className="bg-background/95 fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 border-t px-4 py-3 backdrop-blur md:static md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+        {/* Phone and tablet: Start is fixed at the bottom in thumb reach, above the bottom bar on
+            phone and beside the rail on tablet. Desktop: it sits in the card. */}
+        <div className="bg-background/95 fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 border-t px-4 py-3 backdrop-blur md:bottom-0 md:left-24 md:px-6 md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
           <Link
             href={startHref(nextUp.dayId)}
             className={buttonVariants({
               size: "lg",
-              className: "h-12 w-full gap-2 text-base md:w-auto md:px-6 lg:h-11",
+              className: "h-12 w-full gap-2 text-base lg:h-11 lg:w-auto lg:px-6",
             })}
           >
             <Play className="size-5" aria-hidden="true" />
@@ -205,13 +242,13 @@ export function TodayNextUp() {
         </p>
         <Link
           href="/plan"
-          className="text-primary focus-visible:ring-ring rounded-sm py-2 underline underline-offset-4 outline-none focus-visible:ring-3"
+          className="text-primary focus-visible:ring-ring inline-flex min-h-11 items-center rounded-sm underline underline-offset-4 outline-none focus-visible:ring-3"
         >
           {t("pickAnother")}
         </Link>
       </div>
-      {/* Keeps the last content clear of the fixed Start bar on phone. */}
-      <div className="h-16 md:hidden" aria-hidden="true" />
+      {/* Keeps the last content clear of the fixed Start bar on phone and tablet. */}
+      <div className="h-16 lg:hidden" aria-hidden="true" />
     </>
   );
 }
@@ -229,7 +266,7 @@ export function PlanDays() {
   return (
     <>
       <div className="flex flex-col gap-3 md:max-w-md">
-        <p className="text-lg font-semibold">{planTitle}</p>
+        <h2 className="text-lg font-semibold">{planTitle}</h2>
         <WeekProgress week={week} />
         <p className="text-muted-foreground text-base md:text-sm">{t("anyDay")}</p>
       </div>
