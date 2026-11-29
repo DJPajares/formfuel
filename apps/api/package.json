@@ -11,7 +11,7 @@
   },
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/dev.ts",
-    "build": "esbuild src/server.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/server.mjs --log-level=warning \"--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "build": "pnpm --filter @formfuel/db generate && esbuild src/server.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/server.mjs --log-level=warning \"--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "lint": "oxlint --deny-warnings .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

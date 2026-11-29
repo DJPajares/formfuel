@@ -80,6 +80,8 @@ rule below. When a rule here and the current official docs disagree, the docs wi
   `Store` interface (`src/store.ts`), so tests use `memoryStore()` from `src/test-support.ts`.
 - The esbuild bundle is ESM with a `createRequire` banner, because `pg` (under Prisma's adapter)
   is CommonJS and calls `require("events")`. Without it the function crashes on first DB use.
+  Vercel runs `pnpm build` in `apps/api` without Turborepo, so that script generates the Prisma
+  client itself first.
   `pnpm build` bundles it with esbuild into `dist/server.mjs`, and `api/index.mjs` re-exports it
   as the Vercel Function (`vercel.json`: framework null, every path rewritten to `/api`). Don't
   switch back to Vercel's zero-config Hono build: it type-checks with its own setup and can't find
