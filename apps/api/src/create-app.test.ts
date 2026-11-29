@@ -77,20 +77,20 @@ describe("originMatcher", () => {
 
   const match = originMatcher([
     "https://formfuel-web.vercel.app",
-    "https://formfuel-web-*-djpajares-projects.vercel.app",
+    "https://formfuel-*-djpajares-projects.vercel.app",
   ]);
 
   it("allows exact origins and preview URLs that fit the pattern", () => {
     expect(match("https://formfuel-web.vercel.app")).toBe("https://formfuel-web.vercel.app");
-    const preview = "https://formfuel-web-git-feat-12-plan-djpajares-projects.vercel.app";
+    const preview = "https://formfuel-git-feat-12-plan-djpajares-projects.vercel.app";
     expect(match(preview)).toBe(preview);
   });
 
   it("rejects origins the pattern doesn't cover", () => {
-    expect(match("https://formfuel-web-x-djpajares-projects.vercel.app.evil.example")).toBeNull();
-    expect(match("https://evil.example/formfuel-web-x-djpajares-projects.vercel.app")).toBeNull();
-    expect(match("https://formfuel-web-a.b-djpajares-projects.vercel.app")).toBeNull();
-    expect(match("http://formfuel-web-x-djpajares-projects.vercel.app")).toBeNull();
+    expect(match("https://formfuel-x-djpajares-projects.vercel.app.evil.example")).toBeNull();
+    expect(match("https://evil.example/formfuel-x-djpajares-projects.vercel.app")).toBeNull();
+    expect(match("https://formfuel-a.b-djpajares-projects.vercel.app")).toBeNull();
+    expect(match("http://formfuel-x-djpajares-projects.vercel.app")).toBeNull();
   });
 });
 

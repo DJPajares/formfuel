@@ -25,7 +25,7 @@ export function parseOrigins(value: string | undefined): string[] {
 /**
  * Builds the CORS origin check. An entry may hold one `*` that matches a single DNS label part
  * (letters, digits, hyphens), for Vercel preview URLs such as
- * `https://formfuel-web-*-djpajares-projects.vercel.app`.
+ * `https://formfuel-*-djpajares-projects.vercel.app`.
  */
 export function originMatcher(webOrigins: string[]): (origin: string) => string | null {
   const exact = new Set(webOrigins.filter((o) => !o.includes("*")));
