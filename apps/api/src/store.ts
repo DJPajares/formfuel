@@ -5,13 +5,11 @@ export interface UserRecord {
   id: string;
   displayName: string;
   unitPreference: "kg" | "lb";
-  timezone: string;
   isCoach: boolean;
 }
 
 export interface UserUpdate {
   unitPreference?: "kg" | "lb" | undefined;
-  timezone?: string | undefined;
   isCoach?: true | undefined;
 }
 
@@ -42,7 +40,6 @@ const userSelect = {
   id: true,
   displayName: true,
   unitPreference: true,
-  timezone: true,
   isCoach: true,
 } satisfies Prisma.UserSelect;
 
@@ -54,7 +51,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       if (existing) return existing;
       try {
         return await db.user.create({
-          data: { id, displayName, timezone: "UTC" },
+          data: { id, displayName },
           select: userSelect,
         });
       } catch (err) {

@@ -231,7 +231,7 @@ No feature is phone-only or desktop-only.
 
 | Entity          | Key fields                                                                                                          | Notes                                                    |
 | --------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| User            | id (Supabase auth id), displayName, unitPreference (kg or lb), timezone, locale, isCoach                            | One account; capabilities, not separate accounts         |
+| User            | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach                                      | One account; capabilities, not separate accounts         |
 | CoachClient     | coachId, clientId, status (invited, active, ended)                                                                  | A client has at most one active coach                    |
 | Invite          | token, coachId, expiresAt, acceptedByUserId                                                                         | Single use, expires in 14 days                           |
 | Exercise        | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?           | `ownerCoachId` null = global library                     |
@@ -240,7 +240,7 @@ No feature is phone-only or desktop-only.
 | PlanExercise    | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[]                                                | Same `supersetGroup` within a day = superset             |
 | PlanSet         | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir?                  |                                                          |
 | Assignment      | planId, clientId, startedAt, endedAt?                                                                               | One active assignment per client                         |
-| WorkoutSession  | id (client-generated), clientId, assignmentId?, planDayId?, startedAt, completedAt?, readiness?                     |                                                          |
+| WorkoutSession  | id (client-generated), clientId, assignmentId?, planDayId?, localDate, startedAt, completedAt?, readiness?          |                                                          |
 | LoggedSet       | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt  | Records what was done, with prescribed targets copied in |
 | Note            | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body |                                                          |
 | NutritionTarget | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom                            |                                                          |
@@ -305,8 +305,9 @@ No feature is phone-only or desktop-only.
   ("2 of 4 sessions").
 - **Rotation:** Next up is the day after the most recently completed day in plan order, wrapping
   to the first. A client may start any other day instead; Next up then follows that completion.
-- The week runs Monday to Sunday in the client's timezone. Missing a day changes nothing except
-  the weekly count.
+- The week runs Monday to Sunday by the client's own calendar dates: each session keeps the date
+  on the client's device when it started, and FormFuel stores no time zone. Missing a day changes
+  nothing except the weekly count.
 - **Estimated duration** = for each set, 40 s (working or drop) or 30 s (warm-up), plus its rest
   (after a superset group, the rest applies once per round), plus 60 s per exercise for setup,
   rounded to the nearest 5 minutes. Computed in `packages/shared`.

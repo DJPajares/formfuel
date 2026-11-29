@@ -45,7 +45,6 @@ const user = (id: string) => ({
   id,
   displayName: "",
   unitPreference: "kg" as const,
-  timezone: "UTC",
   isCoach: true,
 });
 const status = (p: Promise<unknown>) =>
@@ -130,7 +129,6 @@ describe("GET /me", () => {
       id: CLIENT_1,
       displayName: "Ana Reyes",
       unitPreference: "kg",
-      timezone: "UTC",
       isCoach: false,
       hasActiveCoach: false,
     });
@@ -167,27 +165,17 @@ describe("GET /me", () => {
 });
 
 describe("PATCH /me", () => {
-  it("sets units, time zone and coach capability", async () => {
-    const { res } = await patch({ unitPreference: "lb", timezone: "Asia/Manila", isCoach: true });
+  it("sets units and coach capability", async () => {
+    const { res } = await patch({ unitPreference: "lb", isCoach: true });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
       unitPreference: "lb",
-      timezone: "Asia/Manila",
       isCoach: true,
     });
   });
 
-  it.each(["Asia/Ho_Chi_Minh", "Asia/Kolkata", "Europe/Kyiv", "UTC"])(
-    "accepts the current IANA name %s",
-    async (timezone) => {
-      const { res } = await patch({ timezone });
-      expect(res.status).toBe(200);
-    },
-  );
-
   it.each([
-    ["an unknown time zone", { timezone: "Mars/Olympus" }],
-    ["a UTC offset instead of a zone", { timezone: "+05:30" }],
+    ["a time zone (FormFuel stores none)", { timezone: "Asia/Manila" }],
     ["removing coach capability", { isCoach: false }],
     ["a field outside the allowed set", { displayName: "x" }],
     ["changing the id", { id: CLIENT_2 }],

@@ -1,4 +1,3 @@
-import { isTimeZone } from "@formfuel/shared";
 import { createRoute, z } from "@hono/zod-openapi";
 
 export const MeSchema = z
@@ -6,7 +5,6 @@ export const MeSchema = z
     id: z.uuid(),
     displayName: z.string(),
     unitPreference: z.enum(["kg", "lb"]),
-    timezone: z.string(),
     isCoach: z.boolean(),
     hasActiveCoach: z.boolean(),
   })
@@ -15,7 +13,6 @@ export const MeSchema = z
 export const MeUpdateSchema = z
   .object({
     unitPreference: z.enum(["kg", "lb"]).optional(),
-    timezone: z.string().max(64).refine(isTimeZone, "Unknown time zone").optional(),
     // First-run "I'm a coach". Coach capability is only ever added here, never removed.
     isCoach: z.literal(true).optional(),
   })

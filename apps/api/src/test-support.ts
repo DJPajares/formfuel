@@ -43,7 +43,6 @@ export function memoryStore(links: Link[] = []) {
         id,
         displayName,
         unitPreference: "kg",
-        timezone: "UTC",
         isCoach: false,
       };
       users.set(id, user);
