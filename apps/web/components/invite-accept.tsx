@@ -1,0 +1,196 @@
+"use client";
+
+import { Link2Off } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useCallback, useEffect, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { ErrorNotice } from "@/components/error-notice";
+import { useMe } from "@/components/me-provider";
+import { SignOutButton } from "@/components/sign-out-button";
+import { ErrorState, LoadingState } from "@/components/states";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { api } from "@/lib/api";
+import { clearPendingInvite, savePendingInvite, tokenFromHash } from "@/lib/pending-invite";
+
+type Lookup =
+  | { kind: "loading" }
+  | { kind: "missing" }
+  | { kind: "unavailable" }
+  | { kind: "failed" }
+  | { kind: "open"; token: string; coachName: string };
+
+type AcceptStatus = "idle" | "accepting" | "hasCoach" | "ownInvite" | "failed";
+
+/** Reads the token from `/invite#<token>` and asks the API whether it can still be accepted. */
+async function lookUp(): Promise<Lookup> {
+  // The fragment is read in the browser only; `/` brings the token back here after sign-in.
+  const token = tokenFromHash(window.location.hash);
+  if (!token) return { kind: "missing" };
+  try {
+    const res = await api.invites.lookup.$post({ json: { token } });
+    if (res.status === 200) return { kind: "open", token, coachName: (await res.json()).coachName };
+    if (res.status === 404 || res.status === 422) {
+      clearPendingInvite();
+      return { kind: "unavailable" };
+    }
+    return { kind: "failed" };
+  } catch {
+    return { kind: "failed" };
+  }
+}
+
+/** Shows who invited the person and what that coach will see, then accepts (PRD §14, §20.3). */
+export function InviteAccept() {
+  const t = useTranslations("AcceptInvite");
+  const router = useRouter();
+  const { state, reload } = useMe();
+  const [lookup, setLookup] = useState<Lookup>({ kind: "loading" });
+  const [accept, setAccept] = useState<AcceptStatus>("idle");
+
+  useEffect(() => {
+    void lookUp().then(setLookup);
+  }, []);
+
+  const retry = useCallback(async () => {
+    setLookup({ kind: "loading" });
+    setLookup(await lookUp());
+  }, []);
+
+  async function acceptInvite(token: string) {
+    setAccept("accepting");
+    try {
+      const res = await api.invites.accept.$post({ json: { token } });
+      if (res.status === 200) {
+        clearPendingInvite();
+        // Load the new client role first, so the client view opens instead of first run.
+        await reload();
+        return router.replace("/today");
+      }
+      if (res.status === 401) {
+        savePendingInvite(token);
+        return router.push("/sign-in");
+      }
+      if (res.status === 404) {
+        clearPendingInvite();
+        return setLookup({ kind: "unavailable" });
+      }
+      if (res.status === 409) {
+        const { error } = await res.json();
+        return setAccept(error.code === "own_invite" ? "ownInvite" : "hasCoach");
+      }
+      setAccept("failed");
+    } catch {
+      setAccept("failed");
+    }
+  }
+
+  if (lookup.kind === "loading" || state.kind === "loading") {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-muted-foreground text-sm" aria-live="polite">
+          {t("checking")}
+        </p>
+        <LoadingState rows={2} />
+      </div>
+    );
+  }
+  if (lookup.kind === "missing" || lookup.kind === "unavailable") {
+    return (
+      <EmptyState
+        icon={Link2Off}
+        title={t(`${lookup.kind}Title`)}
+        description={t(`${lookup.kind}Body`)}
+      />
+    );
+  }
+  if (lookup.kind === "failed") {
+    return (
+      <ErrorState
+        title={t("failedTitle")}
+        description={t("failedBody")}
+        onRetry={() => void retry()}
+      />
+    );
+  }
+
+  if (state.kind === "failed") {
+    return (
+      <ErrorState
+        title={t("failedTitle")}
+        description={t("failedBody")}
+        onRetry={() => void reload()}
+      />
+    );
+  }
+
+  const { token, coachName } = lookup;
+  const coach = coachName || t("someone");
+  const acceptError =
+    accept === "hasCoach" || accept === "ownInvite" || accept === "failed"
+      ? t(accept === "failed" ? "acceptFailed" : accept)
+      : null;
+  const signedIn = state.kind === "ready";
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
+        {coachName ? t("heading", { coach: coachName }) : t("headingUnnamed")}
+      </h1>
+
+      <section
+        aria-labelledby="invite-sees"
+        className="bg-surface flex flex-col gap-3 rounded-lg border p-4"
+      >
+        <h2 id="invite-sees" className="font-medium">
+          {t("seesTitle", { coach })}
+        </h2>
+        <ul className="text-muted-foreground flex list-disc flex-col gap-1 pl-5 text-base md:text-sm">
+          <li>{t("seesPlan")}</li>
+          <li>{t("seesReadiness")}</li>
+          <li>{t("seesNutrition")}</li>
+        </ul>
+        <p className="text-muted-foreground text-base md:text-sm">{t("notSees")}</p>
+        <p className="text-muted-foreground text-base md:text-sm">{t("endAnyTime")}</p>
+      </section>
+
+      {acceptError && <ErrorNotice>{acceptError}</ErrorNotice>}
+
+      {signedIn ? (
+        <div className="flex flex-col gap-3 md:flex-row md:items-start">
+          <Button
+            size="lg"
+            className="h-11 w-full md:w-auto md:px-6"
+            focusableWhenDisabled
+            disabled={accept === "accepting"}
+            onClick={() => void acceptInvite(token)}
+          >
+            {accept === "accepting" ? t("accepting") : t("accept")}
+          </Button>
+          <SignOutButton
+            label={t("useAnother")}
+            onSignedOut={() => {
+              savePendingInvite(token);
+              router.push("/sign-in");
+            }}
+          />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <p className="text-muted-foreground text-base md:text-sm">{t("signInPrompt")}</p>
+          <Link
+            href="/sign-in"
+            onClick={() => savePendingInvite(token)}
+            className={buttonVariants({
+              size: "lg",
+              className: "h-11 w-full md:w-auto md:self-start md:px-6",
+            })}
+          >
+            {t("signIn")}
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}

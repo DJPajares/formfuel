@@ -1,29 +1,25 @@
-import { Users } from "lucide-react";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { Suspense } from "react";
 import { PageHeader } from "@/components/app-shell";
-import { ListDetail } from "@/components/list-detail";
-import { EmptyState } from "@/components/empty-state";
+import { CoachClients } from "@/components/coach-clients";
+import { LoadingState } from "@/components/states";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Clients");
   return { title: t("title") };
 }
 
-// Placeholder until invites (#13) and client detail (#21) ship; the list-detail layout is real.
+// Client detail (#21) builds on the detail pane; for now it shows who the client is and lets
+// the coach end coaching.
 export default async function ClientsPage() {
   const t = await getTranslations("Clients");
   return (
     <>
       <PageHeader title={t("title")} />
-      <ListDetail
-        list={<EmptyState icon={Users} title={t("emptyTitle")} description={t("emptyBody")} />}
-        emptyDetail={
-          <p className="text-muted-foreground bg-surface rounded-lg border p-6 text-base md:text-sm">
-            {t("selectClient")}
-          </p>
-        }
-      />
+      <Suspense fallback={<LoadingState />}>
+        <CoachClients />
+      </Suspense>
     </>
   );
 }

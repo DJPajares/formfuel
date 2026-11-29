@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { homeViewFor, useMe, VIEW_HOME } from "@/components/me-provider";
 import { CloudOff } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState, LoadingState } from "@/components/states";
 import { useOnline } from "@/components/sync-status";
 import { buttonVariants } from "@/components/ui/button";
+import { clearPendingInvite, readPendingInvite } from "@/lib/pending-invite";
 
 /** `/`: signed-out visitors see Sign in; signed-in users go to their coach or client view. */
 export function HomeGate() {
@@ -29,8 +30,20 @@ export function HomeGate() {
         })()
       : undefined;
 
+  const left = useRef(false);
   useEffect(() => {
-    if (target) router.replace(target);
+    // Leave once: a later account reload (or a dev double effect) must not redirect again.
+    if (!target || left.current) return;
+    left.current = true;
+    // Back from sign-in with an invite opened before it: finish accepting first. It's taken once
+    // (the invite page has it from the fragment now), so `/` never loops back to it.
+    const invite = readPendingInvite();
+    if (invite) {
+      clearPendingInvite();
+      router.replace(`/invite#${invite}`);
+      return;
+    }
+    router.replace(target);
   }, [router, target]);
 
   if (state.kind === "notConfigured") {

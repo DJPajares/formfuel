@@ -1,0 +1,219 @@
+"use client";
+
+import { ChevronRight, Users } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useFormatter, useTranslations } from "next-intl";
+import { useCallback, useEffect, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { ErrorNotice } from "@/components/error-notice";
+import { InviteClient } from "@/components/invite-client";
+import { DetailHeader, ListDetail } from "@/components/list-detail";
+import { ErrorState, LoadingState } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+interface Client {
+  clientId: string;
+  name: string | null;
+  since: string;
+}
+
+type Load = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; clients: Client[] };
+
+const CLIENTS_PATH = "/coach/clients";
+
+async function fetchClients(): Promise<Load> {
+  try {
+    const res = await api.coach.clients.$get();
+    return res.ok ? { kind: "ready", clients: await res.json() } : { kind: "failed" };
+  } catch {
+    return { kind: "failed" };
+  }
+}
+
+/** The coach's clients: invite by link, the active list, and a detail pane to end coaching. */
+export function CoachClients() {
+  const t = useTranslations("Clients");
+  const format = useFormatter();
+  const selectedId = useSearchParams().get("client");
+  const [load, setLoad] = useState<Load>({ kind: "loading" });
+
+  useEffect(() => {
+    void fetchClients().then(setLoad);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setLoad((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));
+    setLoad(await fetchClients());
+  }, []);
+
+  const nameOf = (client: Client) => client.name || t("unnamed");
+  const sinceOf = (client: Client) =>
+    t("since", { date: format.dateTime(new Date(client.since), { dateStyle: "medium" }) });
+
+  let list;
+  if (load.kind === "loading") list = <LoadingState />;
+  else if (load.kind === "failed") {
+    list = (
+      <ErrorState
+        title={t("loadFailedTitle")}
+        description={t("loadFailed")}
+        onRetry={() => void refresh()}
+      />
+    );
+  } else if (load.clients.length === 0) {
+    list = <EmptyState icon={Users} title={t("emptyTitle")} description={t("emptyBody")} />;
+  } else {
+    list = (
+      <nav aria-label={t("listLabel")}>
+        <ul className="flex flex-col gap-2">
+          {load.clients.map((client) => {
+            const current = client.clientId === selectedId;
+            return (
+              <li key={client.clientId}>
+                <Link
+                  href={`${CLIENTS_PATH}?client=${client.clientId}`}
+                  aria-current={current ? "page" : undefined}
+                  className={cn(
+                    "bg-surface hover:bg-surface-raised focus-visible:ring-ring flex min-h-14 items-center gap-3 rounded-lg border px-4 py-3 outline-none focus-visible:ring-3",
+                    current && "border-primary",
+                  )}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium">{nameOf(client)}</span>
+                    <span className="text-muted-foreground text-sm">{sinceOf(client)}</span>
+                  </span>
+                  <ChevronRight className="text-muted-foreground size-4" aria-hidden="true" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    );
+  }
+
+  const selected =
+    selectedId && load.kind === "ready"
+      ? (load.clients.find((client) => client.clientId === selectedId) ?? null)
+      : undefined;
+
+  let detail;
+  if (selectedId) {
+    detail =
+      selected === undefined ? (
+        <LoadingState rows={1} />
+      ) : selected === null ? (
+        <div className="flex flex-col gap-4">
+          <DetailHeader title={t("unnamed")} backHref={CLIENTS_PATH} backLabel={t("back")} />
+          <p className="text-muted-foreground text-base md:text-sm">{t("notFound")}</p>
+        </div>
+      ) : (
+        <ClientDetail
+          key={selected.clientId}
+          name={nameOf(selected)}
+          since={sinceOf(selected)}
+          clientId={selected.clientId}
+          onEnded={refresh}
+        />
+      );
+  }
+
+  return (
+    <ListDetail
+      list={
+        <div className="flex flex-col gap-4">
+          <InviteClient />
+          {list}
+        </div>
+      }
+      detail={detail}
+      emptyDetail={
+        <p className="text-muted-foreground bg-surface rounded-lg border p-6 text-base md:text-sm">
+          {t("selectClient")}
+        </p>
+      }
+    />
+  );
+}
+
+function ClientDetail({
+  clientId,
+  name,
+  since,
+  onEnded,
+}: {
+  clientId: string;
+  name: string;
+  since: string;
+  onEnded: () => Promise<void>;
+}) {
+  const t = useTranslations("Clients");
+  const router = useRouter();
+  const [step, setStep] = useState<"idle" | "confirm" | "ending" | "failed">("idle");
+
+  async function end() {
+    setStep("ending");
+    try {
+      const res = await api.coach.clients[":clientId"].$delete({ param: { clientId } });
+      // 403: already not this coach's client (ended elsewhere). Either way it's gone.
+      if (!res.ok && res.status !== 403) return setStep("failed");
+      await onEnded();
+      router.replace(CLIENTS_PATH);
+    } catch {
+      setStep("failed");
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <DetailHeader title={name} backHref={CLIENTS_PATH} backLabel={t("back")} />
+        <p className="text-muted-foreground text-base md:pl-0 md:text-sm">{since}</p>
+      </div>
+
+      {step === "failed" && <ErrorNotice>{t("endFailed")}</ErrorNotice>}
+
+      {step === "idle" ? (
+        <Button
+          variant="destructive"
+          className="h-11 w-full md:w-auto md:self-start"
+          onClick={() => setStep("confirm")}
+        >
+          {t("end")}
+        </Button>
+      ) : (
+        <section
+          aria-labelledby="end-coaching"
+          className="bg-surface flex flex-col gap-3 rounded-lg border p-4"
+        >
+          <h3 id="end-coaching" className="font-medium">
+            {t("endConfirm", { name })}
+          </h3>
+          <p className="text-muted-foreground text-base md:text-sm">{t("endExplain")}</p>
+          <div className="flex flex-col gap-3 md:flex-row">
+            <Button
+              variant="destructive"
+              className="h-11 w-full md:w-auto"
+              focusableWhenDisabled
+              disabled={step === "ending"}
+              onClick={() => void end()}
+            >
+              {step === "ending" ? t("ending") : t("endConfirmButton")}
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11 w-full md:w-auto"
+              disabled={step === "ending"}
+              onClick={() => setStep("idle")}
+            >
+              {t("cancel")}
+            </Button>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
