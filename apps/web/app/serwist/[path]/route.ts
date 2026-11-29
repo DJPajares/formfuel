@@ -2,7 +2,7 @@
 import { createSerwistRoute } from "@serwist/turbopack";
 
 const route = createSerwistRoute({
-  swSrc: "src/app/sw.ts",
+  swSrc: "app/sw.ts",
   useNativeEsbuild: true,
 });
 

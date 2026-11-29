@@ -38,7 +38,7 @@
   },
   "overrides": [
     {
-      "files": ["apps/web/src/app/spike/**"],
+      "files": ["apps/web/app/spike/**"],
       "rules": {
         "react/jsx-no-literals": "off"
       }
