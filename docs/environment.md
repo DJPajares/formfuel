@@ -63,7 +63,8 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
 - `WEB_ORIGIN` on `formfuel-api`: Production `https://formfuel-web.vercel.app,https://formfuel-djpajares-projects.vercel.app,https://formfuel-git-main-djpajares-projects.vercel.app`
   (the production domains and the `main` branch alias), Preview
   `https://formfuel-*-djpajares-projects.vercel.app`. The `*` matches one URL label, so any
-  web preview of this team can call the API preview. It could also match a project named
+  preview of this team's `formfuel*` projects can call the API preview (that includes the API's own
+  previews, which is harmless). It could also match a project named
   `formfuel-<x>-djpajares-projects` in another account; that's acceptable because auth is a
   Bearer token (no cookies), and the wildcard is only on Preview.
 - The web project was renamed from `formfuel-web` to `formfuel`. `formfuel.vercel.app` belongs to
@@ -77,8 +78,8 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
 
 ## App and deployment values
 
-| Variable                   | Local value                        | Preview / Production                                                              |
-| -------------------------- | ---------------------------------- | --------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_URL`      | `http://localhost:4000`            | Not set: derived from the related `formfuel-api` deployment (see Vercel above)    |
-| `WEB_ORIGIN`               | `http://localhost:3000`            | The `formfuel` URL; one `*` allowed per entry (comma-separate several)            |
-| `NEXT_PUBLIC_ENABLE_SPIKE` | Empty (dev serves `/spike` anyway) | `1` only on a preview built for the PWA spike (#6, ADR 0002); empty in production |
+| Variable                   | Local value                        | Preview / Production                                                                      |
+| -------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_API_URL`      | `http://localhost:4000`            | Not set: derived from the related `formfuel-api` deployment (see Vercel above)            |
+| `WEB_ORIGIN`               | `http://localhost:3000`            | The web app's URLs (see Vercel above); one `*` allowed per entry (comma-separate several) |
+| `NEXT_PUBLIC_ENABLE_SPIKE` | Empty (dev serves `/spike` anyway) | `1` only on a preview built for the PWA spike (#6, ADR 0002); empty in production         |
