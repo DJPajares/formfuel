@@ -22,3 +22,18 @@ ALTER TABLE "WorkoutSession"
 
 ALTER TABLE "Assignment"
   ADD CONSTRAINT "Assignment_dates" CHECK ("endedAt" IS NULL OR "endedAt" >= "startedAt");
+
+ALTER TABLE "LoggedSet"
+  ADD CONSTRAINT "LoggedSet_prescribed_range" CHECK ("prescribedRepMax" IS NULL OR "prescribedRepMin" IS NULL OR "prescribedRepMax" >= "prescribedRepMin");
+
+ALTER TABLE "Note"
+  ADD CONSTRAINT "Note_subject_position" CHECK (("subject" = 'loggedExercise') = ("subjectPosition" IS NOT NULL));
+
+ALTER TABLE "NutritionTarget"
+  ADD CONSTRAINT "NutritionTarget_values" CHECK ("kcal" >= 0 AND "proteinG" >= 0 AND "carbsG" >= 0 AND "fatG" >= 0);
+
+ALTER TABLE "FoodEntry"
+  ADD CONSTRAINT "FoodEntry_values" CHECK ("kcal" >= 0 AND "proteinG" >= 0 AND "carbsG" >= 0 AND "fatG" >= 0);
+
+ALTER TABLE "FavoriteMeal"
+  ADD CONSTRAINT "FavoriteMeal_values" CHECK ("kcal" >= 0 AND "proteinG" >= 0 AND "carbsG" >= 0 AND "fatG" >= 0);

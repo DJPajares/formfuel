@@ -54,9 +54,9 @@ Hobby plan is for non-commercial use only; move to Pro before FormFuel charges c
 
 **How it's set up** (team `djpajares-projects`, both projects linked to `DJPajares/formfuel`):
 
-- Every push to a PR branch deploys both projects. The PR shows both preview URLs. Keep API builds
-  running on every push (no "Skip unaffected projects" or Ignored Build Step on `formfuel-api`): each web
-  preview points at the API preview of the same branch, which must exist.
+- Every push to a PR branch deploys both projects. The PR shows both preview URLs. "Skip
+  unaffected projects" is off on both, and neither has an Ignored Build Step: each web preview points
+  at the API preview of the same branch, which must exist.
 - `apps/web/vercel.json` lists `formfuel-api` under `relatedProjects`. At build time, `next.config.ts`
   sets `NEXT_PUBLIC_API_URL` to the API deployment of the same branch (production on `main`). So
   don't set `NEXT_PUBLIC_API_URL` in Vercel.
