@@ -12,6 +12,7 @@ ranked by severity, each with file:line and a concrete failure scenario:
 - Security: API authorization on every route touching client data, injection, secrets, PII or
   health-adjacent data in logs or URLs.
 - Cost: new paid provider calls, and loops or fan-out around them.
+- Stack: rules and anti-patterns from `stack-expert` for the libraries the diff touches.
 - Domain: rules from `fitness-coaching-expert` and the PRD §5 invariants the change touches.
   Leave deep UX and privacy review to `ux-review` and `privacy-review`.
 - Rules: hard-coded user-facing text, accessibility, design-system misuse, business rules outside

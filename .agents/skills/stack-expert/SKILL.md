@@ -1,0 +1,171 @@
+---
+name: stack-expert
+description: Use when writing or reviewing code that uses FormFuel's stack (Next.js, React, Tailwind, shadcn/ui, Hono, Zod, Prisma, Supabase, Serwist, Dexie, next-intl, Turborepo, Vercel). Holds version-specific rules and common mistakes for this repo.
+---
+
+# FormFuel tech stack
+
+Stack decision: `docs/decisions/0001-stack.md`. Environment: `docs/environment.md`. Versions are
+whatever `package.json` and `pnpm-lock.yaml` pin. Check the installed major before you trust any
+rule below. When a rule here and the current official docs disagree, the docs win: check them
+(or Context7), then fix this file and add a Lessons line.
+
+## Monorepo (pnpm + Turborepo)
+
+- Add dependencies to the package that imports them (`pnpm --filter <pkg> add`), never to the root,
+  except shared tooling. Internal packages use `workspace:*`.
+- Packages ship TypeScript source (no build step). Their consumers list them in Next's
+  `transpilePackages`.
+- A new script that should run everywhere must also be a task in `turbo.json`, with correct
+  `dependsOn` and `outputs`. Otherwise caching hides stale results.
+- Postinstall scripts are opt-in through `allowBuilds` in `pnpm-workspace.yaml`. Allow only what
+  the build actually needs.
+- Code in `packages/shared` stays pure and framework-free: no React, Hono, Prisma or `process.env`.
+
+## Next.js (App Router, v16)
+
+- Request APIs are async: `await params`, `await searchParams`, `await cookies()`, `await headers()`.
+- Request interception lives in `proxy.ts` (Next 16 renamed it from `middleware.ts`). Keep it
+  light: refresh the session, redirect, and nothing else. Authorization still happens in the API.
+- `cacheComponents` is on. Dynamic data must sit inside `<Suspense>` or be marked `"use cache"`
+  with a `cacheLife`/`cacheTag`. Never cache per-user data under a shared key.
+- Server Components by default. Add `"use client"` only at the leaf that needs state, effects or
+  browser APIs. Never import server-only modules (env secrets, Prisma) into client code.
+- Only `NEXT_PUBLIC_*` variables reach the browser, and they are inlined at build time.
+- Server Actions are public POST endpoints. FormFuel writes product data through `apps/api`, so the
+  web app doesn't use Server Actions for product data.
+- Use `next/link` for navigation, `next/image` for exercise images (with width, height or `fill`
+  plus `sizes`) and `next/font` for the typeface.
+
+## React 19
+
+- Effects aren't for derived state. Compute it during render or with `useMemo`.
+- Lists need stable keys from data ids, never array indexes for reorderable lists (plan builder).
+- Live-mode timers read a stored end timestamp. See `offline-sync`.
+
+## Tailwind CSS 4 and shadcn/ui
+
+- Theme tokens live in CSS (`@theme` in `globals.css`). There's no `tailwind.config.js`. Use token
+  utilities that exist in `globals.css` (`bg-card`, `text-muted-foreground`; brand tokens such as
+  `surface` only once #10 adds them to `@theme`, since Tailwind silently drops unknown utilities), never raw hex colors or arbitrary colors.
+- Mobile-first: base classes are the phone layout; `md:` is tablet and `lg:` is desktop
+  (`docs/brand/README.md`). Use `@container` for components that sit in panes.
+- Add components with `pnpm dlx shadcn@latest add <name>` (in `apps/web`), then theme them. Don't
+  hand-roll a control that shadcn/ui provides. This project's shadcn style uses Base UI primitives.
+- Keep focus rings visible, and keep `motion-safe:`/`motion-reduce:` on any animation.
+
+## Hono API (`apps/api`)
+
+- Routes are defined with `createRoute` from `@hono/zod-openapi` and registered with
+  `app.openapi(...)`. Import `z` from `@hono/zod-openapi` so `.openapi()` metadata works.
+- Chain registrations (`app.openapi(a, h).openapi(b, h)`) or `app.route()` sub-apps, and export the
+  resulting type. An unchained `app.get(...)` on its own line drops out of `AppType`, and the RPC
+  client loses the route without a type error.
+- Read input only through `c.req.valid("json" | "param" | "query")`. Validation failures go through
+  the shared `defaultHook` (422 `validation_error`). Every response status a handler returns must
+  be declared in the route's `responses`.
+- Errors use `errorBody()` from `src/errors.ts`. Unknown errors become a 500 that logs `err.name`
+  only. Never log request bodies, tokens or health-adjacent fields.
+- `src/server.ts` is the Vercel entrypoint and must `export default` the app itself, so `notFound`
+  and `onError` still apply. Don't add a file named `app.ts`, `index.ts` or `main.ts` at `src/`
+  root: Vercel may pick it as the entrypoint.
+- CORS allows only `WEB_ORIGIN`. Auth uses a `Bearer` token, not cookies, so no credentials mode.
+- Each handler stays thin: authorize, validate, call a `packages/shared` rule or Prisma, shape
+  the response.
+
+## Zod 4
+
+- Use top-level string formats (`z.email()`, `z.uuid()`, `z.iso.datetime()`), not the old
+  `z.string().email()` chain.
+- Customize messages with `{ error: ... }`. `message` is deprecated.
+- Use `z.uuid()` for UUIDv7 ids (RFC 9562), not `z.guid()`.
+- Share request and response schemas through `packages/shared` when the web app also validates
+  them (offline queue).
+
+## Prisma (`packages/db`)
+
+- Check the installed major first. Prisma 7+ reads CLI connection settings from `prisma.config.ts`
+  (`datasource.url` = `DIRECT_URL` for migrations) and connects at runtime through a driver adapter
+  (`@prisma/adapter-pg`) with the pooled `DATABASE_URL`. Prisma 6 and earlier use
+  `url`/`directUrl` in `schema.prisma`.
+- Supabase transaction pooler (port 6543): add `pgbouncer=true` on Prisma 6 and 7. Migrations
+  always go through the direct URL (port 5432).
+- One `PrismaClient` per process (a module-level singleton). On serverless, keep the pool small.
+- Never edit an applied migration. Add a new one with `prisma migrate dev --name <name>`, and
+  review the generated SQL for destructive steps before you commit it.
+- Each multi-row write that must be all-or-nothing goes in `$transaction`. Idempotent sync writes
+  use `upsert` keyed by the client UUIDv7.
+- Select only the fields the response needs. Watch for N+1 queries in loops. Use `include` or a
+  single `findMany` with `in`.
+- Store loads as decimal kilograms. Store timestamps as UTC `DateTime`.
+
+## Supabase
+
+- The web app uses Supabase only for auth (`@supabase/ssr` in Next.js, browser and server
+  clients). Product data goes through the API.
+- The API verifies `Authorization: Bearer <access token>` against the project JWKS
+  (`<SUPABASE_URL>/auth/v1/.well-known/jwks.json`, cached), checking `issuer` and
+  `audience: "authenticated"`. On the web server, trust `getClaims()` (or `getUser()`), never the
+  user object from `getSession()`.
+- No service role key anywhere (`docs/environment.md`). RLS stays enabled with no policies on
+  product tables.
+- Storage: the `exercise-images` bucket is public-read. Uploads only through the API or seed.
+
+## Serwist (PWA)
+
+- Next 16 builds with Turbopack, so use `@serwist/turbopack`: the service worker is served from a
+  route handler (`app/serwist/[path]/route.ts` via `createSerwistRoute`) and registered with
+  `SerwistProvider`. Confirm against the Serwist docs before setting it up.
+- The service worker is disabled in development. Test offline with a production build
+  (`docs/development.md`).
+- Precache the app shell and offline fallback. Never cache API writes or authenticated API
+  responses under shared keys. With the webpack plugin (`@serwist/next`) instead, git-ignore the generated `public/sw*` files.
+
+## Dexie (IndexedDB)
+
+- Schema changes add a new `db.version(n + 1).stores(...)` with an `upgrade()` when data moves.
+  Never change an existing version's schema.
+- Index only queried fields. The primary key is the client UUIDv7.
+- In React, read with `useLiveQuery`. Write locally first, then enqueue. See `offline-sync`.
+
+## next-intl
+
+- Every user-facing string comes from `messages/en.json`: `useTranslations` in client components,
+  `getTranslations` in server components. Use ICU plurals for counts ("1 set" / "3 sets").
+- Format numbers, dates and units with the next-intl formatters (`useFormatter`), never string
+  concatenation. Weights use tabular numerals in the UI.
+
+## Vercel
+
+- Two projects: `formfuel-web` (root `apps/web`) and `formfuel-api` (root `apps/api`), region
+  `sin1`. A new env var needs adding to `.env.example`, `docs/environment.md`, and the Post-merge
+  action of the PR.
+- Functions are stateless and may cold-start. No in-memory state that must survive between requests.
+
+## Testing
+
+- Vitest for pure rules (`packages/shared`), API authorization and sync idempotency. Test Hono
+  routes with `app.request()`, no server needed.
+- No E2E tests unless asked.
+
+## References
+
+- Next.js: https://nextjs.org/docs
+- Hono: https://hono.dev/docs · Zod OpenAPI: https://hono.dev/examples/zod-openapi
+- Zod 4: https://zod.dev/v4
+- Prisma: https://www.prisma.io/docs
+- Supabase Auth JWTs: https://supabase.com/docs/guides/auth/jwts
+- Serwist: https://serwist.pages.dev/docs
+- Dexie: https://dexie.org/docs/
+- next-intl: https://next-intl.dev/docs
+- Tailwind CSS: https://tailwindcss.com/docs · shadcn/ui: https://ui.shadcn.com/docs
+
+## Lessons
+
+<!-- One line per mistake that happened on this project, with date and the PR or issue. -->
+
+- 2026-11-29 (#31): a wrapper around the Hono app in `server.ts` dropped `notFound`; export the app itself.
+- 2026-11-29 (#31): `src/app.ts` risked being picked as the Vercel entrypoint; it's now `create-app.ts`.
+- 2026-11-29 (#31): pnpm refused esbuild's postinstall until it was added to `allowBuilds`.
+- 2026-11-29 (#31): `cp .env.example .env` sets empty vars to `""`, so `??` defaults never apply; use `||`.
+- 2026-11-29 (#31): copying an `HTTPException`'s `res` headers into `c.json` overwrote `content-type`.

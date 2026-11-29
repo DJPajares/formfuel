@@ -15,5 +15,6 @@ description: Use when the user gives a GitHub issue number or URL, or says "star
 4. Implement only the Scope. Treat Out of scope as forbidden.
 5. Run focused validation, then `review-change` and the expert reviews for the issue's Expertise
    areas, then the Manual Test via `verify-manually` if the issue has one.
-6. Hand off to `ship-pr`. Then set the issue's Status to `In Review`, set the next unblocked issue
+6. Hand off to `ship-pr`, which runs the `review-pr` review loop until the PR is ready for the
+   owner. Then set the issue's Status to `In Review`, set the next unblocked issue
    to `Todo`, and reply in AGENTS.md's Current/Next format.

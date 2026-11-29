@@ -82,6 +82,7 @@ Load the matching expertise skill before building or reviewing work in its area.
 | `ux`      | Mobile in-gym and coach UX      | `ux-mobile-gym`           | `ux-review`      | New or changed screens and flows                                       |
 | `offline` | Offline-first PWA and sync      | `offline-sync`            | —                | Service worker, IndexedDB, sync, anything in live mode or food logging |
 | `privacy` | Data privacy and access control | `data-privacy`            | `privacy-review` | Auth, API authorization, personal or health-adjacent data, logging     |
+| `stack`   | The tech stack and its versions | `stack-expert`            | —                | Any code change (always, no tag needed)                                |
 
 When a mistake in an area repeats, add one line to that skill's Lessons section.
 
@@ -110,14 +111,16 @@ For each tracker-backed task:
 9. Verify the Manual Test with the `verify-manually` skill when the issue has one.
 10. Commit and push after re-running the branch checks.
 11. Open a PR whose description contains `Fixes #<issue-number>`.
-12. Confirm the PR shows in the issue's Development section.
+12. Confirm the PR shows in the issue's Development section. Run the review loop in the
+    `review-pr` skill until the reviewer approves, CI is green and every PR comment is fixed or answered.
+    The owner only has to approve and merge.
 13. Set the issue's Status to `In Review`.
 14. Find the next unblocked task and set its Status to `Todo`.
 15. Stop for human review.
 
 For chat-originated tasks with no issue, skip every tracker step, including suggesting or
 advancing a next issue. Still check the branch, implement only the requested scope, validate,
-self-review, and open a PR for code changes.
+self-review, open a PR for code changes, and run the `review-pr` review loop on it.
 
 ## Task Structure
 
