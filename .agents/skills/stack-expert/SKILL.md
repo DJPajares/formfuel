@@ -146,6 +146,9 @@ rule below. When a rule here and the current official docs disagree, the docs wi
   `sin1`. A new env var needs adding to `.env.example`, `docs/environment.md`, and the Post-merge
   action of the PR.
 - Functions are stateless and may cold-start. No in-memory state that must survive between requests.
+- The web app finds the API through `relatedProjects` (`@vercel/related-projects` in
+  `next.config.ts`), never a hard-coded preview URL. API CORS takes `WEB_ORIGIN` entries with one
+  `*`; keep the pattern scoped to this team's `formfuel-web-*-djpajares-projects.vercel.app`.
 
 ## Testing
 
