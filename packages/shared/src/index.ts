@@ -6,3 +6,4 @@ export * from "./invites";
 export * from "./plans";
 export * from "./nutrition";
 export * from "./rotation";
+export * from "./supersets";

@@ -7,7 +7,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { requireActiveCoachOf, requireClientAccess, requireCoach } from "./auth/access";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
-import { inviteExpiresAt, isInviteOpen } from "@formfuel/shared";
+import { inviteExpiresAt, isInviteOpen, normalizeSupersetGroups } from "@formfuel/shared";
 import { hashInviteToken, newInviteToken } from "./invite-token";
 import { assignmentOverview } from "./assignment-overview";
 import { assignPlanRoute, getAssignmentRoute } from "./routes/assignments";
@@ -27,6 +27,7 @@ import {
   setNutritionTargetsRoute,
 } from "./routes/nutrition";
 import {
+  copyPlanRoute,
   createPlanRoute,
   deletePlanRoute,
   getPlanRoute,
@@ -262,7 +263,15 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const user = c.get("user");
       requireCoach(user);
       const { id } = c.req.valid("param");
-      const result = await auth.store.savePlan(user.id, id, c.req.valid("json"));
+      const input = c.req.valid("json");
+      // Supersets are runs of adjacent exercises; renumber so stray numbers can't join far ones.
+      const days = input.days.map((day) => ({
+        ...day,
+        exercises: normalizeSupersetGroups(
+          day.exercises.map((ex) => ({ ...ex, supersetGroup: ex.supersetGroup ?? null })),
+        ),
+      }));
+      const result = await auth.store.savePlan(user.id, id, { ...input, days });
       if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
       if (result.kind === "invalidExercise") {
         return c.json(errorBody("validation_error", "One or more exercises are not valid."), 422);
@@ -276,6 +285,14 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const deleted = await auth.store.deletePlan(user.id, id);
       if (!deleted) return c.json(errorBody("not_found", "Plan not found."), 404);
       return c.body(null, 204);
+    })
+    .openapi(copyPlanRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const { id } = c.req.valid("param");
+      const copy = await auth.store.copyPlan(user.id, id, c.req.valid("json"));
+      if (!copy) return c.json(errorBody("not_found", "Plan not found."), 404);
+      return c.json(copy, 201);
     })
     .openapi(listClientsRoute, async (c) => {
       const user = c.get("user");

@@ -24,6 +24,13 @@ interface ExerciseCardProps {
   index: number;
   total: number;
   unit: LoadUnit;
+  /**
+   * Where this exercise's rest applies: after each set, after each superset round (the last
+   * exercise of a superset), or not at all (any earlier exercise of a superset).
+   */
+  restMode: "set" | "round" | "none";
+  /** Position in its superset ("A1", "A2"), or null when not in one. */
+  supersetTag: string | null;
   onChange: (next: PlanExerciseDraft) => void;
   onMove: (fromIndex: number, toIndex: number) => void;
   onRemove: () => void;
@@ -39,6 +46,8 @@ export function ExerciseCard({
   index,
   total,
   unit,
+  restMode,
+  supersetTag,
   onChange,
   onMove,
   onRemove,
@@ -102,7 +111,14 @@ export function ExerciseCard({
               <GripVertical className="size-4" />
             </span>
             <div className="flex min-w-0 flex-col gap-1">
-              <h3 className="text-base font-semibold">{item.exercise.name}</h3>
+              <h3 className="flex items-baseline gap-2 text-base font-semibold">
+                {supersetTag && (
+                  <span className="text-primary text-sm font-semibold tabular-nums">
+                    {supersetTag}
+                  </span>
+                )}
+                {item.exercise.name}
+              </h3>
               <div className="flex flex-wrap items-center gap-1.5">
                 {item.exercise.primaryMuscles.map((muscle) => (
                   <span
@@ -156,23 +172,29 @@ export function ExerciseCard({
         </div>
 
         <div className="grid gap-4 @[30rem]:grid-cols-[9rem_1fr]">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={restId}>{t("restSecondsLabel")}</Label>
-            <Input
-              id={restId}
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={3600}
-              step={15}
-              className="h-11 text-base tabular-nums lg:h-9 lg:text-sm"
-              value={item.restSeconds}
-              onChange={(event) => {
-                const val = Number.parseInt(event.target.value, 10);
-                onChange({ ...item, restSeconds: Number.isNaN(val) ? 0 : Math.max(0, val) });
-              }}
-            />
-          </div>
+          {restMode === "none" ? (
+            <p className="text-muted-foreground text-sm">{t("restSkipped")}</p>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={restId}>
+                {restMode === "round" ? t("restRoundLabel") : t("restSecondsLabel")}
+              </Label>
+              <Input
+                id={restId}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={3600}
+                step={15}
+                className="h-11 text-base tabular-nums lg:h-9 lg:text-sm"
+                value={item.restSeconds}
+                onChange={(event) => {
+                  const val = Number.parseInt(event.target.value, 10);
+                  onChange({ ...item, restSeconds: Number.isNaN(val) ? 0 : Math.max(0, val) });
+                }}
+              />
+            </div>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <p className="text-sm leading-none font-medium">{t("cuesLabel")}</p>

@@ -1,4 +1,10 @@
-import { DEFAULT_REST_SECONDS, normalizeRepRange, type SetType, uuidv7 } from "@formfuel/shared";
+import {
+  DEFAULT_REST_SECONDS,
+  normalizeRepRange,
+  normalizeSupersetGroups,
+  type SetType,
+  uuidv7,
+} from "@formfuel/shared";
 
 export interface ExerciseOption {
   id: string;
@@ -22,6 +28,8 @@ export interface PlanSetDraft {
 export interface PlanExerciseDraft {
   id: string;
   exerciseId: string;
+  /** Adjacent exercises with the same number form a superset (PRD §6). */
+  supersetGroup: number | null;
   restSeconds: number;
   cues: string[];
   exercise: ExerciseOption;
@@ -52,6 +60,7 @@ export interface PlanSummary {
   title: string;
   description: string | null;
   weeklyTarget: number | null;
+  isTemplate: boolean;
   dayCount: number;
   updatedAt: string;
 }
@@ -61,6 +70,7 @@ export interface ApiPlanDetail {
   title: string;
   description: string | null;
   weeklyTarget: number | null;
+  isTemplate: boolean;
   updatedAt: string;
   days: {
     id: string;
@@ -71,6 +81,7 @@ export interface ApiPlanDetail {
       id: string;
       position: number;
       exerciseId: string;
+      supersetGroup: number | null;
       restSeconds: number;
       cues: string[];
       exercise: ExerciseOption;
@@ -102,6 +113,7 @@ export function toPlanDraft(plan: ApiPlanDetail): PlanDraft {
       exercises: day.exercises.map((ex) => ({
         id: ex.id,
         exerciseId: ex.exerciseId,
+        supersetGroup: ex.supersetGroup,
         restSeconds: ex.restSeconds,
         cues: [...ex.cues],
         exercise: ex.exercise,
@@ -127,8 +139,9 @@ export function toSavePayload(draft: PlanDraft) {
       ...(day.serverId ? { id: day.serverId } : {}),
       title: day.title.trim(),
       description: day.description.trim() || null,
-      exercises: day.exercises.map((ex) => ({
+      exercises: normalizeSupersetGroups(day.exercises).map((ex) => ({
         exerciseId: ex.exerciseId,
+        supersetGroup: ex.supersetGroup,
         restSeconds: Math.max(0, Math.min(3600, Math.trunc(ex.restSeconds || 0))),
         cues: ex.cues.map((c) => c.trim()).filter(Boolean),
         sets: ex.sets.map((s) => {
@@ -159,6 +172,7 @@ export function createExerciseDraft(exercise: ExerciseOption): PlanExerciseDraft
   return {
     id: uuidv7(),
     exerciseId: exercise.id,
+    supersetGroup: null,
     restSeconds: DEFAULT_REST_SECONDS,
     cues: [...exercise.defaultCues],
     exercise,
@@ -204,7 +218,15 @@ export function readLocalDraft(planId: string): PlanDraft | null {
     ) {
       return null;
     }
-    return parsed as PlanDraft;
+    const draft = parsed as PlanDraft;
+    // Drafts saved on this device before supersets existed have no group.
+    return {
+      ...draft,
+      days: draft.days.map((day) => ({
+        ...day,
+        exercises: day.exercises.map((ex) => ({ ...ex, supersetGroup: ex.supersetGroup ?? null })),
+      })),
+    };
   } catch {
     return null;
   }

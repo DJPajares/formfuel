@@ -1,10 +1,15 @@
 "use client";
 
 import {
+  isLinkedToNext,
   type LoadUnit,
   MAX_WEEKLY_TARGET,
   MIN_WEEKLY_TARGET,
+  moveExerciseTo,
   moveItem,
+  normalizeSupersetGroups,
+  setSupersetLink,
+  stepExercise,
   uuidv7,
 } from "@formfuel/shared";
 import {
@@ -12,14 +17,20 @@ import {
   ArrowLeft,
   ArrowUp,
   Copy,
+  CopyPlus,
   GripVertical,
+  LayoutTemplate,
+  Link2,
   Plus,
   RefreshCw,
   Trash2,
+  Unlink2,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
 import { ExerciseCard } from "@/components/plan-builder/exercise-card";
 import { ExercisePicker } from "@/components/plan-builder/exercise-picker";
@@ -54,6 +65,38 @@ import {
 import { cn } from "@/lib/utils";
 
 type SaveState = "saved" | "saving" | "needsTitle" | "error";
+type CopyState =
+  | { kind: "idle" }
+  | { kind: "copying" }
+  | { kind: "failed" }
+  | { kind: "needsTitle" }
+  | { kind: "savedTemplate"; templateId: string };
+
+/**
+ * For each exercise in a superset: its superset letter, its tag within it (A1, A2...) and whether
+ * it starts the superset. Null for an exercise that is not in a superset.
+ */
+function supersetSlotsOf(exercises: readonly PlanExerciseDraft[]) {
+  let ordinal = -1;
+  let position = 0;
+  return exercises.map((item, index) => {
+    if (item.supersetGroup === null) return null;
+    const first = exercises[index - 1]?.supersetGroup !== item.supersetGroup;
+    if (first) {
+      ordinal++;
+      position = 0;
+    }
+    position++;
+    const letter = supersetLetter(ordinal);
+    return { first, letter, tag: `${letter}${position}` };
+  });
+}
+
+/** Superset A, B, C... in day order, so coaches and clients can refer to them. */
+function supersetLetter(ordinal: number): string {
+  const letter = String.fromCharCode(65 + (ordinal % 26));
+  return ordinal < 26 ? letter : `${letter}${Math.floor(ordinal / 26) + 1}`;
+}
 
 const MAX_DAYS = 14;
 const MAX_EXERCISES = 40;
@@ -122,6 +165,7 @@ function MobileSetsSheet({
 /** Responsive coach plan builder with serialized autosave, keyboard + drag reorder, and phone sets sheet. */
 export function PlanBuilder({ planId }: { planId: string }) {
   const t = useTranslations("PlanBuilder");
+  const router = useRouter();
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
 
@@ -129,9 +173,13 @@ export function PlanBuilder({ planId }: { planId: string }) {
     "loading",
   );
   const [draft, setDraft] = useState<PlanDraft | null>(null);
+  const [isTemplate, setIsTemplate] = useState(false);
+  const [copyState, setCopyState] = useState<CopyState>({ kind: "idle" });
   const [exercises, setExercises] = useState<ExerciseOption[]>([]);
   const [activeDayId, setActiveDayId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
+  /** Polite screen-reader message for changes that aren't visible where focus is. */
+  const [announcement, setAnnouncement] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [mobileSetsExerciseId, setMobileSetsExerciseId] = useState<string | null>(null);
   const [mobileSetsOpen, setMobileSetsOpen] = useState(false);
@@ -148,6 +196,8 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const draftRef = useRef<PlanDraft | null>(null);
   const dayServerIds = useRef<Map<string, string>>(new Map());
   const dirtySeq = useRef(0);
+  /** The latest edit the server has confirmed. */
+  const savedSeq = useRef(0);
   const inFlight = useRef(false);
   const saveRequested = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -212,6 +262,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
             }
 
             if (seq === dirtySeq.current) {
+              savedSeq.current = seq;
               clearLocalDraft(planId);
               setSaveState("saved");
             }
@@ -246,6 +297,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
         const exData = (await exRes.json()) as { exercises: ExerciseOption[] };
         if (!active) return;
         setExercises(exData.exercises);
+        setIsTemplate(serverPlan.isTemplate);
 
         const local = readLocalDraft(planId);
         const useLocal = local !== null && local.updatedAt >= serverPlan.updatedAt;
@@ -264,6 +316,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
           ++dirtySeq.current;
           void flushSave();
         } else {
+          savedSeq.current = dirtySeq.current;
           setSaveState("saved");
         }
       })
@@ -280,10 +333,52 @@ export function PlanBuilder({ planId }: { planId: string }) {
     setLoadState("loading");
   }
 
+  /** Saves pending edits now. True once the server has every edit. */
+  async function saveNow(): Promise<boolean> {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    for (let attempt = 0; attempt < 50; attempt++) {
+      await flushSave();
+      if (!inFlight.current) break;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    return savedSeq.current === dirtySeq.current;
+  }
+
+  /** Save as template, or create a plan from this template (PRD §6.1). The copy is independent. */
+  async function copyPlan(asTemplate: boolean) {
+    setCopyState({ kind: "copying" });
+    try {
+      if (!(await saveNow())) {
+        const current = draftRef.current;
+        const missingPlanTitle = current?.title.trim().length === 0;
+        const missingDayTitle = current?.days.some((d) => d.title.trim().length === 0) ?? false;
+        if (missingPlanTitle) document.getElementById("plan-title")?.focus();
+        return setCopyState({
+          kind: missingPlanTitle || missingDayTitle ? "needsTitle" : "failed",
+        });
+      }
+      const res = await api.plans[":id"].copy.$post({
+        param: { id: planId },
+        json: { asTemplate },
+      });
+      if (!res.ok) return setCopyState({ kind: "failed" });
+      const copy = (await res.json()) as { id: string };
+      if (asTemplate) return setCopyState({ kind: "savedTemplate", templateId: copy.id });
+      router.push(`/coach/plans/${copy.id}`);
+    } catch {
+      setCopyState({ kind: "failed" });
+    }
+  }
+
   function mutateDraft(updater: (prev: PlanDraft) => PlanDraft) {
     const prev = draftRef.current;
     if (!prev) return;
     const next = updater(prev);
+    // A copy result describes the plan as it was; it goes stale once the plan changes.
+    setCopyState((state) => (state.kind === "copying" ? state : { kind: "idle" }));
     draftRef.current = next;
     setDraft(next);
     writeLocalDraft(planId, next);
@@ -387,21 +482,54 @@ export function PlanBuilder({ planId }: { planId: string }) {
     }));
   }
 
-  function moveExercise(fromIndex: number, toIndex: number) {
+  /** Move buttons: one step, never splitting a superset (see `stepExercise`). */
+  function stepActiveExercise(index: number, direction: -1 | 1) {
+    const item = activeDay?.exercises[index];
+    let next: PlanExerciseDraft[] = [];
+    // Compute from the latest day, so two quick presses both apply.
+    updateActiveDay((day) => {
+      next = stepExercise(day.exercises, index, direction);
+      return { ...day, exercises: next };
+    });
+    if (!item) return;
+    const position = next.findIndex((ex) => ex.id === item.id);
+    const name = item.exercise.name;
+    setAnnouncement(
+      position === index
+        ? t("announceLeftSuperset", { name })
+        : t("announceMoved", { name, position: position + 1 }),
+    );
+  }
+
+  /** Drag and drop: joins a superset when dropped inside one (see `moveExerciseTo`). */
+  function dropExercise(fromIndex: number, toIndex: number) {
     updateActiveDay((day) => ({
       ...day,
-      exercises: moveItem(day.exercises, fromIndex, toIndex),
+      exercises: moveExerciseTo(day.exercises, fromIndex, toIndex),
     }));
+  }
+
+  function linkExercise(index: number, linked: boolean) {
+    const name = activeDay?.exercises[index]?.exercise.name ?? "";
+    const next = activeDay?.exercises[index + 1]?.exercise.name ?? "";
+    updateActiveDay((day) => ({
+      ...day,
+      exercises: setSupersetLink(day.exercises, index, linked),
+    }));
+    setAnnouncement(
+      linked ? t("announceLinked", { name, next }) : t("announceUnlinked", { name, next }),
+    );
   }
 
   function removeExercise(exerciseId: string) {
     updateActiveDay((day) => ({
       ...day,
-      exercises: day.exercises.filter((ex) => ex.id !== exerciseId),
+      exercises: normalizeSupersetGroups(day.exercises.filter((ex) => ex.id !== exerciseId)),
     }));
     if (mobileSetsExerciseId === exerciseId) setMobileSetsOpen(false);
   }
 
+  const supersetSlots = activeDay ? supersetSlotsOf(activeDay.exercises) : [];
   const planTitleMissing = draft.title.trim().length === 0;
   const activeDayTitleMissing = activeDay !== null && activeDay.title.trim().length === 0;
 
@@ -417,7 +545,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
           {t("backToPlans")}
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <output
             className={cn(
               "text-sm",
@@ -448,7 +576,62 @@ export function PlanBuilder({ planId }: { planId: string }) {
               {t("retrySave")}
             </Button>
           )}
+          <Button
+            type="button"
+            variant={isTemplate ? "default" : "outline"}
+            className="h-11 gap-1.5 lg:h-9"
+            focusableWhenDisabled
+            disabled={copyState.kind === "copying"}
+            onClick={() => void copyPlan(!isTemplate)}
+          >
+            {isTemplate ? (
+              <CopyPlus className="size-4" aria-hidden="true" />
+            ) : (
+              <LayoutTemplate className="size-4" aria-hidden="true" />
+            )}
+            {copyState.kind === "copying"
+              ? isTemplate
+                ? t("creatingFromTemplate")
+                : t("savingAsTemplate")
+              : isTemplate
+                ? t("createFromTemplate")
+                : t("saveAsTemplate")}
+          </Button>
         </div>
+      </div>
+
+      {/* Template status and copy result */}
+      <div>
+        {(isTemplate || copyState.kind !== "idle") && copyState.kind !== "copying" && (
+          <div className="bg-card flex flex-col gap-1.5 rounded-xl border p-4 md:flex-row md:flex-wrap md:items-center md:gap-3">
+            {isTemplate && (
+              <span className="border-primary/40 bg-primary/10 text-primary inline-flex items-center gap-1.5 self-start rounded-md border px-2 py-0.5 text-sm font-medium md:self-auto">
+                <LayoutTemplate className="size-4" aria-hidden="true" />
+                {t("templateBadge")}
+              </span>
+            )}
+            {copyState.kind === "failed" || copyState.kind === "needsTitle" ? (
+              <ErrorNotice>
+                {copyState.kind === "failed" ? t("copyFailed") : t("copyNeedsTitle")}
+              </ErrorNotice>
+            ) : (
+              <output className="text-muted-foreground text-sm">
+                {copyState.kind === "savedTemplate" ? t("savedAsTemplate") : t("templateHint")}
+              </output>
+            )}
+            {copyState.kind === "savedTemplate" && (
+              <Link
+                href={`/coach/plans/${copyState.templateId}`}
+                className={buttonVariants({
+                  variant: "outline",
+                  className: "h-11 self-start md:self-auto lg:h-9",
+                })}
+              >
+                {t("openTemplate")}
+              </Link>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Plan metadata */}
@@ -705,38 +888,92 @@ export function PlanBuilder({ planId }: { planId: string }) {
                   </Button>
                 </div>
               ) : (
-                <div className="flex flex-col gap-3">
-                  {activeDay.exercises.map((item, idx) => (
-                    <ExerciseCard
-                      key={item.id}
-                      item={item}
-                      index={idx}
-                      total={activeDay.exercises.length}
-                      unit={unit}
-                      onChange={(next) => updateExercise(item.id, next)}
-                      onMove={moveExercise}
-                      onRemove={() => removeExercise(item.id)}
-                      onOpenMobileSets={() => {
-                        setMobileSetsExerciseId(item.id);
-                        setMobileSetsOpen(true);
-                      }}
-                      onDragStart={(from) => {
-                        dragExerciseIndex.current = from;
-                      }}
-                      onDragEnd={() => {
-                        dragExerciseIndex.current = null;
-                      }}
-                      onDropOn={(to) => {
-                        if (
-                          dragExerciseIndex.current !== null &&
-                          dragExerciseIndex.current !== to
-                        ) {
-                          moveExercise(dragExerciseIndex.current, to);
-                        }
-                        dragExerciseIndex.current = null;
-                      }}
-                    />
-                  ))}
+                <div className="flex flex-col">
+                  {activeDay.exercises.map((item, idx) => {
+                    const exercisesInDay = activeDay.exercises;
+                    const next = exercisesInDay[idx + 1];
+                    const linked = isLinkedToNext(exercisesInDay, idx);
+                    const slot = supersetSlots[idx] ?? null;
+                    // One flat list keyed by exercise, so reordering and linking keep focus.
+                    return (
+                      <div
+                        key={item.id}
+                        className={cn(
+                          "flex flex-col gap-2",
+                          slot && "border-primary border-l-4 pl-2 md:pl-3",
+                          slot?.first && "rounded-tl-xl",
+                          slot && !linked && "rounded-bl-xl",
+                          // Members of one superset touch, so the border reads as one bracket.
+                          linked ? "pb-3" : "mb-3",
+                        )}
+                      >
+                        {slot?.first && (
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1">
+                            <p className="text-primary text-sm font-semibold">
+                              {t("supersetLabel", { letter: slot.letter })}
+                            </p>
+                            <p className="text-muted-foreground text-sm">{t("supersetHint")}</p>
+                          </div>
+                        )}
+                        <ExerciseCard
+                          item={item}
+                          supersetTag={slot?.tag ?? null}
+                          index={idx}
+                          total={exercisesInDay.length}
+                          unit={unit}
+                          restMode={slot === null ? "set" : linked ? "none" : "round"}
+                          onChange={(nextItem) => updateExercise(item.id, nextItem)}
+                          onMove={(from, to) => stepActiveExercise(from, to > from ? 1 : -1)}
+                          onRemove={() => removeExercise(item.id)}
+                          onOpenMobileSets={() => {
+                            setMobileSetsExerciseId(item.id);
+                            setMobileSetsOpen(true);
+                          }}
+                          onDragStart={(from) => {
+                            dragExerciseIndex.current = from;
+                          }}
+                          onDragEnd={() => {
+                            dragExerciseIndex.current = null;
+                          }}
+                          onDropOn={(to) => {
+                            if (
+                              dragExerciseIndex.current !== null &&
+                              dragExerciseIndex.current !== to
+                            ) {
+                              dropExercise(dragExerciseIndex.current, to);
+                            }
+                            dragExerciseIndex.current = null;
+                          }}
+                        />
+                        {next && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="text-muted-foreground h-11 gap-1.5 self-center lg:h-9"
+                            aria-label={
+                              linked
+                                ? t("unlinkSupersetLabel", {
+                                    name: item.exercise.name,
+                                    next: next.exercise.name,
+                                  })
+                                : t("linkSupersetLabel", {
+                                    name: item.exercise.name,
+                                    next: next.exercise.name,
+                                  })
+                            }
+                            onClick={() => linkExercise(idx, !linked)}
+                          >
+                            {linked ? (
+                              <Unlink2 className="size-4" aria-hidden="true" />
+                            ) : (
+                              <Link2 className="size-4" aria-hidden="true" />
+                            )}
+                            {linked ? t("unlinkSuperset") : t("linkSuperset")}
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
                   <div>
                     <Button
                       type="button"
@@ -757,6 +994,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
                   {t("editingDayStatus", { title: activeDay.title })}
                 </p>
               )}
+              <p className="sr-only" aria-live="polite">
+                {announcement}
+              </p>
             </>
           )}
         </section>

@@ -98,6 +98,23 @@ export function memoryStore(
     rest;
 
   const invites: StoredInvite[] = [];
+
+  /** A deep copy with new ids throughout, like the Prisma store (PRD §5). */
+  function copyStored(ownerId: string, source: StoredPlan, isTemplate: boolean): PlanDetailRecord {
+    const detail = structuredClone(source.detail);
+    detail.id = uuidv7();
+    detail.isTemplate = isTemplate;
+    detail.updatedAt = new Date().toISOString();
+    for (const day of detail.days) {
+      day.id = uuidv7();
+      for (const pe of day.exercises) {
+        pe.id = uuidv7();
+        for (const set of pe.sets) set.id = uuidv7();
+      }
+    }
+    plans.set(detail.id, { ownerId, isTemplate, detail });
+    return structuredClone(detail);
+  }
   const active = (coachId: string | undefined, clientId: string) =>
     links.find(
       (l) =>
@@ -200,21 +217,22 @@ export function memoryStore(
     },
     async listPlans(coachId) {
       return [...plans.values()]
-        .filter((p) => p.ownerId === coachId && !p.isTemplate)
+        .filter((p) => p.ownerId === coachId)
         .toSorted((a, b) => b.detail.updatedAt.localeCompare(a.detail.updatedAt))
-        .map(({ detail }) => ({
+        .map(({ detail, isTemplate }) => ({
           id: detail.id,
           title: detail.title,
           description: detail.description,
           weeklyTarget: detail.weeklyTarget,
+          isTemplate: isTemplate ?? false,
           dayCount: detail.days.length,
           updatedAt: detail.updatedAt,
         }));
     },
     async getPlan(coachId, planId) {
       const entry = plans.get(planId);
-      if (!entry || entry.ownerId !== coachId || entry.isTemplate) return null;
-      return structuredClone(entry.detail);
+      if (!entry || entry.ownerId !== coachId) return null;
+      return structuredClone({ ...entry.detail, isTemplate: entry.isTemplate ?? false });
     },
     async createPlan(coachId, input) {
       const detail: PlanDetailRecord = {
@@ -222,6 +240,7 @@ export function memoryStore(
         title: input.title.trim(),
         description: input.description?.trim() || null,
         weeklyTarget: input.weeklyTarget ?? null,
+        isTemplate: false,
         days: [],
         updatedAt: new Date().toISOString(),
       };
@@ -248,6 +267,7 @@ export function memoryStore(
         title: input.title.trim(),
         description: input.description?.trim() || null,
         weeklyTarget: input.weeklyTarget,
+        isTemplate: entry.isTemplate ?? false,
         updatedAt: new Date().toISOString(),
         days: input.days.map((day, dayIndex) => {
           const reuseId = day.id && existingDayIds.has(day.id) && !usedDayIds.has(day.id);
@@ -262,6 +282,7 @@ export function memoryStore(
               id: uuidv7(),
               position: exIndex,
               exerciseId: ex.exerciseId,
+              supersetGroup: ex.supersetGroup ?? null,
               restSeconds: ex.restSeconds,
               cues: ex.cues,
               exercise: toPublicExercise(exercises.get(ex.exerciseId)!),
@@ -278,8 +299,13 @@ export function memoryStore(
           };
         }),
       };
-      plans.set(planId, { ownerId: coachId, detail });
+      plans.set(planId, { ownerId: coachId, isTemplate: entry.isTemplate ?? false, detail });
       return { kind: "saved", plan: structuredClone(detail) };
+    },
+    async copyPlan(coachId, planId, { asTemplate }) {
+      const source = plans.get(planId);
+      if (!source || source.ownerId !== coachId) return null;
+      return copyStored(coachId, source, asTemplate);
     },
     async deletePlan(coachId, planId) {
       const entry = plans.get(planId);
@@ -298,11 +324,7 @@ export function memoryStore(
       }
       let assignedPlanId = planId;
       if (source.isTemplate) {
-        const detail = structuredClone(source.detail);
-        detail.id = uuidv7();
-        for (const day of detail.days) day.id = uuidv7();
-        plans.set(detail.id, { ownerId: coachId, detail });
-        assignedPlanId = detail.id;
+        assignedPlanId = copyStored(coachId, source, false).id;
       }
       if (current) current.endedAt = now;
       const created = {
@@ -336,7 +358,7 @@ export function memoryStore(
           muscleTagsOverride: [],
           exercises: day.exercises.map((pe) => ({
             restSeconds: pe.restSeconds,
-            supersetGroup: null,
+            supersetGroup: pe.supersetGroup,
             primaryMuscles: pe.exercise.primaryMuscles,
             sets: pe.sets.map((s) => ({ setType: s.setType })),
           })),

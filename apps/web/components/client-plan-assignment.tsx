@@ -11,7 +11,9 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -20,6 +22,7 @@ import { api } from "@/lib/api";
 interface PlanOption {
   id: string;
   title: string;
+  isTemplate: boolean;
 }
 
 interface Overview {
@@ -90,6 +93,15 @@ export function ClientPlanAssignment({ clientId }: { clientId: string }) {
   const selected = choice ?? (ownsCurrent ? assignment?.planId : null) ?? null;
   const unchanged = selected === null || selected === assignment?.planId;
   const items = plans.map((plan) => ({ value: plan.id, label: plan.title }));
+  const groups = [
+    { key: "plans", label: t("plansGroup"), plans: plans.filter((plan) => !plan.isTemplate) },
+    {
+      key: "templates",
+      label: t("templatesGroup"),
+      plans: plans.filter((plan) => plan.isTemplate),
+    },
+  ].filter((group) => group.plans.length > 0);
+  const selectedIsTemplate = plans.some((plan) => plan.id === selected && plan.isTemplate);
 
   async function assign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -177,13 +189,21 @@ export function ClientPlanAssignment({ clientId }: { clientId: string }) {
                 <SelectValue placeholder={t("planPlaceholder")} />
               </SelectTrigger>
               <SelectContent>
-                {items.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
+                {groups.map((group) => (
+                  <SelectGroup key={group.key}>
+                    <SelectLabel>{group.label}</SelectLabel>
+                    {group.plans.map((plan) => (
+                      <SelectItem key={plan.id} value={plan.id}>
+                        {plan.title}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
                 ))}
               </SelectContent>
             </Select>
+            {selectedIsTemplate && !unchanged && (
+              <p className="text-muted-foreground text-sm">{t("templateCopyHint")}</p>
+            )}
             {assignment && <p className="text-muted-foreground text-sm">{t("replaceHint")}</p>}
           </div>
           {saveState === "failed" && <ErrorNotice>{t("assignFailed")}</ErrorNotice>}

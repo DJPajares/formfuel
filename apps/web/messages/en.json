@@ -218,7 +218,10 @@
     "noPlans": "You don't have any plans yet. Build one first.",
     "goToPlans": "Go to plans",
     "loadFailedTitle": "Couldn't load their plan",
-    "loadFailedBody": "Check your connection and try again."
+    "loadFailedBody": "Check your connection and try again.",
+    "plansGroup": "Plans",
+    "templatesGroup": "Templates",
+    "templateCopyHint": "They get their own copy of this template, so you can tailor it for them."
   },
   "CoachNutrition": {
     "heading": "Nutrition targets",
@@ -258,7 +261,17 @@
     "deletePlan": "Delete {title}",
     "confirmDelete": "Delete",
     "deleting": "Deleting…",
-    "cancelDelete": "Cancel"
+    "cancelDelete": "Cancel",
+    "startFromTemplate": "Start from a template",
+    "plansHeading": "Your plans",
+    "templatesHeading": "Templates",
+    "templatesEmpty": "No templates yet. Open a plan and choose Save as template to reuse it.",
+    "templateBadge": "Template",
+    "useTemplate": "Use template",
+    "useTemplateLabel": "Use template {title}",
+    "usingTemplate": "Creating plan…",
+    "deleteTemplate": "Delete template {title}",
+    "emptyBodyWithTemplates": "Build a training plan with days, exercises, sets and form cues, or start from one of your templates."
   },
   "PlanBuilder": {
     "pageTitle": "Plan builder",
@@ -347,7 +360,29 @@
     "pickerSearchPlaceholder": "Search by name, muscle, or equipment",
     "pickerEmpty": "No exercises match your search.",
     "exerciseMeta": "{muscles} · {equipment}",
-    "closePicker": "Close exercise picker"
+    "closePicker": "Close exercise picker",
+    "templateBadge": "Template",
+    "templateHint": "Editing this template never changes plans already made from it.",
+    "saveAsTemplate": "Save as template",
+    "savingAsTemplate": "Saving template…",
+    "savedAsTemplate": "Saved as a template.",
+    "openTemplate": "Open template",
+    "createFromTemplate": "Create plan from template",
+    "creatingFromTemplate": "Creating plan…",
+    "copyFailed": "We couldn't copy this. Check that your changes are saved and try again.",
+    "supersetLabel": "Superset {letter}",
+    "supersetHint": "Done back to back. Rest after each round.",
+    "linkSuperset": "Superset with next",
+    "linkSupersetLabel": "Superset with next: {name} and {next}",
+    "unlinkSuperset": "Unlink",
+    "unlinkSupersetLabel": "Unlink: {name} and {next}",
+    "restRoundLabel": "Rest after round (seconds)",
+    "restSkipped": "No rest: go straight to the next exercise.",
+    "copyNeedsTitle": "Add a plan title and day titles before copying.",
+    "announceLeftSuperset": "{name} left the superset.",
+    "announceLinked": "{name} and {next} are now a superset.",
+    "announceUnlinked": "{name} and {next} are no longer a superset.",
+    "announceMoved": "{name} moved to position {position}."
   },
   "Exercises": {
     "title": "Exercises",
