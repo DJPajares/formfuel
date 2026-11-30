@@ -35,10 +35,13 @@ export function ExerciseDemo({
   name,
   videoUrl,
   className,
+  buttonClassName,
 }: {
   name: string;
   videoUrl: string | null;
   className?: string;
+  /** Live mode makes the button a 48 px target on every layout. */
+  buttonClassName?: string;
 }) {
   const t = useTranslations("ExerciseDemo");
   const [open, setOpen] = useState(false);
@@ -54,7 +57,7 @@ export function ExerciseDemo({
       <Button
         type="button"
         variant="outline"
-        className="h-11 gap-2 self-start lg:h-9"
+        className={cn("h-11 gap-2 self-start lg:h-9", buttonClassName)}
         aria-expanded={open}
         aria-controls={playerId}
         onClick={() => setOpen(!open)}

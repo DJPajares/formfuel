@@ -1,7 +1,7 @@
 import { api } from "@/lib/api";
 import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
-import { db, type OutboxItem } from "./db";
+import { db, type OutboxItem, outboxKey } from "./db";
 
 // Sends the outbox to the idempotent `POST /sync` endpoint (PRD §20.1). Runs after each write
 // (debounced), when the device comes back online and when the app returns to the foreground.
@@ -52,23 +52,52 @@ async function sessionIs(clientId: string): Promise<boolean> {
 }
 
 type SyncRecords = Parameters<typeof api.sync.$post>[0]["json"]["records"];
-type BatchResult = "sent" | "failed" | "invalid";
+type BatchResult = "sent" | "failed" | "invalid" | "waiting";
+
+/** The record to send for an outbox item, or undefined when it's gone or someone else's. */
+async function recordFor(
+  clientId: string,
+  item: OutboxItem,
+): Promise<SyncRecords[number] | undefined> {
+  const mine = <T extends { clientId: string }>(row: T | undefined) =>
+    row && row.clientId === clientId ? row : undefined;
+  switch (item.kind) {
+    case "foodEntry": {
+      const row = mine(await db.foodEntries.get(item.id));
+      if (!row) return undefined;
+      const { clientId: _c, ...entry } = row;
+      return { kind: "foodEntry", ...entry };
+    }
+    case "favoriteMeal": {
+      const row = mine(await db.favoriteMeals.get(item.id));
+      if (!row) return undefined;
+      const { clientId: _c, ...favorite } = row;
+      return { kind: "favoriteMeal", ...favorite };
+    }
+    case "workoutSession": {
+      const row = mine(await db.workoutSessions.get(item.id));
+      if (!row) return undefined;
+      // `focus` is where live mode is on this device; it isn't part of the record.
+      const { clientId: _c, focus: _f, ...session } = row;
+      return { kind: "workoutSession", ...session };
+    }
+    case "loggedSet": {
+      const row = mine(await db.loggedSets.get(item.id));
+      if (!row) return undefined;
+      const { clientId: _c, ...set } = row;
+      return { kind: "loggedSet", ...set };
+    }
+  }
+}
 
 async function post(clientId: string, items: OutboxItem[]): Promise<BatchResult> {
   const records: SyncRecords = [];
   for (const item of items) {
-    if (item.kind === "foodEntry") {
-      const row = await db.foodEntries.get(item.id);
-      if (!row || row.clientId !== clientId) continue;
-      const { clientId: _clientId, ...entry } = row;
-      records.push({ kind: "foodEntry", ...entry });
-    } else {
-      const row = await db.favoriteMeals.get(item.id);
-      if (!row || row.clientId !== clientId) continue;
-      const { clientId: _clientId, ...favorite } = row;
-      records.push({ kind: "favoriteMeal", ...favorite });
-    }
+    const record = await recordFor(clientId, item);
+    if (record) records.push(record);
   }
+  // A set whose session the server hasn't stored yet stays queued and is sent again.
+  const waiting = new Set<string>();
   if (records.length > 0) {
     // The server files records under the token's user, so never send one user's rows with
     // another user's session (a sign-out and sign-in can land mid-run).
@@ -76,15 +105,20 @@ async function post(clientId: string, items: OutboxItem[]): Promise<BatchResult>
     const res = await api.sync.$post({ json: { records } });
     if (res.status === 422) return "invalid";
     if (!res.ok) return "failed";
+    for (const result of (await res.json()).results) {
+      if (result.status === "retry") waiting.add(outboxKey(result.kind, result.id));
+    }
   }
-  // Drop each sent item unless it was queued again after this batch was read.
+  // Drop each answered item unless it was queued again after this batch was read.
   await db.transaction("rw", db.outbox, async () => {
     for (const item of items) {
+      if (waiting.has(item.key)) continue;
       const current = await db.outbox.get(item.key);
       if (current && current.rev === item.rev) await db.outbox.delete(item.key);
     }
   });
-  return "sent";
+  // Nothing moved: wait and back off instead of sending the same batch again at once.
+  return waiting.size > 0 && waiting.size === items.length ? "waiting" : "sent";
 }
 
 /**

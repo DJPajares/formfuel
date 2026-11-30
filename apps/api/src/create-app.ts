@@ -13,6 +13,7 @@ import {
 } from "./auth/access";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
+import type { SyncStatus } from "./store";
 import { inviteExpiresAt, isInviteOpen, normalizeSupersetGroups } from "@formfuel/shared";
 import { hashInviteToken, newInviteToken } from "./invite-token";
 import { assignmentOverview } from "./assignment-overview";
@@ -27,6 +28,7 @@ import {
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { getMeRoute, updateMeRoute } from "./routes/me";
+import { getWorkoutDayRoute } from "./routes/workout";
 import {
   endClientRoute,
   endMyCoachRoute,
@@ -357,19 +359,54 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     .openapi(syncRoute, async (c) => {
       // Every record belongs to the caller: the client id comes from the token, never the body.
       const clientId = c.get("user").id;
-      const results = [];
-      for (const record of c.req.valid("json").records) {
-        let status;
-        if (record.kind === "foodEntry") {
-          const { kind: _kind, ...entry } = record;
+      const { records } = c.req.valid("json");
+      // Sessions go first, so a set and its new session can arrive in the same batch.
+      const order = records
+        .map((_, index) => index)
+        .toSorted(
+          (a, b) =>
+            Number(records[b]!.kind === "workoutSession") -
+            Number(records[a]!.kind === "workoutSession"),
+        );
+      const statuses: SyncStatus[] = [];
+      for (const index of order) {
+        const { kind, ...record } = records[index]!;
+        let status: SyncStatus;
+        if (kind === "foodEntry") {
+          const entry = record as Extract<(typeof records)[number], { kind: "foodEntry" }>;
           status = await store.syncFoodEntry(clientId, { ...entry, name: entry.name || null });
+        } else if (kind === "favoriteMeal") {
+          status = await store.syncFavoriteMeal(
+            clientId,
+            record as Extract<(typeof records)[number], { kind: "favoriteMeal" }>,
+          );
+        } else if (kind === "workoutSession") {
+          status = await store.syncWorkoutSession(
+            clientId,
+            record as Extract<(typeof records)[number], { kind: "workoutSession" }>,
+          );
         } else {
-          const { kind: _kind, ...favorite } = record;
-          status = await store.syncFavoriteMeal(clientId, favorite);
+          status = await store.syncLoggedSet(
+            clientId,
+            record as Extract<(typeof records)[number], { kind: "loggedSet" }>,
+          );
         }
-        results.push({ kind: record.kind, id: record.id, status });
+        statuses[index] = status;
       }
+      const results = records.map((record, index) => ({
+        kind: record.kind,
+        id: record.id,
+        status: statuses[index]!,
+      }));
       return c.json({ results }, 200);
+    })
+    .openapi(getWorkoutDayRoute, async (c) => {
+      const { clientId, dayId } = c.req.valid("param");
+      // Live mode is the client's own; a coach follows it through the logged history.
+      requireSelf(c.get("user"), clientId);
+      const day = await store.getWorkoutDay(clientId, dayId);
+      if (!day) return c.json(errorBody("not_found", "This day isn't in your plan."), 404);
+      return c.json(day, 200);
     })
     .openapi(getAssignmentRoute, async (c) => {
       const { clientId } = c.req.valid("param");

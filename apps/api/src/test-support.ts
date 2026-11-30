@@ -4,10 +4,12 @@ import {
   type FavoriteMealRecord,
   type FoodEntryRecord,
   incomingWins,
+  type LoggedSetRecord,
   type NutritionMacros,
   resolveNutritionDay,
   roundGrams,
   uuidv7,
+  type WorkoutSessionRecord,
 } from "@formfuel/shared";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createTokenVerifier } from "./auth/verify-token";
@@ -76,6 +78,9 @@ interface StoredPlan {
 }
 
 export interface MemorySession {
+  /** Set for sessions that arrived through sync. */
+  id?: string;
+  record?: WorkoutSessionRecord;
   clientId: string;
   localDate: string;
   deletedAt?: string | null | undefined;
@@ -131,6 +136,7 @@ export function memoryStore(
   const assignments: MemoryAssignment[] = [];
   const foodEntries = new Map<string, FoodEntryRecord & { clientId: string }>();
   const favoriteMeals = new Map<string, FavoriteMealRecord & { clientId: string }>();
+  const loggedSets = new Map<string, LoggedSetRecord>();
 
   const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord =>
     rest;
@@ -498,6 +504,102 @@ export function memoryStore(
     async syncFavoriteMeal(clientId, record) {
       return lww(favoriteMeals, clientId, record);
     },
+    async getWorkoutDay(clientId, dayId) {
+      const assignment = assignments.find((a) => a.clientId === clientId && a.endedAt === null);
+      const plan = assignment && plans.get(assignment.planId);
+      const day = plan?.detail.days.find((d) => d.id === dayId);
+      if (!assignment || !day) return null;
+      const mine = new Set(
+        sessions
+          .filter((x) => x.clientId === clientId && !x.deletedAt && x.completedAt)
+          .map((x) => x.id),
+      );
+      const previousSets = day.exercises.flatMap((pe) => {
+        const sets = [...loggedSets.values()].filter(
+          (set) => set.exerciseId === pe.exerciseId && !set.deletedAt && mine.has(set.sessionId),
+        );
+        const latest = sets.toSorted((a, b) => b.completedAt.localeCompare(a.completedAt))[0];
+        return sets
+          .filter((set) => set.sessionId === latest?.sessionId)
+          .map(({ exerciseId, sessionId, position, reps, loadKg, completedAt }) => ({
+            exerciseId,
+            sessionId,
+            position,
+            reps,
+            loadKg,
+            completedAt,
+          }));
+      });
+      return {
+        assignmentId: assignment.id,
+        dayId: day.id,
+        title: day.title,
+        exercises: day.exercises.map((pe) => ({
+          position: pe.position,
+          exerciseId: pe.exerciseId,
+          name: pe.exercise.name,
+          imagePath: pe.exercise.imagePath,
+          videoUrl: pe.exercise.videoUrl,
+          primaryMuscles: pe.exercise.primaryMuscles,
+          cues: pe.cues.length > 0 ? pe.cues : pe.exercise.defaultCues,
+          restSeconds: pe.restSeconds,
+          supersetGroup: pe.supersetGroup,
+          sets: pe.sets.map(({ id: _id, ...set }) => set),
+        })),
+        previousSets,
+      };
+    },
+    async syncWorkoutSession(clientId, record) {
+      const existing = sessions.find((x) => x.id === record.id);
+      if (existing && existing.clientId !== clientId) return "forbidden";
+      if (existing?.record && !incomingWins(existing.record, record.updatedAt)) return "stale";
+      const assignment = assignments.find(
+        (a) => a.id === record.assignmentId && a.clientId === clientId,
+      );
+      const planDayOk =
+        assignment &&
+        plans.get(assignment.planId)?.detail.days.some((d) => d.id === record.planDayId);
+      const stored = {
+        ...record,
+        assignmentId: assignment ? assignment.id : null,
+        planDayId: planDayOk ? record.planDayId : null,
+      };
+      const row: MemorySession = {
+        id: record.id,
+        record: stored,
+        clientId,
+        localDate: record.localDate,
+        deletedAt: record.deletedAt,
+        assignmentId: stored.assignmentId,
+        planDayId: stored.planDayId,
+        completedAt: record.completedAt,
+      };
+      if (existing) Object.assign(existing, row);
+      else sessions.push(row);
+      return "applied";
+    },
+    async syncLoggedSet(clientId, record) {
+      const session = sessions.find((x) => x.id === record.sessionId);
+      if (!session) return "retry";
+      const exercise = exercises.get(record.exerciseId);
+      const given =
+        exercise?.ownerCoachId === null ||
+        assignments.some(
+          (a) =>
+            a.clientId === clientId &&
+            plans
+              .get(a.planId)
+              ?.detail.days.some((d) =>
+                d.exercises.some((e) => e.exerciseId === record.exerciseId),
+              ),
+        );
+      if (session.clientId !== clientId || !exercise || !given) return "forbidden";
+      const existing = loggedSets.get(record.id);
+      if (existing && existing.sessionId !== record.sessionId) return "forbidden";
+      if (existing && !incomingWins(existing, record.updatedAt)) return "stale";
+      loggedSets.set(record.id, { ...record });
+      return "applied";
+    },
   };
   return {
     store,
@@ -511,6 +613,7 @@ export function memoryStore(
     assignments,
     foodEntries,
     favoriteMeals,
+    loggedSets,
   };
 }
 

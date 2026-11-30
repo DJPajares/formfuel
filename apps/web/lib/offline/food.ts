@@ -9,7 +9,14 @@ import {
   uuidv7,
 } from "@formfuel/shared";
 import { api } from "@/lib/api";
-import { db, type LocalFavoriteMeal, type LocalFoodEntry, outboxKey, type SyncKind } from "./db";
+import {
+  db,
+  enqueue,
+  type LocalFavoriteMeal,
+  type LocalFoodEntry,
+  outboxKey,
+  type SyncKind,
+} from "./db";
 import { requestSync, syncUser } from "./sync";
 
 // Food logging on the device (PRD §12, §20.1): each change is written to IndexedDB and queued in
@@ -17,17 +24,6 @@ import { requestSync, syncUser } from "./sync";
 
 export interface FoodInput extends NutritionMacros {
   name: string | null;
-}
-
-function queue(kind: SyncKind, id: string, clientId: string) {
-  return db.outbox.put({
-    key: outboxKey(kind, id),
-    kind,
-    id,
-    clientId,
-    queuedAt: Date.now(),
-    rev: uuidv7(),
-  });
 }
 
 function cleanInput(input: FoodInput): FoodInput {
@@ -43,7 +39,7 @@ function cleanInput(input: FoodInput): FoodInput {
 async function writeEntries(clientId: string, entries: FoodEntryRecord[]) {
   await db.transaction("rw", db.foodEntries, db.outbox, async () => {
     await db.foodEntries.bulkPut(entries.map((entry) => ({ ...entry, clientId })));
-    for (const entry of entries) await queue("foodEntry", entry.id, clientId);
+    for (const entry of entries) await enqueue("foodEntry", entry.id, clientId);
   });
   requestSync();
 }
@@ -92,7 +88,7 @@ export function logFavorite(clientId: string, favorite: FavoriteMealRecord, loca
 async function writeFavorite(clientId: string, favorite: FavoriteMealRecord) {
   await db.transaction("rw", db.favoriteMeals, db.outbox, async () => {
     await db.favoriteMeals.put({ ...favorite, clientId });
-    await queue("favoriteMeal", favorite.id, clientId);
+    await enqueue("favoriteMeal", favorite.id, clientId);
   });
   requestSync();
 }

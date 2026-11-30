@@ -100,6 +100,8 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
   }, [redirectTo, router, state.kind, view]);
 
   const canSwitch = state.kind === "ready" && viewsFor(state.me).includes(OTHER[view]);
+  // Live workout mode takes the whole screen (PRD §9.1): no navigation, its own header and main.
+  const fullscreen = view === "client" && pathname.startsWith("/workout/");
 
   let content: ReactNode = children;
   if (state.kind === "failed") {
@@ -119,6 +121,20 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
     );
   } else if (state.kind === "loading" || redirectTo) {
     content = <LoadingState />;
+  }
+
+  if (fullscreen) {
+    return (
+      <div className="flex min-h-dvh flex-col">
+        <a
+          href="#main"
+          className="bg-primary text-primary-foreground sr-only z-50 rounded-lg px-4 py-3 font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        >
+          {t("skip")}
+        </a>
+        {content}
+      </div>
+    );
   }
 
   return (

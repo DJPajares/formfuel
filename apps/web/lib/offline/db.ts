@@ -1,16 +1,24 @@
-import type { FavoriteMealRecord, FoodEntryRecord } from "@formfuel/shared";
+import {
+  type FavoriteMealRecord,
+  type FoodEntryRecord,
+  type LoggedSetRecord,
+  uuidv7,
+  type WorkoutSessionRecord,
+} from "@formfuel/shared";
 import { Dexie, type EntityTable } from "dexie";
 
 // The device's offline store (PRD §20.1). Every client write lands here first and the outbox
 // sends it to `POST /sync` later, so a tap never waits on the network. Rows carry the user they
-// belong to, so a second account on the same device never sees or sends them. Live workout
-// logging (#18) adds its tables in a new `version()`.
+// belong to, so a second account on the same device never sees or sends them.
 
 /** Record kinds the sync endpoint accepts. */
-export type SyncKind = "foodEntry" | "favoriteMeal";
+export type SyncKind = "foodEntry" | "favoriteMeal" | "workoutSession" | "loggedSet";
 
 export type LocalFoodEntry = FoodEntryRecord & { clientId: string };
 export type LocalFavoriteMeal = FavoriteMealRecord & { clientId: string };
+/** `focus` is the exercise live mode shows; it stays on the device and never syncs. */
+export type LocalWorkoutSession = WorkoutSessionRecord & { clientId: string; focus: number };
+export type LocalLoggedSet = LoggedSetRecord & { clientId: string };
 
 /** One record waiting to sync. The latest local copy is read when the batch is sent. */
 export interface OutboxItem {
@@ -37,6 +45,8 @@ export const DB_NAME = "formfuel";
 export const db = new Dexie(DB_NAME) as Dexie & {
   foodEntries: EntityTable<LocalFoodEntry, "id">;
   favoriteMeals: EntityTable<LocalFavoriteMeal, "id">;
+  workoutSessions: EntityTable<LocalWorkoutSession, "id">;
+  loggedSets: EntityTable<LocalLoggedSet, "id">;
   outbox: EntityTable<OutboxItem, "key">;
   cache: EntityTable<CachedRead, "key">;
 };
@@ -48,4 +58,27 @@ db.version(1).stores({
   cache: "key, clientId",
 });
 
+// Live workout logging (PRD §9).
+db.version(2).stores({
+  workoutSessions: "id, clientId",
+  loggedSets: "id, sessionId, [clientId+exerciseId]",
+});
+
 export const outboxKey = (kind: SyncKind, id: string) => `${kind}:${id}`;
+
+/**
+ * Queues a record to sync. Call it in the same transaction as the write. A record queued again
+ * keeps its place in line, so a session always syncs before the sets logged after it started.
+ */
+export async function enqueue(kind: SyncKind, id: string, clientId: string): Promise<void> {
+  const key = outboxKey(kind, id);
+  const existing = await db.outbox.get(key);
+  await db.outbox.put({
+    key,
+    kind,
+    id,
+    clientId,
+    queuedAt: existing?.queuedAt ?? Date.now(),
+    rev: uuidv7(),
+  });
+}

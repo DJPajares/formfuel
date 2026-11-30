@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { MAX_WEEKLY_TARGET, MIN_WEEKLY_TARGET, SET_TYPES } from "@formfuel/shared";
+import { MAX_WEEKLY_TARGET, MIN_WEEKLY_TARGET, SET_LIMITS, SET_TYPES } from "@formfuel/shared";
 import { ExerciseSummarySchema } from "./exercises";
 
 const SetTypeSchema = z.enum(SET_TYPES);
@@ -71,7 +71,8 @@ export const PlanSetInputSchema = z
     setType: SetTypeSchema,
     repMin: z.int().min(0).max(500),
     repMax: z.int().min(0).max(500),
-    targetLoadKg: z.number().min(0).max(2000).nullable(),
+    // The same cap as a logged set, so a pre-filled target always syncs.
+    targetLoadKg: z.number().min(0).max(SET_LIMITS.loadKgMax).nullable(),
     targetRir: z.int().min(0).max(10).nullable(),
   })
   .strict()
