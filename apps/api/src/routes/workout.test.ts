@@ -242,6 +242,12 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
       // The swap candidate counts too.
       loggedSet(1, { id: uuidv7(), position: 3, exerciseId: EX_DB_PRESS, loadKg: 20, reps: 10 }),
     ]);
+    // Another client's finished sets of the same exercise never count.
+    const theirs = "0193a8f0-5000-7000-8000-000000000009";
+    await sync(CLIENT_2, [
+      session({ id: theirs, assignmentId: null, planDayId: null, completedAt: done }),
+      loggedSet(1, { id: uuidv7(), sessionId: theirs, reps: 40 }),
+    ]);
     const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
     const { recordSets } = (await res.json()) as {
       recordSets: { exerciseId: string; reps: number }[];

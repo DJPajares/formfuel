@@ -51,8 +51,14 @@ export function WorkoutSummary({
   const focusTitle = useCallback((node: HTMLHeadingElement | null) => node?.focus(), []);
 
   if (session === undefined || !sets) return <LoadingState rows={3} />;
-  // Not a finished session of this user on this device (an old link, another account).
-  if (!session || session.clientId !== clientId || session.completedAt === null) {
+  // Not a finished session of this day for this user on this device (an old link, another
+  // account).
+  if (
+    !session ||
+    session.clientId !== clientId ||
+    session.completedAt === null ||
+    session.planDayId !== day.dayId
+  ) {
     return (
       <main id="main" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
         <EmptyState

@@ -152,7 +152,8 @@ export async function finishSession(
 
 /**
  * The PRs a session sets (PRD §11), against the server's best sets and this device's other
- * finished sessions (which the server may not have yet).
+ * finished sessions (which the server may not have yet). The best sets are as of the day's last
+ * load, so a session finished offline on another device since then isn't counted.
  */
 async function sessionRecords(
   session: LocalWorkoutSession,
