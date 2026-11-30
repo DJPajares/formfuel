@@ -40,6 +40,9 @@ export interface LoggedSetRecord {
   prescribedRepMax: number | null;
   prescribedLoadKg: number | null;
   prescribedRir: number | null;
+  /** When the exercise was swapped for this session: the plan's exercise. `exerciseId` is the one
+   *  performed, so PRs and volume go to it (PRD §9.1). */
+  swappedFromExerciseId: string | null;
   completedAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -71,6 +74,8 @@ export interface WorkoutDayRecord {
     cues: string[];
     restSeconds: number;
     supersetGroup: number | null;
+    /** Exercises to swap in for this one, sharing a primary muscle (PRD §9.1). */
+    alternatives: SwapOption[];
     sets: {
       position: number;
       setType: SetType;
@@ -82,6 +87,16 @@ export interface WorkoutDayRecord {
   }[];
   /** For each exercise, the sets of the last finished session that logged it. */
   previousSets: PreviousSet[];
+}
+
+/** An exercise that can replace a planned one for a session. */
+export interface SwapOption {
+  id: string;
+  name: string;
+  primaryMuscles: string[];
+  imagePath: string | null;
+  videoUrl: string | null;
+  defaultCues: string[];
 }
 
 export interface SetValues {
@@ -160,4 +175,53 @@ export function nextFocus(exercises: readonly FocusExercise[], current: number):
     if (remaining(exercises[index])) return index;
   }
   return current;
+}
+
+/**
+ * Whether the rest timer starts after a set of `current`, with `next` the exercise shown after it
+ * (PRD §9.1). Inside a superset the round goes on without rest until it wraps back or ends. No rest
+ * once every set is done.
+ */
+export function restsAfterSet(
+  exercises: readonly FocusExercise[],
+  current: number,
+  next: number,
+): boolean {
+  if (exercises.every((exercise) => !remaining(exercise))) return false;
+  const group = exercises[current]?.supersetGroup ?? null;
+  if (group === null || next <= current) return true;
+  for (let index = current + 1; index <= next; index++) {
+    if (exercises[index]?.supersetGroup !== group) return true;
+  }
+  return false;
+}
+
+/** How much a tap on "+15 s" adds to the rest timer. */
+export const REST_EXTEND_SECONDS = 15;
+
+/** Whole seconds of rest left, from the stored end time, so a locked screen never drifts it. */
+export function restSecondsLeft(endsAt: number, now: number): number {
+  return Math.max(0, Math.ceil((endsAt - now) / 1000));
+}
+
+/**
+ * Swap suggestions for an exercise: others that share at least one primary muscle, most shared
+ * first, then by name. Never the exercise itself.
+ */
+export function swapSuggestions<T extends { id: string; name: string; primaryMuscles: string[] }>(
+  original: { id: string; primaryMuscles: readonly string[] },
+  pool: readonly T[],
+  limit = 8,
+): T[] {
+  const muscles = new Set(original.primaryMuscles);
+  return pool
+    .filter((exercise) => exercise.id !== original.id)
+    .map((exercise) => ({
+      exercise,
+      shared: exercise.primaryMuscles.filter((muscle) => muscles.has(muscle)).length,
+    }))
+    .filter(({ shared }) => shared > 0)
+    .toSorted((a, b) => b.shared - a.shared || a.exercise.name.localeCompare(b.exercise.name))
+    .slice(0, limit)
+    .map(({ exercise }) => exercise);
 }

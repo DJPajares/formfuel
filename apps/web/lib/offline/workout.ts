@@ -1,6 +1,6 @@
-import type { PreviousSet, SetType, SetValues } from "@formfuel/shared";
-import { uuidv7 } from "@formfuel/shared";
-import { db, enqueue, type LocalLoggedSet, type LocalWorkoutSession } from "./db";
+import type { PreviousSet, SetType, SetValues, SwapOption } from "@formfuel/shared";
+import { REST_EXTEND_SECONDS, uuidv7 } from "@formfuel/shared";
+import { db, enqueue, type LocalLoggedSet, type LocalWorkoutSession, type RestTimer } from "./db";
 import { requestSync } from "./sync";
 
 // Live workout logging on the device (PRD §9, §20.1). Every tap writes to IndexedDB and queues
@@ -78,6 +78,49 @@ export async function setFocus(sessionId: string, focus: number): Promise<void> 
   await db.workoutSessions.update(sessionId, { focus });
 }
 
+/** Starts the rest timer. Its end time is stored, so a reload or a locked screen keeps it right. */
+export async function startRest(sessionId: string, seconds: number): Promise<void> {
+  const rest: RestTimer | null =
+    seconds > 0 ? { endsAt: Date.now() + seconds * 1000, seconds } : null;
+  await db.workoutSessions.update(sessionId, { rest });
+}
+
+/** +15 s: from now when the rest is already over. */
+export async function extendRest(sessionId: string, rest: RestTimer): Promise<void> {
+  const now = Date.now();
+  const left = Math.max(0, rest.endsAt - now);
+  await db.workoutSessions.update(sessionId, {
+    rest: {
+      endsAt: now + left + REST_EXTEND_SECONDS * 1000,
+      seconds: Math.max(rest.seconds, Math.ceil(left / 1000) + REST_EXTEND_SECONDS),
+    },
+  });
+}
+
+/** Skips the rest, or closes the timer once it's over. */
+export async function clearRest(sessionId: string): Promise<void> {
+  await db.workoutSessions.update(sessionId, { rest: null });
+}
+
+/**
+ * Swaps an exercise for this session (PRD §9.1), or undoes the swap with `null`. Sets logged after
+ * it are of the new exercise and keep the plan's as their original.
+ */
+export async function swapExercise(
+  sessionId: string,
+  exercisePosition: number,
+  option: SwapOption | null,
+): Promise<void> {
+  await db.transaction("rw", db.workoutSessions, async () => {
+    const row = await db.workoutSessions.get(sessionId);
+    if (!row) return;
+    const swaps = { ...row.swaps };
+    if (option) swaps[exercisePosition] = option;
+    else delete swaps[exercisePosition];
+    await db.workoutSessions.update(sessionId, { swaps });
+  });
+}
+
 /**
  * Finishes a session. One with nothing logged is dropped instead, so an opened-and-left day never
  * counts as a workout or moves Next up along.
@@ -103,7 +146,7 @@ export async function discardSession(session: LocalWorkoutSession): Promise<void
  */
 export async function completeSet(
   session: LocalWorkoutSession,
-  exercise: { exerciseId: string; position: number },
+  exercise: { exerciseId: string; position: number; swappedFromExerciseId: string | null },
   planned: PlannedSet,
   values: SetValues,
 ): Promise<boolean> {
@@ -133,6 +176,7 @@ export async function completeSet(
       prescribedRepMax: planned.repMax,
       prescribedLoadKg: planned.targetLoadKg,
       prescribedRir: planned.targetRir,
+      swappedFromExerciseId: exercise.swappedFromExerciseId,
       completedAt: iso,
       updatedAt: iso,
       deletedAt: null,

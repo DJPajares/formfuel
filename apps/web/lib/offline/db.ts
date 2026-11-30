@@ -2,6 +2,7 @@ import {
   type FavoriteMealRecord,
   type FoodEntryRecord,
   type LoggedSetRecord,
+  type SwapOption,
   uuidv7,
   type WorkoutSessionRecord,
 } from "@formfuel/shared";
@@ -16,8 +17,23 @@ export type SyncKind = "foodEntry" | "favoriteMeal" | "workoutSession" | "logged
 
 export type LocalFoodEntry = FoodEntryRecord & { clientId: string };
 export type LocalFavoriteMeal = FavoriteMealRecord & { clientId: string };
-/** `focus` is the exercise live mode shows; it stays on the device and never syncs. */
-export type LocalWorkoutSession = WorkoutSessionRecord & { clientId: string; focus: number };
+/** The rest timer: computed from its end time (epoch ms), so a locked screen never drifts it. */
+export interface RestTimer {
+  endsAt: number;
+  /** The full rest, for the progress bar. */
+  seconds: number;
+}
+
+/**
+ * Live mode's place on this device, never synced: `focus` is the exercise shown, `rest` the timer,
+ * and `swaps` the exercises swapped in for this session, by exercise position.
+ */
+export type LocalWorkoutSession = WorkoutSessionRecord & {
+  clientId: string;
+  focus: number;
+  rest?: RestTimer | null;
+  swaps?: Record<number, SwapOption>;
+};
 export type LocalLoggedSet = LoggedSetRecord & { clientId: string };
 
 /** One record waiting to sync. The latest local copy is read when the batch is sent. */

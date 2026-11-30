@@ -8,6 +8,7 @@ import {
   type NutritionMacros,
   resolveNutritionDay,
   roundGrams,
+  swapSuggestions,
   uuidv7,
   type WorkoutSessionRecord,
 } from "@formfuel/shared";
@@ -544,6 +545,19 @@ export function memoryStore(
           cues: pe.cues.length > 0 ? pe.cues : pe.exercise.defaultCues,
           restSeconds: pe.restSeconds,
           supersetGroup: pe.supersetGroup,
+          alternatives: swapSuggestions(
+            { id: pe.exerciseId, primaryMuscles: pe.exercise.primaryMuscles },
+            [...exercises.values()]
+              .filter((e) => e.ownerCoachId === null || e.ownerCoachId === clientId)
+              .map(({ id, name, primaryMuscles, imagePath, videoUrl, defaultCues }) => ({
+                id,
+                name,
+                primaryMuscles,
+                imagePath,
+                videoUrl,
+                defaultCues,
+              })),
+          ),
           sets: pe.sets.map(({ id: _id, ...set }) => set),
         })),
         previousSets,
@@ -581,19 +595,22 @@ export function memoryStore(
     async syncLoggedSet(clientId, record) {
       const session = sessions.find((x) => x.id === record.sessionId);
       if (!session) return "retry";
-      const exercise = exercises.get(record.exerciseId);
-      const given =
-        exercise?.ownerCoachId === null ||
-        assignments.some(
+      const visible = (exerciseId: string) => {
+        const exercise = exercises.get(exerciseId);
+        if (!exercise) return false;
+        if (exercise.ownerCoachId === null || exercise.ownerCoachId === clientId) return true;
+        return assignments.some(
           (a) =>
             a.clientId === clientId &&
             plans
               .get(a.planId)
-              ?.detail.days.some((d) =>
-                d.exercises.some((e) => e.exerciseId === record.exerciseId),
-              ),
+              ?.detail.days.some((d) => d.exercises.some((e) => e.exerciseId === exerciseId)),
         );
-      if (session.clientId !== clientId || !exercise || !given) return "forbidden";
+      };
+      const ok =
+        visible(record.exerciseId) &&
+        (record.swappedFromExerciseId === null || visible(record.swappedFromExerciseId));
+      if (session.clientId !== clientId || !ok) return "forbidden";
       const existing = loggedSets.get(record.id);
       if (existing && existing.sessionId !== record.sessionId) return "forbidden";
       if (existing && !incomingWins(existing, record.updatedAt)) return "stale";

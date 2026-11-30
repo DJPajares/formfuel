@@ -72,19 +72,24 @@ function Stepper({
  * undoes it.
  */
 export function SetRow({
+  id,
   number,
   planned,
   values,
   done,
+  note,
   unit,
   onChange,
   onToggle,
 }: {
+  id?: string;
   /** The set's label number among working and drop sets; null for a warm-up. */
   number: number | null;
   planned: PlannedSet;
   values: SetValues;
   done: boolean;
+  /** A line under the target, such as the exercise a set was done as before a swap. */
+  note?: string | null;
   unit: LoadUnit;
   onChange: (values: SetValues) => void;
   onToggle: () => void;
@@ -105,6 +110,7 @@ export function SetRow({
 
   return (
     <li
+      id={id}
       className={cn(
         "bg-surface flex flex-col gap-3 rounded-xl border p-3",
         done && "border-primary/60 bg-primary/5",
@@ -127,6 +133,7 @@ export function SetRow({
             {name}
           </span>
           <span className="text-muted-foreground text-sm">{target.join(" · ")}</span>
+          {note && <span className="text-sm font-medium">{note}</span>}
         </div>
         <Button
           type="button"

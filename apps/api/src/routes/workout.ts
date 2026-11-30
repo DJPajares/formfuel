@@ -49,9 +49,22 @@ export const LoggedSetSchema = z
     prescribedRepMax: reps.nullable(),
     prescribedLoadKg: load.nullable(),
     prescribedRir: z.int().min(0).max(10).nullable(),
+    /** Set when the exercise was swapped for this session: the plan's exercise. */
+    swappedFromExerciseId: z.uuid().nullable().default(null),
     completedAt: z.iso.datetime({ offset: true }),
   })
   .openapi("LoggedSet");
+
+const SwapOptionSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    primaryMuscles: z.array(z.string()),
+    imagePath: z.string().nullable(),
+    videoUrl: z.string().nullable(),
+    defaultCues: z.array(z.string()),
+  })
+  .openapi("SwapOption");
 
 const WorkoutSetSchema = z.object({
   position: z.int().min(0),
@@ -79,6 +92,8 @@ export const WorkoutDaySchema = z
         cues: z.array(z.string()),
         restSeconds: z.int().min(0),
         supersetGroup: z.int().nullable(),
+        /** Exercises to swap in for this one, sharing a primary muscle. */
+        alternatives: z.array(SwapOptionSchema),
         sets: z.array(WorkoutSetSchema),
       }),
     ),

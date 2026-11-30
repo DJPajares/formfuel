@@ -4,11 +4,12 @@ import {
   latestSetsByExercise,
   nextFocus,
   prefillSet,
+  restsAfterSet,
   type SetValues,
   toLocalDateString,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ChevronLeft, ChevronRight, Dumbbell, X } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Dumbbell, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -16,7 +17,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { ExerciseDemo } from "@/components/exercise-demo";
+import { RestBar, restClock } from "@/components/live/rest-bar";
 import { SetRow } from "@/components/live/set-row";
+import { SwapSheet } from "@/components/live/swap-sheet";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram } from "@/components/muscle-indicator";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -25,15 +28,20 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
 import {
   activeSession,
+  clearRest,
   completeSet,
   discardSession,
+  extendRest,
   finishSession,
   localPreviousSets,
   setFocus,
+  startRest,
   startSession,
+  swapExercise,
   undoSet,
   updateSet,
 } from "@/lib/offline/workout";
+import { unlockAudio } from "@/lib/rest-alert";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import { type DayLoad, loadWorkoutDay, type WorkoutDay } from "@/lib/workout-day";
 import { cn } from "@/lib/utils";
@@ -245,6 +253,7 @@ function Session({
   const [confirm, setConfirm] = useState<"finish" | "leave" | null>(null);
   // Values changed on sets not done yet; done sets keep theirs in the store.
   const [drafts, setDrafts] = useState<Record<string, SetValues>>({});
+  const [swapOpen, setSwapOpen] = useState(false);
 
   // Set while starting (once, even when effects run twice) and while leaving, so finishing or
   // leaving never starts a new session as the old one closes.
@@ -275,7 +284,14 @@ function Session({
         : [],
     [clientId, sessionId],
   );
-  const exerciseIds = useMemo(() => day.exercises.map((ex) => ex.exerciseId), [day]);
+  // Last time's values for the planned exercises and any swapped in.
+  const swapIds = Object.values(session?.swaps ?? {})
+    .map((swap) => swap.id)
+    .join();
+  const exerciseIds = useMemo(
+    () => [...day.exercises.map((ex) => ex.exerciseId), ...(swapIds ? swapIds.split(",") : [])],
+    [day, swapIds],
+  );
   const localPrevious = useLiveQuery(
     () => localPreviousSets(clientId, exerciseIds),
     [clientId, exerciseIds],
@@ -326,12 +342,26 @@ function Session({
   const totalSets = focusExercises.reduce((sum, ex) => sum + ex.setCount, 0);
   const doneSets = focusExercises.reduce((sum, ex) => sum + ex.doneCount, 0);
   const focus = Math.min(Math.max(0, session.focus), day.exercises.length - 1);
-  const exercise = day.exercises[focus]!;
+  const plannedExercise = day.exercises[focus]!;
+  // A swap shows the exercise swapped in, with the plan's sets.
+  const swap = session.swaps?.[plannedExercise.position] ?? null;
+  const exercise = swap
+    ? {
+        ...plannedExercise,
+        exerciseId: swap.id,
+        name: swap.name,
+        imagePath: swap.imagePath,
+        videoUrl: swap.videoUrl,
+        primaryMuscles: swap.primaryMuscles,
+        cues: swap.defaultCues,
+      }
+    : plannedExercise;
   const inSuperset = exercise.supersetGroup !== null;
 
   const valuesFor = (planned: (typeof exercise.sets)[number]): SetValues => {
     const row = doneRow(exercise.position, planned.position);
     if (row) return { reps: row.reps, loadKg: row.loadKg };
+    // A swapped-in exercise with no history starts from the plan's target, like any other.
     return (
       drafts[setKey(exercise.position, planned.position)] ??
       prefillSet(planned, previous.get(exercise.exerciseId)?.get(planned.position))
@@ -339,16 +369,54 @@ function Session({
   };
 
   async function toggle(planned: (typeof exercise.sets)[number]) {
+    // This tap lets the browser play the rest alert later.
+    unlockAudio();
     const row = doneRow(exercise.position, planned.position);
     if (row) return undoSet(row);
-    if (!(await completeSet(session!, exercise, planned, valuesFor(planned)))) return;
+    const performed = {
+      exerciseId: exercise.exerciseId,
+      position: exercise.position,
+      swappedFromExerciseId: swap ? plannedExercise.exerciseId : null,
+    };
+    if (!(await completeSet(session!, performed, planned, valuesFor(planned)))) return;
     // Move on: the next superset member, or the next exercise once this one is done.
     const after = focusExercises.map((ex, index) =>
       index === focus ? { ...ex, doneCount: ex.doneCount + 1 } : ex,
     );
     const next = nextFocus(after, focus);
     if (next !== focus) await setFocus(session!.id, next);
+    // Rest after the set, or after the round in a superset.
+    await startRest(session!.id, restsAfterSet(after, focus, next) ? exercise.restSeconds : 0);
+    // Bring the next set to do into view, above the rest bar.
+    if (next === focus) {
+      const upcoming = exercise.sets.find(
+        (set) => set.position !== planned.position && !doneRow(exercise.position, set.position),
+      );
+      if (upcoming) {
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        document
+          .getElementById(`set-${setKey(exercise.position, upcoming.position)}`)
+          ?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+      }
+    }
   }
+
+  function pickSwap(option: Parameters<typeof swapExercise>[2]) {
+    setSwapOpen(false);
+    // Values typed for the old exercise don't carry over to the new one.
+    setDrafts((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).filter(([key]) => !key.startsWith(`${plannedExercise.position}:`)),
+      ),
+    );
+    void swapExercise(session!.id, plannedExercise.position, option);
+  }
+
+  // Names of every exercise a set here might have been logged as (planned or swapped in).
+  const exerciseName = (id: string) =>
+    day.exercises.find((ex) => ex.exerciseId === id)?.name ??
+    day.exercises.flatMap((ex) => ex.alternatives ?? []).find((alt) => alt.id === id)?.name ??
+    Object.values(session.swaps ?? {}).find((alt) => alt.id === id)?.name;
 
   function change(planned: (typeof exercise.sets)[number], values: SetValues) {
     const row = doneRow(exercise.position, planned.position);
@@ -408,7 +476,12 @@ function Session({
       <main
         id="main"
         tabIndex={-1}
-        className="mx-auto w-full max-w-5xl flex-1 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none md:px-6"
+        className={cn(
+          "mx-auto w-full max-w-5xl flex-1 px-4 pt-4 outline-none md:px-6",
+          session.rest
+            ? "pb-[calc(13rem+env(safe-area-inset-bottom))]"
+            : "pb-[calc(6rem+env(safe-area-inset-bottom))]",
+        )}
       >
         {/* Announces the exercise when it changes; the first one is the page itself. */}
         <p className="sr-only" aria-live="polite">
@@ -430,9 +503,16 @@ function Session({
                 count: day.exercises.length,
               })}
             </p>
-            <h2 id="exercise-name" className="text-2xl font-semibold tracking-tight">
-              {exercise.name}
-            </h2>
+            <div className="flex flex-col gap-1">
+              <h2 id="exercise-name" className="text-2xl font-semibold tracking-tight">
+                {exercise.name}
+              </h2>
+              {swap && (
+                <p className="text-muted-foreground text-base md:text-sm">
+                  {t("swappedFrom", { name: plannedExercise.name })}
+                </p>
+              )}
+            </div>
             <ExerciseVisual
               key={exercise.exerciseId}
               imageUrl={imageUrl}
@@ -456,23 +536,43 @@ function Session({
             />
           </div>
 
-          <ol aria-label={t("sets", { name: exercise.name })} className="flex flex-col gap-3">
-            {exercise.sets.map((planned, index) => {
-              const done = Boolean(doneRow(exercise.position, planned.position));
-              return (
-                <SetRow
-                  key={setKey(exercise.position, planned.position)}
-                  number={setNumbers[index] ?? null}
-                  planned={planned}
-                  values={valuesFor(planned)}
-                  done={done}
-                  unit={unit}
-                  onChange={(values) => change(planned, values)}
-                  onToggle={() => void toggle(planned)}
-                />
-              );
-            })}
-          </ol>
+          <div className="flex flex-col gap-3">
+            <ol aria-label={t("sets", { name: exercise.name })} className="flex flex-col gap-3">
+              {exercise.sets.map((planned, index) => {
+                const row = doneRow(exercise.position, planned.position);
+                // A set logged before a swap (or after one was undone) names what was done.
+                const doneAs =
+                  row && row.exerciseId !== exercise.exerciseId
+                    ? t("doneAs", { name: exerciseName(row.exerciseId) ?? t("untitled") })
+                    : null;
+                return (
+                  <SetRow
+                    key={setKey(exercise.position, planned.position)}
+                    id={`set-${setKey(exercise.position, planned.position)}`}
+                    number={setNumbers[index] ?? null}
+                    planned={planned}
+                    values={valuesFor(planned)}
+                    done={Boolean(row)}
+                    note={doneAs}
+                    unit={unit}
+                    onChange={(values) => change(planned, values)}
+                    onToggle={() => void toggle(planned)}
+                  />
+                );
+              })}
+            </ol>
+            {/* Swap sits with the sets, in thumb reach. */}
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12 gap-2 md:self-start md:px-4"
+              aria-label={t("swapButtonLabel", { name: exercise.name })}
+              onClick={() => setSwapOpen(true)}
+            >
+              <ArrowLeftRight className="size-5" aria-hidden="true" />
+              {swap ? t("swapAgain") : t("swap")}
+            </Button>
+          </div>
         </section>
       </main>
 
@@ -482,6 +582,21 @@ function Session({
         className="bg-background/95 fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur"
       >
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-3 md:px-6">
+          {/* Read out when rest starts or is extended; the bar itself announces the end. */}
+          <p className="sr-only" aria-live="polite">
+            {session.rest ? t("restStarted", { time: restClock(session.rest.seconds) }) : ""}
+          </p>
+          {session.rest && (
+            <RestBar
+              rest={session.rest}
+              onExtend={() => void extendRest(session.id, session.rest!)}
+              onDone={() => {
+                void clearRest(session.id);
+                // The bar or overlay goes away; keep keyboard focus in the workout.
+                document.getElementById("main")?.focus();
+              }}
+            />
+          )}
           {confirm ? (
             <>
               <p className="text-base font-medium md:text-sm" aria-live="polite">
@@ -544,6 +659,14 @@ function Session({
           )}
         </div>
       </nav>
+      <SwapSheet
+        open={swapOpen}
+        onOpenChange={setSwapOpen}
+        planned={plannedExercise}
+        current={swap}
+        options={plannedExercise.alternatives ?? []}
+        onPick={pickSwap}
+      />
     </div>
   );
 }
