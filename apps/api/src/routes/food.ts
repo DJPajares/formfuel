@@ -49,7 +49,15 @@ const SyncRecordSchema = z.discriminatedUnion("kind", [
   FoodEntrySchema.extend({ kind: z.literal("foodEntry") }).strict(),
   FavoriteMealSchema.extend({ kind: z.literal("favoriteMeal") }).strict(),
   WorkoutSessionSchema.extend({ kind: z.literal("workoutSession") }).strict(),
-  LoggedSetSchema.extend({ kind: z.literal("loggedSet") }).strict(),
+  LoggedSetSchema.extend({ kind: z.literal("loggedSet") })
+    .strict()
+    .refine(
+      (value) =>
+        value.prescribedRepMin === null ||
+        value.prescribedRepMax === null ||
+        value.prescribedRepMax >= value.prescribedRepMin,
+      { error: "prescribedRepMax must be greater than or equal to prescribedRepMin" },
+    ),
 ]);
 
 export const SYNC_KINDS = ["foodEntry", "favoriteMeal", "workoutSession", "loggedSet"] as const;
