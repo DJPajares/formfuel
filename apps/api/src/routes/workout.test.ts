@@ -358,6 +358,10 @@ describe("syncing a workout", () => {
       ),
     ).toEqual(["applied"]);
     expect((await sync(CLIENT_1, [loggedSet(0, { clientId: CLIENT_2 })])).status).toBe(422);
+    // Prescribed rep range must satisfy the DB check constraint (prescribedRepMax >= prescribedRepMin).
+    expect(
+      (await sync(CLIENT_1, [loggedSet(0, { prescribedRepMin: 10, prescribedRepMax: 8 })])).status,
+    ).toBe(422);
   });
 });
 

@@ -1,3 +1,4 @@
+import { Prisma } from "@formfuel/db";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { swaggerUI } from "@hono/swagger-ui";
 import { cors } from "hono/cors";
@@ -106,6 +107,12 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function safeErrorCode(err: unknown): string | undefined {
+  if (err instanceof Prisma.PrismaClientKnownRequestError) return err.code;
+  if (err instanceof Prisma.PrismaClientInitializationError) return err.errorCode;
+  return undefined;
+}
+
 export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptions) {
   const app = new OpenAPIHono<AuthEnv>({
     defaultHook: (result, c) => {
@@ -147,7 +154,10 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const code = STATUS_CODES[err.status] ?? "http_error";
       return c.json(errorBody(code, err.message || "Request failed."), err.status, headers);
     }
-    console.error(JSON.stringify({ requestId: c.get("requestId"), error: err.name }));
+    const code = safeErrorCode(err);
+    console.error(
+      JSON.stringify({ requestId: c.get("requestId"), error: err.name, ...(code ? { code } : {}) }),
+    );
     return c.json(errorBody("internal_error", "Something went wrong."), 500);
   });
 

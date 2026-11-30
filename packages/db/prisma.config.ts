@@ -1,12 +1,26 @@
+import { existsSync } from "node:fs";
 import { defineConfig } from "prisma/config";
 
 // Prisma CLI settings. Migrations use the direct connection (port 5432); the app connects at
 // runtime through the pooled DATABASE_URL in src/index.ts. `prisma generate` needs no database,
 // so an empty URL is fine in CI.
-try {
-  process.loadEnvFile(new URL("./.env", import.meta.url));
-} catch {
-  // No local .env (CI, Vercel): variables come from the environment.
+const envFile = process.env.PRISMA_ENV_FILE;
+if (envFile) {
+  const candidates = [
+    new URL(`./${envFile}`, import.meta.url),
+    new URL(`../../${envFile}`, import.meta.url),
+  ];
+  const found = candidates.find((url) => existsSync(url));
+  if (!found) {
+    throw new Error(`Missing ${envFile} (checked packages/db/${envFile} and ${envFile}).`);
+  }
+  process.loadEnvFile(found);
+} else {
+  try {
+    process.loadEnvFile(new URL("./.env", import.meta.url));
+  } catch {
+    // No local .env (CI, Vercel): variables come from the environment.
+  }
 }
 
 // Prisma keeps its _prisma_migrations table in the connection's schema. Force `formfuel` so it

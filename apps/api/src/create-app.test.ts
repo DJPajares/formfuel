@@ -1,3 +1,4 @@
+import { Prisma } from "@formfuel/db";
 import { describe, expect, it, vi } from "vitest";
 import { HTTPException } from "hono/http-exception";
 import { createApp, originMatcher, parseOrigins } from "./create-app";
@@ -24,6 +25,16 @@ describe("GET /health", () => {
   });
 });
 
+describe("GET /openapi.json", () => {
+  it("renders the OpenAPI document with distinct client summary schemas", async () => {
+    const res = await makeApp().request("/openapi.json");
+    expect(res.status).toBe(200);
+    const doc = (await res.json()) as { components?: { schemas?: Record<string, unknown> } };
+    expect(doc.components?.schemas?.ClientSummary).toBeDefined();
+    expect(doc.components?.schemas?.NutritionClientSummary).toBeDefined();
+  });
+});
+
 describe("error shape", () => {
   it("returns { error: { code, message } } for unknown routes", async () => {
     const res = await makeApp().request("/nope");
@@ -43,6 +54,28 @@ describe("error shape", () => {
       error: { code: "internal_error", message: "Something went wrong." },
     });
     expect(text).not.toContain("hunter2");
+  });
+
+  it("logs Prisma error codes without leaking messages or meta", async () => {
+    const app = makeApp();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    app.get("/db-boom", () => {
+      throw new Prisma.PrismaClientKnownRequestError(
+        "The column `User.selfCoached` does not exist for secret@example.com",
+        { code: "P2022", clientVersion: "7.0.0", meta: { column: "User.selfCoached" } },
+      );
+    });
+    const res = await app.request("/db-boom");
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      error: { code: "internal_error", message: "Something went wrong." },
+    });
+    const logged = errorSpy.mock.calls.at(-1)?.[0] as string;
+    const parsed = JSON.parse(logged) as Record<string, unknown>;
+    expect(parsed.error).toBe("PrismaClientKnownRequestError");
+    expect(parsed.code).toBe("P2022");
+    expect(logged).not.toContain("secret@example.com");
+    expect(logged).not.toContain("selfCoached");
   });
 
   it("keeps an HTTPException's headers but returns JSON", async () => {

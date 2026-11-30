@@ -9,7 +9,7 @@ export const ClientSummarySchema = z
     displayName: z.string(),
     unitPreference: z.enum(["kg", "lb"]),
   })
-  .openapi("ClientSummary");
+  .openapi("NutritionClientSummary");
 
 export const NutritionTargetSchema = z
   .object({
