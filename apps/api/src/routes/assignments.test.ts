@@ -19,6 +19,7 @@ const EXERCISES: MemoryExercise[] = [
     secondaryMuscles: ["triceps"],
     equipment: "barbell",
     imagePath: null,
+    videoUrl: null,
     defaultCues: ["Brace"],
     ownerCoachId: null,
   },

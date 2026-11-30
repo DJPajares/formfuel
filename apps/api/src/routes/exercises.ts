@@ -8,6 +8,7 @@ export const ExerciseSummarySchema = z
     secondaryMuscles: z.array(z.string()),
     equipment: z.string(),
     imagePath: z.string().nullable(),
+    videoUrl: z.string().nullable(),
     defaultCues: z.array(z.string()),
   })
   .openapi("ExerciseSummary");

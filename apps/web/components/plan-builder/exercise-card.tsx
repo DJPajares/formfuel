@@ -4,6 +4,7 @@ import { formatRepRange, type LoadUnit, type SetType } from "@formfuel/shared";
 import { ArrowDown, ArrowUp, GripVertical, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { ExerciseDemo } from "@/components/exercise-demo";
 import { SetEditor } from "@/components/plan-builder/set-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -170,6 +171,8 @@ export function ExerciseCard({
             </Button>
           </div>
         </div>
+
+        <ExerciseDemo name={item.exercise.name} videoUrl={item.exercise.videoUrl} />
 
         <div className="grid gap-4 @[30rem]:grid-cols-[9rem_1fr]">
           {restMode === "none" ? (

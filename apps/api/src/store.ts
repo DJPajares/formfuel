@@ -54,6 +54,7 @@ export interface ExerciseRecord {
   secondaryMuscles: string[];
   equipment: string;
   imagePath: string | null;
+  videoUrl: string | null;
   defaultCues: string[];
 }
 
@@ -323,6 +324,7 @@ const exerciseSelect = {
   secondaryMuscles: true,
   equipment: true,
   imagePath: true,
+  videoUrl: true,
   defaultCues: true,
 } satisfies Prisma.ExerciseSelect;
 

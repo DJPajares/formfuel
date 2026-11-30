@@ -5,7 +5,7 @@
  * Safe to run any number of times: every row has a fixed id and is upserted, so a second run
  * updates rows in place instead of adding duplicates.
  */
-import { isEquipment, isMuscle } from "@formfuel/shared";
+import { isEquipment, isMuscle, parseExerciseVideo } from "@formfuel/shared";
 import { getDb } from "../src/index";
 import { DEMO_CLIENT, DEMO_COACH, DEMO_PLAN } from "./seed/demo";
 import { EXERCISES } from "./seed/exercises";
@@ -44,6 +44,9 @@ function validate(): void {
       if (!isMuscle(m)) throw new Error(`${e.slug}: unknown muscle ${m}`);
     }
     if (!isEquipment(e.equipment)) throw new Error(`${e.slug}: unknown equipment ${e.equipment}`);
+    if (e.video !== undefined && !parseExerciseVideo(e.video)) {
+      throw new Error(`${e.slug}: video is not a YouTube, Vimeo or https video file link`);
+    }
   }
 }
 
@@ -57,6 +60,7 @@ async function seedExercises(): Promise<void> {
       secondaryMuscles: e.secondary,
       equipment: e.equipment,
       imagePath: exerciseImagePath(e.slug),
+      videoUrl: e.video ?? null,
       defaultCues: e.cues,
       ownerCoachId: null,
     };

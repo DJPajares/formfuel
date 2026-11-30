@@ -8,6 +8,8 @@ export interface SeedExercise {
   secondary: Muscle[];
   equipment: Equipment;
   cues: string[];
+  /** Optional demo video: a YouTube or Vimeo link, or an https video file (PRD §7). */
+  video?: string;
 }
 
 /**
