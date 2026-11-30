@@ -590,7 +590,11 @@ function Session({
             <RestBar
               rest={session.rest}
               onExtend={() => void extendRest(session.id, session.rest!)}
-              onDone={() => void clearRest(session.id)}
+              onDone={() => {
+                void clearRest(session.id);
+                // The bar or overlay goes away; keep keyboard focus in the workout.
+                document.getElementById("main")?.focus();
+              }}
             />
           )}
           {confirm ? (

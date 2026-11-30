@@ -1294,7 +1294,7 @@ export function prismaWorkoutStore(
           defaultCues: true,
         },
       });
-      const previous = await Promise.all(
+      const previousQuery = Promise.all(
         exerciseIds.map(async (exerciseId) => {
           const latest = await db.loggedSet.findFirst({
             where: { exerciseId, ...logged },
@@ -1316,7 +1316,8 @@ export function prismaWorkoutStore(
         }),
       );
 
-      const pool = await poolQuery;
+      // Awaited together, so neither rejection is left unhandled.
+      const [previous, pool] = await Promise.all([previousQuery, poolQuery]);
 
       return {
         assignmentId: assignment.id,

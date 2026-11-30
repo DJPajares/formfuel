@@ -65,6 +65,13 @@ export function RestBar({
     if (Date.now() - rest.endsAt < ALERT_WINDOW_MS) restOverAlert();
   }, [over, rest.endsAt]);
 
+  // The overlay covers everything, so it takes focus: Enter or Space then closes it, never an
+  // Undo button hidden underneath.
+  const overlay = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (over) overlay.current?.focus();
+  }, [over]);
+
   const progress = rest.seconds > 0 ? Math.min(1, left / rest.seconds) : 0;
 
   return (
@@ -77,6 +84,7 @@ export function RestBar({
         // Portalled: the bottom bar's backdrop blur would otherwise trap a fixed overlay inside it.
         createPortal(
           <Button
+            ref={overlay}
             type="button"
             onClick={onDone}
             className="bg-primary hover:bg-primary fixed inset-0 z-40 h-auto flex-col gap-4 rounded-none p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-center whitespace-normal focus-visible:ring-4 focus-visible:ring-inset"
