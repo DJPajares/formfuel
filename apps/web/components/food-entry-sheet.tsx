@@ -37,9 +37,12 @@ function toFields(entry: FoodEntryRecord | null): Fields {
   };
 }
 
-/** A number typed with a dot or a comma; blank is `blank`, anything else unreadable is null. */
-function readNumber(raw: string): number | "blank" | null {
-  const trimmed = raw.trim().replace(",", ".");
+/**
+ * A typed number; blank is `blank`, anything unreadable is null. Grams take a comma as the decimal
+ * point ("12,5"); calories are whole, so a comma there groups thousands ("1,000").
+ */
+function readNumber(raw: string, comma: "decimal" | "thousands"): number | "blank" | null {
+  const trimmed = raw.trim().replace(/,/g, comma === "decimal" ? "." : "");
   if (!trimmed) return "blank";
   const value = Number(trimmed);
   return Number.isFinite(value) ? value : null;
@@ -50,7 +53,7 @@ type NumberField = "kcal" | (typeof MACRO_FIELDS)[number];
 /** The entry, or the fields that can't be saved (kcal: whole 0 to 20,000; grams: 0 to 2,000). */
 function parse(fields: Fields): { input: FoodInput } | { bad: Set<NumberField> } {
   const bad = new Set<NumberField>();
-  const kcal = readNumber(fields.kcal);
+  const kcal = readNumber(fields.kcal, "thousands");
   if (
     kcal === null ||
     kcal === "blank" ||
@@ -62,7 +65,7 @@ function parse(fields: Fields): { input: FoodInput } | { bad: Set<NumberField> }
   }
   const grams: number[] = [];
   for (const field of MACRO_FIELDS) {
-    const value = readNumber(fields[field]);
+    const value = readNumber(fields[field], "decimal");
     const g = value === "blank" ? 0 : value;
     if (g === null || g < 0 || g > FOOD_LIMITS.gramsMax) bad.add(field);
     grams.push(g ?? 0);

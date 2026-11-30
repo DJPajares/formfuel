@@ -193,6 +193,8 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
   const [copiedFor, setCopiedFor] = useState<string | null>(null);
   // The day the server was last read for. Until then, today may have entries this device
   // hasn't seen, so copy yesterday waits (offline it is offered from what the device has).
+  // Once the copies show, offer copy yesterday again if they are all deleted.
+  if (copiedFor === localDate && entries !== undefined && entries.length > 0) setCopiedFor(null);
   const [refreshedFor, setRefreshedFor] = useState<string | null>(null);
 
   // Fill the device's store from the server whenever there is a connection.
