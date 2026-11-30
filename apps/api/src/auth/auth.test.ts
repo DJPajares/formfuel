@@ -9,7 +9,12 @@ import {
   testKeys,
   type Link,
 } from "../test-support";
-import { requireActiveCoachOf, requireClientAccess, requireSelf } from "./access";
+import {
+  requireActiveCoachOf,
+  requireClientAccess,
+  requirePlanAuthority,
+  requireSelf,
+} from "./access";
 
 async function setup(links: Link[] = []) {
   const logs: string[] = [];
@@ -41,11 +46,12 @@ async function patch(body: unknown) {
   return { res, ...s };
 }
 
-const user = (id: string) => ({
+const user = (id: string, selfCoached = false) => ({
   id,
   displayName: "",
   unitPreference: "kg" as const,
   isCoach: true,
+  selfCoached,
 });
 const status = (p: Promise<unknown>) =>
   p.then(
@@ -130,6 +136,7 @@ describe("GET /me", () => {
       displayName: "Ana Reyes",
       unitPreference: "kg",
       isCoach: false,
+      selfCoached: false,
       hasActiveCoach: false,
     });
     expect(mem.users.size).toBe(1);
@@ -215,5 +222,17 @@ describe("access helpers", () => {
     expect(() => requireSelf(user(CLIENT_1), CLIENT_2)).toThrow("access");
     expect(await requireClientAccess(store, user(CLIENT_1), CLIENT_1)).toBe("self");
     expect(await status(requireClientAccess(store, user(CLIENT_1), CLIENT_2))).toBe(403);
+  });
+
+  it("gives plan authority to the active coach, or to yourself in solo mode with no coach", async () => {
+    const SOLO = COACH_B;
+    expect(await status(requirePlanAuthority(store, user(COACH_A), CLIENT_1))).toBe(200);
+    expect(await status(requirePlanAuthority(store, user(COACH_A), CLIENT_2))).toBe(403);
+    expect(await status(requirePlanAuthority(store, user(SOLO, true), SOLO))).toBe(200);
+    expect(await status(requirePlanAuthority(store, user(SOLO), SOLO))).toBe(403);
+    // Solo mode is paused while the user has an active coach.
+    expect(await status(requirePlanAuthority(store, user(CLIENT_1, true), CLIENT_1))).toBe(403);
+    // Solo mode never reaches anyone else.
+    expect(await status(requirePlanAuthority(store, user(SOLO, true), CLIENT_1))).toBe(403);
   });
 });

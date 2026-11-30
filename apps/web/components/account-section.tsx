@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useMe } from "@/components/me-provider";
+import { isSolo, useMe } from "@/components/me-provider";
 import { SignOutButton } from "@/components/sign-out-button";
 
 /** Who is signed in, their roles and units, and Sign out. On Profile (client) and Settings (coach). */
@@ -16,9 +16,11 @@ export function AccountSection() {
   if (state.kind !== "ready") return null;
 
   const { me } = state;
-  const roles = [me.isCoach && t("roleCoach"), me.hasActiveCoach && t("roleClient")].filter(
-    (role): role is string => Boolean(role),
-  );
+  const roles = [
+    me.isCoach && t("roleCoach"),
+    me.hasActiveCoach && t("roleClient"),
+    isSolo(me) && t("roleSolo"),
+  ].filter((role): role is string => Boolean(role));
 
   return (
     <section

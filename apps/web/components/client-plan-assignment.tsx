@@ -55,8 +55,15 @@ async function fetchAll(clientId: string): Promise<Load> {
   }
 }
 
-/** Coach: the client's current plan, its Next up and week, and assigning another plan (PRD §8). */
-export function ClientPlanAssignment({ clientId }: { clientId: string }) {
+/** Coach: the client's current plan, its Next up and week, and assigning another plan (PRD §8).
+ * `self` is a solo user assigning their own plan (PRD §19), worded for them. */
+export function ClientPlanAssignment({
+  clientId,
+  self = false,
+}: {
+  clientId: string;
+  self?: boolean;
+}) {
   const t = useTranslations("ClientPlan");
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [choice, setChoice] = useState<string | null>(null);
@@ -80,7 +87,7 @@ export function ClientPlanAssignment({ clientId }: { clientId: string }) {
   if (load.kind === "failed") {
     return (
       <ErrorState
-        title={t("loadFailedTitle")}
+        title={t(self ? "loadFailedTitleSelf" : "loadFailedTitle")}
         description={t("loadFailedBody")}
         onRetry={() => setLoad({ kind: "loading" })}
       />
@@ -156,7 +163,9 @@ export function ClientPlanAssignment({ clientId }: { clientId: string }) {
             </p>
           </div>
         ) : (
-          <p className="text-muted-foreground text-base md:text-sm">{t("none")}</p>
+          <p className="text-muted-foreground text-base md:text-sm">
+            {t(self ? "noneSelf" : "none")}
+          </p>
         )}
       </div>
 
@@ -202,13 +211,23 @@ export function ClientPlanAssignment({ clientId }: { clientId: string }) {
               </SelectContent>
             </Select>
             {selectedIsTemplate && !unchanged && (
-              <p className="text-muted-foreground text-sm">{t("templateCopyHint")}</p>
+              <p className="text-muted-foreground text-sm">
+                {t(self ? "templateCopyHintSelf" : "templateCopyHint")}
+              </p>
             )}
-            {assignment && <p className="text-muted-foreground text-sm">{t("replaceHint")}</p>}
+            {assignment && (
+              <p className="text-muted-foreground text-sm">
+                {t(self ? "replaceHintSelf" : "replaceHint")}
+              </p>
+            )}
           </div>
           {saveState === "failed" && <ErrorNotice>{t("assignFailed")}</ErrorNotice>}
           <p className="min-h-5 text-sm" aria-live="polite">
-            {saveState === "saved" ? t("assigned") : saveState === "conflict" ? t("conflict") : ""}
+            {saveState === "saved"
+              ? t("assigned")
+              : saveState === "conflict"
+                ? t(self ? "conflictSelf" : "conflict")
+                : ""}
           </p>
           <Button
             type="submit"

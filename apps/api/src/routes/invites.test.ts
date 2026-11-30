@@ -211,7 +211,13 @@ describe("coach clients", () => {
     const res = await s.call("DELETE", `/coach/clients/${CLIENT_1}`, COACH_A);
     expect(res.status).toBe(204);
     expect(await s.call("GET", "/coach/clients", COACH_A).then((r) => r.json())).toEqual([]);
-    const caller = { id: COACH_A, displayName: "", unitPreference: "kg" as const, isCoach: true };
+    const caller = {
+      id: COACH_A,
+      displayName: "",
+      unitPreference: "kg" as const,
+      isCoach: true,
+      selfCoached: false,
+    };
     await expect(requireActiveCoachOf(s.mem.store, caller, CLIENT_1)).rejects.toMatchObject({
       status: 403,
     });

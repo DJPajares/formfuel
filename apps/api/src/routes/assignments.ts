@@ -75,7 +75,7 @@ export const assignPlanRoute = createRoute({
   method: "put",
   path: "/clients/{clientId}/assignment",
   tags: ["Assignments"],
-  summary: "Assign one of the coach's plans to an active client",
+  summary: "Assign one of the coach's plans to an active client, or to yourself in solo mode",
   description:
     "Replaces the client's active assignment, which ends but keeps its logged history. A " +
     "template is copied for the client, and assigning it again makes a new copy; a plan is " +
@@ -91,7 +91,7 @@ export const assignPlanRoute = createRoute({
       content: { "application/json": { schema: AssignmentSchema } },
     },
     401: error("Not signed in"),
-    403: error("Not this coach's active client"),
+    403: error("Not this coach's active client, and not yourself in solo mode"),
     404: error("The coach has no such plan"),
     409: error("Another assignment for this client was saved at the same time"),
     422: error("The request is not valid"),

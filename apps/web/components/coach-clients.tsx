@@ -10,6 +10,7 @@ import { ErrorNotice } from "@/components/error-notice";
 import { ClientPlanAssignment } from "@/components/client-plan-assignment";
 import { InviteClient } from "@/components/invite-client";
 import { DetailHeader, ListDetail } from "@/components/list-detail";
+import { isSolo, useMe } from "@/components/me-provider";
 import { NutritionTargetForm } from "@/components/nutrition-target-form";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -39,11 +40,14 @@ async function fetchClients(): Promise<Load> {
 }
 
 /** The coach's clients: invite by link, the active list, and a detail pane with nutrition
- * targets and ending coaching. */
+ * targets and ending coaching. In solo mode the user is listed first, to plan for themselves. */
 export function CoachClients() {
   const t = useTranslations("Clients");
   const format = useFormatter();
   const selectedId = useSearchParams().get("client");
+  const { state: meState } = useMe();
+  // Solo mode (PRD §19): the user's own entry, while they have no active coach.
+  const selfId = meState.kind === "ready" && isSolo(meState.me) ? meState.me.id : null;
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [ended, setEnded] = useState(false);
 
@@ -70,18 +74,26 @@ export function CoachClients() {
         onRetry={() => void refresh()}
       />
     );
-  } else if (load.clients.length === 0) {
+  } else if (load.clients.length === 0 && !selfId) {
     list = <EmptyState icon={Users} title={t("emptyTitle")} description={t("emptyBody")} />;
   } else {
+    const entries = [
+      ...(selfId ? [{ id: selfId, name: t("you"), detail: t("youHint") }] : []),
+      ...load.clients.map((client) => ({
+        id: client.clientId,
+        name: nameOf(client),
+        detail: sinceOf(client),
+      })),
+    ];
     list = (
       <nav aria-label={t("listLabel")}>
         <ul className="flex flex-col gap-2">
-          {load.clients.map((client) => {
-            const current = client.clientId === selectedId;
+          {entries.map((entry) => {
+            const current = entry.id === selectedId;
             return (
-              <li key={client.clientId}>
+              <li key={entry.id}>
                 <Link
-                  href={`${CLIENTS_PATH}?client=${client.clientId}`}
+                  href={`${CLIENTS_PATH}?client=${entry.id}`}
                   aria-current={current ? "page" : undefined}
                   className={cn(
                     "bg-surface hover:bg-surface-raised focus-visible:ring-ring flex min-h-14 items-center gap-3 rounded-lg border px-4 py-3 outline-none focus-visible:ring-3",
@@ -89,8 +101,8 @@ export function CoachClients() {
                   )}
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-medium">{nameOf(client)}</span>
-                    <span className="text-muted-foreground text-sm">{sinceOf(client)}</span>
+                    <span className="truncate font-medium">{entry.name}</span>
+                    <span className="text-muted-foreground text-sm">{entry.detail}</span>
                   </span>
                   <ChevronRight className="text-muted-foreground size-4" aria-hidden="true" />
                 </Link>
@@ -108,7 +120,9 @@ export function CoachClients() {
       : undefined;
 
   let detail;
-  if (selectedId) {
+  if (selectedId && selectedId === selfId) {
+    detail = <SelfDetail clientId={selfId} />;
+  } else if (selectedId) {
     detail =
       load.kind === "failed" ? (
         <div className="flex flex-col gap-4">
@@ -164,6 +178,21 @@ export function CoachClients() {
         </p>
       }
     />
+  );
+}
+
+/** Solo mode: the user's own plan and nutrition targets, with no coaching to end. */
+function SelfDetail({ clientId }: { clientId: string }) {
+  const t = useTranslations("Clients");
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <DetailHeader title={t("you")} backHref={CLIENTS_PATH} backLabel={t("back")} />
+        <p className="text-muted-foreground text-base md:text-sm">{t("youDetail")}</p>
+      </div>
+      <ClientPlanAssignment clientId={clientId} self />
+      <NutritionTargetForm clientId={clientId} />
+    </div>
   );
 }
 

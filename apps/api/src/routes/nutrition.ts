@@ -126,7 +126,10 @@ export const setNutritionTargetsRoute = createRoute({
       content: { "application/json": { schema: NutritionTargetsDaySchema } },
     },
     401: { ...errorResponse, description: "Not signed in" },
-    403: { ...errorResponse, description: "Only the client's active coach may set targets" },
+    403: {
+      ...errorResponse,
+      description: "Only the client's active coach, or the client in solo mode, may set targets",
+    },
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });

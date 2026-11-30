@@ -118,7 +118,12 @@ export function memoryStore(
   initialExercises: MemoryExercise[] = [],
   initialSessions: MemorySession[] = [],
 ) {
-  const users = new Map<string, UserRecord>();
+  // Tests may leave out selfCoached; reads fill in the default like the database does.
+  const users = new Map<string, Omit<UserRecord, "selfCoached"> & { selfCoached?: boolean }>();
+  const readUser = (id: string): UserRecord | undefined => {
+    const user = users.get(id);
+    return user && { selfCoached: false, ...user };
+  };
   const exercises = new Map<string, MemoryExercise>(initialExercises.map((e) => [e.id, e]));
   const plans = new Map<string, StoredPlan>();
   const sessions: MemorySession[] = [...initialSessions];
@@ -157,17 +162,18 @@ export function memoryStore(
     );
   const store: Store = {
     async ensureUser(id, { displayName }) {
-      const user = users.get(id) ?? {
+      const user = readUser(id) ?? {
         id,
         displayName,
         unitPreference: "kg",
         isCoach: false,
+        selfCoached: false,
       };
       users.set(id, user);
       return user;
     },
     async updateUser(id, update) {
-      const user = { ...users.get(id)!, ...definedFields(update) };
+      const user = { ...readUser(id)!, ...definedFields(update) };
       users.set(id, user);
       return user;
     },

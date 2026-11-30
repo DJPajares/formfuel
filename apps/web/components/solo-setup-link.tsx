@@ -1,0 +1,28 @@
+"use client";
+
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { isSolo, soloSetupHref, useMe } from "@/components/me-provider";
+import { buttonVariants } from "@/components/ui/button";
+
+/** True when the signed-in user plans their own training (solo mode, no active coach). */
+export function useIsSolo(): boolean {
+  const { state } = useMe();
+  return state.kind === "ready" && isSolo(state.me);
+}
+
+/** For a solo user, a link from an empty client screen to where they set their own plan and
+ * targets. Renders nothing for anyone else. */
+export function SoloSetupLink() {
+  const t = useTranslations("Solo");
+  const { state } = useMe();
+  if (state.kind !== "ready" || !isSolo(state.me)) return null;
+  return (
+    <Link
+      href={soloSetupHref(state.me)}
+      className={buttonVariants({ className: "h-11 w-full md:w-auto md:px-6" })}
+    >
+      {t("setUp")}
+    </Link>
+  );
+}

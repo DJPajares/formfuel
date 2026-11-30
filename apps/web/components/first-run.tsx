@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
-import { useMe } from "@/components/me-provider";
+import { soloSetupHref, useMe } from "@/components/me-provider";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -15,7 +15,11 @@ type Step = "checking" | "choose" | "saving" | "failed" | "invited";
 /** Moves focus to a heading that replaces the control the user just pressed. */
 const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
-/** First sign-in: "I'm a coach" or "I was invited by a coach" (PRD §3.6). */
+type Role = "coach" | "solo" | "invited";
+const ROLES: Role[] = ["coach", "solo", "invited"];
+
+/** First sign-in: "I'm a coach", "I'll coach myself" (PRD §19) or "I was invited by a coach"
+ * (PRD §3.6). */
 export function FirstRun() {
   const t = useTranslations("Welcome");
   const router = useRouter();
@@ -31,21 +35,26 @@ export function FirstRun() {
       });
   }, [router]);
 
-  async function choose(role: "coach" | "invited") {
+  async function choose(role: Role) {
     setStep("saving");
     try {
       const res = await api.me.$patch({
         json: {
           ...(role === "coach" && { isCoach: true as const }),
+          // Solo mode brings the coach tools, to build their own plan.
+          ...(role === "solo" && { selfCoached: true }),
         },
       });
       if (res.status === 401) return router.replace("/sign-in");
       if (!res.ok) return setStep("failed");
-      if (role === "coach") {
-        // Load the new role before leaving, so `/` sends the user to the coach view.
-        await reload();
-        router.replace("/");
-      } else setStep("invited");
+      if (role === "invited") return setStep("invited");
+      const me = await res.json();
+      // Load the new role before leaving, so the shell lets the user in.
+      await reload();
+      if (role === "solo") {
+        // Straight to setting up their own plan and targets.
+        router.replace(soloSetupHref(me));
+      } else router.replace("/");
     } catch {
       setStep("failed");
     }
@@ -89,8 +98,8 @@ export function FirstRun() {
   return (
     <div className="flex flex-col gap-4">
       {step === "failed" && <ErrorNotice>{t("saveFailed")}</ErrorNotice>}
-      <div className="grid gap-3 md:grid-cols-2" aria-busy={saving}>
-        {(["coach", "invited"] as const).map((role) => (
+      <div className="grid gap-3 md:grid-cols-3" aria-busy={saving}>
+        {ROLES.map((role) => (
           <Button
             key={role}
             variant="outline"

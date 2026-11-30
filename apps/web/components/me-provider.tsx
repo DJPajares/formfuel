@@ -21,6 +21,8 @@ export interface Me {
   displayName: string;
   unitPreference: "kg" | "lb";
   isCoach: boolean;
+  /** Solo mode is on (PRD §19). It is in effect only while hasActiveCoach is false. */
+  selfCoached: boolean;
   hasActiveCoach: boolean;
 }
 
@@ -85,8 +87,23 @@ export function MeProvider({ children }: { children: ReactNode }) {
         return apply({ kind: "signedOut" });
       }
       if (!res.ok) return apply(keep);
-      const { id: userId, displayName, unitPreference, isCoach, hasActiveCoach } = await res.json();
-      const me: Me = { id: userId, displayName, unitPreference, isCoach, hasActiveCoach };
+      const body = await res.json();
+      const {
+        id: userId,
+        displayName,
+        unitPreference,
+        isCoach,
+        selfCoached,
+        hasActiveCoach,
+      } = body;
+      const me: Me = {
+        id: userId,
+        displayName,
+        unitPreference,
+        isCoach,
+        selfCoached,
+        hasActiveCoach,
+      };
       cacheMe(me);
       apply({ kind: "ready", me });
     } catch {
@@ -159,13 +176,23 @@ function clearCachedMe(): void {
   }
 }
 
-/** Which views the user can open: coach with coach capability, client with an active coach. */
+/** The user plans their own training now: solo mode is on and no coach is active (PRD §19). */
+export function isSolo(me: Me): boolean {
+  // An account saved on this device before solo mode existed has no selfCoached.
+  return me.selfCoached === true && !me.hasActiveCoach;
+}
+
+/** Which views the user can open: coach with coach capability, client with an active coach or
+ * in solo mode. */
 export function viewsFor(me: Me): View[] {
   return [
     ...(me.isCoach ? (["coach"] as const) : []),
-    ...(me.hasActiveCoach ? (["client"] as const) : []),
+    ...(me.hasActiveCoach || isSolo(me) ? (["client"] as const) : []),
   ];
 }
+
+/** Where a solo user sets their own plan and targets: their own entry in the coach view. */
+export const soloSetupHref = (me: Me) => `/coach/clients?client=${me.id}`;
 
 /** The view to open from `/`: the last one used on this device if still allowed, else the first. */
 export function homeViewFor(me: Me): View | undefined {
