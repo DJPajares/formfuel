@@ -10,6 +10,7 @@ import {
   type NutritionMacros,
   resolveNutritionDay,
   type SetType,
+  swapSuggestions,
 } from "@formfuel/shared";
 
 /** The user fields the API returns and authorizes with. */
@@ -1275,6 +1276,24 @@ export function prismaWorkoutStore(
         deletedAt: null,
         session: { clientId, deletedAt: null, completedAt: { not: null } },
       };
+      // Swap candidates: library exercises and the client's own (solo), sharing a muscle with the
+      // day. Fetched alongside last time's sets.
+      const poolQuery = db.exercise.findMany({
+        where: {
+          OR: [{ ownerCoachId: null }, { ownerCoachId: clientId }],
+          primaryMuscles: {
+            hasSome: [...new Set(day.exercises.flatMap((pe) => pe.exercise.primaryMuscles))],
+          },
+        },
+        select: {
+          id: true,
+          name: true,
+          primaryMuscles: true,
+          imagePath: true,
+          videoUrl: true,
+          defaultCues: true,
+        },
+      });
       const previous = await Promise.all(
         exerciseIds.map(async (exerciseId) => {
           const latest = await db.loggedSet.findFirst({
@@ -1297,6 +1316,8 @@ export function prismaWorkoutStore(
         }),
       );
 
+      const pool = await poolQuery;
+
       return {
         assignmentId: assignment.id,
         dayId: day.id,
@@ -1311,6 +1332,7 @@ export function prismaWorkoutStore(
           cues: pe.cues.length > 0 ? pe.cues : pe.exercise.defaultCues,
           restSeconds: pe.restSeconds,
           supersetGroup: pe.supersetGroup,
+          alternatives: swapSuggestions(pe.exercise, pool),
           sets: pe.sets.map((set) => ({ ...set, targetLoadKg: toNumber(set.targetLoadKg) })),
         })),
         previousSets: previous.flat().map((set) => ({
@@ -1365,18 +1387,23 @@ export function prismaWorkoutStore(
 
     async syncLoggedSet(clientId, record) {
       const db = getDb();
-      const [session, exercise] = await Promise.all([
+      const exerciseIds = [
+        ...new Set([record.exerciseId, record.swappedFromExerciseId ?? record.exerciseId]),
+      ];
+      const [session, visible] = await Promise.all([
         db.workoutSession.findUnique({
           where: { id: record.sessionId },
           select: { clientId: true },
         }),
-        // A library exercise, or one from a plan the client has been assigned: never another
+        // The performed exercise and, after a swap, the plan's one. Each must be a library
+        // exercise, the client's own, or from a plan the client has been assigned: never another
         // coach's private exercise the client was never given.
-        db.exercise.findFirst({
+        db.exercise.count({
           where: {
-            id: record.exerciseId,
+            id: { in: exerciseIds },
             OR: [
               { ownerCoachId: null },
+              { ownerCoachId: clientId },
               {
                 planExercises: {
                   some: { planDay: { plan: { assignments: { some: { clientId } } } } },
@@ -1384,11 +1411,10 @@ export function prismaWorkoutStore(
               },
             ],
           },
-          select: { id: true },
         }),
       ]);
       if (!session) return "retry";
-      if (session.clientId !== clientId || !exercise) return "forbidden";
+      if (session.clientId !== clientId || visible !== exerciseIds.length) return "forbidden";
       const data = {
         exerciseId: record.exerciseId,
         exercisePosition: record.exercisePosition,
@@ -1400,6 +1426,7 @@ export function prismaWorkoutStore(
         prescribedRepMax: record.prescribedRepMax,
         prescribedLoadKg: record.prescribedLoadKg,
         prescribedRir: record.prescribedRir,
+        swappedFromExerciseId: record.swappedFromExerciseId,
         completedAt: new Date(record.completedAt),
         ...syncTimes(record),
       };

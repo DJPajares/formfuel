@@ -15,6 +15,7 @@ import {
 
 const EX_PRESS = "0193a8f0-0000-7000-8000-000000000101";
 const EX_PRIVATE = "0193a8f0-0000-7000-8000-000000000102";
+const EX_DB_PRESS = "0193a8f0-0000-7000-8000-000000000103";
 const EXERCISES: MemoryExercise[] = [
   {
     id: EX_PRESS,
@@ -37,6 +38,17 @@ const EXERCISES: MemoryExercise[] = [
     videoUrl: null,
     defaultCues: [],
     ownerCoachId: COACH_B,
+  },
+  {
+    id: EX_DB_PRESS,
+    name: "Dumbbell Shoulder Press",
+    primaryMuscles: ["frontDelts"],
+    secondaryMuscles: [],
+    equipment: "dumbbell",
+    imagePath: null,
+    videoUrl: null,
+    defaultCues: [],
+    ownerCoachId: null,
   },
 ];
 const TODAY = "2026-11-30";
@@ -174,6 +186,12 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
     });
   });
 
+  it("suggests swaps sharing a primary muscle, never another coach's private exercise", async () => {
+    const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
+    const day = (await res.json()) as { exercises: { alternatives: { id: string }[] }[] };
+    expect(day.exercises[0]!.alternatives.map((a) => a.id)).toEqual([EX_DB_PRESS]);
+  });
+
   it("is only for the client, and only for a day of their active plan", async () => {
     expect((await s.call("GET", dayPath(CLIENT_1, s.dayId), COACH_A)).status).toBe(403);
     expect((await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_2)).status).toBe(403);
@@ -212,6 +230,22 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
 });
 
 describe("syncing a workout", () => {
+  it("keeps a swapped set on the performed exercise and records the plan's", async () => {
+    await sync(CLIENT_1, [session()]);
+    const swapped = loggedSet(1, { exerciseId: EX_DB_PRESS, swappedFromExerciseId: EX_PRESS });
+    expect(await statuses(await sync(CLIENT_1, [swapped]))).toEqual(["applied"]);
+    expect(s.mem.loggedSets.get(swapped.id)).toMatchObject({
+      exerciseId: EX_DB_PRESS,
+      swappedFromExerciseId: EX_PRESS,
+    });
+    // An older app that doesn't send the field logs an unswapped set.
+    expect(await statuses(await sync(CLIENT_1, [loggedSet(2)]))).toEqual(["applied"]);
+    expect([...s.mem.loggedSets.values()].at(-1)!.swappedFromExerciseId).toBeNull();
+    // Neither side may be another coach's private exercise.
+    const sneaky = loggedSet(0, { exerciseId: EX_DB_PRESS, swappedFromExerciseId: EX_PRIVATE });
+    expect(await statuses(await sync(CLIENT_1, [sneaky]))).toEqual(["forbidden"]);
+  });
+
   it("stores a session and its sets in one batch, sets listed first", async () => {
     const res = await sync(CLIENT_1, [loggedSet(0), loggedSet(1), session()]);
     expect(res.status).toBe(200);

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { stepLoadKg, toDisplayLoad } from "./units";
-import { type FocusExercise, latestSetsByExercise, nextFocus, prefillSet } from "./workout";
+import {
+  type FocusExercise,
+  latestSetsByExercise,
+  nextFocus,
+  prefillSet,
+  restSecondsLeft,
+  restsAfterSet,
+  swapSuggestions,
+} from "./workout";
 
 const set = (
   exerciseId: string,
@@ -87,3 +95,55 @@ describe("stepLoadKg", () => {
     expect(toDisplayLoad(next, "lb")).toBe(225);
   });
 });
+
+describe("restsAfterSet", () => {
+  it("rests after a straight set", () => {
+    expect(restsAfterSet([ex(null, 3, 1), ex(null, 3, 0)], 0, 0)).toBe(true);
+  });
+
+  it("goes through a superset round without rest, and rests when it wraps", () => {
+    const day = [ex(1, 3, 1), ex(1, 3, 0), ex(1, 3, 0), ex(null, 3, 0)];
+    expect(restsAfterSet(day, 0, 1)).toBe(false);
+    expect(restsAfterSet(day, 1, 2)).toBe(false);
+    expect(restsAfterSet(day, 2, 0)).toBe(true);
+  });
+
+  it("rests when a superset ends and the next exercise starts", () => {
+    expect(restsAfterSet([ex(1, 3, 3), ex(1, 3, 3), ex(2, 3, 0)], 1, 2)).toBe(true);
+  });
+
+  it("doesn't rest once every set is done", () => {
+    expect(restsAfterSet([ex(null, 3, 3), ex(null, 3, 3)], 1, 1)).toBe(false);
+  });
+});
+
+describe("restSecondsLeft", () => {
+  it("counts from the stored end time and never goes below zero", () => {
+    expect(restSecondsLeft(90_000, 0)).toBe(90);
+    expect(restSecondsLeft(90_000, 60_500)).toBe(30);
+    expect(restSecondsLeft(90_000, 95_000)).toBe(0);
+  });
+});
+
+describe("swapSuggestions", () => {
+  it("suggests exercises sharing primary muscles, most shared first", () => {
+    const bench = named("1", "Bench Press", ["chest", "triceps"]);
+    const pool = [
+      bench,
+      named("2", "Push-up", ["chest"]),
+      named("3", "Dip", ["chest", "triceps"]),
+      named("4", "Squat", ["quads"]),
+      named("5", "Cable Fly", ["chest"]),
+    ];
+    expect(swapSuggestions(bench, pool).map((x) => x.name)).toEqual([
+      "Dip",
+      "Cable Fly",
+      "Push-up",
+    ]);
+    expect(swapSuggestions(bench, pool, 1)).toHaveLength(1);
+  });
+});
+
+function named(id: string, name: string, primaryMuscles: string[]) {
+  return { id, name, primaryMuscles };
+}

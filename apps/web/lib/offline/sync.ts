@@ -77,15 +77,20 @@ async function recordFor(
     case "workoutSession": {
       const row = mine(await db.workoutSessions.get(item.id));
       if (!row) return undefined;
-      // `focus` is where live mode is on this device; it isn't part of the record.
-      const { clientId: _c, focus: _f, ...session } = row;
+      // Where live mode is on this device (exercise, rest, swaps) isn't part of the record.
+      const { clientId: _c, focus: _f, rest: _r, swaps: _s, ...session } = row;
       return { kind: "workoutSession", ...session };
     }
     case "loggedSet": {
       const row = mine(await db.loggedSets.get(item.id));
       if (!row) return undefined;
       const { clientId: _c, ...set } = row;
-      return { kind: "loggedSet", ...set };
+      // Sets saved before swaps existed have no swap field.
+      return {
+        kind: "loggedSet",
+        ...set,
+        swappedFromExerciseId: set.swappedFromExerciseId ?? null,
+      };
     }
   }
 }
