@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram, MuscleTags } from "@/components/muscle-indicator";
+import { SoloSetupLink, useIsSolo } from "@/components/solo-setup-link";
 import { ErrorState, LoadingState } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -179,6 +180,8 @@ function OverviewStates({
 }) {
   const t = useTranslations("Today");
   const tPage = useTranslations(namespace);
+  // A solo user's plan comes from themselves, not a coach (PRD §19).
+  const solo = useIsSolo();
   if (load.kind === "loading") return <LoadingState rows={2} />;
   if (load.kind === "failed") {
     return (
@@ -190,12 +193,20 @@ function OverviewStates({
       <EmptyState
         icon={namespace === "Today" ? Dumbbell : ListChecks}
         title={tPage("emptyTitle")}
-        description={tPage("emptyBody")}
+        description={tPage(solo ? "emptyBodySolo" : "emptyBody")}
+        action={<SoloSetupLink />}
       />
     );
   }
   if (load.assignment.days.length === 0) {
-    return <EmptyState icon={ListChecks} title={t("noDaysTitle")} description={t("noDaysBody")} />;
+    return (
+      <EmptyState
+        icon={ListChecks}
+        title={t("noDaysTitle")}
+        description={t(solo ? "noDaysBodySolo" : "noDaysBody")}
+        action={<SoloSetupLink to="plans" />}
+      />
+    );
   }
   return null;
 }

@@ -15,11 +15,14 @@ export interface UserRecord {
   displayName: string;
   unitPreference: "kg" | "lb";
   isCoach: boolean;
+  /** Solo mode (PRD §19). Only in effect while the user has no active coach. */
+  selfCoached: boolean;
 }
 
 export interface UserUpdate {
   unitPreference?: "kg" | "lb" | undefined;
   isCoach?: true | undefined;
+  selfCoached?: boolean | undefined;
 }
 
 /** What anyone holding an invite link may see before accepting it. */
@@ -315,6 +318,7 @@ const userSelect = {
   displayName: true,
   unitPreference: true,
   isCoach: true,
+  selfCoached: true,
 } satisfies Prisma.UserSelect;
 
 const exerciseSelect = {

@@ -6,6 +6,8 @@ export const MeSchema = z
     displayName: z.string(),
     unitPreference: z.enum(["kg", "lb"]),
     isCoach: z.boolean(),
+    // Solo mode (PRD §19): only in effect while hasActiveCoach is false.
+    selfCoached: z.boolean(),
     hasActiveCoach: z.boolean(),
   })
   .openapi("Me");
@@ -15,6 +17,8 @@ export const MeUpdateSchema = z
     unitPreference: z.enum(["kg", "lb"]).optional(),
     // First-run "I'm a coach". Coach capability is only ever added here, never removed.
     isCoach: z.literal(true).optional(),
+    // Solo mode on or off. Turning it on also adds the coach capability, to build plans.
+    selfCoached: z.boolean().optional(),
   })
   .strict()
   .openapi("MeUpdate");
@@ -48,7 +52,7 @@ export const updateMeRoute = createRoute({
   method: "patch",
   path: "/me",
   tags: ["Account"],
-  summary: "Update units, or become a coach",
+  summary: "Update units, become a coach, or turn solo mode on or off",
   security: [{ bearerAuth: [] }],
   request: {
     body: { required: true, content: { "application/json": { schema: MeUpdateSchema } } },

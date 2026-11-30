@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { FoodLog, RemainingSummary } from "@/components/food-log";
 import { useMe } from "@/components/me-provider";
+import { SoloSetupLink, useIsSolo } from "@/components/solo-setup-link";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -81,6 +82,8 @@ export function ClientNutrition() {
   const tUnits = useTranslations("Units");
   const { state: meState } = useMe();
   const clientId = meState.kind === "ready" ? meState.me.id : null;
+  // A solo user sets their own targets (PRD §19).
+  const solo = useIsSolo();
   const today = useToday();
 
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
@@ -220,23 +223,33 @@ export function ClientNutrition() {
       />
 
       {!hasAnyTarget ? (
-        <EmptyState icon={Apple} title={t("noTargetsTitle")} description={t("noTargetsBody")} />
+        <EmptyState
+          icon={Apple}
+          title={t("noTargetsTitle")}
+          description={t(solo ? "noTargetsBodySolo" : "noTargetsBody")}
+          action={<SoloSetupLink />}
+        />
       ) : !activeTarget ? (
         <EmptyState
           icon={Apple}
           title={t(`missingTargetTitle_${resolved.dayType}`)}
-          description={t("missingDayTargetBody")}
+          description={t(solo ? "missingDayTargetBodySolo" : "missingDayTargetBody")}
           action={
-            otherTarget ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="mt-2 h-12"
-                onClick={() => selectDayType(otherDayType)}
-              >
-                {t("switchToOtherDay", { dayType: t(`dayType_${otherDayType}`) })}
-              </Button>
-            ) : undefined
+            (solo || otherTarget) && (
+              <div className="flex w-full flex-col items-center gap-3 md:w-auto md:flex-row">
+                <SoloSetupLink />
+                {otherTarget && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 w-full md:w-auto"
+                    onClick={() => selectDayType(otherDayType)}
+                  >
+                    {t("switchToOtherDay", { dayType: t(`dayType_${otherDayType}`) })}
+                  </Button>
+                )}
+              </div>
+            )
           }
         />
       ) : null}

@@ -7,6 +7,7 @@ import packageJson from "../package.json" with { type: "json" };
 import {
   requireActiveCoachOf,
   requireClientAccess,
+  requirePlanAuthority,
   requireCoach,
   requireSelf,
 } from "./auth/access";
@@ -181,7 +182,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     .openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: API_VERSION }, 200))
     .openapi(getMeRoute, async (c) => c.json(await meBody(c.get("user")), 200))
     .openapi(updateMeRoute, async (c) => {
-      const user = await auth.store.updateUser(c.get("user").id, c.req.valid("json"));
+      const input = c.req.valid("json");
+      // Solo mode builds plans with the coach tools, so it brings the coach capability.
+      const user = await auth.store.updateUser(c.get("user").id, {
+        ...input,
+        ...(input.selfCoached && { isCoach: true as const }),
+      });
       return c.json(await meBody(user), 200);
     })
     .openapi(createInviteRoute, async (c) => {
@@ -323,7 +329,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     .openapi(setNutritionTargetsRoute, async (c) => {
       const user = c.get("user");
       const { clientId } = c.req.valid("param");
-      await requireActiveCoachOf(auth.store, user, clientId);
+      await requirePlanAuthority(auth.store, user, clientId);
       const targets = await auth.store.setNutritionTargets(clientId, user.id, c.req.valid("json"));
       return c.json(targets, 200);
     })
@@ -375,7 +381,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const user = c.get("user");
       const { clientId } = c.req.valid("param");
       requireCoach(user);
-      await requireActiveCoachOf(store, user, clientId);
+      await requirePlanAuthority(store, user, clientId);
       const result = await store.assignPlan(user.id, clientId, c.req.valid("json").planId, now());
       if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
       if (result.kind === "conflict") {

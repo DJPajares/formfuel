@@ -150,6 +150,7 @@ export function InviteAccept() {
           <li>{t("seesPlan")}</li>
           <li>{t("seesReadiness")}</li>
           <li>{t("seesNutrition")}</li>
+          <li>{t("seesHistory")}</li>
         </ul>
         <p className="text-muted-foreground text-base md:text-sm">{t("notSees")}</p>
         <p className="text-muted-foreground text-base md:text-sm">{t("endAnyTime")}</p>
