@@ -241,9 +241,10 @@ function SessionCard({ session, unit }: { session: Session; unit: LoadUnit }) {
                         : pr.loadKg === 0
                           ? t("prRepsBodyweight", { exercise, reps: pr.reps })
                           : t("prReps", { exercise, reps: pr.reps, load: load(pr.loadKg) });
-                  const previous = t("prPrevious", {
-                    value: pr.kind === "reps" ? String(pr.previous) : load(pr.previous),
-                  });
+                  const previous =
+                    pr.kind === "reps"
+                      ? t("prPreviousReps", { reps: pr.previous })
+                      : t("prPrevious", { value: load(pr.previous) });
                   return (
                     <li key={`${pr.exerciseId}:${pr.kind}:${pr.loadKg}`}>
                       {t("prLine", { line, previous })}

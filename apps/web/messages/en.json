@@ -693,6 +693,7 @@
     "prReps": "{exercise}: {reps, plural, one {# rep} other {# reps}} at {load}",
     "prRepsBodyweight": "{exercise}: {reps, plural, one {# rep} other {# reps}} at bodyweight",
     "prPrevious": "(was {value})",
+    "prPreviousReps": "(was {reps, plural, one {# rep} other {# reps}})",
     "loadOlder": "Load older workouts",
     "loadingOlder": "Loading…",
     "olderFailed": "We couldn't load older workouts. Try again.",

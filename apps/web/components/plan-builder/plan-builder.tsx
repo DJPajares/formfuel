@@ -170,7 +170,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const router = useRouter();
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
-  // Opened from a client's detail ("Edit their plan"): back goes there, not to the plan list.
+  // Opened from a client's detail ("Edit plan"): back goes there, not to the plan list.
   const fromClient = useSearchParams().get("client");
   const back =
     fromClient && UUID.test(fromClient)
