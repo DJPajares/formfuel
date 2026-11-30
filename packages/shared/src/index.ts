@@ -7,3 +7,4 @@ export * from "./plans";
 export * from "./nutrition";
 export * from "./rotation";
 export * from "./supersets";
+export * from "./food";

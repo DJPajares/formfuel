@@ -4,7 +4,12 @@ import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
 import packageJson from "../package.json" with { type: "json" };
-import { requireActiveCoachOf, requireClientAccess, requireCoach } from "./auth/access";
+import {
+  requireActiveCoachOf,
+  requireClientAccess,
+  requireCoach,
+  requireSelf,
+} from "./auth/access";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
 import { inviteExpiresAt, isInviteOpen, normalizeSupersetGroups } from "@formfuel/shared";
@@ -12,6 +17,12 @@ import { hashInviteToken, newInviteToken } from "./invite-token";
 import { assignmentOverview } from "./assignment-overview";
 import { assignPlanRoute, getAssignmentRoute } from "./routes/assignments";
 import { listExercisesRoute } from "./routes/exercises";
+import {
+  FOOD_RANGE_MAX_DAYS,
+  listFavoriteMealsRoute,
+  listFoodEntriesRoute,
+  syncRoute,
+} from "./routes/food";
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { getMeRoute, updateMeRoute } from "./routes/me";
@@ -149,6 +160,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   app.use("/exercises", signedIn);
   app.use("/plans/*", signedIn);
   app.use("/clients/*", signedIn);
+  app.use("/sync", signedIn);
   const { store } = auth;
   const inviteGone = errorBody(
     "invite_unavailable",
@@ -314,6 +326,44 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       await requireActiveCoachOf(auth.store, user, clientId);
       const targets = await auth.store.setNutritionTargets(clientId, user.id, c.req.valid("json"));
       return c.json(targets, 200);
+    })
+    .openapi(listFoodEntriesRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      const { from, to } = c.req.valid("query");
+      await requireClientAccess(store, c.get("user"), clientId);
+      const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+      if (days < 1 || days > FOOD_RANGE_MAX_DAYS) {
+        return c.json(
+          errorBody(
+            "validation_error",
+            `Pick a range of 1 to ${FOOD_RANGE_MAX_DAYS} days, with from on or before to.`,
+          ),
+          422,
+        );
+      }
+      return c.json({ entries: await store.listFoodEntries(clientId, from, to) }, 200);
+    })
+    .openapi(listFavoriteMealsRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      requireSelf(c.get("user"), clientId);
+      return c.json({ favorites: await store.listFavoriteMeals(clientId) }, 200);
+    })
+    .openapi(syncRoute, async (c) => {
+      // Every record belongs to the caller: the client id comes from the token, never the body.
+      const clientId = c.get("user").id;
+      const results = [];
+      for (const record of c.req.valid("json").records) {
+        let status;
+        if (record.kind === "foodEntry") {
+          const { kind: _kind, ...entry } = record;
+          status = await store.syncFoodEntry(clientId, { ...entry, name: entry.name || null });
+        } else {
+          const { kind: _kind, ...favorite } = record;
+          status = await store.syncFavoriteMeal(clientId, favorite);
+        }
+        results.push({ kind: record.kind, id: record.id, status });
+      }
+      return c.json({ results }, 200);
     })
     .openapi(getAssignmentRoute, async (c) => {
       const { clientId } = c.req.valid("param");
