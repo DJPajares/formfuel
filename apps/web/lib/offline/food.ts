@@ -10,7 +10,7 @@ import {
 } from "@formfuel/shared";
 import { api } from "@/lib/api";
 import { db, type LocalFavoriteMeal, type LocalFoodEntry, outboxKey, type SyncKind } from "./db";
-import { requestSync } from "./sync";
+import { requestSync, syncUser } from "./sync";
 
 // Food logging on the device (PRD §12, §20.1): each change is written to IndexedDB and queued in
 // one transaction, then synced in the background. The screen reads only the local store.
@@ -73,6 +73,13 @@ export function deleteFoodEntry(clientId: string, entry: FoodEntryRecord) {
   return writeEntries(clientId, [{ ...entry, updatedAt: now, deletedAt: now }]);
 }
 
+/** Undoes a delete: the entry comes back as a newer change, so it wins on every device. */
+export function restoreFoodEntry(clientId: string, entry: FoodEntryRecord) {
+  return writeEntries(clientId, [
+    { ...entry, updatedAt: new Date().toISOString(), deletedAt: null },
+  ]);
+}
+
 /** Copies a day's entries to `localDate` (copy yesterday). */
 export function copyEntries(clientId: string, source: FoodEntryRecord[], localDate: string) {
   return writeEntries(clientId, copyEntriesToDate(source, localDate, new Date()));
@@ -100,6 +107,14 @@ export function deleteFavorite(clientId: string, favorite: FavoriteMealRecord) {
   return writeFavorite(clientId, { ...favorite, updatedAt: now, deletedAt: now });
 }
 
+export function restoreFavorite(clientId: string, favorite: FavoriteMealRecord) {
+  return writeFavorite(clientId, {
+    ...favorite,
+    updatedAt: new Date().toISOString(),
+    deletedAt: null,
+  });
+}
+
 const withoutClient = <T extends { clientId: string }>({ clientId: _c, ...rest }: T) => rest;
 
 /** The user's live entries for one local date, oldest first. */
@@ -119,6 +134,10 @@ export async function favoritesOf(clientId: string): Promise<FavoriteMealRecord[
     .map(withoutClient);
 }
 
+async function pendingKeys(clientId: string): Promise<string[]> {
+  return (await db.outbox.where({ clientId }).toArray()).map((item) => item.key);
+}
+
 /**
  * Replaces the local copy of `localDates` and the favorites with the server's, keeping every
  * record that still waits to sync (it is newer than what the server has). Rows missing from the
@@ -129,9 +148,11 @@ export async function refreshFood(clientId: string, localDates: string[]): Promi
   const from = sorted[0];
   const to = sorted.at(-1);
   if (!from || !to) return true;
-  // A local change made after the fetch started may be missing from its answer even once synced.
+  // A change pending or made while the fetch runs may be missing from its answer even once it
+  // has synced, so remember what was pending before, and when the fetch started.
   const startedAt = new Date().toISOString();
   try {
+    const pendingBefore = await pendingKeys(clientId);
     const [entriesRes, favoritesRes] = await Promise.all([
       api.clients[":clientId"].nutrition.entries.$get({
         param: { clientId },
@@ -143,13 +164,18 @@ export async function refreshFood(clientId: string, localDates: string[]): Promi
     const { entries } = await entriesRes.json();
     const { favorites } = await favoritesRes.json();
 
+    // Signed out (or another user signed in) meanwhile: don't put this user's data back.
+    if (syncUser() !== clientId) return false;
+
     await db.transaction("rw", db.foodEntries, db.favoriteMeals, db.outbox, async () => {
-      const pending = new Set(
-        (await db.outbox.where({ clientId }).toArray()).map((item) => item.key),
-      );
+      const pending = new Set([...pendingBefore, ...(await pendingKeys(clientId))]);
+      // Rows changed during the fetch, but not ones stamped later than now by a clock ahead.
+      const now = new Date().toISOString();
       const keepIds = new Set<string>();
       const decide = (kind: SyncKind, row: { id: string; updatedAt: string }) => {
-        const keep = pending.has(outboxKey(kind, row.id)) || row.updatedAt >= startedAt;
+        const keep =
+          pending.has(outboxKey(kind, row.id)) ||
+          (row.updatedAt >= startedAt && row.updatedAt <= now);
         if (keep) keepIds.add(row.id);
         return !keep;
       };

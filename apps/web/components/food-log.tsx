@@ -27,6 +27,8 @@ import {
   type FoodInput,
   logFavorite,
   refreshFood,
+  restoreFavorite,
+  restoreFoodEntry,
   saveFavorite,
   updateFoodEntry,
 } from "@/lib/offline/food";
@@ -117,7 +119,7 @@ export function RemainingSummary({
   return (
     <section
       aria-label={t("remainingSection")}
-      className="bg-card flex flex-col gap-5 rounded-xl border p-5"
+      className="bg-card @container flex flex-col gap-5 rounded-xl border p-5"
     >
       <div className="flex flex-col gap-2">
         <h2 className="text-muted-foreground text-sm font-medium">{heading}</h2>
@@ -130,7 +132,7 @@ export function RemainingSummary({
           })}
         </p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-3 md:grid-cols-1 lg:grid-cols-3">
+      <div className="grid gap-4 @lg:grid-cols-3">
         {macros.map(({ key, label }) => {
           const valueText = t("eatenOfTarget", {
             eaten: formatGrams(format, eaten[key]),
@@ -156,6 +158,14 @@ export function RemainingSummary({
   );
 }
 
+interface Notice {
+  text: string;
+  undo?: (() => void) | undefined;
+  seq: number;
+}
+
+const NOTICE_MS = 8_000;
+
 type Editing = { kind: "closed" } | { kind: "add" } | { kind: "edit"; entry: FoodEntryRecord };
 
 /**
@@ -178,67 +188,93 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
     entries: NutritionMacros[];
     name: string;
   } | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [notice, setNotice] = useState<Notice | null>(null);
   // Hides copy yesterday at once, so a quick second tap can't copy the day twice.
   const [copiedFor, setCopiedFor] = useState<string | null>(null);
+  // The day the server was last read for. Until then, today may have entries this device
+  // hasn't seen, so copy yesterday waits (offline it is offered from what the device has).
+  const [refreshedFor, setRefreshedFor] = useState<string | null>(null);
 
   // Fill the device's store from the server whenever there is a connection.
   useEffect(() => {
     if (!online) return;
-    void refreshFood(clientId, [yesterday, localDate]);
+    let active = true;
+    const refresh = () =>
+      void refreshFood(clientId, [yesterday, localDate]).then((ok) => {
+        if (ok && active) setRefreshedFor(localDate);
+      });
+    refresh();
     const onVisible = () => {
-      if (document.visibilityState === "visible")
-        void refreshFood(clientId, [yesterday, localDate]);
+      if (document.visibilityState === "visible") refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [clientId, localDate, yesterday, online]);
+
+  // Each notice is new, so the live region announces a repeat of the same text too.
+  const announce = (text: string, undo?: () => void) =>
+    setNotice((prev) => ({ text, undo, seq: (prev?.seq ?? 0) + 1 }));
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timeout);
+  }, [notice]);
 
   function save(input: FoodInput) {
     const current = editing;
     setEditing({ kind: "closed" });
     if (current.kind === "edit") {
       void updateFoodEntry(clientId, current.entry, input);
-      setAnnouncement(t("announceSaved"));
+      announce(t("announceSaved"));
     } else {
       void addFoodEntry(clientId, localDate, input);
-      setAnnouncement(t("announceAdded", { name: input.name ?? t("unnamedEntry") }));
+      announce(t("announceAdded", { name: input.name ?? t("unnamedEntry") }));
     }
   }
 
   function remove(entry: FoodEntryRecord) {
     setEditing({ kind: "closed" });
     void deleteFoodEntry(clientId, entry);
-    setAnnouncement(t("announceDeleted", { name: entry.name ?? t("unnamedEntry") }));
+    announce(t("announceDeleted", { name: entry.name ?? t("unnamedEntry") }), () => {
+      void restoreFoodEntry(clientId, entry);
+      announce(t("announceRestored"));
+    });
   }
 
   function copyYesterday() {
     if (copiedFor === localDate) return;
     setCopiedFor(localDate);
     void copyEntries(clientId, yesterdayEntries, localDate);
-    setAnnouncement(t("announceCopied", { count: yesterdayEntries.length }));
+    announce(t("announceCopied", { count: yesterdayEntries.length }));
   }
 
   function addFavorite(favorite: FavoriteMealRecord) {
     setFavoritesOpen(false);
     void logFavorite(clientId, favorite, localDate);
-    setAnnouncement(t("announceAdded", { name: favorite.name }));
+    announce(t("announceAdded", { name: favorite.name }));
   }
 
   function removeFavorite(favorite: FavoriteMealRecord) {
     void deleteFavorite(clientId, favorite);
-    setAnnouncement(t("announceFavoriteDeleted", { name: favorite.name }));
+    announce(t("announceFavoriteDeleted", { name: favorite.name }), () => {
+      void restoreFavorite(clientId, favorite);
+      announce(t("announceRestored"));
+    });
   }
 
   function storeFavorite(name: string, source: NutritionMacros[]) {
     setSaveSource(null);
     void saveFavorite(clientId, name, source);
-    setAnnouncement(t("announceFavoriteSaved", { name: name.trim() }));
+    announce(t("announceFavoriteSaved", { name: name.trim() }));
   }
 
   const yesterdayTotals = sumMacros(yesterdayEntries);
   const canCopyYesterday =
     copiedFor !== localDate &&
+    (!online || refreshedFor === localDate) &&
     entries !== undefined &&
     entries.length === 0 &&
     yesterdayEntries.length > 0;
@@ -311,7 +347,7 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
                     aria-label={t("editEntryLabel", { name, kcal })}
                     onClick={() => setEditing({ kind: "edit", entry })}
                   >
-                    <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span
                         className={cn(
                           "truncate font-medium",
@@ -331,7 +367,7 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
           <Button
             type="button"
             variant="ghost"
-            className="h-11 gap-2 self-start lg:h-9"
+            className="h-12 gap-2 self-start lg:h-10"
             onClick={() => setSaveSource({ entries, name: "" })}
           >
             <Star className="size-4" aria-hidden="true" />
@@ -340,7 +376,26 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
         </>
       )}
 
-      <output className="sr-only">{announcement}</output>
+      {/* Visible confirmation, with undo after a delete. Stays mounted so it is announced. */}
+      <div className="flex items-center justify-between gap-3">
+        <output className="text-muted-foreground text-sm">
+          {notice ? `${notice.text}${notice.seq % 2 ? "\u00a0" : ""}` : ""}
+        </output>
+        {notice?.undo && (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12 shrink-0 lg:h-10"
+            onClick={() => {
+              const undo = notice.undo;
+              setNotice(null);
+              undo?.();
+            }}
+          >
+            {t("undo")}
+          </Button>
+        )}
+      </div>
 
       <FoodEntrySheet
         open={editing.kind !== "closed"}

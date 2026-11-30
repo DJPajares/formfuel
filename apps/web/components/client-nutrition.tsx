@@ -3,7 +3,7 @@
 import { DAY_TYPES, type DayType, resolveDayType, toLocalDateString } from "@formfuel/shared";
 import { Apple, Dumbbell, Moon, RotateCcw } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { FoodLog, RemainingSummary } from "@/components/food-log";
 import { useMe } from "@/components/me-provider";
@@ -136,14 +136,37 @@ export function ClientNutrition() {
     };
   }, [clientId, loadState, today]);
 
-  if (!clientId || loadState === "loading") return <LoadingState rows={2} />;
+  if (!clientId) return <LoadingState rows={2} />;
+
+  // The food log never waits on the targets: it reads and writes the device's store, so it
+  // works while targets load, offline, or when they fail to load (PRD §20.1).
+  const layout = (top: ReactNode, bottom: ReactNode) => (
+    <div className="grid max-w-6xl gap-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start">
+      <div className="flex flex-col gap-6 md:col-start-1 md:row-start-1">{top}</div>
+      <div className="md:col-start-2 md:row-span-2 md:row-start-1">
+        <FoodLog clientId={clientId} localDate={today} />
+      </div>
+      <div className="flex flex-col gap-6 md:col-start-1 md:row-start-2">{bottom}</div>
+    </div>
+  );
+
+  if (loadState === "loading") return layout(<LoadingState rows={2} />, null);
   if (loadState === "failed" || !data) {
-    return (
-      <ErrorState
-        title={t("loadFailedTitle")}
-        description={t("loadFailedBody")}
-        onRetry={() => setLoadState("loading")}
-      />
+    return layout(
+      <>
+        <RemainingSummary
+          clientId={clientId}
+          localDate={today}
+          target={null}
+          heading={t("eatenToday")}
+        />
+        <ErrorState
+          title={t("loadFailedTitle")}
+          description={t("loadFailedBody")}
+          onRetry={() => setLoadState("loading")}
+        />
+      </>,
+      null,
     );
   }
 
@@ -151,7 +174,7 @@ export function ClientNutrition() {
   const effectiveOverride = override !== null && override !== autoDayType ? override : null;
   const resolved = resolveDayType({
     localDate: loadedFor,
-    sessionDates: data.hasWorkout ? [today] : [],
+    sessionDates: data.hasWorkout ? [loadedFor] : [],
     override: effectiveOverride,
   });
   const activeTarget = resolved.dayType === "training" ? data.training : data.rest;
@@ -173,63 +196,60 @@ export function ClientNutrition() {
 
   const hasAnyTarget = data.training !== null || data.rest !== null;
 
-  return (
-    <div className="grid max-w-6xl gap-6 md:grid-cols-2 md:items-start">
-      <div className="flex flex-col gap-6">
-        {fromCache && <p className="text-muted-foreground text-sm">{t("offlineTargets")}</p>}
-        <DayTypeSection
-          resolvedDayType={resolved.dayType}
-          source={resolved.source}
-          showReset={effectiveOverride !== null}
-          onSelect={selectDayType}
-          onReset={resetOverride}
-        />
+  return layout(
+    <>
+      {fromCache && <p className="text-muted-foreground text-sm">{t("offlineTargets")}</p>}
+      <RemainingSummary
+        clientId={clientId}
+        localDate={loadedFor}
+        target={activeTarget}
+        heading={
+          activeTarget
+            ? t("caloriesHeading", { dayType: t(`dayType_${resolved.dayType}`) })
+            : t("eatenToday")
+        }
+      />
+    </>,
+    <>
+      <DayTypeSection
+        resolvedDayType={resolved.dayType}
+        source={resolved.source}
+        showReset={effectiveOverride !== null}
+        onSelect={selectDayType}
+        onReset={resetOverride}
+      />
 
-        {!hasAnyTarget ? (
-          <EmptyState icon={Apple} title={t("noTargetsTitle")} description={t("noTargetsBody")} />
-        ) : !activeTarget ? (
-          <EmptyState
-            icon={Apple}
-            title={t(`missingTargetTitle_${resolved.dayType}`)}
-            description={t("missingDayTargetBody")}
-            action={
-              otherTarget ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-2 h-11"
-                  onClick={() => selectDayType(otherDayType)}
-                >
-                  {t("switchToOtherDay", { dayType: t(`dayType_${otherDayType}`) })}
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : null}
-
-        <RemainingSummary
-          clientId={clientId}
-          localDate={loadedFor}
-          target={activeTarget}
-          heading={
-            activeTarget
-              ? t("caloriesHeading", { dayType: t(`dayType_${resolved.dayType}`) })
-              : t("eatenToday")
+      {!hasAnyTarget ? (
+        <EmptyState icon={Apple} title={t("noTargetsTitle")} description={t("noTargetsBody")} />
+      ) : !activeTarget ? (
+        <EmptyState
+          icon={Apple}
+          title={t(`missingTargetTitle_${resolved.dayType}`)}
+          description={t("missingDayTargetBody")}
+          action={
+            otherTarget ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-2 h-12"
+                onClick={() => selectDayType(otherDayType)}
+              >
+                {t("switchToOtherDay", { dayType: t(`dayType_${otherDayType}`) })}
+              </Button>
+            ) : undefined
           }
         />
+      ) : null}
 
-        {activeTarget && otherTarget && (
-          <p className="text-muted-foreground text-sm tabular-nums">
-            {t("otherTargetSummary", {
-              dayType: t(`dayType_${otherDayType}`),
-              kcal: formatEnergy(tUnits, otherTarget.kcal),
-            })}
-          </p>
-        )}
-      </div>
-
-      <FoodLog clientId={clientId} localDate={loadedFor} />
-    </div>
+      {activeTarget && otherTarget && (
+        <p className="text-muted-foreground text-sm tabular-nums">
+          {t("otherTargetSummary", {
+            dayType: t(`dayType_${otherDayType}`),
+            kcal: formatEnergy(tUnits, otherTarget.kcal),
+          })}
+        </p>
+      )}
+    </>,
   );
 }
 

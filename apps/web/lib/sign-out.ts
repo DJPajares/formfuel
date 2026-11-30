@@ -23,7 +23,7 @@ const FLUSH_TIMEOUT_MS = 3_000;
  * their owner's id, so going offline before signing out never loses a logged entry. Nobody else
  * can see or send them; they sync when that person signs in again.
  */
-async function clearOfflineStore(): Promise<void> {
+export async function clearOfflineStore(): Promise<void> {
   try {
     await db.transaction("rw", db.tables, async () => {
       const pending = new Set((await db.outbox.toArray()).map((item) => item.id));

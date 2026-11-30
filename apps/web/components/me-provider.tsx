@@ -12,7 +12,7 @@ import {
 } from "react";
 import { api } from "@/lib/api";
 import { startSync } from "@/lib/offline/sync";
-import { clearCachedOverviews } from "@/lib/sign-out";
+import { clearCachedOverviews, clearOfflineStore } from "@/lib/sign-out";
 import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
 
@@ -99,7 +99,11 @@ export function MeProvider({ children }: { children: ReactNode }) {
     // INITIAL_SESSION fires on subscribe, so this also does the first load. Supabase calls made
     // inside this callback can deadlock, hence the setTimeout.
     const { data } = getSupabase().auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") clearCachedMe();
+      if (event === "SIGNED_OUT") {
+        clearCachedMe();
+        // Also when the session ends without the sign-out button (expired, or another tab).
+        setTimeout(() => void clearOfflineStore(), 0);
+      }
       if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT") {
         setTimeout(() => void reload(), 0);
       }

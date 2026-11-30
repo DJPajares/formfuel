@@ -45,20 +45,31 @@ function readNumber(raw: string): number | "blank" | null {
   return Number.isFinite(value) ? value : null;
 }
 
-function parse(fields: Fields): FoodInput | null {
+type NumberField = "kcal" | (typeof MACRO_FIELDS)[number];
+
+/** The entry, or the fields that can't be saved (kcal: whole 0 to 20,000; grams: 0 to 2,000). */
+function parse(fields: Fields): { input: FoodInput } | { bad: Set<NumberField> } {
+  const bad = new Set<NumberField>();
   const kcal = readNumber(fields.kcal);
-  if (kcal === null || kcal === "blank" || !Number.isInteger(kcal)) return null;
-  if (kcal < 0 || kcal > FOOD_LIMITS.kcalMax) return null;
+  if (
+    kcal === null ||
+    kcal === "blank" ||
+    !Number.isInteger(kcal) ||
+    kcal < 0 ||
+    kcal > FOOD_LIMITS.kcalMax
+  ) {
+    bad.add("kcal");
+  }
   const grams: number[] = [];
   for (const field of MACRO_FIELDS) {
     const value = readNumber(fields[field]);
-    if (value === null) return null;
     const g = value === "blank" ? 0 : value;
-    if (g < 0 || g > FOOD_LIMITS.gramsMax) return null;
-    grams.push(g);
+    if (g === null || g < 0 || g > FOOD_LIMITS.gramsMax) bad.add(field);
+    grams.push(g ?? 0);
   }
+  if (bad.size > 0 || typeof kcal !== "number") return { bad };
   const [proteinG = 0, carbsG = 0, fatG = 0] = grams;
-  return { name: fields.name.trim() || null, kcal, proteinG, carbsG, fatG };
+  return { input: { name: fields.name.trim() || null, kcal, proteinG, carbsG, fatG } };
 }
 
 /**
@@ -114,31 +125,35 @@ function EntryForm({
   const t = useTranslations("Nutrition");
   const id = useId();
   const [fields, setFields] = useState<Fields>(() => toFields(entry));
-  const [invalid, setInvalid] = useState(false);
-  const errorId = `${id}-error`;
+  const [bad, setBad] = useState<Set<NumberField>>(() => new Set());
+  const kcalErrorId = `${id}-kcal-error`;
+  const gramsErrorId = `${id}-grams-error`;
+  const gramsBad = MACRO_FIELDS.some((field) => bad.has(field));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const input = parse(fields);
-    if (!input) {
-      setInvalid(true);
+    const result = parse(fields);
+    if ("bad" in result) {
+      setBad(result.bad);
       return;
     }
-    onSave(input);
+    onSave(result.input);
   }
 
   const set = (key: keyof Fields) => (event: { target: { value: string } }) => {
     setFields((prev) => ({ ...prev, [key]: event.target.value }));
-    setInvalid(false);
+    if (key !== "name" && bad.has(key)) {
+      setBad((prev) => new Set([...prev].filter((field) => field !== key)));
+    }
   };
 
-  const numberProps = (key: keyof Fields) => ({
+  const numberProps = (key: NumberField) => ({
     id: `${id}-${key}`,
     value: fields[key],
     onChange: set(key),
     autoComplete: "off",
-    "aria-invalid": invalid || undefined,
-    "aria-describedby": invalid ? errorId : undefined,
+    "aria-invalid": bad.has(key) || undefined,
+    "aria-describedby": bad.has(key) ? (key === "kcal" ? kcalErrorId : gramsErrorId) : undefined,
     className: "h-12 text-base tabular-nums lg:h-10",
   });
 
@@ -150,18 +165,6 @@ function EntryForm({
       </SheetHeader>
 
       <div className="flex flex-col gap-4 px-4">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${id}-name`}>{t("nameLabel")}</Label>
-          <Input
-            id={`${id}-name`}
-            value={fields.name}
-            onChange={set("name")}
-            maxLength={FOOD_LIMITS.nameMaxLength}
-            placeholder={t("namePlaceholder")}
-            autoComplete="off"
-            className="h-12 text-base lg:h-10"
-          />
-        </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-kcal`}>{t("kcalLabel")}</Label>
           <Input {...numberProps("kcal")} inputMode="numeric" required />
@@ -182,7 +185,20 @@ function EntryForm({
             </div>
           ))}
         </div>
-        {invalid && <ErrorNotice id={errorId}>{t("entryInvalid")}</ErrorNotice>}
+        {bad.has("kcal") && <ErrorNotice id={kcalErrorId}>{t("kcalInvalid")}</ErrorNotice>}
+        {gramsBad && <ErrorNotice id={gramsErrorId}>{t("gramsInvalid")}</ErrorNotice>}
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={`${id}-name`}>{t("nameLabel")}</Label>
+          <Input
+            id={`${id}-name`}
+            value={fields.name}
+            onChange={set("name")}
+            maxLength={FOOD_LIMITS.nameMaxLength}
+            placeholder={t("namePlaceholder")}
+            autoComplete="off"
+            className="h-12 text-base lg:h-10"
+          />
+        </div>
       </div>
 
       <SheetFooter className="gap-2">

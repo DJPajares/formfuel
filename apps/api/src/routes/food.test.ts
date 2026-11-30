@@ -4,6 +4,15 @@ import { CLIENT_1, CLIENT_2, COACH_A, COACH_B, memoryStore, testKeys } from "../
 
 const ENTRY_ID = "0193a8f0-1111-7000-8000-000000000001";
 const ENTRY_ID_2 = "0193a8f0-1111-7000-8000-000000000002";
+interface Body {
+  entries: unknown[];
+  favorites: unknown[];
+  results: { status: string }[];
+}
+const read = async (res: Response) => (await res.json()) as Body;
+
+const COACH_INVITED = "0193a8f0-0000-7000-8000-00000000000c";
+const COACH_OTHER = "0193a8f0-0000-7000-8000-00000000000d";
 const FAV_ID = "0193a8f0-2222-7000-8000-000000000001";
 
 function foodEntry(overrides: Record<string, unknown> = {}) {
@@ -51,6 +60,8 @@ describe("food log and sync API", () => {
     const memory = memoryStore([
       { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
       { coachId: COACH_B, clientId: CLIENT_1, status: "ended" },
+      { coachId: COACH_INVITED, clientId: CLIENT_1, status: "invited" },
+      { coachId: COACH_OTHER, clientId: CLIENT_2, status: "active" },
     ]);
     const app = createApp({
       webOrigins: [],
@@ -61,6 +72,8 @@ describe("food log and sync API", () => {
       coachB: await keys.sign(COACH_B),
       client1: await keys.sign(CLIENT_1),
       client2: await keys.sign(CLIENT_2),
+      coachInvited: await keys.sign(COACH_INVITED),
+      coachOther: await keys.sign(COACH_OTHER),
     };
     const sync = (token: string, records: unknown[]) =>
       app.request("/sync", {
@@ -91,11 +104,15 @@ describe("food log and sync API", () => {
     expect((await get(tokens.coachA, entriesPath(CLIENT_1))).status).toBe(200);
     expect((await get(tokens.coachB, entriesPath(CLIENT_1))).status).toBe(403);
     expect((await get(tokens.client2, entriesPath(CLIENT_1))).status).toBe(403);
+    expect((await get(tokens.coachInvited, entriesPath(CLIENT_1))).status).toBe(403);
+    expect((await get(tokens.coachOther, entriesPath(CLIENT_1))).status).toBe(403);
 
     const favorites = `/clients/${CLIENT_1}/nutrition/favorites`;
     expect((await get(tokens.client1, favorites)).status).toBe(200);
     expect((await get(tokens.coachA, favorites)).status).toBe(403);
     expect((await get(tokens.client2, favorites)).status).toBe(403);
+    expect((await get(tokens.coachB, favorites)).status).toBe(403);
+    expect((await get(tokens.coachOther, favorites)).status).toBe(403);
   });
 
   it("stores synced records for the caller only and lists them", async () => {
@@ -113,11 +130,9 @@ describe("food log and sync API", () => {
     const list = await (await get(tokens.client1, entriesPath(CLIENT_1))).json();
     const { kind: _kind, ...expected } = foodEntry();
     expect(list).toEqual({ entries: [expected] });
-    expect((await (await get(tokens.client2, entriesPath(CLIENT_2))).json()).entries).toEqual([]);
+    expect((await read(await get(tokens.client2, entriesPath(CLIENT_2)))).entries).toEqual([]);
 
-    const favs = await (
-      await get(tokens.client1, `/clients/${CLIENT_1}/nutrition/favorites`)
-    ).json();
+    const favs = await read(await get(tokens.client1, `/clients/${CLIENT_1}/nutrition/favorites`));
     expect(favs.favorites).toHaveLength(1);
   });
 
@@ -127,12 +142,8 @@ describe("food log and sync API", () => {
     await sync(tokens.client1, batch);
     const before = structuredClone([...foodEntries.entries(), ...favoriteMeals.entries()]);
 
-    const replay = await (await sync(tokens.client1, batch)).json();
-    expect(replay.results.map((r: { status: string }) => r.status)).toEqual([
-      "stale",
-      "stale",
-      "stale",
-    ]);
+    const replay = await read(await sync(tokens.client1, batch));
+    expect(replay.results.map((r) => r.status)).toEqual(["stale", "stale", "stale"]);
     expect([...foodEntries.entries(), ...favoriteMeals.entries()]).toEqual(before);
     expect(foodEntries.size).toBe(2);
   });
@@ -144,13 +155,13 @@ describe("food log and sync API", () => {
     const older = await sync(tokens.client1, [
       foodEntry({ kcal: 1, updatedAt: "2026-11-30T01:59:59.000Z" }),
     ]);
-    expect((await older.json()).results[0].status).toBe("stale");
+    expect((await read(older)).results[0]?.status).toBe("stale");
     expect(foodEntries.get(ENTRY_ID)?.kcal).toBe(389);
 
     const edited = await sync(tokens.client1, [
       foodEntry({ kcal: 400, updatedAt: "2026-11-30T03:00:00.000Z" }),
     ]);
-    expect((await edited.json()).results[0].status).toBe("applied");
+    expect((await read(edited)).results[0]?.status).toBe("applied");
     expect(foodEntries.get(ENTRY_ID)?.kcal).toBe(400);
 
     await sync(tokens.client1, [
@@ -161,7 +172,7 @@ describe("food log and sync API", () => {
       }),
     ]);
     expect(foodEntries.get(ENTRY_ID)?.deletedAt).not.toBeNull();
-    expect((await (await get(tokens.client1, entriesPath(CLIENT_1))).json()).entries).toEqual([]);
+    expect((await read(await get(tokens.client1, entriesPath(CLIENT_1)))).entries).toEqual([]);
   });
 
   it("refuses to overwrite a record that belongs to another user", async () => {
@@ -171,10 +182,7 @@ describe("food log and sync API", () => {
       foodEntry({ kcal: 1, updatedAt: "2026-12-01T00:00:00.000Z" }),
       favorite({ name: "Mine now", updatedAt: "2026-12-01T00:00:00.000Z" }),
     ]);
-    expect((await res.json()).results.map((r: { status: string }) => r.status)).toEqual([
-      "forbidden",
-      "forbidden",
-    ]);
+    expect((await read(res)).results.map((r) => r.status)).toEqual(["forbidden", "forbidden"]);
     expect(foodEntries.get(ENTRY_ID)).toMatchObject({ clientId: CLIENT_1, kcal: 389 });
     expect(favoriteMeals.get(FAV_ID)).toMatchObject({ clientId: CLIENT_1, name: "Breakfast" });
   });

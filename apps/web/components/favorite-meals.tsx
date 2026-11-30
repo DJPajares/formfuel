@@ -26,10 +26,11 @@ import { formatEnergy, formatGrams } from "@/lib/format";
 
 /** "P 30 g · C 40 g · F 10 g", the compact macro line under an entry or meal. */
 export function MacroLine({ macros }: { macros: NutritionMacros }) {
+  // Truncates rather than widening its row on narrow phones.
   const t = useTranslations("Nutrition");
   const format = useFormatter();
   return (
-    <span className="text-muted-foreground text-sm tabular-nums">
+    <span className="text-muted-foreground block max-w-full truncate text-sm tabular-nums">
       {t("entryMacros", {
         protein: formatGrams(format, macros.proteinG),
         carbs: formatGrams(format, macros.carbsG),
@@ -77,8 +78,10 @@ export function FavoritesSheet({
                     aria-label={t("addFavoriteLabel", { name: favorite.name, kcal })}
                     onClick={() => onAdd(favorite)}
                   >
-                    <span className="flex min-w-0 flex-col items-start gap-0.5">
-                      <span className="truncate text-base font-medium">{favorite.name}</span>
+                    <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+                      <span className="max-w-full truncate text-base font-medium">
+                        {favorite.name}
+                      </span>
                       <MacroLine macros={favorite} />
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
@@ -140,9 +143,14 @@ function SaveFavoriteForm({
   const [name, setName] = useState(source.name);
   const [missing, setMissing] = useState(false);
   const totals = sumMacros(source.entries);
+  // The server stores one meal within the same limits as one entry.
+  const tooLarge =
+    totals.kcal > FOOD_LIMITS.kcalMax ||
+    Math.max(totals.proteinG, totals.carbsG, totals.fatG) > FOOD_LIMITS.gramsMax;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (tooLarge) return;
     if (!name.trim()) {
       setMissing(true);
       return;
@@ -179,9 +187,10 @@ function SaveFavoriteForm({
           className="h-12 text-base lg:h-10"
         />
         {missing && <ErrorNotice id={`${id}-error`}>{t("favoriteNameRequired")}</ErrorNotice>}
+        {tooLarge && <ErrorNotice>{t("favoriteTooLarge")}</ErrorNotice>}
       </div>
       <SheetFooter>
-        <Button type="submit" className="h-12 w-full text-base lg:h-10">
+        <Button type="submit" className="h-12 w-full text-base lg:h-10" disabled={tooLarge}>
           {t("save")}
         </Button>
       </SheetFooter>

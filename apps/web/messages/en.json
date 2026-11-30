@@ -188,13 +188,13 @@
     "copyYesterdayHint": "{count, plural, one {Adds yesterday's # entry, {kcal}.} other {Adds yesterday's # entries, {kcal}.}}",
     "noEntriesTitle": "Nothing logged today",
     "noEntriesBody": "Quick-add what you ate, tap a favorite, or copy yesterday.",
-    "unnamedEntry": "Quick add",
+    "unnamedEntry": "Unnamed entry",
     "entryMacros": "P {protein} · C {carbs} · F {fat}",
     "editEntryLabel": "Edit {name}, {kcal}",
     "saveDayAsFavorite": "Save today as a meal",
     "addEntryTitle": "Quick add",
     "editEntryTitle": "Edit entry",
-    "entryFormDescription": "Only calories are needed. Leave a macro blank for zero.",
+    "entryFormDescription": "Only calories are needed. Leave a macro blank for zero, and the name too if you like.",
     "nameLabel": "Name (optional)",
     "namePlaceholder": "Chicken rice",
     "kcalLabel": "Calories (kcal)",
@@ -206,7 +206,6 @@
     "close": "Close",
     "delete": "Delete",
     "saveAsFavorite": "Save as favorite",
-    "entryInvalid": "Enter whole calories from 0 to 20,000 and grams from 0 to 2,000.",
     "favoriteTitle": "Save as a meal",
     "favoriteDescription": "{count, plural, one {Saves this entry, {kcal}, to add again with one tap.} other {Saves these # entries as one meal, {kcal}, to add again with one tap.}}",
     "favoriteNameLabel": "Meal name",
@@ -223,7 +222,12 @@
     "announceDeleted": "Deleted {name}.",
     "announceFavoriteSaved": "Saved {name} to favorites.",
     "announceFavoriteDeleted": "Removed {name} from favorites.",
-    "offlineTargets": "Showing your last saved targets while offline."
+    "offlineTargets": "Showing your last saved targets while offline.",
+    "kcalInvalid": "Enter calories as a whole number from 0 to 20,000.",
+    "gramsInvalid": "Enter protein, carbs and fat in grams from 0 to 2,000, or leave them blank.",
+    "undo": "Undo",
+    "announceRestored": "Restored.",
+    "favoriteTooLarge": "This meal is over 20,000 kcal or 2,000 g of a macro. Save fewer entries."
   },
   "Profile": {
     "title": "Profile"
