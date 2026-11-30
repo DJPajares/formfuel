@@ -87,6 +87,12 @@ export interface WorkoutDayRecord {
   }[];
   /** For each exercise, the sets of the last finished session that logged it. */
   previousSets: PreviousSet[];
+  /**
+   * The best working sets of the day's exercises and their swap options, from finished sessions:
+   * the most reps at each load, and the most within the estimated-1RM range. What PRs are measured
+   * against (PRD §11).
+   */
+  recordSets: { exerciseId: string; loadKg: number; reps: number }[];
 }
 
 /** An exercise that can replace a planned one for a session. */

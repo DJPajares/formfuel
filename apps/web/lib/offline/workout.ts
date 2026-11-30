@@ -1,5 +1,13 @@
-import type { PreviousSet, SetType, SetValues, SwapOption } from "@formfuel/shared";
-import { REST_EXTEND_SECONDS, uuidv7 } from "@formfuel/shared";
+import type {
+  PersonalRecord,
+  PreviousSet,
+  RecordSet,
+  SetType,
+  SetValues,
+  SwapOption,
+  WorkoutDayRecord,
+} from "@formfuel/shared";
+import { newPersonalRecords, REST_EXTEND_SECONDS, uuidv7 } from "@formfuel/shared";
 import { db, enqueue, type LocalLoggedSet, type LocalWorkoutSession, type RestTimer } from "./db";
 import { requestSync } from "./sync";
 
@@ -123,15 +131,42 @@ export async function swapExercise(
 
 /**
  * Finishes a session. One with nothing logged is dropped instead, so an opened-and-left day never
- * counts as a workout or moves Next up along.
+ * counts as a workout or moves Next up along. Returns whether the session was kept.
  */
-export async function finishSession(session: LocalWorkoutSession): Promise<void> {
-  const logged = (await db.loggedSets.where({ sessionId: session.id }).toArray()).some(
+export async function finishSession(
+  session: LocalWorkoutSession,
+  recordSets?: WorkoutDayRecord["recordSets"],
+): Promise<boolean> {
+  const logged = (await db.loggedSets.where({ sessionId: session.id }).toArray()).filter(
     (row) => row.clientId === session.clientId && row.deletedAt === null,
   );
-  if (!logged) return discardSession(session);
+  if (logged.length === 0) {
+    await discardSession(session);
+    return false;
+  }
+  const prs = recordSets ? await sessionRecords(session, logged, recordSets) : null;
   const now = new Date().toISOString();
-  await writeSession({ ...session, completedAt: now, updatedAt: now });
+  await writeSession({ ...session, completedAt: now, updatedAt: now, prs });
+  return true;
+}
+
+/**
+ * The PRs a session sets (PRD §11), against the server's best sets and this device's other
+ * finished sessions (which the server may not have yet).
+ */
+async function sessionRecords(
+  session: LocalWorkoutSession,
+  logged: readonly LocalLoggedSet[],
+  recordSets: WorkoutDayRecord["recordSets"],
+): Promise<PersonalRecord[]> {
+  // In workout order, so the summary lists exercises as they were done.
+  const sets = logged.toSorted(
+    (a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position,
+  );
+  const exerciseIds = [...new Set(sets.map((set) => set.exerciseId))];
+  const local = await localRecordSets(session.clientId, exerciseIds, session.id);
+  const server = recordSets.map((set) => ({ ...set, setType: "working" as const }));
+  return newPersonalRecords(sets, [...server, ...local]);
 }
 
 /** Drops a session nothing was logged in (opened by mistake). Syncs as a soft delete. */
@@ -227,4 +262,28 @@ export async function localPreviousSets(
       loadKg,
       completedAt,
     }));
+}
+
+/**
+ * Sets of these exercises logged on this device in other finished sessions, for PRs alongside the
+ * server's best sets (which may not have them yet when they were logged offline).
+ */
+async function localRecordSets(
+  clientId: string,
+  exerciseIds: readonly string[],
+  exceptSessionId: string,
+): Promise<RecordSet[]> {
+  const finished = new Set(
+    (await db.workoutSessions.where({ clientId }).toArray())
+      .filter((row) => row.deletedAt === null && row.completedAt !== null)
+      .map((row) => row.id),
+  );
+  finished.delete(exceptSessionId);
+  const rows = await db.loggedSets
+    .where("[clientId+exerciseId]")
+    .anyOf(exerciseIds.map((exerciseId) => [clientId, exerciseId]))
+    .toArray();
+  return rows
+    .filter((row) => row.deletedAt === null && finished.has(row.sessionId))
+    .map(({ exerciseId, setType, reps, loadKg }) => ({ exerciseId, setType, reps, loadKg }));
 }

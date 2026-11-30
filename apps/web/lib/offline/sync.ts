@@ -77,8 +77,9 @@ async function recordFor(
     case "workoutSession": {
       const row = mine(await db.workoutSessions.get(item.id));
       if (!row) return undefined;
-      // Where live mode is on this device (exercise, rest, swaps) isn't part of the record.
-      const { clientId: _c, focus: _f, rest: _r, swaps: _s, ...session } = row;
+      // Where live mode is on this device (exercise, rest, swaps, the summary's PRs) isn't part of
+      // the record.
+      const { clientId: _c, focus: _f, rest: _r, swaps: _s, prs: _p, ...session } = row;
       return { kind: "workoutSession", ...session };
     }
     case "loggedSet": {

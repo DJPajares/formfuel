@@ -1,4 +1,4 @@
-import { toDisplayLoad, type LoadUnit } from "@formfuel/shared";
+import { KG_PER_LB, toDisplayLoad, type LoadUnit } from "@formfuel/shared";
 import type { createFormatter } from "next-intl";
 
 // Display formatting for loads, energy and macros. Pass the formatter from `useFormatter()` or
@@ -17,6 +17,16 @@ export function formatLoad(format: Formatter, loadKg: number, unit: LoadUnit): s
     style: "unit",
     unit: LOAD_UNIT[unit],
     maximumFractionDigits: 1,
+  });
+}
+
+/** Volume, "8,450 kg" or "18,630 lb", in whole units. */
+export function formatVolume(format: Formatter, volumeKg: number, unit: LoadUnit): string {
+  const value = unit === "kg" ? volumeKg : volumeKg / KG_PER_LB;
+  return format.number(Math.round(value), {
+    style: "unit",
+    unit: LOAD_UNIT[unit],
+    maximumFractionDigits: 0,
   });
 }
 

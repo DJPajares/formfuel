@@ -183,6 +183,7 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
         },
       ],
       previousSets: [],
+      recordSets: [],
     });
   });
 
@@ -226,6 +227,32 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
     const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
     const { previousSets } = (await res.json()) as { previousSets: { reps: number }[] };
     expect(previousSets.map((set) => set.reps).toSorted()).toEqual([7, 8]);
+  });
+
+  it("returns the best working sets of finished sessions, for PRs", async () => {
+    const inProgress = "0193a8f0-5000-7000-8000-000000000003";
+    const done = "2026-11-30T01:40:00.000Z";
+    await sync(CLIENT_1, [
+      session({ completedAt: done, updatedAt: done }),
+      session({ id: inProgress, startedAt: "2026-11-30T02:00:00.000Z" }),
+      loggedSet(1, { reps: 8 }),
+      loggedSet(2, { reps: 15 }),
+      loggedSet(0, { setType: "warmup", reps: 20 }),
+      loggedSet(1, { id: uuidv7(), sessionId: inProgress, reps: 30 }),
+      // The swap candidate counts too.
+      loggedSet(1, { id: uuidv7(), position: 3, exerciseId: EX_DB_PRESS, loadKg: 20, reps: 10 }),
+    ]);
+    const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
+    const { recordSets } = (await res.json()) as {
+      recordSets: { exerciseId: string; reps: number }[];
+    };
+    // Most reps at the load (15), and the most within the estimated-1RM range (8). Never the
+    // warm-up or the session in progress.
+    expect(
+      recordSets
+        .map((set) => `${set.exerciseId === EX_PRESS ? "press" : "db"}:${set.reps}`)
+        .toSorted(),
+    ).toEqual(["db:10", "press:15", "press:8"]);
   });
 });
 

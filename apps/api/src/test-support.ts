@@ -1,6 +1,7 @@
 // Test helpers: a local signing key standing in for Supabase's, and an in-memory store.
 import {
   type DayType,
+  E1RM_MAX_REPS,
   type FavoriteMealRecord,
   type FoodEntryRecord,
   incomingWins,
@@ -531,11 +532,41 @@ export function memoryStore(
             completedAt,
           }));
       });
+      const pool = [...exercises.values()]
+        .filter((e) => e.ownerCoachId === null || e.ownerCoachId === clientId)
+        .map(({ id, name, primaryMuscles, imagePath, videoUrl, defaultCues }) => ({
+          id,
+          name,
+          primaryMuscles,
+          imagePath,
+          videoUrl,
+          defaultCues,
+        }));
+      const alternatives = day.exercises.map((pe) =>
+        swapSuggestions({ id: pe.exerciseId, primaryMuscles: pe.exercise.primaryMuscles }, pool),
+      );
+      const ids = new Set([
+        ...day.exercises.map((pe) => pe.exerciseId),
+        ...alternatives.flat().map((a) => a.id),
+      ]);
+      // Most reps at each load, and the most within 1 to 12 reps, like the Prisma store.
+      const best = new Map<string, { exerciseId: string; loadKg: number; reps: number }>();
+      for (const set of loggedSets.values()) {
+        if (set.deletedAt || !mine.has(set.sessionId) || !ids.has(set.exerciseId)) continue;
+        if (set.setType !== "working" || set.reps < 1) continue;
+        for (const cap of [Infinity, E1RM_MAX_REPS]) {
+          if (set.reps > cap) continue;
+          const key = `${set.exerciseId}:${set.loadKg}:${cap}`;
+          if ((best.get(key)?.reps ?? 0) < set.reps) {
+            best.set(key, { exerciseId: set.exerciseId, loadKg: set.loadKg, reps: set.reps });
+          }
+        }
+      }
       return {
         assignmentId: assignment.id,
         dayId: day.id,
         title: day.title,
-        exercises: day.exercises.map((pe) => ({
+        exercises: day.exercises.map((pe, index) => ({
           position: pe.position,
           exerciseId: pe.exerciseId,
           name: pe.exercise.name,
@@ -545,22 +576,15 @@ export function memoryStore(
           cues: pe.cues.length > 0 ? pe.cues : pe.exercise.defaultCues,
           restSeconds: pe.restSeconds,
           supersetGroup: pe.supersetGroup,
-          alternatives: swapSuggestions(
-            { id: pe.exerciseId, primaryMuscles: pe.exercise.primaryMuscles },
-            [...exercises.values()]
-              .filter((e) => e.ownerCoachId === null || e.ownerCoachId === clientId)
-              .map(({ id, name, primaryMuscles, imagePath, videoUrl, defaultCues }) => ({
-                id,
-                name,
-                primaryMuscles,
-                imagePath,
-                videoUrl,
-                defaultCues,
-              })),
-          ),
+          alternatives: alternatives[index]!,
           sets: pe.sets.map(({ id: _id, ...set }) => set),
         })),
         previousSets,
+        recordSets: [
+          ...new Map(
+            [...best.values()].map((set) => [`${set.exerciseId}:${set.loadKg}:${set.reps}`, set]),
+          ).values(),
+        ],
       };
     },
     async syncWorkoutSession(clientId, record) {
