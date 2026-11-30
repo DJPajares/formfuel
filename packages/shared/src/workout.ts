@@ -6,7 +6,7 @@
 import type { SetType } from "./plans";
 
 /** Input limits for one logged set, shared by the steppers and the sync API. */
-export const SET_LIMITS = { repsMax: 999, loadKgMax: 1000 } as const;
+export const SET_LIMITS = { repsMax: 999, loadKgMax: 2000 } as const;
 
 /** A workout session as the device and the API exchange it (PRD §20.1). */
 export interface WorkoutSessionRecord {

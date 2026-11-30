@@ -280,6 +280,12 @@ describe("syncing a workout", () => {
     ).toEqual(["forbidden"]);
     expect((await sync(CLIENT_1, [loggedSet(0, { reps: -1 })])).status).toBe(422);
     expect((await sync(CLIENT_1, [loggedSet(0, { loadKg: 5000 })])).status).toBe(422);
+    // The heaviest target a plan accepts still syncs once it's pre-filled and logged.
+    expect(
+      await statuses(
+        await sync(CLIENT_1, [loggedSet(0, { loadKg: 2000, prescribedLoadKg: 2000 })]),
+      ),
+    ).toEqual(["applied"]);
     expect((await sync(CLIENT_1, [loggedSet(0, { clientId: CLIENT_2 })])).status).toBe(422);
   });
 });

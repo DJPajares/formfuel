@@ -4,6 +4,7 @@ import {
   createSetBatch,
   type LoadUnit,
   normalizeRepRange,
+  SET_LIMITS,
   SET_TYPES,
   type SetType,
   toDisplayLoad,
@@ -81,7 +82,7 @@ function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
     }
     const num = Number.parseFloat(trimmed);
     if (!Number.isNaN(num) && num >= 0) {
-      onUpdate({ targetLoadKg: Math.min(2000, toStoredKg(num, unit)) });
+      onUpdate({ targetLoadKg: Math.min(SET_LIMITS.loadKgMax, toStoredKg(num, unit)) });
     }
   }
 
@@ -211,7 +212,7 @@ function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
             } else if (!trimmed.endsWith(".")) {
               const num = Number.parseFloat(trimmed);
               if (!Number.isNaN(num) && num >= 0) {
-                onUpdate({ targetLoadKg: Math.min(2000, toStoredKg(num, unit)) });
+                onUpdate({ targetLoadKg: Math.min(SET_LIMITS.loadKgMax, toStoredKg(num, unit)) });
               }
             }
           }}

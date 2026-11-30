@@ -535,7 +535,7 @@
     "title": "Workout",
     "progress": "{done} of {total} sets done",
     "exerciseOf": "Exercise {number} of {count}",
-    "superset": "Superset",
+    "exerciseOfSuperset": "Exercise {number} of {count} · Superset",
     "cues": "Cues",
     "sets": "Sets for {name}",
     "warmup": "Warm-up",

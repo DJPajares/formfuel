@@ -425,8 +425,10 @@ function Session({
         >
           <div className="flex flex-col gap-3">
             <p className="text-muted-foreground text-sm font-medium">
-              {t("exerciseOf", { number: focus + 1, count: day.exercises.length })}
-              {inSuperset && ` · ${t("superset")}`}
+              {t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
+                number: focus + 1,
+                count: day.exercises.length,
+              })}
             </p>
             <h2 id="exercise-name" className="text-2xl font-semibold tracking-tight">
               {exercise.name}
