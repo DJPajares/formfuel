@@ -11,7 +11,7 @@ import {
 import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeftRight, ChevronLeft, ChevronRight, Dumbbell, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
@@ -20,6 +20,7 @@ import { ExerciseDemo } from "@/components/exercise-demo";
 import { RestBar, restClock } from "@/components/live/rest-bar";
 import { SetRow } from "@/components/live/set-row";
 import { SwapSheet } from "@/components/live/swap-sheet";
+import { WorkoutSummary } from "@/components/live/workout-summary";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram } from "@/components/muscle-indicator";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -50,9 +51,9 @@ const TODAY_HREF = "/today";
 const IMAGE_BUCKET = "formfuel-exercise-images";
 
 /** Keeps the screen on while live mode is showing, where the browser allows (#6 spike). */
-function useWakeLock() {
+function useWakeLock(enabled: boolean) {
   useEffect(() => {
-    if (!("wakeLock" in navigator)) return;
+    if (!enabled || !("wakeLock" in navigator)) return;
     let lock: WakeLockSentinel | null = null;
     let cancelled = false;
     const request = async () => {
@@ -72,7 +73,7 @@ function useWakeLock() {
       document.removeEventListener("visibilitychange", request);
       void lock?.release();
     };
-  }, []);
+  }, [enabled]);
 }
 
 function useSyncState(clientId: string): SyncState {
@@ -107,7 +108,15 @@ function LiveWorkoutFor({
 }) {
   const t = useTranslations("Live");
   const [load, setLoad] = useState<DayLoad | null>(null);
-  useWakeLock();
+  // The session just finished here, whose summary shows until Done. It's in the URL too, so a
+  // reload (or the phone dropping the page) brings the summary back, not a fresh workout.
+  const [finished, setFinished] = useState(useSearchParams().get("summary"));
+  useWakeLock(finished === null);
+  const showSummary = (sessionId: string) => {
+    // Outside the router: no request, so it works offline.
+    window.history.replaceState(null, "", `?summary=${sessionId}`);
+    setFinished(sessionId);
+  };
 
   useEffect(() => {
     let active = true;
@@ -122,6 +131,17 @@ function LiveWorkoutFor({
   // undefined while loading; null when there is no unfinished session.
   const session = useLiveQuery(async () => (await activeSession(clientId)) ?? null, [clientId]);
 
+  if (finished && load?.kind === "ready") {
+    return (
+      <WorkoutSummary
+        clientId={clientId}
+        unit={unit}
+        day={load.day}
+        sessionId={finished}
+        todayHref={TODAY_HREF}
+      />
+    );
+  }
   if (load === null || session === undefined) return <LoadingState rows={3} />;
   if (load.kind === "notFound") {
     return (
@@ -165,7 +185,15 @@ function LiveWorkoutFor({
       </Frame>
     );
   }
-  return <Session clientId={clientId} unit={unit} day={load.day} session={session} />;
+  return (
+    <Session
+      clientId={clientId}
+      unit={unit}
+      day={load.day}
+      session={session}
+      onFinished={showSummary}
+    />
+  );
 }
 
 function Frame({ children }: { children: React.ReactNode }) {
@@ -239,11 +267,14 @@ function Session({
   unit,
   day,
   session,
+  onFinished,
 }: {
   clientId: string;
   unit: "kg" | "lb";
   day: WorkoutDay;
   session: LocalWorkoutSession | null;
+  /** Shows the summary of the finished session. */
+  onFinished: (sessionId: string) => void;
 }) {
   const t = useTranslations("Live");
   const router = useRouter();
@@ -426,8 +457,9 @@ function Session({
 
   async function finish() {
     busy.current = true;
-    await finishSession(session!);
-    router.replace(TODAY_HREF);
+    // Nothing logged: dropped, so there is nothing to sum up.
+    if (await finishSession(session!, day.recordSets)) onFinished(session!.id);
+    else router.replace(TODAY_HREF);
   }
 
   async function leave() {

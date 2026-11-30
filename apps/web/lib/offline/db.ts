@@ -2,6 +2,7 @@ import {
   type FavoriteMealRecord,
   type FoodEntryRecord,
   type LoggedSetRecord,
+  type PersonalRecord,
   type SwapOption,
   uuidv7,
   type WorkoutSessionRecord,
@@ -26,13 +27,16 @@ export interface RestTimer {
 
 /**
  * Live mode's place on this device, never synced: `focus` is the exercise shown, `rest` the timer,
- * and `swaps` the exercises swapped in for this session, by exercise position.
+ * `swaps` the exercises swapped in for this session, by exercise position, and `prs` its PRs.
  */
 export type LocalWorkoutSession = WorkoutSessionRecord & {
   clientId: string;
   focus: number;
   rest?: RestTimer | null;
   swaps?: Record<number, SwapOption>;
+  /** The PRs set, worked out once at finish so the summary reads the same after a reload (when
+   *  the server's best sets already include this session). null when they couldn't be. */
+  prs?: PersonalRecord[] | null;
 };
 export type LocalLoggedSet = LoggedSetRecord & { clientId: string };
 

@@ -108,6 +108,11 @@ export const WorkoutDaySchema = z
         completedAt: z.iso.datetime(),
       }),
     ),
+    /** The client's best working sets of these exercises and their swap candidates, from
+     *  finished sessions: the most reps at each load, and the most within 1 to 12 reps. For PRs. */
+    recordSets: z.array(
+      z.object({ exerciseId: z.uuid(), loadKg: z.number(), reps: z.int().min(1) }),
+    ),
   })
   .openapi("WorkoutDay");
 

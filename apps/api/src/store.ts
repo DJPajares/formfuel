@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from "@formfuel/db";
 import {
   type DayType,
+  E1RM_MAX_REPS,
   type FavoriteMealRecord,
   type FoodEntryRecord,
   incomingWins,
@@ -1316,14 +1317,51 @@ export function prismaWorkoutStore(
         }),
       );
 
-      // Awaited together, so neither rejection is left unhandled.
-      const [previous, pool] = await Promise.all([previousQuery, poolQuery]);
+      // For PRs (PRD §11): the client's best working sets of the day's exercises and of the swap
+      // candidates, from finished sessions. Only what a PR can be measured against is sent: the
+      // most reps at each load, and the most within the estimated-1RM range.
+      const alternativesQuery = poolQuery.then((pool) =>
+        day.exercises.map((pe) => swapSuggestions(pe.exercise, pool)),
+      );
+      const recordsQuery = alternativesQuery.then((alternatives) => {
+        const ids = [...new Set([...exerciseIds, ...alternatives.flat().map((a) => a.id)])];
+        const where = {
+          exerciseId: { in: ids },
+          setType: "working" as const,
+          ...logged,
+        };
+        const best = (reps: Prisma.IntFilter<"LoggedSet">) =>
+          db.loggedSet.groupBy({
+            by: ["exerciseId", "loadKg"],
+            where: { ...where, reps },
+            _max: { reps: true },
+          });
+        return Promise.all([best({ gt: 0 }), best({ gt: 0, lte: E1RM_MAX_REPS })]);
+      });
+
+      // Awaited together, so no rejection is left unhandled.
+      const [previous, alternatives, records] = await Promise.all([
+        previousQuery,
+        alternativesQuery,
+        recordsQuery,
+      ]);
+      const recordSets = new Map<string, { exerciseId: string; loadKg: number; reps: number }>();
+      for (const row of records.flat()) {
+        const reps = row._max.reps;
+        if (reps === null) continue;
+        const loadKg = Number(row.loadKg);
+        recordSets.set(`${row.exerciseId}:${loadKg}:${reps}`, {
+          exerciseId: row.exerciseId,
+          loadKg,
+          reps,
+        });
+      }
 
       return {
         assignmentId: assignment.id,
         dayId: day.id,
         title: day.title,
-        exercises: day.exercises.map((pe) => ({
+        exercises: day.exercises.map((pe, index) => ({
           position: pe.position,
           exerciseId: pe.exercise.id,
           name: pe.exercise.name,
@@ -1333,7 +1371,7 @@ export function prismaWorkoutStore(
           cues: pe.cues.length > 0 ? pe.cues : pe.exercise.defaultCues,
           restSeconds: pe.restSeconds,
           supersetGroup: pe.supersetGroup,
-          alternatives: swapSuggestions(pe.exercise, pool),
+          alternatives: alternatives[index]!,
           sets: pe.sets.map((set) => ({ ...set, targetLoadKg: toNumber(set.targetLoadKg) })),
         })),
         previousSets: previous.flat().map((set) => ({
@@ -1341,6 +1379,7 @@ export function prismaWorkoutStore(
           loadKg: Number(set.loadKg),
           completedAt: set.completedAt.toISOString(),
         })),
+        recordSets: [...recordSets.values()],
       };
     },
 

@@ -10,3 +10,4 @@ export * from "./supersets";
 export * from "./food";
 export * from "./video";
 export * from "./workout";
+export * from "./records";
