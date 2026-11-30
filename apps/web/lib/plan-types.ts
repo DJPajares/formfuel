@@ -13,6 +13,7 @@ export interface ExerciseOption {
   secondaryMuscles: string[];
   equipment: string;
   imagePath: string | null;
+  videoUrl: string | null;
   defaultCues: string[];
 }
 

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { isEquipment, isMuscle } from "@formfuel/shared";
+import { isEquipment, isMuscle, parseExerciseVideo } from "@formfuel/shared";
 import { describe, expect, it } from "vitest";
 import { EXERCISES } from "./exercises";
 import { exerciseIdFor } from "./ids";
@@ -26,6 +26,14 @@ describe("seeded exercise library (PRD §7.2)", () => {
     expect(e.cues.length).toBeGreaterThan(0);
     expect([...e.primary, ...e.secondary].every(isMuscle)).toBe(true);
     expect(isEquipment(e.equipment)).toBe(true);
+  });
+
+  it("gives every demo video a link the player can load", () => {
+    // A demo video is optional, but one that is set must parse.
+    const unplayable = EXERCISES.filter(
+      (e) => e.video !== undefined && !parseExerciseVideo(e.video),
+    );
+    expect(unplayable.map((e) => e.slug)).toEqual([]);
   });
 
   it.each(EXERCISES)("$slug has an up-to-date image", (e) => {

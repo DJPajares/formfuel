@@ -540,5 +540,12 @@
     "adductors": "Adductors",
     "abductors": "Abductors",
     "calves": "Calves"
+  },
+  "ExerciseDemo": {
+    "watch": "Watch demo",
+    "hide": "Hide demo",
+    "playerTitle": "{name} demo video",
+    "offline": "The demo needs a connection. Try again when you're back online.",
+    "forExercise": ": {name}"
   }
 }
