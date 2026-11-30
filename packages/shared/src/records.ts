@@ -137,3 +137,19 @@ export function newPersonalRecords(
   }
   return records;
 }
+
+/**
+ * The PRs each session set, for a history of sessions in the order they were done (oldest first).
+ * Each session is measured against `before` (earlier sets) and every session ahead of it.
+ */
+export function personalRecordsBySession(
+  sessions: readonly { sets: readonly RecordSet[] }[],
+  before: readonly RecordSet[] = [],
+): PersonalRecord[][] {
+  const history = [...before];
+  return sessions.map(({ sets }) => {
+    const records = newPersonalRecords(sets, history);
+    history.push(...sets);
+    return records;
+  });
+}

@@ -135,3 +135,80 @@ export const getWorkoutDayRoute = createRoute({
     422: errorResponse("The request is not valid"),
   },
 });
+
+/** Sessions per page of history: a few recent ones, and older on request. */
+export const SESSION_HISTORY_MAX = 5;
+
+const PersonalRecordSchema = z.object({
+  exerciseId: z.uuid(),
+  kind: z.enum(["load", "e1rm", "reps"]),
+  loadKg: z.number(),
+  reps: z.int(),
+  value: z.number(),
+  previous: z.number(),
+});
+
+export const SessionHistorySchema = z
+  .object({
+    sessions: z.array(
+      z.object({
+        id: z.uuid(),
+        localDate: z.iso.date(),
+        /** The day's title when the session started. */
+        title: z.string().nullable(),
+        startedAt: z.iso.datetime(),
+        completedAt: z.iso.datetime(),
+        /** Load x reps over working and drop sets (PRD §11). */
+        volumeKg: z.number(),
+        /** The PRs this session set, against every earlier session. */
+        prs: z.array(PersonalRecordSchema),
+        /** Logged sets with what was prescribed, in workout order. */
+        sets: z.array(
+          z.object({
+            id: z.uuid(),
+            exerciseId: z.uuid(),
+            exerciseName: z.string(),
+            /** The plan's exercise when this one was swapped in. */
+            swappedFromName: z.string().nullable(),
+            exercisePosition: z.int(),
+            position: z.int(),
+            setType: z.enum(SET_TYPES),
+            reps: z.int(),
+            loadKg: z.number(),
+            prescribedRepMin: z.int().nullable(),
+            prescribedRepMax: z.int().nullable(),
+            prescribedLoadKg: z.number().nullable(),
+            prescribedRir: z.int().nullable(),
+          }),
+        ),
+      }),
+    ),
+    /** Pass as `before` for the next (older) page; null when there are no more. */
+    nextBefore: z.iso.datetime().nullable(),
+  })
+  .openapi("SessionHistory");
+
+export const listSessionHistoryRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/sessions",
+  tags: ["Workout"],
+  summary: "The client's finished sessions, newest first, with sets and PRs",
+  description: "The client themselves or their active coach (PRD §13).",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({ clientId: z.uuid() }),
+    query: z.object({
+      /** Only sessions finished before this time (the previous page's `nextBefore`). */
+      before: z.iso.datetime().optional(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "A page of sessions",
+      content: { "application/json": { schema: SessionHistorySchema } },
+    },
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Not the client or their active coach"),
+    422: errorResponse("The request is not valid"),
+  },
+});

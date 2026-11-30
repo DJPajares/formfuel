@@ -140,6 +140,7 @@ export function memoryStore(
   const favoriteMeals = new Map<string, FavoriteMealRecord & { clientId: string }>();
   const loggedSets = new Map<string, LoggedSetRecord>();
 
+  const nameOf = (id: string) => exercises.get(id)?.name ?? "";
   const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord =>
     rest;
 
@@ -424,6 +425,94 @@ export function memoryStore(
         planDayId,
         completedAt: new Date(completedAt),
       }));
+    },
+    async clientActivity(coachId, from, to) {
+      return links
+        .filter((l) => l.coachId === coachId && l.status === "active")
+        .map(({ clientId }) => {
+          const mine = sessions.filter((x) => x.clientId === clientId && !x.deletedAt);
+          const assignment = assignments.find((a) => a.clientId === clientId && !a.endedAt);
+          const finished = mine.filter((x) => x.completedAt).map((x) => x.localDate);
+          const foodDays = new Set(
+            [...foodEntries.values()]
+              .filter(
+                (e) =>
+                  e.clientId === clientId &&
+                  !e.deletedAt &&
+                  e.localDate >= from &&
+                  e.localDate <= to,
+              )
+              .map((e) => e.localDate),
+          );
+          return {
+            clientId,
+            weeklyTarget: (assignment && plans.get(assignment.planId)?.detail.weeklyTarget) ?? null,
+            sessions: mine
+              .filter((x) => x.localDate >= from && x.localDate <= to)
+              .map((x) => ({ localDate: x.localDate, completed: Boolean(x.completedAt) })),
+            lastSessionDate: finished.toSorted().at(-1) ?? null,
+            foodLogDays: foodDays.size,
+          };
+        });
+    },
+    async listSessionHistory(clientId, before, limit) {
+      return sessions
+        .filter(
+          (x) =>
+            x.clientId === clientId &&
+            !x.deletedAt &&
+            x.id &&
+            x.record &&
+            x.completedAt &&
+            (!before || Date.parse(x.completedAt) < before.getTime()),
+        )
+        .toSorted(
+          (a, b) =>
+            Date.parse(b.completedAt!) - Date.parse(a.completedAt!) || b.id!.localeCompare(a.id!),
+        )
+        .slice(0, limit)
+        .map((x) => ({
+          id: x.id!,
+          localDate: x.localDate,
+          title: x.record!.planDayTitle,
+          startedAt: new Date(x.record!.startedAt),
+          completedAt: new Date(x.completedAt!),
+          sets: [...loggedSets.values()]
+            .filter((set) => set.sessionId === x.id && !set.deletedAt)
+            .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
+            .map((set) => ({
+              id: set.id,
+              exerciseId: set.exerciseId,
+              exerciseName: nameOf(set.exerciseId),
+              swappedFromName: set.swappedFromExerciseId ? nameOf(set.swappedFromExerciseId) : null,
+              exercisePosition: set.exercisePosition,
+              position: set.position,
+              setType: set.setType,
+              reps: set.reps,
+              loadKg: set.loadKg,
+              prescribedRepMin: set.prescribedRepMin,
+              prescribedRepMax: set.prescribedRepMax,
+              prescribedLoadKg: set.prescribedLoadKg,
+              prescribedRir: set.prescribedRir,
+            })),
+        }));
+    },
+    async listWorkingSetsBefore(clientId, exerciseIds, before) {
+      const finished = new Map(
+        sessions
+          .filter((x) => x.clientId === clientId && !x.deletedAt && x.id && x.completedAt)
+          .map((x) => [x.id!, Date.parse(x.completedAt!)]),
+      );
+      const ids = new Set(exerciseIds);
+      return [...loggedSets.values()]
+        .filter(
+          (set) =>
+            !set.deletedAt &&
+            set.setType === "working" &&
+            ids.has(set.exerciseId) &&
+            (finished.get(set.sessionId) ?? Infinity) < before.getTime(),
+        )
+        .map(({ exerciseId, setType, reps, loadKg }) => ({ exerciseId, setType, reps, loadKg }));
     },
     async listSessionsBetween(clientId, from, to) {
       return sessions

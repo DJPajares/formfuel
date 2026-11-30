@@ -27,7 +27,7 @@ import {
   Unlink2,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
@@ -163,11 +163,19 @@ function MobileSetsSheet({
 }
 
 /** Responsive coach plan builder with serialized autosave, keyboard + drag reorder, and phone sets sheet. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function PlanBuilder({ planId }: { planId: string }) {
   const t = useTranslations("PlanBuilder");
   const router = useRouter();
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
+  // Opened from a client's detail ("Edit their plan"): back goes there, not to the plan list.
+  const fromClient = useSearchParams().get("client");
+  const back =
+    fromClient && UUID.test(fromClient)
+      ? { href: `/coach/clients?client=${fromClient}`, label: t("backToClient") }
+      : { href: "/coach/plans", label: t("backToPlans") };
 
   const [loadState, setLoadState] = useState<"loading" | "ready" | "notFound" | "failed">(
     "loading",
@@ -396,10 +404,10 @@ export function PlanBuilder({ planId }: { planId: string }) {
         <h1 className="text-2xl font-semibold">{t("notFoundTitle")}</h1>
         <p className="text-muted-foreground">{t("notFoundBody")}</p>
         <Link
-          href="/coach/plans"
+          href={back.href}
           className={buttonVariants({ variant: "outline", className: "h-11" })}
         >
-          {t("backToPlans")}
+          {back.label}
         </Link>
       </div>
     );
@@ -538,11 +546,11 @@ export function PlanBuilder({ planId }: { planId: string }) {
       {/* Top bar: back link + autosave status */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href="/coach/plans"
+          href={back.href}
           className={buttonVariants({ variant: "ghost", className: "h-11 gap-2 px-2" })}
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
-          {t("backToPlans")}
+          {back.label}
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">

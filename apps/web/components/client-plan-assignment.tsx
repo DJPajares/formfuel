@@ -60,9 +60,12 @@ async function fetchAll(clientId: string): Promise<Load> {
 export function ClientPlanAssignment({
   clientId,
   self = false,
+  onAssigned,
 }: {
   clientId: string;
   self?: boolean;
+  /** Called after a plan is assigned, for views that show its weekly target. */
+  onAssigned?: () => Promise<void>;
 }) {
   const t = useTranslations("ClientPlan");
   const [load, setLoad] = useState<Load>({ kind: "loading" });
@@ -131,6 +134,7 @@ export function ClientPlanAssignment({
       // Keep the page if only the refresh failed: the plan is assigned either way.
       if (next.kind === "ready") setLoad(next);
       setSaveState("saved");
+      void onAssigned?.();
     } catch {
       setSaveState("failed");
     }
@@ -161,6 +165,14 @@ export function ClientPlanAssignment({
                     target: assignment.week.target,
                   })}
             </p>
+            {/* Edits change what they train next, never their history. A plan assigned as-is (not
+                from a template) is shared, so edits reach every client who follows it. */}
+            <Link
+              href={`/coach/plans/${assignment.planId}${self ? "" : `?client=${clientId}`}`}
+              className="text-primary focus-visible:ring-ring inline-flex min-h-11 items-center self-start rounded-sm underline underline-offset-4 outline-none focus-visible:ring-3"
+            >
+              {t("editPlan")}
+            </Link>
           </div>
         ) : (
           <p className="text-muted-foreground text-base md:text-sm">

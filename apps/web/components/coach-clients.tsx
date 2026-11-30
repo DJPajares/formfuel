@@ -1,5 +1,6 @@
 "use client";
 
+import { type LoadUnit, toLocalDateString } from "@formfuel/shared";
 import { ChevronRight, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -8,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { ClientPlanAssignment } from "@/components/client-plan-assignment";
+import { ClientSessions } from "@/components/client-sessions";
 import { InviteClient } from "@/components/invite-client";
 import { DetailHeader, ListDetail } from "@/components/list-detail";
 import { isSolo, useMe } from "@/components/me-provider";
@@ -21,6 +23,13 @@ interface Client {
   clientId: string;
   name: string | null;
   since: string;
+}
+
+interface Activity {
+  clientId: string;
+  week: { completed: number; target: number | null };
+  lastSessionDate: string | null;
+  foodLogDays: number;
 }
 
 type Load = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; clients: Client[] };
@@ -39,8 +48,24 @@ async function fetchClients(): Promise<Load> {
   }
 }
 
-/** The coach's clients: invite by link, the active list, and a detail pane with nutrition
- * targets and ending coaching. In solo mode the user is listed first, to plan for themselves. */
+/** This week's activity for each client, by the coach's own week (PRD §13). Empty on failure:
+ *  the list still works without it. */
+async function fetchActivity(): Promise<Map<string, Activity>> {
+  try {
+    const res = await api.coach.clients.activity.$get({ query: { date: toLocalDateString() } });
+    if (!res.ok) return new Map();
+    const rows: Activity[] = await res.json();
+    return new Map(rows.map((row) => [row.clientId, row]));
+  } catch {
+    return new Map();
+  }
+}
+
+/** A calendar date as the client recorded it, never shifted by a time zone. */
+const utcDate = (localDate: string) => new Date(`${localDate}T00:00:00Z`);
+
+/** The coach's clients: invite by link, the active list with each client's week, and a detail
+ * pane with their plan, workouts, nutrition targets and ending coaching. In solo mode the user is listed first, to plan for themselves. */
 export function CoachClients() {
   const t = useTranslations("Clients");
   const format = useFormatter();
@@ -50,15 +75,57 @@ export function CoachClients() {
   const selfId = meState.kind === "ready" && isSolo(meState.me) ? meState.me.id : null;
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [ended, setEnded] = useState(false);
+  const [activity, setActivity] = useState<Map<string, Activity>>(new Map());
+  // Null until the profile says which unit, so loads never show in the wrong one first.
+  const unit: LoadUnit | null =
+    meState.kind === "ready" ? meState.me.unitPreference : meState.kind === "loading" ? null : "kg";
+
+  // Both at once, so rows don't grow under the coach's finger when activity arrives.
+  const fetchBoth = useCallback(async () => {
+    const [clients, rows] = await Promise.all([fetchClients(), fetchActivity()]);
+    setActivity(rows);
+    setLoad(clients);
+  }, []);
 
   useEffect(() => {
-    void fetchClients().then(setLoad);
+    let active = true;
+    void Promise.all([fetchClients(), fetchActivity()]).then(([clients, rows]) => {
+      if (!active) return;
+      setActivity(rows);
+      setLoad(clients);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  // After a plan change, the list's "x of N this week" follows the new target.
+  const refreshActivity = useCallback(async () => setActivity(await fetchActivity()), []);
 
   const refresh = useCallback(async () => {
     setLoad((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));
-    setLoad(await fetchClients());
-  }, []);
+    await fetchBoth();
+  }, [fetchBoth]);
+
+  // Sessions this week vs target, last workout and food logging days, or when they joined.
+  const detailOf = (client: Client) => {
+    const row = activity.get(client.clientId);
+    if (!row) return [sinceOf(client)];
+    return [
+      row.week.target === null
+        ? t("activityWeekNoTarget", { completed: row.week.completed })
+        : t("activityWeek", { completed: row.week.completed, target: row.week.target }),
+      row.lastSessionDate
+        ? t("activityLast", {
+            date: format.dateTime(utcDate(row.lastSessionDate), {
+              dateStyle: "medium",
+              timeZone: "UTC",
+            }),
+          })
+        : t("activityNever"),
+      t("activityFood", { days: row.foodLogDays }),
+    ];
+  };
 
   const nameOf = (client: Client) => client.name || t("unnamed");
   const sinceOf = (client: Client) =>
@@ -78,11 +145,11 @@ export function CoachClients() {
     list = <EmptyState icon={Users} title={t("emptyTitle")} description={t("emptyBody")} />;
   } else {
     const entries = [
-      ...(selfId ? [{ id: selfId, name: t("you"), detail: t("youHint") }] : []),
+      ...(selfId ? [{ id: selfId, name: t("you"), detail: [t("youHint")] }] : []),
       ...load.clients.map((client) => ({
         id: client.clientId,
         name: nameOf(client),
-        detail: sinceOf(client),
+        detail: detailOf(client),
       })),
     ];
     list = (
@@ -102,7 +169,11 @@ export function CoachClients() {
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-medium">{entry.name}</span>
-                    <span className="text-muted-foreground text-sm">{entry.detail}</span>
+                    {entry.detail.map((line) => (
+                      <span key={line} className="text-muted-foreground text-sm tabular-nums">
+                        {line}
+                      </span>
+                    ))}
                   </span>
                   <ChevronRight className="text-muted-foreground size-4" aria-hidden="true" />
                 </Link>
@@ -121,7 +192,7 @@ export function CoachClients() {
 
   let detail;
   if (selectedId && selectedId === selfId) {
-    detail = <SelfDetail clientId={selfId} />;
+    detail = <SelfDetail clientId={selfId} unit={unit} onAssigned={refreshActivity} />;
   } else if (selectedId) {
     detail =
       load.kind === "failed" ? (
@@ -146,6 +217,8 @@ export function CoachClients() {
           name={nameOf(selected)}
           since={sinceOf(selected)}
           clientId={selected.clientId}
+          unit={unit}
+          onAssigned={refreshActivity}
           onEnded={async () => {
             setEnded(true);
             await refresh();
@@ -182,7 +255,15 @@ export function CoachClients() {
 }
 
 /** Solo mode: the user's own plan and nutrition targets, with no coaching to end. */
-function SelfDetail({ clientId }: { clientId: string }) {
+function SelfDetail({
+  clientId,
+  unit,
+  onAssigned,
+}: {
+  clientId: string;
+  unit: LoadUnit | null;
+  onAssigned: () => Promise<void>;
+}) {
   const t = useTranslations("Clients");
   return (
     <div className="flex flex-col gap-6">
@@ -190,7 +271,12 @@ function SelfDetail({ clientId }: { clientId: string }) {
         <DetailHeader title={t("you")} backHref={CLIENTS_PATH} backLabel={t("back")} />
         <p className="text-muted-foreground text-base md:text-sm">{t("youDetail")}</p>
       </div>
-      <ClientPlanAssignment clientId={clientId} self />
+      <ClientPlanAssignment clientId={clientId} self onAssigned={onAssigned} />
+      {unit ? (
+        <ClientSessions clientId={clientId} name={t("you")} unit={unit} self />
+      ) : (
+        <LoadingState rows={1} />
+      )}
       <NutritionTargetForm clientId={clientId} />
     </div>
   );
@@ -200,11 +286,15 @@ function ClientDetail({
   clientId,
   name,
   since,
+  unit,
+  onAssigned,
   onEnded,
 }: {
   clientId: string;
   name: string;
   since: string;
+  unit: LoadUnit | null;
+  onAssigned: () => Promise<void>;
   onEnded: () => Promise<void>;
 }) {
   const t = useTranslations("Clients");
@@ -233,7 +323,13 @@ function ClientDetail({
         <p className="text-muted-foreground text-base md:pl-0 md:text-sm">{since}</p>
       </div>
 
-      <ClientPlanAssignment clientId={clientId} />
+      <ClientPlanAssignment clientId={clientId} onAssigned={onAssigned} />
+
+      {unit ? (
+        <ClientSessions clientId={clientId} name={name} unit={unit} />
+      ) : (
+        <LoadingState rows={1} />
+      )}
 
       <NutritionTargetForm clientId={clientId} />
 

@@ -59,11 +59,14 @@ async function setup() {
     [
       { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
       { coachId: COACH_A, clientId: CLIENT_2, status: "active" },
+      // Coached Client 1 once: no access now.
+      { coachId: COACH_B, clientId: CLIENT_1, status: "ended" },
     ],
     EXERCISES,
   );
   for (const [id, isCoach] of [
     [COACH_A, true],
+    [COACH_B, true],
     [CLIENT_1, false],
     [CLIENT_2, false],
   ] as const) {
@@ -113,7 +116,8 @@ async function setup() {
   const plan = (await saved.json()) as { days: { id: string }[] };
   const assigned = await call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, { planId });
   const { id: assignmentId } = (await assigned.json()) as { id: string };
-  return { mem, call, dayId: plan.days[0]!.id, assignmentId };
+  const anonymous = (path: string) => app.request(path);
+  return { mem, call, anonymous, dayId: plan.days[0]!.id, assignmentId };
 }
 
 let s: Awaited<ReturnType<typeof setup>>;
@@ -354,5 +358,174 @@ describe("syncing a workout", () => {
       ),
     ).toEqual(["applied"]);
     expect((await sync(CLIENT_1, [loggedSet(0, { clientId: CLIENT_2 })])).status).toBe(422);
+  });
+});
+
+const food = (id: string, localDate: string) => ({
+  kind: "foodEntry",
+  id,
+  localDate,
+  name: "Oats",
+  kcal: 389,
+  proteinG: 16.9,
+  carbsG: 66.3,
+  fatG: 6.9,
+  updatedAt: "2026-11-30T01:00:00.000Z",
+  deletedAt: null,
+});
+
+describe("GET /coach/clients/activity", () => {
+  it("gives the coach each client's week: sessions vs target, last session, food days", async () => {
+    const done = "2026-11-30T01:40:00.000Z";
+    await sync(CLIENT_1, [
+      // Monday of the week holding 2026-12-03, and the Sunday before it (last week).
+      session({ localDate: "2026-11-30", completedAt: done, updatedAt: done }),
+      session({ id: uuidv7(), localDate: "2026-11-29", completedAt: done, updatedAt: done }),
+      // Started, never finished: not counted.
+      session({ id: uuidv7(), localDate: "2026-12-01" }),
+      food(uuidv7(), "2026-11-30"),
+      food(uuidv7(), "2026-11-30"),
+      food(uuidv7(), "2026-12-02"),
+      food(uuidv7(), "2026-11-29"),
+    ]);
+    const res = await s.call("GET", "/coach/clients/activity?date=2026-12-03", COACH_A);
+    expect(res.status).toBe(200);
+    const clients = (await res.json()) as { clientId: string }[];
+    expect(clients.map((c) => c.clientId).toSorted()).toEqual([CLIENT_1, CLIENT_2].toSorted());
+    expect(clients.find((c) => c.clientId === CLIENT_1)).toEqual({
+      clientId: CLIENT_1,
+      week: { completed: 1, target: 2 },
+      lastSessionDate: "2026-11-30",
+      foodLogDays: 2,
+    });
+    expect(clients.find((c) => c.clientId === CLIENT_2)).toEqual({
+      clientId: CLIENT_2,
+      week: { completed: 0, target: null },
+      lastSessionDate: null,
+      foodLogDays: 0,
+    });
+  });
+
+  it("is only for coaches, and only lists their active clients", async () => {
+    expect((await s.call("GET", "/coach/clients/activity?date=2026-12-03", CLIENT_1)).status).toBe(
+      403,
+    );
+    expect((await s.anonymous("/coach/clients/activity?date=2026-12-03")).status).toBe(401);
+    // Coach B's link to Client 1 has ended.
+    const res = await s.call("GET", "/coach/clients/activity?date=2026-12-03", COACH_B);
+    expect(await res.json()).toEqual([]);
+    expect((await s.call("GET", "/coach/clients/activity?date=soon", COACH_A)).status).toBe(422);
+  });
+});
+
+const history = (clientId: string, as: string, query = "") =>
+  s.call("GET", `/clients/${clientId}/sessions${query}`, as);
+
+async function twoSessions() {
+  const second = "0193a8f0-5000-7000-8000-000000000004";
+  await sync(CLIENT_1, [
+    session({ completedAt: "2026-11-23T01:40:00.000Z", localDate: "2026-11-23" }),
+    loggedSet(0),
+    loggedSet(1, { reps: 8, loadKg: 40 }),
+    session({
+      id: second,
+      localDate: "2026-11-30",
+      startedAt: "2026-11-30T01:00:00.000Z",
+      completedAt: "2026-11-30T01:45:00.000Z",
+    }),
+    loggedSet(1, { id: uuidv7(), sessionId: second, reps: 8, loadKg: 42.5 }),
+    // Swapped in: performed the dumbbell press instead.
+    loggedSet(2, {
+      id: uuidv7(),
+      sessionId: second,
+      exerciseId: EX_DB_PRESS,
+      swappedFromExerciseId: EX_PRESS,
+      reps: 10,
+      loadKg: 16,
+    }),
+  ]);
+}
+
+describe("GET /clients/{clientId}/sessions", () => {
+  it("gives the coach finished sessions, newest first, logged vs prescribed, with PRs", async () => {
+    await twoSessions();
+    const res = await history(CLIENT_1, COACH_A);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      sessions: { localDate: string; volumeKg: number; prs: unknown[]; sets: unknown[] }[];
+      nextBefore: string | null;
+    };
+    expect(body.nextBefore).toBeNull();
+    expect(body.sessions.map((x) => x.localDate)).toEqual(["2026-11-30", "2026-11-23"]);
+    const [latest, first] = body.sessions;
+    expect(latest!.sets).toEqual([
+      expect.objectContaining({
+        exerciseName: "Overhead Press",
+        swappedFromName: null,
+        reps: 8,
+        loadKg: 42.5,
+        prescribedRepMin: 6,
+        prescribedRepMax: 8,
+        prescribedLoadKg: 40,
+        prescribedRir: 2,
+      }),
+      expect.objectContaining({
+        exerciseName: "Dumbbell Shoulder Press",
+        swappedFromName: "Overhead Press",
+      }),
+    ]);
+    expect(latest!.volumeKg).toBe(42.5 * 8 + 16 * 10);
+    // Heavier than last week; the dumbbell press has no history yet. Warm-ups don't count.
+    expect(latest!.prs).toEqual([
+      expect.objectContaining({ exerciseId: EX_PRESS, kind: "load", value: 42.5, previous: 40 }),
+      expect.objectContaining({ exerciseId: EX_PRESS, kind: "e1rm" }),
+    ]);
+    expect(first!.prs).toEqual([]);
+    expect(first!.volumeKg).toBe(40 * 8);
+  });
+
+  it("is for the client and their active coach only", async () => {
+    await twoSessions();
+    expect((await s.anonymous(`/clients/${CLIENT_1}/sessions`)).status).toBe(401);
+    expect((await history(CLIENT_1, CLIENT_1)).status).toBe(200);
+    expect((await history(CLIENT_1, CLIENT_2)).status).toBe(403);
+    // An ended relationship gives no access.
+    expect((await history(CLIENT_1, COACH_B)).status).toBe(403);
+    expect((await history(CLIENT_2, COACH_B)).status).toBe(403);
+    expect((await history(CLIENT_1, COACH_A, "?before=yesterday")).status).toBe(422);
+  });
+
+  it("pages with before, and leaves out unfinished sessions", async () => {
+    await twoSessions();
+    await sync(CLIENT_1, [
+      session({ id: uuidv7(), localDate: "2026-11-30", startedAt: "2026-11-30T03:00:00.000Z" }),
+    ]);
+    // A full page says where the next one starts.
+    await sync(
+      CLIENT_1,
+      Array.from({ length: 4 }, (_, i) =>
+        session({
+          id: uuidv7(),
+          localDate: `2026-11-1${i}`,
+          startedAt: `2026-11-1${i}T01:00:00.000Z`,
+          completedAt: `2026-11-1${i}T01:30:00.000Z`,
+        }),
+      ),
+    );
+    const first = (await (await history(CLIENT_1, COACH_A)).json()) as {
+      sessions: unknown[];
+      nextBefore: string | null;
+    };
+    expect(first.sessions).toHaveLength(5);
+    expect(first.nextBefore).toBe("2026-11-11T01:30:00.000Z");
+    const res = await history(CLIENT_1, COACH_A, "?before=2026-11-30T01:45:00.000Z");
+    const body = (await res.json()) as { sessions: { localDate: string }[] };
+    expect(body.sessions.map((x) => x.localDate)).toEqual([
+      "2026-11-23",
+      "2026-11-13",
+      "2026-11-12",
+      "2026-11-11",
+      "2026-11-10",
+    ]);
   });
 });

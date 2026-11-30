@@ -14,7 +14,15 @@ import {
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
 import type { SyncStatus } from "./store";
-import { inviteExpiresAt, isInviteOpen, normalizeSupersetGroups } from "@formfuel/shared";
+import {
+  inviteExpiresAt,
+  isInviteOpen,
+  normalizeSupersetGroups,
+  personalRecordsBySession,
+  sessionVolumeKg,
+  weeklyProgress,
+  weekOf,
+} from "@formfuel/shared";
 import { hashInviteToken, newInviteToken } from "./invite-token";
 import { assignmentOverview } from "./assignment-overview";
 import { assignPlanRoute, getAssignmentRoute } from "./routes/assignments";
@@ -28,11 +36,12 @@ import {
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { getMeRoute, updateMeRoute } from "./routes/me";
-import { getWorkoutDayRoute } from "./routes/workout";
+import { getWorkoutDayRoute, listSessionHistoryRoute, SESSION_HISTORY_MAX } from "./routes/workout";
 import {
   endClientRoute,
   endMyCoachRoute,
   getMyCoachRoute,
+  listClientActivityRoute,
   listCoachClientsRoute,
 } from "./routes/relationships";
 import {
@@ -238,6 +247,30 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         200,
       );
     })
+    .openapi(listClientActivityRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      // The coach's week, applied to each client's own calendar dates (PRD §13).
+      const today = c.req.valid("query").date;
+      const { start, end } = weekOf(today);
+      const clients = await store.clientActivity(user.id, start, end);
+      return c.json(
+        clients.map((client) => {
+          const week = weeklyProgress({
+            today,
+            weeklyTarget: client.weeklyTarget,
+            sessions: client.sessions,
+          });
+          return {
+            clientId: client.clientId,
+            week: { completed: week.completed, target: week.target },
+            lastSessionDate: client.lastSessionDate,
+            foodLogDays: client.foodLogDays,
+          };
+        }),
+        200,
+      );
+    })
     .openapi(endClientRoute, async (c) => {
       const { clientId } = c.req.valid("param");
       await requireActiveCoachOf(store, c.get("user"), clientId);
@@ -407,6 +440,42 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const day = await store.getWorkoutDay(clientId, dayId);
       if (!day) return c.json(errorBody("not_found", "This day isn't in your plan."), 404);
       return c.json(day, 200);
+    })
+    .openapi(listSessionHistoryRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      await requireClientAccess(store, c.get("user"), clientId);
+      const { before } = c.req.valid("query");
+      // One extra, to know whether there is an older page.
+      const rows = await store.listSessionHistory(
+        clientId,
+        before ? new Date(before) : null,
+        SESSION_HISTORY_MAX + 1,
+      );
+      const page = rows.slice(0, SESSION_HISTORY_MAX);
+      // PRs against everything before each session: the earlier sets of these exercises, then
+      // the page itself, oldest first (PRD §11).
+      const oldest = page.at(-1);
+      const exerciseIds = [
+        ...new Set(page.flatMap((row) => row.sets.map((set) => set.exerciseId))),
+      ];
+      const earlier = oldest
+        ? await store.listWorkingSetsBefore(clientId, exerciseIds, oldest.completedAt)
+        : [];
+      const prs = personalRecordsBySession(page.toReversed(), earlier).toReversed();
+      return c.json(
+        {
+          sessions: page.map((row, index) => ({
+            ...row,
+            startedAt: row.startedAt.toISOString(),
+            completedAt: row.completedAt.toISOString(),
+            volumeKg: sessionVolumeKg(row.sets),
+            prs: prs[index]!,
+          })),
+          nextBefore:
+            rows.length > SESSION_HISTORY_MAX ? page.at(-1)!.completedAt.toISOString() : null,
+        },
+        200,
+      );
     })
     .openapi(getAssignmentRoute, async (c) => {
       const { clientId } = c.req.valid("param");
