@@ -76,3 +76,35 @@ export const endMyCoachRoute = createRoute({
     401: unauthorized,
   },
 });
+
+export const ClientActivitySchema = z
+  .object({
+    clientId: z.uuid(),
+    /** Finished sessions in the week, and the active plan's weekly target (null: none). */
+    week: z.object({ completed: z.int().min(0), target: z.int().nullable() }),
+    /** The date of the client's last finished session, or null. */
+    lastSessionDate: z.iso.date().nullable(),
+    /** Days in the week with at least one food entry. */
+    foodLogDays: z.int().min(0).max(7),
+  })
+  .openapi("ClientActivity");
+
+export const listClientActivityRoute = createRoute({
+  method: "get",
+  path: "/coach/clients/activity",
+  tags: ["Relationships"],
+  summary: "This week's training and food logging for each active client",
+  description:
+    "The week (Monday to Sunday) holding `date`, the coach's device date, applied to the clients' own calendar dates (PRD §13).",
+  security: [{ bearerAuth: [] }],
+  request: { query: z.object({ date: z.iso.date() }) },
+  responses: {
+    200: {
+      description: "One entry per active client",
+      content: { "application/json": { schema: z.array(ClientActivitySchema) } },
+    },
+    401: unauthorized,
+    403: error("The caller isn't a coach"),
+    422: error("The request is not valid"),
+  },
+});

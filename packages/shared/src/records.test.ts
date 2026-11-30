@@ -4,6 +4,7 @@ import {
   E1RM_MAX_REPS,
   estimatedOneRepMax,
   newPersonalRecords,
+  personalRecordsBySession,
   type RecordSet,
   sessionVolumeKg,
 } from "./records";
@@ -144,5 +145,23 @@ describe("newPersonalRecords", () => {
         [working(120, 5, "bench"), working(90, 5, "squat")],
       ).map((record) => `${record.exerciseId}:${record.kind}`),
     ).toEqual(["squat:load", "squat:e1rm"]);
+  });
+});
+
+describe("personalRecordsBySession", () => {
+  it("measures each session against everything before it", () => {
+    const result = personalRecordsBySession(
+      [{ sets: [working(100, 5)] }, { sets: [working(105, 5)] }, { sets: [working(102.5, 5)] }],
+      [working(95, 5)],
+    );
+    expect(result.map((records) => records.map((record) => record.kind))).toEqual([
+      ["load", "e1rm"],
+      ["load", "e1rm"],
+      [],
+    ]);
+  });
+
+  it("gives the first session of an exercise no PRs", () => {
+    expect(personalRecordsBySession([{ sets: [working(100, 5)] }])).toEqual([[]]);
   });
 });

@@ -10,8 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("title") };
 }
 
-// Client detail (#21) builds on the detail pane; for now it holds nutrition targets and lets
-// the coach end coaching.
+// Clients with this week's activity, and each client's plan, workouts and targets (PRD §13).
 export default async function ClientsPage() {
   const t = await getTranslations("Clients");
   return (

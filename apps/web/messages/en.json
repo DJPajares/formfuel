@@ -244,7 +244,7 @@
     "title": "Clients",
     "emptyTitle": "No clients yet",
     "emptyBody": "Invite a client with a link. They show up here once they accept.",
-    "selectClient": "Pick a client to manage their plan and nutrition targets.",
+    "selectClient": "Pick a client to see their week, workouts, plan and nutrition targets.",
     "listLabel": "Your clients",
     "unnamed": "Unnamed client",
     "since": "Coaching since {date}",
@@ -262,7 +262,12 @@
     "ended": "Coaching ended.",
     "you": "You",
     "youHint": "Your own plan and nutrition targets",
-    "youDetail": "Plan your own training. If you join a coach later, your plan stays until they assign a new one, and they set your targets."
+    "youDetail": "Plan your own training. If you join a coach later, your plan stays until they assign a new one, and they set your targets.",
+    "activityWeek": "{completed} of {target} {target, plural, one {session} other {sessions}} this week",
+    "activityWeekNoTarget": "{completed, plural, one {# session} other {# sessions}} this week",
+    "activityLast": "Last workout {date}",
+    "activityNever": "No workouts yet",
+    "activityFood": "{days, plural, =0 {No food logged this week} one {Food logged # day this week} other {Food logged # days this week}}"
   },
   "ClientPlan": {
     "heading": "Plan",
@@ -290,7 +295,8 @@
     "plansGroup": "Plans",
     "templatesGroup": "Templates",
     "templateCopyHint": "They get their own copy of this template, so you can tailor it for them.",
-    "templateCopyHintSelf": "You get your own copy of this template, so you can change it without touching the template."
+    "templateCopyHintSelf": "You get your own copy of this template, so you can change it without touching the template.",
+    "editPlan": "Edit plan"
   },
   "CoachNutrition": {
     "heading": "Nutrition targets",
@@ -451,7 +457,8 @@
     "announceLeftSuperset": "{name} left the superset.",
     "announceLinked": "{name} and {next} are now a superset.",
     "announceUnlinked": "{name} and {next} are no longer a superset.",
-    "announceMoved": "{name} moved to position {position}."
+    "announceMoved": "{name} moved to position {position}.",
+    "backToClient": "Back to client"
   },
   "Exercises": {
     "title": "Exercises",
@@ -660,5 +667,37 @@
     "turnOff": "Stop coaching myself",
     "saving": "Saving…",
     "saveFailed": "We couldn't save that. Check your connection and try again."
+  },
+  "ClientSessions": {
+    "heading": "Workouts",
+    "empty": "No finished workouts yet. They show up here once {name} finishes one.",
+    "emptySelf": "No finished workouts yet.",
+    "loadFailedTitle": "Couldn't load workouts",
+    "loadFailedBody": "Check your connection and try again.",
+    "untitled": "Workout",
+    "summary": "{date} · {minutes} min · {sets, plural, one {# set} other {# sets}} · {volume}",
+    "prCount": "{count, plural, one {# PR} other {# PRs}}",
+    "showSets": "Show details",
+    "hideSets": "Hide details",
+    "swappedFrom": "Instead of {name}",
+    "warmup": "Warm-up",
+    "setNumber": "Set {number}",
+    "dropSet": "Drop set {number}",
+    "logged": "{reps, plural, one {# rep} other {# reps}} × {load}",
+    "target": "Target {reps} reps",
+    "targetLoad": "Target {reps} reps × {load}",
+    "noTarget": "No target",
+    "prs": "PRs",
+    "prLoad": "{exercise}: heaviest load {value}",
+    "prE1rm": "{exercise}: best estimated 1RM {value}",
+    "prReps": "{exercise}: {reps, plural, one {# rep} other {# reps}} at {load}",
+    "prRepsBodyweight": "{exercise}: {reps, plural, one {# rep} other {# reps}} at bodyweight",
+    "prPrevious": "(was {value})",
+    "prPreviousReps": "(was {reps, plural, one {# rep} other {# reps}})",
+    "loadOlder": "Load older workouts",
+    "loadingOlder": "Loading…",
+    "olderFailed": "We couldn't load older workouts. Try again.",
+    "targetWithRir": "{target} · RIR {rir}",
+    "prLine": "{line} {previous}"
   }
 }

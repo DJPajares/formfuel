@@ -9,6 +9,7 @@ import {
   type WorkoutDayRecord,
   type WorkoutSessionRecord,
   type NutritionMacros,
+  type RecordSet,
   resolveNutritionDay,
   type SetType,
   swapSuggestions,
@@ -201,6 +202,43 @@ export interface ActiveAssignmentRecord extends AssignmentRecord {
   }[];
 }
 
+/** One active client's week, for the coach's client list (PRD §13). */
+export interface ClientActivityRecord {
+  clientId: string;
+  /** The active plan's weekly target; null without a plan or target. */
+  weeklyTarget: number | null;
+  /** Non-deleted sessions started in the week. */
+  sessions: { localDate: string; completed: boolean }[];
+  /** The local date of the last finished session, or null. */
+  lastSessionDate: string | null;
+  /** Days in the week with at least one food entry. */
+  foodLogDays: number;
+}
+
+/** A finished session with its sets, for session history (PRD §13). */
+export interface SessionHistoryRecord {
+  id: string;
+  localDate: string;
+  title: string | null;
+  startedAt: Date;
+  completedAt: Date;
+  sets: {
+    id: string;
+    exerciseId: string;
+    exerciseName: string;
+    swappedFromName: string | null;
+    exercisePosition: number;
+    position: number;
+    setType: SetType;
+    reps: number;
+    loadKg: number;
+    prescribedRepMin: number | null;
+    prescribedRepMax: number | null;
+    prescribedLoadKg: number | null;
+    prescribedRir: number | null;
+  }[];
+}
+
 /** The outcome of one synced record (PRD §20.1). */
 export type SyncStatus = "applied" | "stale" | "forbidden" | "retry";
 
@@ -318,6 +356,24 @@ export interface Store {
    * hasn't synced yet; `forbidden` when it is someone else's or the exercise doesn't exist.
    */
   syncLoggedSet(clientId: string, record: LoggedSetRecord): Promise<SyncStatus>;
+  /** For each active client of `coachId`, their week from `from` to `to`, inclusive. */
+  clientActivity(coachId: string, from: string, to: string): Promise<ClientActivityRecord[]>;
+  /**
+   * The client's finished sessions completed before `before` (all when null), newest first, at
+   * most `limit`, with their sets in workout order.
+   */
+  listSessionHistory(
+    clientId: string,
+    before: Date | null,
+    limit: number,
+  ): Promise<SessionHistoryRecord[]>;
+  /** The best working sets of these exercises (most reps at each load, overall and within the
+   *  estimated-1RM range) from the client's sessions finished before `before`: enough for PRs. */
+  listWorkingSetsBefore(
+    clientId: string,
+    exerciseIds: readonly string[],
+    before: Date,
+  ): Promise<RecordSet[]>;
 }
 
 /** Drops keys whose value is undefined, so an update only sets the fields it was given. */
@@ -934,7 +990,13 @@ export function prismaAssignmentStore(
   getDb: () => PrismaClient,
 ): Pick<
   Store,
-  "assignPlan" | "findActiveAssignment" | "latestCompletionsByDay" | "listSessionsBetween"
+  | "assignPlan"
+  | "findActiveAssignment"
+  | "latestCompletionsByDay"
+  | "listSessionsBetween"
+  | "clientActivity"
+  | "listSessionHistory"
+  | "listWorkingSetsBefore"
 > {
   return {
     async assignPlan(coachId, clientId, planId, now) {
@@ -1064,6 +1126,137 @@ export function prismaAssignmentStore(
         localDate: fromUtcDate(s.localDate),
         completed: s.completedAt !== null,
       }));
+    },
+
+    async clientActivity(coachId, from, to) {
+      const db = getDb();
+      const links = await db.coachClient.findMany({
+        where: { coachId, status: "active" },
+        select: { clientId: true },
+      });
+      const clientIds = links.map((link) => link.clientId);
+      if (clientIds.length === 0) return [];
+      const week = { gte: toUtcDate(from), lte: toUtcDate(to) };
+      // One query each, for every client at once.
+      const [sessions, last, food, assignments] = await Promise.all([
+        db.workoutSession.findMany({
+          where: { clientId: { in: clientIds }, deletedAt: null, localDate: week },
+          select: { clientId: true, localDate: true, completedAt: true },
+        }),
+        db.workoutSession.groupBy({
+          by: ["clientId"],
+          where: { clientId: { in: clientIds }, deletedAt: null, completedAt: { not: null } },
+          _max: { localDate: true },
+        }),
+        db.foodEntry.groupBy({
+          by: ["clientId", "localDate"],
+          where: { clientId: { in: clientIds }, deletedAt: null, localDate: week },
+        }),
+        db.assignment.findMany({
+          where: { clientId: { in: clientIds }, endedAt: null },
+          select: { clientId: true, plan: { select: { weeklyTarget: true } } },
+        }),
+      ]);
+      return clientIds.map((clientId) => {
+        const lastDate = last.find((row) => row.clientId === clientId)?._max.localDate;
+        return {
+          clientId,
+          weeklyTarget:
+            assignments.find((row) => row.clientId === clientId)?.plan.weeklyTarget ?? null,
+          sessions: sessions
+            .filter((row) => row.clientId === clientId)
+            .map((row) => ({
+              localDate: fromUtcDate(row.localDate),
+              completed: row.completedAt !== null,
+            })),
+          lastSessionDate: lastDate ? fromUtcDate(lastDate) : null,
+          foodLogDays: food.filter((row) => row.clientId === clientId).length,
+        };
+      });
+    },
+
+    async listSessionHistory(clientId, before, limit) {
+      const rows = await getDb().workoutSession.findMany({
+        where: {
+          clientId,
+          deletedAt: null,
+          completedAt: before ? { lt: before } : { not: null },
+        },
+        orderBy: [{ completedAt: "desc" }, { id: "desc" }],
+        take: limit,
+        select: {
+          id: true,
+          localDate: true,
+          planDayTitle: true,
+          startedAt: true,
+          completedAt: true,
+          sets: {
+            where: { deletedAt: null },
+            orderBy: [{ exercisePosition: "asc" }, { position: "asc" }],
+            select: {
+              id: true,
+              exerciseId: true,
+              exercisePosition: true,
+              position: true,
+              setType: true,
+              reps: true,
+              loadKg: true,
+              prescribedRepMin: true,
+              prescribedRepMax: true,
+              prescribedLoadKg: true,
+              prescribedRir: true,
+              exercise: { select: { name: true } },
+              swappedFrom: { select: { name: true } },
+            },
+          },
+        },
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        localDate: fromUtcDate(row.localDate),
+        title: row.planDayTitle,
+        startedAt: row.startedAt,
+        completedAt: row.completedAt!,
+        sets: row.sets.map(({ exercise, swappedFrom, ...set }) => ({
+          ...set,
+          exerciseName: exercise.name,
+          swappedFromName: swappedFrom?.name ?? null,
+          loadKg: Number(set.loadKg),
+          prescribedLoadKg: toNumber(set.prescribedLoadKg),
+        })),
+      }));
+    },
+
+    async listWorkingSetsBefore(clientId, exerciseIds, before) {
+      if (exerciseIds.length === 0) return [];
+      // Only what a PR is measured against, as for the workout day: the most reps at each load,
+      // and the most within the estimated-1RM range. Bounded by distinct loads, not by sets.
+      const db = getDb();
+      const where = {
+        exerciseId: { in: [...exerciseIds] },
+        setType: "working" as const,
+        deletedAt: null,
+        session: { clientId, deletedAt: null, completedAt: { lt: before } },
+      };
+      const best = (reps: Prisma.IntFilter<"LoggedSet">) =>
+        db.loggedSet.groupBy({
+          by: ["exerciseId", "loadKg"],
+          where: { ...where, reps },
+          _max: { reps: true },
+        });
+      const rows = await Promise.all([best({ gt: 0 }), best({ gt: 0, lte: E1RM_MAX_REPS })]);
+      return rows.flat().flatMap((row) =>
+        row._max.reps === null
+          ? []
+          : [
+              {
+                exerciseId: row.exerciseId,
+                setType: "working" as const,
+                reps: row._max.reps,
+                loadKg: Number(row.loadKg),
+              },
+            ],
+      );
     },
   };
 }
