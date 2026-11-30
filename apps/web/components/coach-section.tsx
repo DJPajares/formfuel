@@ -53,7 +53,8 @@ export function CoachSection() {
       const res = await api.me.coach.$delete();
       if (!res.ok) return setStep("failed");
       setCoach(null);
-      // Without a coach the client view closes, and the shell moves the user on.
+      // Without a coach the client view closes (unless solo mode is on), and the shell moves the
+      // user on.
       await reload();
     } catch {
       setStep("failed");

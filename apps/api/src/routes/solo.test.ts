@@ -88,6 +88,18 @@ describe("solo mode", () => {
     expect((await setTargets()).status).toBe(403);
   });
 
+  it("never reaches anyone else's plan or targets", async () => {
+    await goSolo();
+    const planId = await ownPlan();
+    const other = COACH_A;
+    expect((await s.call("PUT", `/clients/${other}/assignment`, SOLO, { planId })).status).toBe(
+      403,
+    );
+    expect((await s.call("PUT", `/clients/${other}/nutrition/targets`, SOLO, TARGETS)).status).toBe(
+      403,
+    );
+  });
+
   it("pauses while the user has an active coach, and resumes when it ends", async () => {
     await goSolo();
     const planId = await ownPlan();
@@ -145,5 +157,7 @@ describe("solo mode", () => {
     expect(await entries.json()).toMatchObject({ entries: [{ id: ENTRY_ID, kcal: 389 }] });
     const overview = await s.call("GET", history[0]!, COACH_A);
     expect(await overview.json()).toMatchObject({ assignment: { planTitle: "My split" } });
+    // Their own plan stays until the coach assigns one, and solo writes are paused.
+    expect((await assign(planId)).status).toBe(403);
   });
 });

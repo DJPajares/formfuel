@@ -235,16 +235,21 @@ export function ClientNutrition() {
           title={t(`missingTargetTitle_${resolved.dayType}`)}
           description={t(solo ? "missingDayTargetBodySolo" : "missingDayTargetBody")}
           action={
-            otherTarget ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="mt-2 h-12"
-                onClick={() => selectDayType(otherDayType)}
-              >
-                {t("switchToOtherDay", { dayType: t(`dayType_${otherDayType}`) })}
-              </Button>
-            ) : undefined
+            (solo || otherTarget) && (
+              <div className="flex w-full flex-col items-center gap-3 md:w-auto md:flex-row">
+                <SoloSetupLink />
+                {otherTarget && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 w-full md:w-auto"
+                    onClick={() => selectDayType(otherDayType)}
+                  >
+                    {t("switchToOtherDay", { dayType: t(`dayType_${otherDayType}`) })}
+                  </Button>
+                )}
+              </div>
+            )
           }
         />
       ) : null}

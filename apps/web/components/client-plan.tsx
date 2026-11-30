@@ -204,7 +204,7 @@ function OverviewStates({
         icon={ListChecks}
         title={t("noDaysTitle")}
         description={t(solo ? "noDaysBodySolo" : "noDaysBody")}
-        action={<SoloSetupLink />}
+        action={<SoloSetupLink to="plans" />}
       />
     );
   }

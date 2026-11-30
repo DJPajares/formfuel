@@ -98,7 +98,7 @@ export function FirstRun() {
   return (
     <div className="flex flex-col gap-4">
       {step === "failed" && <ErrorNotice>{t("saveFailed")}</ErrorNotice>}
-      <div className="grid gap-3 md:grid-cols-3" aria-busy={saving}>
+      <div className="grid gap-3 lg:grid-cols-3" aria-busy={saving}>
         {ROLES.map((role) => (
           <Button
             key={role}

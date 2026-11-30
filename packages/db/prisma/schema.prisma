@@ -83,7 +83,7 @@ model User {
   locale         String         @default("en")
   isCoach        Boolean        @default(false)
   /// Solo mode (PRD §19): plans and nutrition targets for themselves. Paused while they have an
-  /// active coach, so plans and targets come from one source at a time.
+  /// active coach, who then assigns plans and sets targets.
   selfCoached    Boolean        @default(false)
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @db.Timestamptz(3)

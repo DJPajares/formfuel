@@ -89,7 +89,7 @@
   },
   "Welcome": {
     "title": "How will you use FormFuel?",
-    "intro": "You can add the other role later.",
+    "intro": "You can change this later.",
     "coach": "I'm a coach",
     "coachHint": "Build plans and follow your clients' training.",
     "solo": "I'll coach myself",
@@ -142,7 +142,7 @@
     "pickAnother": "Train a different day",
     "noDaysTitle": "This plan has no days yet",
     "noDaysBody": "Your coach is still building it. Your next workout shows here once it has days.",
-    "noDaysBodySolo": "Add days to your plan in Coach view. Your next workout shows here once it has days.",
+    "noDaysBodySolo": "Add days to your plan in Plans. Your next workout shows here once it has days.",
     "loadFailedTitle": "Couldn't load your plan",
     "loadFailedBody": "Check your connection and try again.",
     "planName": "Your plan: {title}"
@@ -262,7 +262,7 @@
     "ended": "Coaching ended.",
     "you": "You",
     "youHint": "Your own plan and nutrition targets",
-    "youDetail": "Plan your own training. If you join a coach later, they take over your plan and targets."
+    "youDetail": "Plan your own training. If you join a coach later, your plan stays until they assign a new one, and they set your targets."
   },
   "ClientPlan": {
     "heading": "Plan",
@@ -495,7 +495,7 @@
     "seesPlan": "your plan and the workouts you log (exercises, sets, reps and loads)",
     "seesReadiness": "your readiness check-ins, notes and pain flags",
     "seesNutrition": "your food log and nutrition targets",
-    "seesHistory": "everything you logged before today, too",
+    "seesHistory": "everything you logged before you accept, including with any earlier coach",
     "notSees": "They can't see your email address or sign in as you.",
     "endAnyTime": "You can stop training with them any time in Profile. Your history stays yours.",
     "signInPrompt": "Sign in or create your account to accept. Your invite waits on this device.",
@@ -566,11 +566,12 @@
     "forExercise": ": {name}"
   },
   "Solo": {
-    "title": "Coach myself",
+    "title": "Solo training",
     "status_off": "Plan and log your own training, alongside coaching others.",
-    "status_on": "On. You set your own plan and nutrition targets, and log in Client view.",
+    "status_on": "On. You set your own plan and nutrition targets, and log in Client view. Stopping keeps your plan and logs.",
     "status_paused": "Paused while you train with a coach. It comes back if you stop.",
     "setUp": "Set up my plan and targets",
+    "openPlans": "Open my plans",
     "turnOn": "Coach myself",
     "turnOff": "Stop coaching myself",
     "saving": "Saving…",

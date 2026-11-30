@@ -11,18 +11,19 @@ export function useIsSolo(): boolean {
   return state.kind === "ready" && isSolo(state.me);
 }
 
-/** For a solo user, a link from an empty client screen to where they set their own plan and
- * targets. Renders nothing for anyone else. */
-export function SoloSetupLink() {
+/** For a solo user, a link from an empty client screen to where they fix it: their own entry in
+ * the coach view (assign a plan, set targets), or Plans (edit a plan's days). Renders nothing
+ * for anyone else. */
+export function SoloSetupLink({ to = "setup" }: { to?: "setup" | "plans" }) {
   const t = useTranslations("Solo");
   const { state } = useMe();
   if (state.kind !== "ready" || !isSolo(state.me)) return null;
   return (
     <Link
-      href={soloSetupHref(state.me)}
+      href={to === "plans" ? "/coach/plans" : soloSetupHref(state.me)}
       className={buttonVariants({ className: "h-11 w-full md:w-auto md:px-6" })}
     >
-      {t("setUp")}
+      {to === "plans" ? t("openPlans") : t("setUp")}
     </Link>
   );
 }
