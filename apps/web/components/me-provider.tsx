@@ -11,7 +11,8 @@ import {
   useState,
 } from "react";
 import { api } from "@/lib/api";
-import { clearCachedOverviews } from "@/lib/sign-out";
+import { startSync } from "@/lib/offline/sync";
+import { clearCachedOverviews, clearOfflineStore } from "@/lib/sign-out";
 import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
 
@@ -98,13 +99,21 @@ export function MeProvider({ children }: { children: ReactNode }) {
     // INITIAL_SESSION fires on subscribe, so this also does the first load. Supabase calls made
     // inside this callback can deadlock, hence the setTimeout.
     const { data } = getSupabase().auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") clearCachedMe();
+      if (event === "SIGNED_OUT") {
+        clearCachedMe();
+        // Also when the session ends without the sign-out button (expired, or another tab).
+        setTimeout(() => void clearOfflineStore(), 0);
+      }
       if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT") {
         setTimeout(() => void reload(), 0);
       }
     });
     return () => data.subscription.unsubscribe();
   }, [reload]);
+
+  // Changes saved on this device sync for whoever is signed in (PRD §20.1).
+  const userId = state.kind === "ready" ? state.me.id : null;
+  useEffect(() => startSync(userId), [userId]);
 
   const value = useMemo(() => ({ state, reload }), [state, reload]);
   return <MeContext value={value}>{children}</MeContext>;

@@ -1,6 +1,9 @@
 import { Prisma, type PrismaClient } from "@formfuel/db";
 import {
   type DayType,
+  type FavoriteMealRecord,
+  type FoodEntryRecord,
+  incomingWins,
   type NutritionMacros,
   resolveNutritionDay,
   type SetType,
@@ -189,6 +192,9 @@ export interface ActiveAssignmentRecord extends AssignmentRecord {
   }[];
 }
 
+/** The outcome of one synced record (PRD §20.1). */
+export type SyncStatus = "applied" | "stale" | "forbidden";
+
 export type SavePlanResult =
   { kind: "saved"; plan: PlanDetailRecord } | { kind: "notFound" } | { kind: "invalidExercise" };
 
@@ -278,6 +284,16 @@ export interface Store {
     setById: string,
     input: NutritionTargetsSetInput,
   ): Promise<NutritionTargetsDayRecord>;
+  /** The client's food entries that are not deleted, with `localDate` from `from` to `to`. */
+  listFoodEntries(clientId: string, from: string, to: string): Promise<FoodEntryRecord[]>;
+  /** The client's favorite meals that are not deleted, by name. */
+  listFavoriteMeals(clientId: string): Promise<FavoriteMealRecord[]>;
+  /**
+   * Upserts the client's record by id when it is newer than the stored one (last write wins).
+   * `forbidden` when the id already belongs to another user.
+   */
+  syncFoodEntry(clientId: string, record: FoodEntryRecord): Promise<SyncStatus>;
+  syncFavoriteMeal(clientId: string, record: FavoriteMealRecord): Promise<SyncStatus>;
 }
 
 /** Drops keys whose value is undefined, so an update only sets the fields it was given. */
@@ -434,6 +450,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
   return {
     ...prismaRelationshipStore(getDb),
     ...prismaAssignmentStore(getDb),
+    ...prismaFoodStore(getDb),
     async ensureUser(id, { displayName }) {
       const db = getDb();
       const existing = await db.user.findUnique({ where: { id }, select: userSelect });
@@ -1020,6 +1037,157 @@ export function prismaAssignmentStore(
         localDate: fromUtcDate(s.localDate),
         completed: s.completedAt !== null,
       }));
+    },
+  };
+}
+
+const macroSelect = { kcal: true, proteinG: true, carbsG: true, fatG: true } as const;
+
+function fromDecimalMacros(row: {
+  kcal: number;
+  proteinG: Prisma.Decimal;
+  carbsG: Prisma.Decimal;
+  fatG: Prisma.Decimal;
+}): NutritionMacros {
+  return {
+    kcal: row.kcal,
+    proteinG: Number(row.proteinG),
+    carbsG: Number(row.carbsG),
+    fatG: Number(row.fatG),
+  };
+}
+
+const syncTimes = (record: { updatedAt: string; deletedAt: string | null }) => ({
+  updatedAt: new Date(record.updatedAt),
+  deletedAt: record.deletedAt === null ? null : new Date(record.deletedAt),
+});
+
+/**
+ * Last-write-wins upsert keyed by the client's id, without a read-then-write race: a guarded
+ * update applies only when the stored row is the caller's and older; otherwise the row is
+ * created, or the outcome is `stale` (the caller's, not newer) or `forbidden` (someone else's).
+ */
+async function lwwUpsert(ops: {
+  updateIfOlder: () => Promise<{ count: number }>;
+  create: () => Promise<unknown>;
+  findOwner: () => Promise<{ clientId: string; updatedAt: Date } | null>;
+  clientId: string;
+  updatedAt: string;
+}): Promise<SyncStatus> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if ((await ops.updateIfOlder()).count > 0) return "applied";
+    const existing = await ops.findOwner();
+    if (existing) {
+      if (existing.clientId !== ops.clientId) return "forbidden";
+      // A concurrent write may have landed between the two calls; compare again.
+      if (!incomingWins({ updatedAt: existing.updatedAt.toISOString() }, ops.updatedAt)) {
+        return "stale";
+      }
+      continue;
+    }
+    try {
+      await ops.create();
+      return "applied";
+    } catch (err) {
+      // Another request created it meanwhile; decide again against that row.
+      if (!isUniqueViolation(err)) throw err;
+    }
+  }
+  return "stale";
+}
+
+export function prismaFoodStore(
+  getDb: () => PrismaClient,
+): Pick<Store, "listFoodEntries" | "listFavoriteMeals" | "syncFoodEntry" | "syncFavoriteMeal"> {
+  return {
+    async listFoodEntries(clientId, from, to) {
+      const rows = await getDb().foodEntry.findMany({
+        where: {
+          clientId,
+          deletedAt: null,
+          localDate: { gte: toUtcDate(from), lte: toUtcDate(to) },
+        },
+        orderBy: [{ localDate: "asc" }, { id: "asc" }],
+        select: { id: true, localDate: true, name: true, updatedAt: true, ...macroSelect },
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        localDate: fromUtcDate(row.localDate),
+        name: row.name,
+        ...fromDecimalMacros(row),
+        updatedAt: row.updatedAt.toISOString(),
+        deletedAt: null,
+      }));
+    },
+
+    async listFavoriteMeals(clientId) {
+      const rows = await getDb().favoriteMeal.findMany({
+        where: { clientId, deletedAt: null },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: { id: true, name: true, updatedAt: true, ...macroSelect },
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        ...fromDecimalMacros(row),
+        updatedAt: row.updatedAt.toISOString(),
+        deletedAt: null,
+      }));
+    },
+
+    syncFoodEntry(clientId, record) {
+      const db = getDb();
+      const data = {
+        localDate: toUtcDate(record.localDate),
+        name: record.name,
+        kcal: record.kcal,
+        proteinG: roundMacro(record.proteinG),
+        carbsG: roundMacro(record.carbsG),
+        fatG: roundMacro(record.fatG),
+        ...syncTimes(record),
+      };
+      return lwwUpsert({
+        clientId,
+        updatedAt: record.updatedAt,
+        updateIfOlder: () =>
+          db.foodEntry.updateMany({
+            where: { id: record.id, clientId, updatedAt: { lt: data.updatedAt } },
+            data,
+          }),
+        create: () => db.foodEntry.create({ data: { id: record.id, clientId, ...data } }),
+        findOwner: () =>
+          db.foodEntry.findUnique({
+            where: { id: record.id },
+            select: { clientId: true, updatedAt: true },
+          }),
+      });
+    },
+
+    syncFavoriteMeal(clientId, record) {
+      const db = getDb();
+      const data = {
+        name: record.name,
+        kcal: record.kcal,
+        proteinG: roundMacro(record.proteinG),
+        carbsG: roundMacro(record.carbsG),
+        fatG: roundMacro(record.fatG),
+        ...syncTimes(record),
+      };
+      return lwwUpsert({
+        clientId,
+        updatedAt: record.updatedAt,
+        updateIfOlder: () =>
+          db.favoriteMeal.updateMany({
+            where: { id: record.id, clientId, updatedAt: { lt: data.updatedAt } },
+            data,
+          }),
+        create: () => db.favoriteMeal.create({ data: { id: record.id, clientId, ...data } }),
+        findOwner: () =>
+          db.favoriteMeal.findUnique({
+            where: { id: record.id },
+            select: { clientId: true, updatedAt: true },
+          }),
+      });
     },
   };
 }

@@ -1,0 +1,178 @@
+import { api } from "@/lib/api";
+import { getSupabase } from "@/lib/supabase/client";
+import { isAuthConfigured } from "@/lib/supabase/env";
+import { db, type OutboxItem } from "./db";
+
+// Sends the outbox to the idempotent `POST /sync` endpoint (PRD §20.1). Runs after each write
+// (debounced), when the device comes back online and when the app returns to the foreground.
+// Failed batches back off exponentially with jitter. An item leaves the outbox only after the
+// server answers for it, and only if it wasn't changed again while the batch was in flight.
+
+const BATCH_SIZE = 100;
+const DEBOUNCE_MS = 400;
+const BASE_DELAY_MS = 2_000;
+const MAX_DELAY_MS = 5 * 60_000;
+
+let currentUser: string | null = null;
+let inFlight: Promise<void> | null = null;
+let again = false;
+let failures = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** The user the sync loop currently works for, or null when signed out. */
+export function syncUser(): string | null {
+  return currentUser;
+}
+
+function schedule(delay: number) {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    timer = undefined;
+    void run();
+  }, delay);
+}
+
+/** Starts a sync soon. Safe to call often; while backing off after a failure it waits. */
+export function requestSync(): void {
+  if (!currentUser) return;
+  if (inFlight) {
+    again = true;
+    return;
+  }
+  if (failures > 0 && timer !== undefined) return;
+  schedule(DEBOUNCE_MS);
+}
+
+/** True only while the signed-in session still belongs to `clientId`. */
+async function sessionIs(clientId: string): Promise<boolean> {
+  if (currentUser !== clientId) return false;
+  if (!isAuthConfigured) return true;
+  const { data } = await getSupabase().auth.getSession();
+  return data.session?.user.id === clientId;
+}
+
+type SyncRecords = Parameters<typeof api.sync.$post>[0]["json"]["records"];
+type BatchResult = "sent" | "failed" | "invalid";
+
+async function post(clientId: string, items: OutboxItem[]): Promise<BatchResult> {
+  const records: SyncRecords = [];
+  for (const item of items) {
+    if (item.kind === "foodEntry") {
+      const row = await db.foodEntries.get(item.id);
+      if (!row || row.clientId !== clientId) continue;
+      const { clientId: _clientId, ...entry } = row;
+      records.push({ kind: "foodEntry", ...entry });
+    } else {
+      const row = await db.favoriteMeals.get(item.id);
+      if (!row || row.clientId !== clientId) continue;
+      const { clientId: _clientId, ...favorite } = row;
+      records.push({ kind: "favoriteMeal", ...favorite });
+    }
+  }
+  if (records.length > 0) {
+    // The server files records under the token's user, so never send one user's rows with
+    // another user's session (a sign-out and sign-in can land mid-run).
+    if (!(await sessionIs(clientId))) return "failed";
+    const res = await api.sync.$post({ json: { records } });
+    if (res.status === 422) return "invalid";
+    if (!res.ok) return "failed";
+  }
+  // Drop each sent item unless it was queued again after this batch was read.
+  await db.transaction("rw", db.outbox, async () => {
+    for (const item of items) {
+      const current = await db.outbox.get(item.key);
+      if (current && current.rev === item.rev) await db.outbox.delete(item.key);
+    }
+  });
+  return "sent";
+}
+
+/**
+ * Sends a batch. When the server can't read it, halves it until the unreadable record is alone,
+ * and drops only that one, so one bad record never blocks or discards the others.
+ */
+async function sendBatch(clientId: string, items: OutboxItem[]): Promise<boolean> {
+  const result = await post(clientId, items);
+  if (result !== "invalid") return result === "sent";
+  if (items.length === 1) {
+    await db.outbox.delete(items[0]!.key);
+    return true;
+  }
+  const half = Math.ceil(items.length / 2);
+  return (
+    (await sendBatch(clientId, items.slice(0, half))) &&
+    (await sendBatch(clientId, items.slice(half)))
+  );
+}
+
+async function loop(clientId: string): Promise<void> {
+  try {
+    for (;;) {
+      // Stop if the signed-in user changed since this run started.
+      if (syncUser() !== clientId) return;
+      const items = await db.outbox
+        .where("clientId")
+        .equals(clientId)
+        .sortBy("queuedAt")
+        .then((all) => all.slice(0, BATCH_SIZE));
+      if (items.length === 0) break;
+      if (!(await sendBatch(clientId, items))) throw new Error("sync_failed");
+    }
+    failures = 0;
+  } catch {
+    if (currentUser !== clientId) return;
+    failures += 1;
+    const delay = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** (failures - 1));
+    schedule(delay / 2 + Math.random() * (delay / 2));
+  }
+}
+
+function run(): Promise<void> {
+  const clientId = currentUser;
+  if (!clientId) return Promise.resolve();
+  if (inFlight) return inFlight;
+  if (typeof navigator !== "undefined" && !navigator.onLine) return Promise.resolve();
+  again = false;
+  inFlight = loop(clientId).finally(() => {
+    inFlight = null;
+    if (again) requestSync();
+  });
+  return inFlight;
+}
+
+/** Sends everything pending now, for example before signing out. Resolves false if it couldn't. */
+export async function flushSync(): Promise<boolean> {
+  const clientId = currentUser;
+  if (!clientId) return true;
+  failures = 0;
+  // Wait for a run already going, then run once more for anything queued meanwhile.
+  await run();
+  await run();
+  return (await db.outbox.where("clientId").equals(clientId).count()) === 0;
+}
+
+function onOnline() {
+  failures = 0;
+  requestSync();
+}
+
+function onWake() {
+  if (document.visibilityState === "visible") requestSync();
+}
+
+/** Points the sync loop at the signed-in user, or stops it with null. Returns a cleanup. */
+export function startSync(clientId: string | null): () => void {
+  currentUser = clientId;
+  failures = 0;
+  if (!clientId) return () => {};
+  window.addEventListener("online", onOnline);
+  document.addEventListener("visibilitychange", onWake);
+  requestSync();
+  return () => {
+    window.removeEventListener("online", onOnline);
+    document.removeEventListener("visibilitychange", onWake);
+    clearTimeout(timer);
+    timer = undefined;
+    if (currentUser === clientId) currentUser = null;
+  };
+}

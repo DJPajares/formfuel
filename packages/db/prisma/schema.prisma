@@ -394,16 +394,19 @@ model FoodEntry {
   @@schema("formfuel")
 }
 
+/// Client-generated id, synced like FoodEntry: `updatedAt` is the device clock (the latest wins) and
+/// deletes are soft. Holds one set of totals; adding it logs one entry with its name.
 model FavoriteMeal {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  clientId  String   @db.Uuid
+  id        String    @id @db.Uuid
+  clientId  String    @db.Uuid
   name      String
   kcal      Int
-  proteinG  Decimal  @db.Decimal(6, 1)
-  carbsG    Decimal  @db.Decimal(6, 1)
-  fatG      Decimal  @db.Decimal(6, 1)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  proteinG  Decimal   @db.Decimal(6, 1)
+  carbsG    Decimal   @db.Decimal(6, 1)
+  fatG      Decimal   @db.Decimal(6, 1)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @db.Timestamptz(3)
+  deletedAt DateTime? @db.Timestamptz(3)
 
   client User @relation(fields: [clientId], references: [id], onDelete: Cascade)
 

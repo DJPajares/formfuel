@@ -1,5 +1,14 @@
 // Test helpers: a local signing key standing in for Supabase's, and an in-memory store.
-import { type DayType, type NutritionMacros, resolveNutritionDay, uuidv7 } from "@formfuel/shared";
+import {
+  type DayType,
+  type FavoriteMealRecord,
+  type FoodEntryRecord,
+  incomingWins,
+  type NutritionMacros,
+  resolveNutritionDay,
+  roundGrams,
+  uuidv7,
+} from "@formfuel/shared";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createTokenVerifier } from "./auth/verify-token";
 import {
@@ -8,6 +17,7 @@ import {
   type NutritionTargetRecord,
   type PlanDetailRecord,
   type Store,
+  type SyncStatus,
   type UserRecord,
 } from "./store";
 
@@ -82,6 +92,27 @@ export interface MemoryAssignment {
   endedAt: Date | null;
 }
 
+/** The same last-write-wins rule as the Prisma store. */
+function lww<T extends { updatedAt: string; proteinG: number; carbsG: number; fatG: number }>(
+  table: Map<string, T & { clientId: string }>,
+  clientId: string,
+  record: T & { id: string },
+): SyncStatus {
+  const existing = table.get(record.id);
+  if (existing && existing.clientId !== clientId) return "forbidden";
+  if (!incomingWins(existing ?? null, record.updatedAt)) return "stale";
+  table.set(record.id, {
+    ...record,
+    proteinG: roundGrams(record.proteinG),
+    carbsG: roundGrams(record.carbsG),
+    fatG: roundGrams(record.fatG),
+    updatedAt: new Date(record.updatedAt).toISOString(),
+    clientId,
+  });
+  return "applied";
+}
+const strip = <T extends { clientId: string }>({ clientId: _c, ...rest }: T) => rest;
+
 export function memoryStore(
   links: Link[] = [],
   initialExercises: MemoryExercise[] = [],
@@ -93,6 +124,8 @@ export function memoryStore(
   const sessions: MemorySession[] = [...initialSessions];
   const nutritionTargets = new Map<string, NutritionTargetRecord[]>();
   const assignments: MemoryAssignment[] = [];
+  const foodEntries = new Map<string, FoodEntryRecord & { clientId: string }>();
+  const favoriteMeals = new Map<string, FavoriteMealRecord & { clientId: string }>();
 
   const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord =>
     rest;
@@ -438,6 +471,27 @@ export function memoryStore(
       nutritionTargets.set(clientId, list);
       return store.getNutritionTargets(clientId, input.effectiveFrom);
     },
+    async listFoodEntries(clientId, from, to) {
+      return [...foodEntries.values()]
+        .filter(
+          (e) =>
+            e.clientId === clientId && !e.deletedAt && e.localDate >= from && e.localDate <= to,
+        )
+        .toSorted((a, b) => a.localDate.localeCompare(b.localDate) || a.id.localeCompare(b.id))
+        .map(strip);
+    },
+    async listFavoriteMeals(clientId) {
+      return [...favoriteMeals.values()]
+        .filter((f) => f.clientId === clientId && !f.deletedAt)
+        .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+        .map(strip);
+    },
+    async syncFoodEntry(clientId, record) {
+      return lww(foodEntries, clientId, record);
+    },
+    async syncFavoriteMeal(clientId, record) {
+      return lww(favoriteMeals, clientId, record);
+    },
   };
   return {
     store,
@@ -449,6 +503,8 @@ export function memoryStore(
     sessions,
     nutritionTargets,
     assignments,
+    foodEntries,
+    favoriteMeals,
   };
 }
 
