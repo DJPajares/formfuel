@@ -40,7 +40,17 @@ export function SyncStatus({ state, className }: { state: SyncState; className?:
         className={cn("size-3.5 shrink-0", state === "pending" && "motion-safe:animate-spin")}
         aria-hidden="true"
       />
-      {t(state)}
+      {state === "offline" ? (
+        <>
+          {/* One word on a phone, so the header keeps room for its title. */}
+          <span aria-hidden="true" className="md:hidden">
+            {t("offlineShort")}
+          </span>
+          <span className="max-md:sr-only">{t("offline")}</span>
+        </>
+      ) : (
+        t(state)
+      )}
     </output>
   );
 }

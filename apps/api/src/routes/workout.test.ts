@@ -1,0 +1,285 @@
+import { uuidv7 } from "@formfuel/shared";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../create-app";
+import {
+  CLIENT_1,
+  CLIENT_2,
+  COACH_A,
+  COACH_B,
+  type MemoryExercise,
+  memoryStore,
+  testKeys,
+} from "../test-support";
+
+// Live workout mode (PRD §9) and its offline sync (PRD §20.1).
+
+const EX_PRESS = "0193a8f0-0000-7000-8000-000000000101";
+const EX_PRIVATE = "0193a8f0-0000-7000-8000-000000000102";
+const EXERCISES: MemoryExercise[] = [
+  {
+    id: EX_PRESS,
+    name: "Overhead Press",
+    primaryMuscles: ["frontDelts"],
+    secondaryMuscles: [],
+    equipment: "barbell",
+    imagePath: "overhead-press.svg",
+    videoUrl: null,
+    defaultCues: ["Brace"],
+    ownerCoachId: null,
+  },
+  {
+    id: EX_PRIVATE,
+    name: "Another coach's drill",
+    primaryMuscles: ["frontDelts"],
+    secondaryMuscles: [],
+    equipment: "barbell",
+    imagePath: null,
+    videoUrl: null,
+    defaultCues: [],
+    ownerCoachId: COACH_B,
+  },
+];
+const TODAY = "2026-11-30";
+
+async function setup() {
+  const keys = await testKeys();
+  const mem = memoryStore(
+    [
+      { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
+      { coachId: COACH_A, clientId: CLIENT_2, status: "active" },
+    ],
+    EXERCISES,
+  );
+  for (const [id, isCoach] of [
+    [COACH_A, true],
+    [CLIENT_1, false],
+    [CLIENT_2, false],
+  ] as const) {
+    mem.users.set(id, { id, displayName: id, unitPreference: "kg", isCoach });
+  }
+  const app = createApp({
+    webOrigins: [],
+    auth: { verifyToken: keys.verifyToken, store: mem.store },
+    now: () => new Date("2026-11-30T02:00:00Z"),
+  });
+  const call = async (method: string, path: string, as: string, body?: unknown) => {
+    const headers: Record<string, string> = { Authorization: `Bearer ${await keys.sign(as)}` };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    return app.request(path, {
+      method,
+      headers,
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+  };
+
+  // A one-day plan with a warm-up and two working sets, assigned to Client 1.
+  const created = await call("POST", "/plans", COACH_A, { title: "Press", weeklyTarget: 2 });
+  const { id: planId } = (await created.json()) as { id: string };
+  const saved = await call("PUT", `/plans/${planId}`, COACH_A, {
+    title: "Press",
+    description: null,
+    weeklyTarget: 2,
+    days: [
+      {
+        title: "Push",
+        description: null,
+        exercises: [
+          {
+            exerciseId: EX_PRESS,
+            restSeconds: 90,
+            cues: [],
+            sets: [
+              { setType: "warmup", repMin: 10, repMax: 10, targetLoadKg: 20, targetRir: null },
+              { setType: "working", repMin: 6, repMax: 8, targetLoadKg: 40, targetRir: 2 },
+              { setType: "working", repMin: 6, repMax: 8, targetLoadKg: 40, targetRir: 2 },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const plan = (await saved.json()) as { days: { id: string }[] };
+  const assigned = await call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, { planId });
+  const { id: assignmentId } = (await assigned.json()) as { id: string };
+  return { mem, call, dayId: plan.days[0]!.id, assignmentId };
+}
+
+let s: Awaited<ReturnType<typeof setup>>;
+beforeEach(async () => {
+  s = await setup();
+});
+
+const dayPath = (clientId: string, dayId: string) => `/clients/${clientId}/workout-days/${dayId}`;
+
+function session(overrides: Record<string, unknown> = {}) {
+  return {
+    kind: "workoutSession",
+    id: "0193a8f0-5000-7000-8000-000000000001",
+    localDate: TODAY,
+    assignmentId: s.assignmentId,
+    planDayId: s.dayId,
+    planDayTitle: "Push",
+    startedAt: "2026-11-30T01:00:00.000Z",
+    completedAt: null,
+    updatedAt: "2026-11-30T01:00:00.000Z",
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+function loggedSet(position: number, overrides: Record<string, unknown> = {}) {
+  return {
+    kind: "loggedSet",
+    id: `0193a8f0-6000-7000-8000-00000000000${position}`,
+    sessionId: "0193a8f0-5000-7000-8000-000000000001",
+    exerciseId: EX_PRESS,
+    exercisePosition: 0,
+    position,
+    setType: position === 0 ? "warmup" : "working",
+    reps: 8,
+    loadKg: 42.5,
+    prescribedRepMin: 6,
+    prescribedRepMax: 8,
+    prescribedLoadKg: 40,
+    prescribedRir: 2,
+    completedAt: `2026-11-30T01:0${position + 1}:00.000Z`,
+    updatedAt: `2026-11-30T01:0${position + 1}:00.000Z`,
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+const sync = (as: string, records: unknown[]) => s.call("POST", "/sync", as, { records });
+const statuses = async (res: Response) =>
+  ((await res.json()) as { results: { status: string }[] }).results.map((r) => r.status);
+
+describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
+  it("gives the client the day with cues falling back to the library's", async () => {
+    const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      assignmentId: s.assignmentId,
+      dayId: s.dayId,
+      title: "Push",
+      exercises: [
+        {
+          exerciseId: EX_PRESS,
+          name: "Overhead Press",
+          imagePath: "overhead-press.svg",
+          cues: ["Brace"],
+          sets: [{ setType: "warmup" }, { repMin: 6, targetLoadKg: 40 }, { position: 2 }],
+        },
+      ],
+      previousSets: [],
+    });
+  });
+
+  it("is only for the client, and only for a day of their active plan", async () => {
+    expect((await s.call("GET", dayPath(CLIENT_1, s.dayId), COACH_A)).status).toBe(403);
+    expect((await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_2)).status).toBe(403);
+    // Client 2 has no plan with this day.
+    expect((await s.call("GET", dayPath(CLIENT_2, s.dayId), CLIENT_2)).status).toBe(404);
+    expect((await s.call("GET", dayPath(CLIENT_1, uuidv7()), CLIENT_1)).status).toBe(404);
+  });
+
+  it("returns the sets of the last finished session that logged each exercise", async () => {
+    const older = "0193a8f0-5000-7000-8000-000000000002";
+    const inProgress = "0193a8f0-5000-7000-8000-000000000003";
+    const done = "2026-11-30T01:40:00.000Z";
+    await sync(CLIENT_1, [
+      session({ completedAt: done, updatedAt: done }),
+      session({ id: older, startedAt: "2026-11-20T01:00:00.000Z", completedAt: done }),
+      session({ id: inProgress, startedAt: "2026-11-30T02:00:00.000Z" }),
+      loggedSet(1, {
+        id: uuidv7(),
+        sessionId: inProgress,
+        reps: 3,
+        completedAt: "2026-11-30T02:01:00.000Z",
+      }),
+      loggedSet(1),
+      loggedSet(2, { reps: 7 }),
+      loggedSet(1, {
+        id: uuidv7(),
+        sessionId: older,
+        reps: 5,
+        completedAt: "2026-11-20T01:05:00.000Z",
+      }),
+    ]);
+    const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
+    const { previousSets } = (await res.json()) as { previousSets: { reps: number }[] };
+    expect(previousSets.map((set) => set.reps).toSorted()).toEqual([7, 8]);
+  });
+});
+
+describe("syncing a workout", () => {
+  it("stores a session and its sets in one batch, sets listed first", async () => {
+    const res = await sync(CLIENT_1, [loggedSet(0), loggedSet(1), session()]);
+    expect(res.status).toBe(200);
+    expect(await statuses(res)).toEqual(["applied", "applied", "applied"]);
+    expect(s.mem.loggedSets.size).toBe(2);
+  });
+
+  it("is a no-op when the same batch is replayed", async () => {
+    const batch = [session(), loggedSet(0), loggedSet(1), loggedSet(2)];
+    await sync(CLIENT_1, batch);
+    const before = structuredClone([...s.mem.loggedSets.values()]);
+    const sessionsBefore = s.mem.sessions.length;
+
+    const replay = await sync(CLIENT_1, batch);
+    expect(await statuses(replay)).toEqual(["stale", "stale", "stale", "stale"]);
+    expect([...s.mem.loggedSets.values()]).toEqual(before);
+    expect(s.mem.sessions.length).toBe(sessionsBefore);
+  });
+
+  it("keeps the latest change of a set, and a finished session counts for the week", async () => {
+    await sync(CLIENT_1, [session(), loggedSet(1)]);
+    const edited = loggedSet(1, { reps: 6, updatedAt: "2026-11-30T01:30:00.000Z" });
+    expect(await statuses(await sync(CLIENT_1, [edited]))).toEqual(["applied"]);
+    expect(await statuses(await sync(CLIENT_1, [loggedSet(1)]))).toEqual(["stale"]);
+    expect(s.mem.loggedSets.get(edited.id)!.reps).toBe(6);
+
+    const done = "2026-11-30T01:40:00.000Z";
+    await sync(CLIENT_1, [session({ completedAt: done, updatedAt: done })]);
+    const overview = await s.call("GET", `/clients/${CLIENT_1}/assignment?date=${TODAY}`, CLIENT_1);
+    expect(await overview.json()).toMatchObject({
+      assignment: { week: { completed: 1, target: 2 } },
+    });
+  });
+
+  it("asks the device to retry a set whose session hasn't arrived", async () => {
+    expect(await statuses(await sync(CLIENT_1, [loggedSet(0)]))).toEqual(["retry"]);
+    expect(s.mem.loggedSets.size).toBe(0);
+  });
+
+  it("refuses another client's session and sets in it", async () => {
+    await sync(CLIENT_1, [session(), loggedSet(0)]);
+    const hijack = await sync(CLIENT_2, [
+      session({ updatedAt: "2026-11-30T03:00:00.000Z" }),
+      loggedSet(0, { reps: 1, updatedAt: "2026-11-30T03:00:00.000Z" }),
+      loggedSet(1, { id: uuidv7() }),
+    ]);
+    expect(await statuses(hijack)).toEqual(["forbidden", "forbidden", "forbidden"]);
+    expect(s.mem.loggedSets.size).toBe(1);
+    expect([...s.mem.loggedSets.values()][0]!.reps).toBe(8);
+  });
+
+  it("drops links to an assignment or day that isn't the client's", async () => {
+    await sync(CLIENT_2, [session({ id: uuidv7() })]);
+    const stored = s.mem.sessions.find((x) => x.clientId === CLIENT_2)!;
+    expect(stored).toMatchObject({ assignmentId: null, planDayId: null });
+  });
+
+  it("refuses a set for an exercise that doesn't exist, and invalid values", async () => {
+    await sync(CLIENT_1, [session()]);
+    expect(await statuses(await sync(CLIENT_1, [loggedSet(0, { exerciseId: uuidv7() })]))).toEqual([
+      "forbidden",
+    ]);
+    // Another coach's private exercise the client was never given.
+    expect(
+      await statuses(await sync(CLIENT_1, [loggedSet(0, { exerciseId: EX_PRIVATE })])),
+    ).toEqual(["forbidden"]);
+    expect((await sync(CLIENT_1, [loggedSet(0, { reps: -1 })])).status).toBe(422);
+    expect((await sync(CLIENT_1, [loggedSet(0, { loadKg: 5000 })])).status).toBe(422);
+    expect((await sync(CLIENT_1, [loggedSet(0, { clientId: CLIENT_2 })])).status).toBe(422);
+  });
+});

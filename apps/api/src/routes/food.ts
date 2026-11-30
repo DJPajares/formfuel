@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { FOOD_LIMITS } from "@formfuel/shared";
+import { LoggedSetSchema, WorkoutSessionSchema } from "./workout";
 
 // Food logging (PRD §12) and the offline sync endpoint (PRD §20.1). The device writes locally
 // first and sends its changes here in batches; the reads let a device fill its local store.
@@ -43,11 +44,15 @@ export const FavoriteMealSchema = z
   })
   .openapi("FavoriteMeal");
 
-/** One record a device changed. New record kinds (sets, sessions) join this union (#18). */
+/** One record a device changed. */
 const SyncRecordSchema = z.discriminatedUnion("kind", [
   FoodEntrySchema.extend({ kind: z.literal("foodEntry") }).strict(),
   FavoriteMealSchema.extend({ kind: z.literal("favoriteMeal") }).strict(),
+  WorkoutSessionSchema.extend({ kind: z.literal("workoutSession") }).strict(),
+  LoggedSetSchema.extend({ kind: z.literal("loggedSet") }).strict(),
 ]);
+
+export const SYNC_KINDS = ["foodEntry", "favoriteMeal", "workoutSession", "loggedSet"] as const;
 
 export const SYNC_BATCH_MAX = 100;
 
@@ -58,15 +63,17 @@ export const SyncBatchSchema = z
 
 /**
  * `applied`: stored. `stale`: the server already has this change or a newer one (a replay is
- * `stale`). `forbidden`: the id belongs to someone else; the device should drop it.
+ * `stale`). `forbidden`: the id belongs to someone else, or the record points at something that
+ * doesn't exist (an unknown exercise); the device should drop it. `retry`: a set whose session
+ * hasn't arrived yet; the device keeps it and sends it again.
  */
 export const SyncResultSchema = z
   .object({
     results: z.array(
       z.object({
-        kind: z.enum(["foodEntry", "favoriteMeal"]),
+        kind: z.enum(SYNC_KINDS),
         id: z.uuid(),
-        status: z.enum(["applied", "stale", "forbidden"]),
+        status: z.enum(["applied", "stale", "forbidden", "retry"]),
       }),
     ),
   })
@@ -126,7 +133,7 @@ export const syncRoute = createRoute({
   tags: ["Sync"],
   summary: "Apply a batch of the signed-in user's offline changes (idempotent)",
   description:
-    "Each record is upserted by its client-generated id. The latest updatedAt wins, and replaying a batch changes nothing.",
+    "Each record is upserted by its client-generated id. The latest updatedAt wins, and replaying a batch changes nothing. Sessions are applied before sets in a batch.",
   security: [{ bearerAuth: [] }],
   request: {
     body: { required: true, content: { "application/json": { schema: SyncBatchSchema } } },

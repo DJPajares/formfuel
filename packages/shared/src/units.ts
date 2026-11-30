@@ -20,3 +20,16 @@ export function toDisplayLoad(loadKg: number, unit: LoadUnit): number {
 export function toStoredKg(load: number, unit: LoadUnit): number {
   return unit === "kg" ? load : load * KG_PER_LB;
 }
+
+/** Stepper increments in live mode: 2.5 kg or 5 lb, a common plate jump. */
+export const LOAD_STEP: Record<LoadUnit, number> = { kg: 2.5, lb: 5 };
+
+/**
+ * One stepper tap on a load: moves the displayed value by a step (never below zero) and returns
+ * the new load in kilograms. Works from the displayed value, so taps land on round numbers in the
+ * user's unit.
+ */
+export function stepLoadKg(loadKg: number, unit: LoadUnit, direction: 1 | -1): number {
+  const display = toDisplayLoad(loadKg, unit);
+  return toStoredKg(Math.max(0, display + direction * LOAD_STEP[unit]), unit);
+}

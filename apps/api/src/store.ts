@@ -4,6 +4,9 @@ import {
   type FavoriteMealRecord,
   type FoodEntryRecord,
   incomingWins,
+  type LoggedSetRecord,
+  type WorkoutDayRecord,
+  type WorkoutSessionRecord,
   type NutritionMacros,
   resolveNutritionDay,
   type SetType,
@@ -197,7 +200,7 @@ export interface ActiveAssignmentRecord extends AssignmentRecord {
 }
 
 /** The outcome of one synced record (PRD §20.1). */
-export type SyncStatus = "applied" | "stale" | "forbidden";
+export type SyncStatus = "applied" | "stale" | "forbidden" | "retry";
 
 export type SavePlanResult =
   { kind: "saved"; plan: PlanDetailRecord } | { kind: "notFound" } | { kind: "invalidExercise" };
@@ -298,6 +301,21 @@ export interface Store {
    */
   syncFoodEntry(clientId: string, record: FoodEntryRecord): Promise<SyncStatus>;
   syncFavoriteMeal(clientId: string, record: FavoriteMealRecord): Promise<SyncStatus>;
+  /**
+   * A day of the client's active plan with, for each of its exercises, the sets of the last
+   * finished session that logged it. Null when the day isn't in their active plan.
+   */
+  getWorkoutDay(clientId: string, dayId: string): Promise<WorkoutDayRecord | null>;
+  /**
+   * Like syncFoodEntry. A link to an assignment or plan day that isn't the client's is dropped
+   * (stored as null), so history never points at someone else's plan.
+   */
+  syncWorkoutSession(clientId: string, record: WorkoutSessionRecord): Promise<SyncStatus>;
+  /**
+   * Like syncFoodEntry, for a set in one of the client's sessions. `retry` when the session
+   * hasn't synced yet; `forbidden` when it is someone else's or the exercise doesn't exist.
+   */
+  syncLoggedSet(clientId: string, record: LoggedSetRecord): Promise<SyncStatus>;
 }
 
 /** Drops keys whose value is undefined, so an update only sets the fields it was given. */
@@ -457,6 +475,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     ...prismaRelationshipStore(getDb),
     ...prismaAssignmentStore(getDb),
     ...prismaFoodStore(getDb),
+    ...prismaWorkoutStore(getDb),
     async ensureUser(id, { displayName }) {
       const db = getDb();
       const existing = await db.user.findUnique({ where: { id }, select: userSelect });
@@ -1193,6 +1212,223 @@ export function prismaFoodStore(
             where: { id: record.id },
             select: { clientId: true, updatedAt: true },
           }),
+      });
+    },
+  };
+}
+
+const toNumber = (value: Prisma.Decimal | null) => (value === null ? null : Number(value));
+
+export function prismaWorkoutStore(
+  getDb: () => PrismaClient,
+): Pick<Store, "getWorkoutDay" | "syncWorkoutSession" | "syncLoggedSet"> {
+  return {
+    async getWorkoutDay(clientId, dayId) {
+      const db = getDb();
+      const day = await db.planDay.findFirst({
+        where: { id: dayId, plan: { assignments: { some: { clientId, endedAt: null } } } },
+        select: {
+          id: true,
+          title: true,
+          plan: {
+            select: { assignments: { where: { clientId, endedAt: null }, select: { id: true } } },
+          },
+          exercises: {
+            orderBy: { position: "asc" },
+            select: {
+              position: true,
+              supersetGroup: true,
+              restSeconds: true,
+              cues: true,
+              exercise: {
+                select: {
+                  id: true,
+                  name: true,
+                  imagePath: true,
+                  videoUrl: true,
+                  primaryMuscles: true,
+                  defaultCues: true,
+                },
+              },
+              sets: {
+                orderBy: { position: "asc" },
+                select: {
+                  position: true,
+                  setType: true,
+                  repMin: true,
+                  repMax: true,
+                  targetLoadKg: true,
+                  targetRir: true,
+                },
+              },
+            },
+          },
+        },
+      });
+      const assignment = day?.plan.assignments[0];
+      if (!day || !assignment) return null;
+
+      // Last time: for each exercise, the most recent finished session that logged it, and its
+      // sets. A session in progress (this one) never counts.
+      const exerciseIds = [...new Set(day.exercises.map((pe) => pe.exercise.id))];
+      const logged = {
+        deletedAt: null,
+        session: { clientId, deletedAt: null, completedAt: { not: null } },
+      };
+      const previous = await Promise.all(
+        exerciseIds.map(async (exerciseId) => {
+          const latest = await db.loggedSet.findFirst({
+            where: { exerciseId, ...logged },
+            orderBy: { completedAt: "desc" },
+            select: { sessionId: true },
+          });
+          if (!latest) return [];
+          return db.loggedSet.findMany({
+            where: { exerciseId, sessionId: latest.sessionId, ...logged },
+            select: {
+              exerciseId: true,
+              sessionId: true,
+              position: true,
+              reps: true,
+              loadKg: true,
+              completedAt: true,
+            },
+          });
+        }),
+      );
+
+      return {
+        assignmentId: assignment.id,
+        dayId: day.id,
+        title: day.title,
+        exercises: day.exercises.map((pe) => ({
+          position: pe.position,
+          exerciseId: pe.exercise.id,
+          name: pe.exercise.name,
+          imagePath: pe.exercise.imagePath,
+          videoUrl: pe.exercise.videoUrl,
+          primaryMuscles: pe.exercise.primaryMuscles,
+          cues: pe.cues.length > 0 ? pe.cues : pe.exercise.defaultCues,
+          restSeconds: pe.restSeconds,
+          supersetGroup: pe.supersetGroup,
+          sets: pe.sets.map((set) => ({ ...set, targetLoadKg: toNumber(set.targetLoadKg) })),
+        })),
+        previousSets: previous.flat().map((set) => ({
+          ...set,
+          loadKg: Number(set.loadKg),
+          completedAt: set.completedAt.toISOString(),
+        })),
+      };
+    },
+
+    async syncWorkoutSession(clientId, record) {
+      const db = getDb();
+      // Keep links only to the client's own assignment and to a day of its plan.
+      const assignment = record.assignmentId
+        ? await db.assignment.findFirst({
+            where: { id: record.assignmentId, clientId },
+            select: { id: true, planId: true },
+          })
+        : null;
+      const planDay =
+        assignment && record.planDayId
+          ? await db.planDay.findFirst({
+              where: { id: record.planDayId, planId: assignment.planId },
+              select: { id: true },
+            })
+          : null;
+      const data = {
+        localDate: toUtcDate(record.localDate),
+        assignmentId: assignment?.id ?? null,
+        planDayId: planDay?.id ?? null,
+        planDayTitle: record.planDayTitle,
+        startedAt: new Date(record.startedAt),
+        completedAt: record.completedAt === null ? null : new Date(record.completedAt),
+        ...syncTimes(record),
+      };
+      return lwwUpsert({
+        clientId,
+        updatedAt: record.updatedAt,
+        updateIfOlder: () =>
+          db.workoutSession.updateMany({
+            where: { id: record.id, clientId, updatedAt: { lt: data.updatedAt } },
+            data,
+          }),
+        create: () => db.workoutSession.create({ data: { id: record.id, clientId, ...data } }),
+        findOwner: () =>
+          db.workoutSession.findUnique({
+            where: { id: record.id },
+            select: { clientId: true, updatedAt: true },
+          }),
+      });
+    },
+
+    async syncLoggedSet(clientId, record) {
+      const db = getDb();
+      const [session, exercise] = await Promise.all([
+        db.workoutSession.findUnique({
+          where: { id: record.sessionId },
+          select: { clientId: true },
+        }),
+        // A library exercise, or one from a plan the client has been assigned: never another
+        // coach's private exercise the client was never given.
+        db.exercise.findFirst({
+          where: {
+            id: record.exerciseId,
+            OR: [
+              { ownerCoachId: null },
+              {
+                planExercises: {
+                  some: { planDay: { plan: { assignments: { some: { clientId } } } } },
+                },
+              },
+            ],
+          },
+          select: { id: true },
+        }),
+      ]);
+      if (!session) return "retry";
+      if (session.clientId !== clientId || !exercise) return "forbidden";
+      const data = {
+        exerciseId: record.exerciseId,
+        exercisePosition: record.exercisePosition,
+        position: record.position,
+        setType: record.setType,
+        reps: record.reps,
+        loadKg: record.loadKg,
+        prescribedRepMin: record.prescribedRepMin,
+        prescribedRepMax: record.prescribedRepMax,
+        prescribedLoadKg: record.prescribedLoadKg,
+        prescribedRir: record.prescribedRir,
+        completedAt: new Date(record.completedAt),
+        ...syncTimes(record),
+      };
+      return lwwUpsert({
+        clientId,
+        updatedAt: record.updatedAt,
+        // A set never moves to another session: the update matches its stored session.
+        updateIfOlder: () =>
+          db.loggedSet.updateMany({
+            where: {
+              id: record.id,
+              sessionId: record.sessionId,
+              session: { clientId },
+              updatedAt: { lt: data.updatedAt },
+            },
+            data,
+          }),
+        create: () =>
+          db.loggedSet.create({ data: { id: record.id, sessionId: record.sessionId, ...data } }),
+        findOwner: async () => {
+          const row = await db.loggedSet.findUnique({
+            where: { id: record.id },
+            select: { sessionId: true, updatedAt: true, session: { select: { clientId: true } } },
+          });
+          if (!row) return null;
+          // Someone else's set, or this id under another session: either way not this update.
+          const mine = row.session.clientId === clientId && row.sessionId === record.sessionId;
+          return { clientId: mine ? clientId : "", updatedAt: row.updatedAt };
+        },
       });
     },
   };

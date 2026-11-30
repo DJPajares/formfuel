@@ -1,0 +1,186 @@
+import type { PreviousSet, SetType, SetValues } from "@formfuel/shared";
+import { uuidv7 } from "@formfuel/shared";
+import { db, enqueue, type LocalLoggedSet, type LocalWorkoutSession } from "./db";
+import { requestSync } from "./sync";
+
+// Live workout logging on the device (PRD §9, §20.1). Every tap writes to IndexedDB and queues
+// the record in one transaction; the screen reads only the local store and never waits on the
+// network. Sessions and sets sync in the background through `POST /sync`.
+
+/** What live mode needs to start a session from a plan day. */
+export interface SessionStart {
+  assignmentId: string;
+  dayId: string;
+  title: string;
+}
+
+/** The planned set a logged set copies its prescription from (PRD §5). */
+export interface PlannedSet {
+  position: number;
+  setType: SetType;
+  repMin: number;
+  repMax: number;
+  targetLoadKg: number | null;
+  targetRir: number | null;
+}
+
+async function writeSession(session: LocalWorkoutSession) {
+  await db.transaction("rw", db.workoutSessions, db.outbox, async () => {
+    await db.workoutSessions.put(session);
+    await enqueue("workoutSession", session.id, session.clientId);
+  });
+  requestSync();
+}
+
+async function writeSet(set: LocalLoggedSet) {
+  await db.transaction("rw", db.loggedSets, db.outbox, async () => {
+    await db.loggedSets.put(set);
+    await enqueue("loggedSet", set.id, set.clientId);
+  });
+  requestSync();
+}
+
+/** The user's unfinished session, if any: the most recently started one. */
+export async function activeSession(clientId: string): Promise<LocalWorkoutSession | undefined> {
+  const rows = await db.workoutSessions.where({ clientId }).toArray();
+  return rows
+    .filter((row) => row.completedAt === null && row.deletedAt === null)
+    .toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+}
+
+/** Starts a session for a plan day on today's local date. Returns its id. */
+export async function startSession(
+  clientId: string,
+  day: SessionStart,
+  localDate: string,
+): Promise<string> {
+  const now = new Date();
+  const iso = now.toISOString();
+  const id = uuidv7(now.getTime());
+  await writeSession({
+    id,
+    clientId,
+    localDate,
+    assignmentId: day.assignmentId,
+    planDayId: day.dayId,
+    planDayTitle: day.title,
+    startedAt: iso,
+    completedAt: null,
+    updatedAt: iso,
+    deletedAt: null,
+    focus: 0,
+  });
+  return id;
+}
+
+/** Remembers which exercise is showing, so a reload opens on it. Stays on this device. */
+export async function setFocus(sessionId: string, focus: number): Promise<void> {
+  await db.workoutSessions.update(sessionId, { focus });
+}
+
+/**
+ * Finishes a session. One with nothing logged is dropped instead, so an opened-and-left day never
+ * counts as a workout or moves Next up along.
+ */
+export async function finishSession(session: LocalWorkoutSession): Promise<void> {
+  const logged = (await db.loggedSets.where({ sessionId: session.id }).toArray()).some(
+    (row) => row.clientId === session.clientId && row.deletedAt === null,
+  );
+  if (!logged) return discardSession(session);
+  const now = new Date().toISOString();
+  await writeSession({ ...session, completedAt: now, updatedAt: now });
+}
+
+/** Drops a session nothing was logged in (opened by mistake). Syncs as a soft delete. */
+export async function discardSession(session: LocalWorkoutSession): Promise<void> {
+  const now = new Date().toISOString();
+  await writeSession({ ...session, updatedAt: now, deletedAt: now });
+}
+
+/**
+ * One tap: logs a planned set with the shown values (PRD §9.1). Returns false when the set was
+ * already logged (a second tap before the screen caught up), so it never becomes two records.
+ */
+export async function completeSet(
+  session: LocalWorkoutSession,
+  exercise: { exerciseId: string; position: number },
+  planned: PlannedSet,
+  values: SetValues,
+): Promise<boolean> {
+  const now = new Date();
+  const iso = now.toISOString();
+  // The lookup and the write share one transaction, so two quick taps can't both miss the row.
+  const wrote = await db.transaction("rw", db.loggedSets, db.outbox, async () => {
+    const existing = (await db.loggedSets.where({ sessionId: session.id }).toArray()).find(
+      (row) =>
+        row.clientId === session.clientId &&
+        row.exercisePosition === exercise.position &&
+        row.position === planned.position,
+    );
+    if (existing && existing.deletedAt === null) return false;
+    // A set undone earlier comes back as the same record, so the server keeps one row per set.
+    const set: LocalLoggedSet = {
+      id: existing?.id ?? uuidv7(now.getTime()),
+      clientId: session.clientId,
+      sessionId: session.id,
+      exerciseId: exercise.exerciseId,
+      exercisePosition: exercise.position,
+      position: planned.position,
+      setType: planned.setType,
+      reps: values.reps,
+      loadKg: values.loadKg,
+      prescribedRepMin: planned.repMin,
+      prescribedRepMax: planned.repMax,
+      prescribedLoadKg: planned.targetLoadKg,
+      prescribedRir: planned.targetRir,
+      completedAt: iso,
+      updatedAt: iso,
+      deletedAt: null,
+    };
+    await db.loggedSets.put(set);
+    await enqueue("loggedSet", set.id, set.clientId);
+    return true;
+  });
+  if (wrote) requestSync();
+  return wrote;
+}
+
+/** Changes the reps or load of a set already logged. */
+export function updateSet(set: LocalLoggedSet, values: SetValues): Promise<void> {
+  return writeSet({ ...set, ...values, updatedAt: new Date().toISOString() });
+}
+
+/** Undoes a completed set: a soft delete that syncs like any change. */
+export function undoSet(set: LocalLoggedSet): Promise<void> {
+  const now = new Date().toISOString();
+  return writeSet({ ...set, updatedAt: now, deletedAt: now });
+}
+
+/**
+ * Sets logged on this device in finished sessions, for pre-fill alongside the server's (which
+ * may not have them yet when they were logged offline).
+ */
+export async function localPreviousSets(
+  clientId: string,
+  exerciseIds: readonly string[],
+): Promise<PreviousSet[]> {
+  const live = new Set(
+    (await db.workoutSessions.where({ clientId }).toArray())
+      .filter((row) => row.deletedAt === null && row.completedAt !== null)
+      .map((row) => row.id),
+  );
+  const rows = await db.loggedSets
+    .where("[clientId+exerciseId]")
+    .anyOf(exerciseIds.map((exerciseId) => [clientId, exerciseId]))
+    .toArray();
+  return rows
+    .filter((row) => row.deletedAt === null && live.has(row.sessionId))
+    .map(({ exerciseId, sessionId, position, reps, loadKg, completedAt }) => ({
+      exerciseId,
+      sessionId,
+      position,
+      reps,
+      loadKg,
+      completedAt,
+    }));
+}
