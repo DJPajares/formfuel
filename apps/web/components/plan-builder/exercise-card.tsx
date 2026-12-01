@@ -19,6 +19,8 @@ interface ExerciseCardProps {
   unit: LoadUnit;
   /** Expanded inline (tablet and desktop). On phone a tap opens the sets sheet instead. */
   open: boolean;
+  /** Tablet or desktop width, where the card expands in place. */
+  wide: boolean;
   restMode: "set" | "round" | "none";
   /** Position in its superset ("A1", "A2"), or null when not in one. */
   supersetTag: string | null;
@@ -67,7 +69,8 @@ export function ExerciseCard({
   index,
   total,
   unit,
-  open,
+  open: openProp,
+  wide,
   restMode,
   supersetTag,
   nextName,
@@ -79,6 +82,7 @@ export function ExerciseCard({
   onDragEnd,
   onDropOn,
 }: ExerciseCardProps) {
+  const open = openProp && wide;
   const t = useTranslations("PlanBuilder");
   const tMuscle = useTranslations("Muscles");
   const format = useFormatter();
@@ -125,8 +129,11 @@ export function ExerciseCard({
         <Button
           type="button"
           variant="ghost"
-          aria-expanded={open}
-          aria-controls={detailsId}
+          data-exercise-header={item.id}
+          // Tablet and desktop expand the card in place; phone opens a dialog sheet.
+          {...(wide
+            ? { "aria-expanded": open, "aria-controls": open ? detailsId : undefined }
+            : { "aria-haspopup": "dialog" as const })}
           onClick={onToggle}
           className="h-auto min-h-18 min-w-0 flex-1 justify-start gap-3 rounded-2xl p-2.5 text-left font-normal whitespace-normal hover:bg-transparent md:gap-4"
         >
@@ -179,7 +186,7 @@ export function ExerciseCard({
       </div>
 
       {open && (
-        <div id={detailsId} className="hidden flex-col gap-4 px-4 pt-1 pb-4 md:flex">
+        <div id={detailsId} className="flex flex-col gap-4 px-4 pt-1 pb-4">
           <ExerciseDetails
             item={item}
             unit={unit}

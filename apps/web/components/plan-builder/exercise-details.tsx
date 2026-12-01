@@ -2,7 +2,7 @@
 
 import { formatRepRange, type LoadUnit, type SetType, uuidv7 } from "@formfuel/shared";
 import { Plus, X } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ExerciseDemo } from "@/components/exercise-demo";
 import { SetRow } from "@/components/plan-builder/set-row";
@@ -38,13 +38,14 @@ export const CHIP_CLASS =
 /** "90 s", "2 min" or "2:30", for rest chips and card summaries. */
 export function useFormatRest() {
   const t = useTranslations("PlanBuilder");
+  const format = useFormatter();
   return (seconds: number) => {
     if (seconds < 120) return t("restSeconds", { seconds });
     const minutes = Math.floor(seconds / 60);
     const rest = seconds % 60;
     return rest === 0
       ? t("restMinutes", { minutes })
-      : t("restMinSec", { minutes, seconds: String(rest).padStart(2, "0") });
+      : t("restMinSec", { minutes, seconds: format.number(rest, { minimumIntegerDigits: 2 }) });
   };
 }
 

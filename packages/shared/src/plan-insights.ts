@@ -1,4 +1,4 @@
-import type { Muscle } from "./muscles";
+import { isMuscle, type Muscle } from "./muscles";
 import { normalizeRepRange, type SetType } from "./plans";
 
 /**
@@ -55,10 +55,32 @@ export interface InsightExercise {
 function groupsOf(muscles: readonly string[]): Set<MuscleGroup> {
   const groups = new Set<MuscleGroup>();
   for (const muscle of muscles) {
-    const group = MUSCLE_GROUP_OF[muscle as Muscle] as MuscleGroup | undefined;
-    if (group) groups.add(group);
+    if (isMuscle(muscle)) groups.add(MUSCLE_GROUP_OF[muscle]);
   }
   return groups;
+}
+
+/** Hard sets in a list of exercises: working and drop sets count, warm-ups never do (PRD §11). */
+export function hardSetCount(
+  exercises: readonly { sets: readonly { setType: SetType }[] }[],
+): number {
+  return exercises.reduce(
+    (sum, exercise) => sum + exercise.sets.filter((s) => s.setType !== "warmup").length,
+    0,
+  );
+}
+
+/** The group with the fewest weekly sets below the band, or null when none is below it. */
+export function lightestMuscleGroup(sets: Record<MuscleGroup, number>): MuscleGroup | null {
+  const light = MUSCLE_GROUPS.filter((g) => sets[g] < WEEKLY_SETS_BAND.min);
+  return light.toSorted((a, b) => sets[a] - sets[b])[0] ?? null;
+}
+
+/** Whether every group sits inside the band. */
+export function allGroupsInBand(sets: Record<MuscleGroup, number>): boolean {
+  return MUSCLE_GROUPS.every(
+    (g) => sets[g] >= WEEKLY_SETS_BAND.min && sets[g] <= WEEKLY_SETS_BAND.max,
+  );
 }
 
 /**
@@ -75,7 +97,7 @@ export function setsByMuscleGroup(
   >;
   for (const day of days) {
     for (const exercise of day.exercises) {
-      const hard = exercise.sets.filter((s) => s.setType !== "warmup").length;
+      const hard = hardSetCount([exercise]);
       const primary = groupsOf(exercise.primaryMuscles);
       for (const group of primary) totals[group] += hard;
       for (const group of groupsOf(exercise.secondaryMuscles)) {

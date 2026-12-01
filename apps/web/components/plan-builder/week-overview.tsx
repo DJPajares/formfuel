@@ -1,6 +1,12 @@
 "use client";
 
-import { MUSCLE_GROUPS, type MuscleGroup, WEEKLY_SETS_BAND } from "@formfuel/shared";
+import {
+  allGroupsInBand,
+  lightestMuscleGroup,
+  MUSCLE_GROUPS,
+  type MuscleGroup,
+  WEEKLY_SETS_BAND,
+} from "@formfuel/shared";
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -85,7 +91,9 @@ export function WeekOverview({ sets, weeklyTarget, sessions, suggestion }: WeekO
             );
           })}
         </ul>
-        <p className="text-muted-foreground text-xs leading-relaxed">{t("weekExplain")}</p>
+        <p className="text-muted-foreground text-xs leading-relaxed">
+          {t("weekExplain", { min: WEEKLY_SETS_BAND.min, max: WEEKLY_SETS_BAND.max })}
+        </p>
         {suggestion && (
           <div className="bg-primary/10 flex flex-col items-start gap-2.5 rounded-2xl p-3.5">
             <p className="text-sm leading-snug">
@@ -139,16 +147,25 @@ export function WeekOverview({ sets, weeklyTarget, sessions, suggestion }: WeekO
  */
 export function WeekStrip({
   sets,
+  empty,
   onOpen,
 }: {
   sets: Record<MuscleGroup, number>;
+  /** The plan has no exercises yet, so there is nothing to judge. */
+  empty: boolean;
   onOpen: () => void;
 }) {
   const t = useTranslations("PlanBuilder");
   const tGroup = useTranslations("MuscleGroups");
-  const light = MUSCLE_GROUPS.filter((g) => sets[g] < WEEKLY_SETS_BAND.min).toSorted(
-    (a, b) => sets[a] - sets[b],
-  )[0];
+  const light = empty ? null : lightestMuscleGroup(sets);
+  const high = MUSCLE_GROUPS.find((g) => sets[g] > WEEKLY_SETS_BAND.max);
+  const summary = empty
+    ? t("weekStripEmpty")
+    : light
+      ? t("weekStripLight", { group: tGroup(light) })
+      : high && !allGroupsInBand(sets)
+        ? t("weekStripHigh", { group: tGroup(high) })
+        : t("weekStripBalanced");
 
   return (
     <Button
@@ -162,13 +179,11 @@ export function WeekStrip({
         <span className="text-muted-foreground text-xs font-bold tracking-wider uppercase">
           {t("weekStripHeading")}
         </span>
-        <span className={cn("text-sm font-semibold", light && "text-warning")}>
-          {light ? t("weekStripLight", { group: tGroup(light) }) : t("weekStripBalanced")}
-        </span>
+        <span className={cn("text-sm font-semibold", light && "text-warning")}>{summary}</span>
       </span>
       {MUSCLE_GROUPS.map((group) => {
         const value = sets[group];
-        const low = value < WEEKLY_SETS_BAND.min;
+        const low = !empty && value < WEEKLY_SETS_BAND.min;
         return (
           <span
             key={group}

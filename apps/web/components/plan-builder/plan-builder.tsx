@@ -8,9 +8,9 @@ import {
   type LoadUnit,
   MAX_WEEKLY_TARGET,
   MIN_WEEKLY_TARGET,
+  hardSetCount,
+  lightestMuscleGroup,
   MUSCLE_GROUP_OF,
-  MUSCLE_GROUPS,
-  type Muscle,
   moveExerciseTo,
   moveItem,
   normalizeSupersetGroups,
@@ -19,7 +19,6 @@ import {
   stepExercise,
   toLocalDateString,
   uuidv7,
-  WEEKLY_SETS_BAND,
   weeklySetsByMuscleGroup,
 } from "@formfuel/shared";
 import {
@@ -40,8 +39,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { ExerciseForm } from "@/components/exercises/exercise-form";
 import { useMe } from "@/components/me-provider";
@@ -89,14 +89,8 @@ function durationOf(day: PlanDayDraft): number {
   );
 }
 
-interface Toast {
-  message: string;
-  /** The plan before the change, when the change can be undone. */
-  undo: PlanDraft | null;
-  key: number;
-}
-
-const TOAST_MS = 5000;
+/** Undo toasts stay longer; hovering them, or Alt+T to reach them by keyboard, pauses them. */
+const UNDO_TOAST_MS = 10_000;
 
 /** Weekly target pills: off, then 1 to 7 sessions. */
 const TARGET_PILL =
@@ -141,13 +135,35 @@ function supersetLetter(ordinal: number): string {
 }
 
 const MAX_DAYS = 14;
+/** Tablet and desktop open exercise cards inline; phone opens a sheet. */
+const WIDE_QUERY = "(min-width: 768px)";
+
+function subscribeWide(onChange: () => void) {
+  const query = window.matchMedia(WIDE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** Whether the screen is tablet width or wider. */
+function useWide(): boolean {
+  return useSyncExternalStore(
+    subscribeWide,
+    () => window.matchMedia(WIDE_QUERY).matches,
+    () => true,
+  );
+}
+
+/** Focuses the first match once React has rendered the change that removed the focused button. */
+function focusSoon(selector: string) {
+  requestAnimationFrame(() => {
+    document.querySelector<HTMLElement>(selector)?.focus();
+  });
+}
 const MAX_EXERCISES = 40;
 const WEEKLY_TARGETS = Array.from(
   { length: MAX_WEEKLY_TARGET - MIN_WEEKLY_TARGET + 1 },
   (_, i) => MIN_WEEKLY_TARGET + i,
 );
-
-/** Phone bottom sheet for editing sets. Tablet and desktop edit sets inline instead. */
 
 /** Phone bottom sheet for one exercise. Tablet and desktop open the card inline instead. */
 function MobileSetsSheet({
@@ -181,7 +197,7 @@ function MobileSetsSheet({
   // Close automatically when rotating or resizing to tablet/desktop, where the card opens inline.
   useEffect(() => {
     if (!open) return;
-    const mq = window.matchMedia("(min-width: 768px)");
+    const mq = window.matchMedia(WIDE_QUERY);
     if (mq.matches) {
       onClose();
       return;
@@ -279,6 +295,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function PlanBuilder({ planId }: { planId: string }) {
   const t = useTranslations("PlanBuilder");
+  const format = useFormatter();
   const router = useRouter();
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
@@ -302,6 +319,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const [announcement, setAnnouncement] = useState("");
   /** The exercise open inline (tablet and desktop). */
   const [openExerciseId, setOpenExerciseId] = useState<string | null>(null);
+  const wide = useWide();
   const [mobileSetsExerciseId, setMobileSetsExerciseId] = useState<string | null>(null);
   const [mobileSetsOpen, setMobileSetsOpen] = useState(false);
   const [weekSheetOpen, setWeekSheetOpen] = useState(false);
@@ -309,17 +327,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const [create, setCreate] = useState<{ name: string; scheme: QuickAddInput; key: number } | null>(
     null,
   );
-  const [toast, setToast] = useState<Toast | null>(null);
   const closeMobileSets = useCallback(() => setMobileSetsOpen(false), []);
 
   const dragExerciseIndex = useRef<number | null>(null);
-
-  // A toast (and its undo) stays a few seconds, then goes.
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   const draftRef = useRef<PlanDraft | null>(null);
   const dayServerIds = useRef<Map<string, string>>(new Map());
@@ -582,16 +592,32 @@ export function PlanBuilder({ planId }: { planId: string }) {
   function removeDay(index: number) {
     const removed = draft?.days[index];
     if (!removed || !draft) return;
-    setToast({
-      message: t("toastDayDeleted", { title: removed.title || t("untitledDay") }),
-      undo: draft,
-      key: Date.now(),
-    });
-    mutateDraft((prev) => ({ ...prev, days: prev.days.filter((_, idx) => idx !== index) }));
+    mutateDraft((prev) => ({
+      ...prev,
+      days: prev.days.filter((d) => d.clientId !== removed.clientId),
+    }));
     if (activeDay?.clientId === removed.clientId) {
-      const fallback = draft?.days[index - 1] ?? draft?.days[index + 1] ?? null;
+      const fallback = draft.days[index - 1] ?? draft.days[index + 1] ?? null;
       setActiveDayId(fallback?.clientId ?? null);
     }
+    // The delete button is gone: move focus to the day now shown, or the add-day button.
+    focusSoon('[data-day-strip] [aria-current="true"], [data-day-strip] [data-add-day]');
+    toast(t("toastDayDeleted", { title: removed.title || t("untitledDay") }), {
+      duration: UNDO_TOAST_MS,
+      action: {
+        label: t("undo"),
+        // Put back only the removed day, so edits made since are kept.
+        onClick: () => {
+          mutateDraft((prev) => {
+            if (prev.days.some((d) => d.clientId === removed.clientId)) return prev;
+            const nextDays = [...prev.days];
+            nextDays.splice(Math.min(index, nextDays.length), 0, removed);
+            return { ...prev, days: nextDays };
+          });
+          setActiveDayId(removed.clientId);
+        },
+      },
+    });
   }
 
   function updateActiveDay(updater: (day: PlanDayDraft) => PlanDayDraft) {
@@ -625,8 +651,8 @@ export function PlanBuilder({ planId }: { planId: string }) {
           }
         : base;
     updateActiveDay((day) => ({ ...day, exercises: [...day.exercises, entry] }));
-    setOpenExerciseId(entry.id);
-    setToast({ message: t("toastAdded", { name: option.name }), undo: null, key: Date.now() });
+    if (wide) setOpenExerciseId(entry.id);
+    toast(t("toastAdded", { name: option.name }));
   }
 
   function updateExercise(exerciseId: string, next: PlanExerciseDraft) {
@@ -676,34 +702,49 @@ export function PlanBuilder({ planId }: { planId: string }) {
   }
 
   function removeExercise(exerciseId: string) {
-    const removed = activeDay?.exercises.find((ex) => ex.id === exerciseId);
-    if (removed && draft) {
-      setToast({
-        message: t("toastRemoved", { name: removed.exercise.name }),
-        undo: draft,
-        key: Date.now(),
-      });
-    }
+    if (!activeDay) return;
+    const dayId = activeDay.clientId;
+    const index = activeDay.exercises.findIndex((ex) => ex.id === exerciseId);
+    const removed = activeDay.exercises[index];
+    if (!removed) return;
+    const neighbour = activeDay.exercises[index + 1] ?? activeDay.exercises[index - 1];
     updateActiveDay((day) => ({
       ...day,
       exercises: normalizeSupersetGroups(day.exercises.filter((ex) => ex.id !== exerciseId)),
     }));
     if (mobileSetsExerciseId === exerciseId) setMobileSetsOpen(false);
-  }
-
-  function undo() {
-    const snapshot = toast?.undo;
-    if (!snapshot) return;
-    mutateDraft((prev) => ({ ...snapshot, updatedAt: prev.updatedAt }));
-    if (!snapshot.days.some((d) => d.clientId === activeDay?.clientId)) {
-      setActiveDayId(snapshot.days[0]?.clientId ?? null);
-    }
-    setToast(null);
+    // The remove button is gone: move focus to the next card, or the add bar.
+    focusSoon(
+      neighbour
+        ? `[data-exercise-header="${neighbour.id}"]`
+        : '[data-slot="input-group-control"][role="combobox"]',
+    );
+    toast(t("toastRemoved", { name: removed.exercise.name }), {
+      duration: UNDO_TOAST_MS,
+      action: {
+        label: t("undo"),
+        // Put back only the removed exercise, so edits made since are kept.
+        onClick: () => {
+          mutateDraft((prev) => ({
+            ...prev,
+            days: prev.days.map((day) => {
+              if (day.clientId !== dayId || day.exercises.some((ex) => ex.id === removed.id)) {
+                return day;
+              }
+              const exercisesNext = [...day.exercises];
+              exercisesNext.splice(Math.min(index, exercisesNext.length), 0, removed);
+              return { ...day, exercises: normalizeSupersetGroups(exercisesNext) };
+            }),
+          }));
+          setActiveDayId(dayId);
+        },
+      },
+    });
   }
 
   /** Phone opens the sets sheet; tablet and desktop open the card inline. */
   function toggleExercise(exerciseId: string) {
-    if (window.matchMedia("(min-width: 768px)").matches) {
+    if (wide) {
       setOpenExerciseId((current) => (current === exerciseId ? null : exerciseId));
     } else {
       setMobileSetsExerciseId(exerciseId);
@@ -742,16 +783,15 @@ export function PlanBuilder({ planId }: { planId: string }) {
 
   // One suggestion for the lightest group: a library exercise for it that the open day lacks.
   let suggestion: WeekSuggestion | null = null;
-  const lightest = MUSCLE_GROUPS.filter((g) => weekSets[g] < WEEKLY_SETS_BAND.min).toSorted(
-    (a, b) => weekSets[a] - weekSets[b],
-  )[0];
-  if (lightest && activeDay && draft.days.some((d) => d.exercises.length > 0)) {
+  const planHasExercises = draft.days.some((d) => d.exercises.length > 0);
+  const lightest = lightestMuscleGroup(weekSets);
+  if (lightest && activeDay && planHasExercises) {
     const inDay = new Set(activeDay.exercises.map((e) => e.exerciseId));
     const pick = exercises.find(
       (ex) =>
         !ex.isCustom &&
         !inDay.has(ex.id) &&
-        ex.primaryMuscles.some((m) => MUSCLE_GROUP_OF[m as Muscle] === lightest),
+        ex.primaryMuscles.some((m) => isMuscle(m) && MUSCLE_GROUP_OF[m] === lightest),
     );
     if (pick) {
       suggestion = {
@@ -766,12 +806,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const mobileSetsIndex = activeDay
     ? activeDay.exercises.findIndex((e) => e.id === mobileSetsExerciseId)
     : -1;
-  const hardSets = activeDay
-    ? activeDay.exercises.reduce(
-        (sum, e) => sum + e.sets.filter((s) => s.setType !== "warmup").length,
-        0,
-      )
-    : 0;
+  const hardSets = activeDay ? hardSetCount(activeDay.exercises) : 0;
 
   const weekOverview = (
     <WeekOverview
@@ -1012,7 +1047,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
                 aria-hidden="true"
                 className="text-primary text-4xl leading-none font-semibold tracking-tighter tabular-nums md:text-5xl"
               >
-                {t("dayNumber", { number: String(activeDayIndex + 1).padStart(2, "0") })}
+                {t("dayNumber", {
+                  number: format.number(activeDayIndex + 1, { minimumIntegerDigits: 2 }),
+                })}
               </span>
               <div className="flex min-w-0 flex-1 basis-56 flex-col">
                 <Label htmlFor={`day-title-${activeDay.clientId}`} className="sr-only">
@@ -1103,7 +1140,11 @@ export function PlanBuilder({ planId }: { planId: string }) {
             </div>
 
             <div className="lg:hidden">
-              <WeekStrip sets={weekSets} onOpen={() => setWeekSheetOpen(true)} />
+              <WeekStrip
+                sets={weekSets}
+                empty={!planHasExercises}
+                onOpen={() => setWeekSheetOpen(true)}
+              />
             </div>
 
             {/* Exercises */}
@@ -1139,6 +1180,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
                         total={exercisesInDay.length}
                         unit={unit}
                         open={openExerciseId === item.id}
+                        wide={wide}
                         restMode={restModeAt(idx)}
                         nextName={nextNameAt(idx)}
                         onToggle={() => toggleExercise(item.id)}
@@ -1212,6 +1254,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
               <QuickAdd
                 exercises={exercises}
                 disabled={activeDay.exercises.length >= MAX_EXERCISES}
+                disabledHint={t("quickAddFull", { max: MAX_EXERCISES })}
                 onAdd={(exercise, scheme) => addExercise(exercise, scheme)}
                 onCreate={(name, scheme) => setCreate({ name, scheme, key: Date.now() })}
               />
@@ -1232,28 +1275,6 @@ export function PlanBuilder({ planId }: { planId: string }) {
           </aside>
         </div>
       )}
-
-      {/* Toast: what just happened, with undo for removals */}
-      <output className="pointer-events-none fixed inset-x-0 bottom-[calc(10rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 md:bottom-28">
-        {toast && (
-          <div
-            key={toast.key}
-            className="bg-foreground text-background pointer-events-auto flex items-center gap-3 rounded-2xl py-2 pr-2 pl-4 text-sm font-semibold shadow-2xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
-          >
-            <span className="py-1.5">{toast.message}</span>
-            {toast.undo && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-background hover:bg-background/15 hover:text-background h-9 underline"
-                onClick={undo}
-              >
-                {t("undo")}
-              </Button>
-            )}
-          </div>
-        )}
-      </output>
 
       {/* Phone and tablet: week overview sheet */}
       <Sheet open={weekSheetOpen} onOpenChange={setWeekSheetOpen}>

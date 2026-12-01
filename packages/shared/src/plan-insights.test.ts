@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { parseQuickAdd, setsByMuscleGroup, weeklySetsByMuscleGroup } from "./plan-insights";
+import {
+  allGroupsInBand,
+  hardSetCount,
+  lightestMuscleGroup,
+  MUSCLE_GROUPS,
+  type MuscleGroup,
+  parseQuickAdd,
+  setsByMuscleGroup,
+  weeklySetsByMuscleGroup,
+} from "./plan-insights";
 import type { SetType } from "./plans";
 
 const sets = (...types: SetType[]) => types.map((setType) => ({ setType }));
@@ -36,6 +45,37 @@ describe("setsByMuscleGroup", () => {
     const totals = setsByMuscleGroup([{ exercises: [bench, odd] }, { exercises: [bench] }]);
     expect(totals.chest).toBe(8);
     expect(Object.values(totals).reduce((a, b) => a + b, 0)).toBe(16);
+  });
+});
+
+const flat = (value: number) =>
+  Object.fromEntries(MUSCLE_GROUPS.map((g) => [g, value])) as Record<MuscleGroup, number>;
+
+describe("hardSetCount", () => {
+  it("counts working and drop sets and never warm-ups", () => {
+    expect(
+      hardSetCount([
+        { sets: sets("warmup", "working", "working") },
+        { sets: sets("working", "drop") },
+      ]),
+    ).toBe(4);
+    expect(hardSetCount([])).toBe(0);
+  });
+});
+
+describe("lightestMuscleGroup and allGroupsInBand", () => {
+  it("picks the group furthest below the band", () => {
+    expect(lightestMuscleGroup({ ...flat(12), calves: 4, core: 2 })).toBe("core");
+  });
+
+  it("returns null when no group is below the band", () => {
+    expect(lightestMuscleGroup({ ...flat(12), chest: 25 })).toBeNull();
+  });
+
+  it("is in band only when no group is light or high", () => {
+    expect(allGroupsInBand(flat(15))).toBe(true);
+    expect(allGroupsInBand({ ...flat(15), chest: 21 })).toBe(false);
+    expect(allGroupsInBand({ ...flat(15), chest: 9 })).toBe(false);
   });
 });
 

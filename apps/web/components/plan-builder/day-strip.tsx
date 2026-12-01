@@ -1,6 +1,6 @@
 "use client";
 
-import { estimateDayMinutes } from "@formfuel/shared";
+import { estimateDayMinutes, hardSetCount } from "@formfuel/shared";
 import { Plus, Repeat } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -33,8 +33,11 @@ export function DayStrip({ days, activeId, canAdd, onSelect, onAdd, onMove }: Da
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
   return (
-    <div className="-mx-4 overflow-x-auto px-4 pt-1 pb-3 [scrollbar-width:thin] md:mx-0 md:px-0.5">
-      <ol aria-label={t("daysSection")} className="flex items-stretch gap-3">
+    <div
+      data-day-strip
+      className="-mx-4 flex items-stretch gap-3 overflow-x-auto px-4 pt-1 pb-3 [scrollbar-width:thin] md:mx-0 md:px-0.5"
+    >
+      <ol aria-label={t("daysSection")} className="flex shrink-0 items-stretch gap-3">
         {days.map((day, index) => {
           const selected = day.clientId === activeId;
           const minutes = estimateDayMinutes(
@@ -44,10 +47,7 @@ export function DayStrip({ days, activeId, canAdd, onSelect, onAdd, onMove }: Da
               sets: e.sets,
             })),
           );
-          const sets = day.exercises.reduce(
-            (sum, e) => sum + e.sets.filter((s) => s.setType !== "warmup").length,
-            0,
-          );
+          const sets = hardSetCount(day.exercises);
           return (
             <li key={day.clientId} className="flex shrink-0">
               <div
@@ -117,23 +117,22 @@ export function DayStrip({ days, activeId, canAdd, onSelect, onAdd, onMove }: Da
             </li>
           );
         })}
-        <li className="flex shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!canAdd}
-            onClick={onAdd}
-            className="text-muted-foreground hover:text-primary hover:border-primary hover:bg-primary/10 h-auto min-h-28 w-28 flex-col gap-1.5 rounded-2xl border-2 border-dashed font-semibold"
-          >
-            <Plus className="size-5" aria-hidden="true" />
-            {t("addDay")}
-          </Button>
-        </li>
-        <li className="text-muted-foreground flex shrink-0 items-center gap-2 px-2 text-sm whitespace-nowrap">
-          <Repeat className="size-5" aria-hidden="true" />
-          {t("rotationLoop")}
-        </li>
       </ol>
+      <Button
+        type="button"
+        variant="outline"
+        data-add-day
+        disabled={!canAdd}
+        onClick={onAdd}
+        className="text-muted-foreground hover:text-primary hover:border-primary hover:bg-primary/10 h-auto min-h-28 w-28 shrink-0 flex-col gap-1.5 rounded-2xl border-2 border-dashed font-semibold"
+      >
+        <Plus className="size-5" aria-hidden="true" />
+        {t("addDay")}
+      </Button>
+      <p className="text-muted-foreground flex shrink-0 items-center gap-2 px-2 text-sm whitespace-nowrap">
+        <Repeat className="size-5" aria-hidden="true" />
+        {t("rotationLoop")}
+      </p>
     </div>
   );
 }
