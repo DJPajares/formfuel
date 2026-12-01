@@ -96,7 +96,7 @@ async function unsyncedFinished(clientId: string): Promise<string[]> {
 }
 
 /** The signed-in client's active plan with Next up and this week's progress (PRD §8). */
-function useOverview(): [Load, () => void] {
+export function useOverview(): [Load, () => void] {
   const { state } = useMe();
   const clientId = state.kind === "ready" ? state.me.id : null;
   // Tagged with the client it belongs to, so a different account never sees another's plan.
@@ -149,10 +149,10 @@ function useOverview(): [Load, () => void] {
   ];
 }
 
-const startHref = (dayId: string) => `/workout/${dayId}` as const;
+export const startHref = (dayId: string) => `/workout/${dayId}` as const;
 
 /** The unfinished workout on this device, if any, so Today and Plan offer to resume it. */
-function useOpenWorkout() {
+export function useOpenWorkout() {
   const { state } = useMe();
   const clientId = state.kind === "ready" ? state.me.id : null;
   return useLiveQuery(
@@ -257,7 +257,7 @@ function WeekProgress({ week }: { week: Overview["week"] }) {
 }
 
 /** Loading, failed and empty states shared by Today and Plan. Returns null when there is a plan. */
-function OverviewStates({
+export function OverviewStates({
   load,
   retry,
   namespace,
@@ -297,69 +297,6 @@ function OverviewStates({
     );
   }
   return null;
-}
-
-/** Client Today: the Next up day and this week's progress, with Start in the thumb zone. */
-export function TodayNextUp() {
-  const t = useTranslations("Today");
-  const tDay = useTranslations("PlanDay");
-  const tLive = useTranslations("Live");
-  const [load, retry] = useOverview();
-  const open = useOpenWorkout();
-  const states = <OverviewStates load={load} retry={retry} namespace="Today" />;
-  if (load.kind !== "ready" || !load.assignment?.nextUp) return states;
-
-  const { nextUp, dayCount, week, planTitle } = load.assignment;
-  // A workout still open on this device takes the thumb-zone button: resume it, not start another.
-  const resume = open?.planDayId ? open : null;
-  return (
-    <>
-      <section
-        aria-labelledby="next-up-title"
-        className="bg-surface flex flex-col gap-5 rounded-xl border p-4 md:max-w-2xl md:p-6"
-      >
-        <DayHeader
-          day={nextUp}
-          titleId="next-up-title"
-          size="lg"
-          eyebrow={tDay("nextUpDay", { position: nextUp.position + 1, count: dayCount })}
-        />
-        <WeekProgress week={week} />
-        {/* Phone and tablet: Start is fixed at the bottom in thumb reach, above the bottom bar on
-            phone and beside the rail on tablet. Desktop: it sits in the card. */}
-        <div className="bg-background/95 fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 border-t px-4 py-3 backdrop-blur md:bottom-0 md:left-24 md:px-6 md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:static lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
-          {resume && (
-            <p className="text-base font-medium md:text-sm">
-              {tLive("inProgress", { title: resume.planDayTitle ?? tLive("untitled") })}
-            </p>
-          )}
-          <Link
-            href={startHref(resume?.planDayId ?? nextUp.dayId)}
-            className={buttonVariants({
-              size: "lg",
-              className: "h-12 w-full gap-2 text-base lg:h-11 lg:w-auto lg:px-6",
-            })}
-          >
-            <Play className="size-5" aria-hidden="true" />
-            {resume ? tLive("resume") : t("start")}
-          </Link>
-        </div>
-      </section>
-      <div className="flex flex-col items-start gap-1">
-        <p className="text-muted-foreground text-base md:text-sm">
-          {t("planName", { title: planTitle })}
-        </p>
-        <Link
-          href="/plan"
-          className="text-primary focus-visible:ring-ring inline-flex min-h-11 items-center rounded-sm underline underline-offset-4 outline-none focus-visible:ring-3"
-        >
-          {t("pickAnother")}
-        </Link>
-      </div>
-      {/* Keeps the last content clear of the fixed Start bar on phone and tablet. */}
-      <div className="h-16 lg:hidden" aria-hidden="true" />
-    </>
-  );
 }
 
 /** Client Plan: every day as a card with the same header; any day can be started. */
