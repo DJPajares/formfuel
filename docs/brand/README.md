@@ -14,6 +14,15 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 3. **Color means something.** Neutral surfaces; color only for the primary action, set types, PRs,
    pain flags and status.
 4. **Quiet until needed.** Details, video and history are one tap away, never in the way.
+5. **Modern, premium, and human — never enterprise.** FormFuel should feel warm, tactile, and
+   genuinely enjoyable to open for both clients and coaches — not like a transactional back-office
+   tool or spreadsheet. Use generous spacing, crisp visual hierarchy, expressive progress visuals
+   (rings, day-dots, pills), and tasteful celebration for wins (PRs, weekly targets hit).
+6. **Calm overview first; details on their own page.** Coach dashboards and summaries must never
+   feel overwhelming or stressful. Lead with a focused root view that tells the story at a glance,
+   and separate dense breakdowns (session logs, PR lists, care/pain notes, readiness trends) into
+   dedicated sub-pages or drill-in views. Keep care/pain indicators calm and actionable rather than
+   alarmist.
 
 ## Tokens
 
@@ -101,10 +110,12 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 
 ## Do and don't
 
-| Do                                                     | Don't                                                      |
-| ------------------------------------------------------ | ---------------------------------------------------------- |
-| Pre-fill and let the user confirm with one tap         | Ask the user to type values that are probably unchanged    |
-| Show "Saved on this device" calmly when offline        | Show error banners or spinners because the network is down |
-| Use set-type labels with color                         | Use color alone to show a set type or a flag               |
-| Load video only on tap                                 | Autoplay or prefetch video                                 |
-| Rearrange the same content per layout (columns, panes) | Hide a feature on phone or show a "use desktop" message    |
+| Do                                                     | Don't                                                        |
+| ------------------------------------------------------ | ------------------------------------------------------------ |
+| Pre-fill and let the user confirm with one tap         | Ask the user to type values that are probably unchanged      |
+| Show "Saved on this device" calmly when offline        | Show error banners or spinners because the network is down   |
+| Use set-type labels with color                         | Use color alone to show a set type or a flag                 |
+| Load video only on tap                                 | Autoplay or prefetch video                                   |
+| Rearrange the same content per layout (columns, panes) | Hide a feature on phone or show a "use desktop" message      |
+| Lead with a calm root pulse; drill into detail pages   | Cram KPI tables, logs, PRs, and flags onto one dense screen  |
+| Celebrate wins with tactile visuals and warm microcopy | Design coach views like sterile, transactional enterprise UI |
