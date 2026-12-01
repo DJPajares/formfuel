@@ -107,7 +107,7 @@ export function RestBar({
             className="bg-primary text-primary-foreground hover:bg-primary fixed inset-0 z-40 h-auto flex-col gap-4 rounded-none p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-center whitespace-normal focus-visible:ring-4 focus-visible:ring-inset"
           >
             <span aria-hidden="true" className="relative flex size-24 items-center justify-center">
-              {!reducedMotion && (
+              {reducedMotion === false && (
                 <m.span
                   className="bg-primary-foreground/20 absolute inset-0 rounded-full"
                   animate={{ scale: [1, 1.28, 1], opacity: [0.35, 0.7, 0.35] }}
@@ -137,7 +137,7 @@ export function RestBar({
           className="bg-surface border-primary/40 relative flex flex-col gap-2.5 overflow-hidden rounded-2xl border-2 p-3 sm:flex-row sm:items-center"
         >
           {/* Calming 4-second inhale/exhale breathing wash while resting between sets */}
-          {!reducedMotion && (
+          {reducedMotion === false && (
             <m.span
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 rounded-2xl"
@@ -151,7 +151,7 @@ export function RestBar({
           )}
           <div className="relative flex min-w-0 flex-1 items-center gap-3">
             <div className="relative flex size-14 shrink-0 items-center justify-center">
-              {!reducedMotion && (
+              {reducedMotion === false && (
                 <m.span
                   aria-hidden="true"
                   className="bg-primary/20 pointer-events-none absolute inset-0 rounded-full"

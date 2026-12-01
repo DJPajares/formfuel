@@ -271,7 +271,7 @@ export function SetRow({
       )}
     >
       {/* Subtle breathing aura on the active spotlight set card */}
-      {!done && !reducedMotion && (
+      {!done && reducedMotion === false && (
         <m.span
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 rounded-2xl"

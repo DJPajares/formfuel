@@ -61,9 +61,9 @@ rule below. When a rule here and the current official docs disagree, the docs wi
   hand-roll a control that shadcn/ui provides. This project's shadcn style uses Base UI primitives.
 - Keep focus rings visible, and keep `motion-safe:`/`motion-reduce:` on any CSS animation.
 - Motion library: `motion` (`motion/react-m` inside `<MotionProvider>` using `LazyMotion` with
-  `domAnimation` and `strict`, plus `<MotionConfig reducedMotion="user">`). Always import `m` from
-  `motion/react-m` (never full `motion` from `motion/react`) to keep the PWA bundle small, and guard
-  any `repeat: Infinity` ambient animations with `useReducedMotion()`.
+  `domAnimation` and `strict`, plus `<MotionConfig reducedMotion="user">`). Always use
+  `import * as m from "motion/react-m"` (never full `motion` from `motion/react`) to keep the PWA
+  bundle small, and guard any `repeat: Infinity` ambient animations with `useReducedMotion() === false`.
 
 ## Hono API (`apps/api`)
 
