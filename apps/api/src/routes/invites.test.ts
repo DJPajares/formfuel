@@ -283,7 +283,13 @@ describe("ending a relationship in the database", () => {
     const db = { $transaction: (fn: (t: unknown) => unknown) => fn(tx) };
     const store = prismaRelationshipStore(() => db as never);
     expect(await store.endRelationship(COACH_A, CLIENT_1, new Date())).toBe(true);
-    expect(calls).toEqual(["coachClient.updateMany", "assignment.updateMany"]);
+    // The client has no plan from today, so no weekly target; sessions and sets are never touched.
+    expect(calls).toEqual([
+      "coachClient.updateMany",
+      "assignment.updateMany",
+      "weeklyTargetChange.deleteMany",
+      "weeklyTargetChange.upsert",
+    ]);
   });
 });
 

@@ -17,14 +17,18 @@ import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
 import type { SyncStatus } from "./store";
 import {
+  addDays,
   inviteExpiresAt,
   isInviteOpen,
   normalizeSupersetGroups,
   personalRecordsBySession,
+  readinessAverages,
   sessionVolumeKg,
+  targetChangeDate,
   weeklyProgress,
   weekOf,
 } from "@formfuel/shared";
+
 import { hashInviteToken, newInviteToken } from "./invite-token";
 import { assignmentOverview } from "./assignment-overview";
 import { assignPlanRoute, getAssignmentRoute } from "./routes/assignments";
@@ -48,6 +52,7 @@ import {
   acknowledgePainFlagRoute,
   getWorkoutDayRoute,
   listPainFlagsRoute,
+  getWeeklyDigestRoute,
   listSessionHistoryRoute,
   SESSION_HISTORY_MAX,
 } from "./routes/workout";
@@ -371,7 +376,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const user = c.get("user");
       requireCoach(user);
       const { id } = c.req.valid("param");
-      const input = c.req.valid("json");
+      const { localDate, ...input } = c.req.valid("json");
       // Supersets are runs of adjacent exercises; renumber so stray numbers can't join far ones.
       const days = input.days.map((day) => ({
         ...day,
@@ -379,7 +384,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           day.exercises.map((ex) => ({ ...ex, supersetGroup: ex.supersetGroup ?? null })),
         ),
       }));
-      const result = await auth.store.savePlan(user.id, id, { ...input, days });
+      const result = await auth.store.savePlan(
+        user.id,
+        id,
+        { ...input, days },
+        targetChangeDate(localDate, now()),
+      );
       if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
       if (result.kind === "invalidExercise") {
         return c.json(errorBody("validation_error", "One or more exercises are not valid."), 422);
@@ -390,7 +400,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const user = c.get("user");
       requireCoach(user);
       const { id } = c.req.valid("param");
-      const deleted = await auth.store.deletePlan(user.id, id);
+      const deleted = await auth.store.deletePlan(user.id, id, now());
       if (!deleted) return c.json(errorBody("not_found", "Plan not found."), 404);
       return c.body(null, 204);
     })
@@ -542,6 +552,73 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         200,
       );
     })
+    .openapi(getWeeklyDigestRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      await requireClientAccess(store, c.get("user"), clientId);
+      const { start, end } = weekOf(c.req.valid("query").week);
+      const previousStart = addDays(start, -7);
+      const [target, all, food] = await Promise.all([
+        store.weeklyTargetFor(clientId, end),
+        store.listDigestSessions(clientId, previousStart, end),
+        store.listFoodEntries(clientId, start, end),
+      ]);
+      const live = all.filter((s) => !s.deleted);
+      const week = live.filter((s) => s.localDate >= start);
+      const finished = week.filter((s) => s.completedAt !== null);
+      // PRs against everything finished before the week's first finished workout (PRD §11).
+      const exerciseIds = [
+        ...new Set(finished.flatMap((s) => s.sets.map((set) => set.exerciseId))),
+      ];
+      const first = finished[0]?.completedAt;
+      const earlier = first ? await store.listWorkingSetsBefore(clientId, exerciseIds, first) : [];
+      const prs = personalRecordsBySession(finished, earlier);
+      const prsOf = new Map(finished.map((s, index) => [s.id, prs[index]!]));
+      const flags = all.filter((s) => s.localDate >= start).flatMap((s) => s.painFlags);
+      return c.json(
+        {
+          weekStart: start,
+          weekEnd: end,
+          completed: weeklyProgress({
+            today: start,
+            weeklyTarget: target,
+            sessions: week.map((x) => ({
+              localDate: x.localDate,
+              completed: x.completedAt !== null,
+            })),
+          }).completed,
+          target,
+          workouts: week
+            .toSorted((a, b) => a.localDate.localeCompare(b.localDate))
+            .map((s) => ({
+              id: s.id,
+              localDate: s.localDate,
+              title: s.title,
+              completed: s.completedAt !== null,
+              readinessEnergy: s.readinessEnergy,
+              readinessSoreness: s.readinessSoreness,
+              prCount: prsOf.get(s.id)?.length ?? 0,
+              painFlags: s.painFlags.length,
+            })),
+          prs: finished.flatMap((s) =>
+            prsOf.get(s.id)!.map((pr) => ({
+              ...pr,
+              exerciseName:
+                s.sets.find((set) => set.exerciseId === pr.exerciseId)?.exerciseName ?? "",
+              localDate: s.localDate,
+              sessionId: s.id,
+            })),
+          ),
+          painFlags: {
+            total: flags.length,
+            open: flags.filter((flag) => !flag.acknowledged).length,
+          },
+          readiness: readinessAverages(week),
+          previousReadiness: readinessAverages(live.filter((s) => s.localDate < start)),
+          foodLogDays: new Set(food.map((entry) => entry.localDate)).size,
+        },
+        200,
+      );
+    })
     .openapi(listPainFlagsRoute, async (c) => {
       const { clientId } = c.req.valid("param");
       await requirePlanAuthority(store, c.get("user"), clientId);
@@ -570,7 +647,15 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const { clientId } = c.req.valid("param");
       requireCoach(user);
       await requirePlanAuthority(store, user, clientId);
-      const result = await store.assignPlan(user.id, clientId, c.req.valid("json").planId, now());
+      const { planId, localDate } = c.req.valid("json");
+      const at = now();
+      const result = await store.assignPlan(
+        user.id,
+        clientId,
+        planId,
+        at,
+        targetChangeDate(localDate, at),
+      );
       if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
       if (result.kind === "conflict") {
         return c.json(

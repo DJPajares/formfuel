@@ -114,6 +114,8 @@ export const PlanSaveSchema = z
     description: z.string().trim().max(500).nullable(),
     weeklyTarget: z.int().min(MIN_WEEKLY_TARGET).max(MAX_WEEKLY_TARGET).nullable(),
     days: z.array(PlanDayInputSchema).max(14),
+    /** The coach's today: a new weekly target counts from this week on (PRD §18). */
+    localDate: z.iso.date().optional(),
   })
   .strict()
   .openapi("PlanSave");

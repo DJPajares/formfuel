@@ -48,7 +48,14 @@ export const AssignmentOverviewSchema = z
   })
   .openapi("AssignmentOverview");
 
-export const AssignPlanSchema = z.object({ planId: z.uuid() }).strict().openapi("AssignPlan");
+export const AssignPlanSchema = z
+  .object({
+    planId: z.uuid(),
+    /** The coach's today: the plan's weekly target counts from this week on (PRD §18). */
+    localDate: z.iso.date().optional(),
+  })
+  .strict()
+  .openapi("AssignPlan");
 
 export const getAssignmentRoute = createRoute({
   method: "get",

@@ -101,6 +101,7 @@ model User {
   nutritionTargetSet NutritionTarget[] @relation("TargetSetBy")
   foodEntries        FoodEntry[]
   favoriteMeals      FavoriteMeal[]
+  weeklyTargets      WeeklyTargetChange[]
 
   @@schema("formfuel")
 }
@@ -263,6 +264,24 @@ model Assignment {
   @@unique([clientId], where: raw("\"endedAt\" IS NULL"), map: "Assignment_one_active_per_client")
   @@index([clientId])
   @@index([planId])
+  @@schema("formfuel")
+}
+
+/// The client's weekly session target from `effectiveFrom` on: their active plan's, recorded when a
+/// plan is assigned, when the assigned plan's target changes, and (as null) when the coach's plan
+/// ends. A week counts against the row with the latest effectiveFrom on or before its Sunday, so
+/// later plan edits never change a past week's digest (PRD §18). `effectiveFrom` is the coach's
+/// local date; one row per day, the last change that day wins.
+model WeeklyTargetChange {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  clientId      String   @db.Uuid
+  weeklyTarget  Int?     @db.SmallInt
+  effectiveFrom DateTime @db.Date
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  client User @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, effectiveFrom])
   @@schema("formfuel")
 }
 

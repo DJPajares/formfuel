@@ -53,7 +53,11 @@ const EXERCISES: MemoryExercise[] = [
 ];
 const TODAY = "2026-11-30";
 
+/** The server's clock; a test may move it. */
+let clock = new Date("2026-11-30T02:00:00Z");
+
 async function setup() {
+  clock = new Date("2026-11-30T02:00:00Z");
   const keys = await testKeys();
   const mem = memoryStore(
     [
@@ -75,7 +79,7 @@ async function setup() {
   const app = createApp({
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
-    now: () => new Date("2026-11-30T02:00:00Z"),
+    now: () => clock,
   });
   const call = async (method: string, path: string, as: string, body?: unknown) => {
     const headers: Record<string, string> = { Authorization: `Bearer ${await keys.sign(as)}` };
@@ -738,3 +742,167 @@ describe("pain flags for the coach", () => {
     expect((await activityOf(CLIENT_1)).openPainFlags).toBe(1);
   });
 });
+
+const digest = (clientId: string, as: string, week = "2026-12-02") =>
+  s.call("GET", `/clients/${clientId}/digest?week=${week}`, as);
+interface Digest {
+  weekStart: string;
+  weekEnd: string;
+  completed: number;
+  target: number | null;
+  workouts: { localDate: string; completed: boolean; prCount: number; painFlags: number }[];
+  prs: { exerciseName: string; kind: string; localDate: string }[];
+  painFlags: { total: number; open: number };
+  readiness: { energy: number | null; soreness: number | null; checks: number };
+  previousReadiness: { energy: number | null; soreness: number | null; checks: number };
+  foodLogDays: number;
+}
+const read = async (res: Response) => {
+  expect(res.status).toBe(200);
+  return (await res.json()) as Digest;
+};
+/** Saves the plan with a new weekly target, on the coach's `localDate`. */
+const editTarget = async (
+  weeklyTarget: number | null,
+  localDate: string,
+  serverDate: string = localDate,
+) => {
+  clock = new Date(`${serverDate}T02:00:00Z`);
+  const list = await s.call("GET", "/plans", COACH_A);
+  const { plans } = (await list.json()) as { plans: { id: string }[] };
+  const res = await s.call("PUT", `/plans/${plans[0]!.id}`, COACH_A, {
+    title: "Press",
+    description: null,
+    weeklyTarget,
+    days: [],
+    localDate,
+  });
+  expect(res.status).toBe(200);
+};
+
+describe("GET /clients/{clientId}/digest", () => {
+  it("gives the coach the week: workouts vs target, PRs, pain, readiness and food days", async () => {
+    await twoSessions();
+    await sync(CLIENT_1, [
+      session({
+        id: "0193a8f0-5000-7000-8000-000000000004",
+        localDate: "2026-11-30",
+        completedAt: "2026-11-30T01:45:00.000Z",
+        readinessEnergy: 4,
+        readinessSoreness: 2,
+        updatedAt: "2026-11-30T02:00:00.000Z",
+      }),
+      painFlag({ subjectId: "0193a8f0-5000-7000-8000-000000000004" }),
+      // Started on Wednesday, not finished: shown, but not counted.
+      session({
+        id: "0193a8f0-5000-7000-8000-000000000005",
+        localDate: "2026-12-02",
+        readinessEnergy: 3,
+        readinessSoreness: null,
+      }),
+      { ...foodEntryRecord("2026-11-30") },
+      { ...foodEntryRecord("2026-11-30"), id: uuidv7() },
+      { ...foodEntryRecord("2026-12-01"), id: uuidv7() },
+      // Next week's food doesn't count.
+      { ...foodEntryRecord("2026-12-07"), id: uuidv7() },
+    ]);
+    const body = await read(await digest(CLIENT_1, COACH_A));
+    expect(body).toMatchObject({
+      weekStart: "2026-11-30",
+      weekEnd: "2026-12-06",
+      completed: 1,
+      target: 2,
+      painFlags: { total: 1, open: 1 },
+      readiness: { energy: 3.5, soreness: 2, checks: 2 },
+      previousReadiness: { energy: null, soreness: null, checks: 0 },
+      foodLogDays: 2,
+    });
+    expect(body.workouts).toEqual([
+      expect.objectContaining({
+        localDate: "2026-11-30",
+        completed: true,
+        prCount: 2,
+        painFlags: 1,
+      }),
+      expect.objectContaining({ localDate: "2026-12-02", completed: false, prCount: 0 }),
+    ]);
+    // Measured against last week's session, which is not in this week's PRs.
+    expect(body.prs).toEqual([
+      expect.objectContaining({
+        exerciseName: "Overhead Press",
+        kind: "load",
+        localDate: "2026-11-30",
+      }),
+      expect.objectContaining({ exerciseName: "Overhead Press", kind: "e1rm" }),
+    ]);
+
+    const lastWeek = await read(await digest(CLIENT_1, COACH_A, "2026-11-23"));
+    expect(lastWeek).toMatchObject({ completed: 1, prs: [], weekStart: "2026-11-23" });
+    // Acknowledging the flag leaves it in the week's count, no longer open.
+    const [flag] = s.mem.notes.keys();
+    await s.call("POST", `/clients/${CLIENT_1}/notes/${flag}/acknowledge`, COACH_A);
+    expect((await read(await digest(CLIENT_1, COACH_A))).painFlags).toEqual({ total: 1, open: 0 });
+  });
+
+  it("keeps a past week's target when the plan is edited later", async () => {
+    // Assigned (target 2) on 2026-11-30. Raised to 4 on the following Wednesday.
+    await editTarget(4, "2026-12-09");
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-01"))).target).toBe(2);
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-08"))).target).toBe(4);
+    // Before the plan was assigned there was no target.
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-11-23"))).target).toBeNull();
+
+    // Removing the target later changes neither past week; two edits on one day keep the last.
+    await editTarget(null, "2026-12-16");
+    await editTarget(5, "2026-12-16");
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-01"))).target).toBe(2);
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-08"))).target).toBe(4);
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-16"))).target).toBe(5);
+  });
+
+  it("gives a plan assigned right after another is deleted its target", async () => {
+    const list = await s.call("GET", "/plans", COACH_A);
+    const { plans } = (await list.json()) as { plans: { id: string }[] };
+    expect((await s.call("DELETE", `/plans/${plans[0]!.id}`, COACH_A)).status).toBe(204);
+    const created = await s.call("POST", "/plans", COACH_A, { title: "Pull", weeklyTarget: 4 });
+    const { id } = (await created.json()) as { id: string };
+    await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
+      planId: id,
+      localDate: "2026-11-30",
+    });
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-11-30"))).target).toBe(4);
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-14"))).target).toBe(4);
+  });
+
+  it("never lets a far-off device date rewrite a past week's target", async () => {
+    // The server's today is 2026-11-30: a date more than a day away counts as that.
+    await editTarget(4, "2026-11-01", "2026-11-30");
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-11-02"))).target).toBeNull();
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-11-30"))).target).toBe(4);
+  });
+
+  it("is for the client and their active coach only", async () => {
+    expect((await s.anonymous(`/clients/${CLIENT_1}/digest?week=2026-12-02`)).status).toBe(401);
+    expect((await digest(CLIENT_1, CLIENT_1)).status).toBe(200);
+    expect((await digest(CLIENT_1, CLIENT_2)).status).toBe(403);
+    // An ended relationship gives no access.
+    expect((await digest(CLIENT_1, COACH_B)).status).toBe(403);
+    expect((await digest(CLIENT_1, COACH_A, "this-week")).status).toBe(422);
+    expect((await s.call("GET", `/clients/${CLIENT_1}/digest`, COACH_A)).status).toBe(422);
+  });
+});
+
+function foodEntryRecord(localDate: string) {
+  return {
+    kind: "foodEntry",
+    id: uuidv7(),
+    localDate,
+    name: "Oats",
+    kcal: 389,
+    proteinG: 16.9,
+    carbsG: 66.3,
+    fatG: 6.9,
+    updatedAt: "2026-11-30T01:00:00.000Z",
+    deletedAt: null,
+  };
+}
