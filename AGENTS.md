@@ -111,8 +111,9 @@ For each tracker-backed task:
 9. Verify the Manual Test with the `verify-manually` skill when the issue has one.
 10. Commit and push after re-running the branch checks.
 11. Open a PR whose description contains `Fixes #<issue-number>`.
-12. Confirm the PR shows in the issue's Development section. Run the review loop in the
-    `review-pr` skill until the reviewer approves, CI is green and every PR comment is fixed or answered.
+12. Confirm the PR shows in the issue's Development section. Run one review with the `review-pr`
+    skill that finds every bug and needed fix, then apply all the fixes in one push, with CI green
+    and every PR comment fixed or answered. Don't loop the reviewer.
     The owner only has to approve and merge.
 13. Set the issue's Status to `In Review`.
 14. Find the next unblocked task and set its Status to `Todo`.
@@ -120,7 +121,8 @@ For each tracker-backed task:
 
 For chat-originated tasks with no issue, skip every tracker step, including suggesting or
 advancing a next issue. Still check the branch, implement only the requested scope, validate,
-self-review, open a PR for code changes, and run the `review-pr` review loop on it.
+self-review, open a PR for code changes, and run one `review-pr` review on it, fixing everything
+it finds in one push.
 
 ## Task Structure
 

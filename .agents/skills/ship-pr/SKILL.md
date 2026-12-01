@@ -14,5 +14,5 @@ description: Use before every commit, push or PR. Enforces branch safety, writes
    Validation steps, Post-merge action.
 5. Confirm that the `Quality gates` check started and that the issue shows the PR under
    Development. Never merge, and never enable auto-merge.
-6. Run the review loop in `review-pr` (section 6) until the PR is ready for the owner to approve.
-   Skip this step when you're already inside that loop (it calls steps 1–5 for each push).
+6. Run `review-pr` section 6: one review, then all fixes in one push. Skip this step when you're
+   already applying those fixes (section 6 calls steps 1–5 for its push).
