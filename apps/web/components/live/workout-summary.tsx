@@ -2,13 +2,14 @@
 
 import { type LoadUnit, type PersonalRecord, sessionVolumeKg } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Trophy } from "lucide-react";
+import { MessageSquarePlus, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { NoteSheet } from "@/components/live/note-sheet";
 import { LoadingState } from "@/components/states";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { formatLoad, formatVolume } from "@/lib/format";
 import { db } from "@/lib/offline/db";
 import type { WorkoutDay } from "@/lib/workout-day";
@@ -32,11 +33,20 @@ export function WorkoutSummary({
 }) {
   const t = useTranslations("Live");
   const format = useFormatter();
+  const [noteOpen, setNoteOpen] = useState(false);
 
   // undefined while loading; null when the session isn't on this device.
   const session = useLiveQuery(
     async () => (await db.workoutSessions.get(sessionId)) ?? null,
     [sessionId],
+  );
+  const sessionNotes = useLiveQuery(
+    async () =>
+      (await db.notes.where({ subjectId: sessionId }).toArray()).filter(
+        (row) =>
+          row.clientId === clientId && row.deletedAt === null && row.subjectPosition === null,
+      ).length,
+    [clientId, sessionId],
   );
   const sets = useLiveQuery(
     async () =>
@@ -185,6 +195,17 @@ export function WorkoutSummary({
           ))}
         </dl>
 
+        {/* How it went, for the coach: one place for anything the sets don't say (PRD §15). */}
+        <Button
+          type="button"
+          variant="outline"
+          className="h-12 gap-2 md:self-start md:px-4"
+          onClick={() => setNoteOpen(true)}
+        >
+          <MessageSquarePlus className="size-5" aria-hidden="true" />
+          {t("sessionNoteButton", { count: sessionNotes ?? 0 })}
+        </Button>
+
         <section aria-labelledby="prs-title" className="flex flex-col gap-3">
           <h2 id="prs-title" className="flex items-center gap-2 text-lg font-semibold">
             <Trophy className="text-pr size-5" aria-hidden="true" />
@@ -245,6 +266,14 @@ export function WorkoutSummary({
           </Link>
         </div>
       </div>
+      <NoteSheet
+        open={noteOpen}
+        onOpenChange={setNoteOpen}
+        clientId={clientId}
+        sessionId={session.id}
+        exercisePosition={null}
+        title={day.title}
+      />
     </div>
   );
 }

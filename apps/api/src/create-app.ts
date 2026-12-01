@@ -43,7 +43,12 @@ import {
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { getMeRoute, updateMeRoute } from "./routes/me";
-import { getWorkoutDayRoute, listSessionHistoryRoute, SESSION_HISTORY_MAX } from "./routes/workout";
+import {
+  acknowledgePainFlagRoute,
+  getWorkoutDayRoute,
+  listSessionHistoryRoute,
+  SESSION_HISTORY_MAX,
+} from "./routes/workout";
 import {
   endClientRoute,
   endMyCoachRoute,
@@ -282,6 +287,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             week: { completed: week.completed, target: week.target },
             lastSessionDate: client.lastSessionDate,
             foodLogDays: client.foodLogDays,
+            openPainFlags: client.openPainFlags,
           };
         }),
         200,
@@ -438,7 +444,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       // Every record belongs to the caller: the client id comes from the token, never the body.
       const clientId = c.get("user").id;
       const { records } = c.req.valid("json");
-      // Sessions go first, so a set and its new session can arrive in the same batch.
+      // Sessions go first, so a set or note and its new session can arrive in the same batch.
       const order = records
         .map((_, index) => index)
         .toSorted(
@@ -462,6 +468,11 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           status = await store.syncWorkoutSession(
             clientId,
             record as Extract<(typeof records)[number], { kind: "workoutSession" }>,
+          );
+        } else if (kind === "note") {
+          status = await store.syncNote(
+            clientId,
+            record as Extract<(typeof records)[number], { kind: "note" }>,
           );
         } else {
           status = await store.syncLoggedSet(
@@ -515,12 +526,25 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             completedAt: row.completedAt.toISOString(),
             volumeKg: sessionVolumeKg(row.sets),
             prs: prs[index]!,
+            notes: row.notes.map((note) => ({
+              ...note,
+              createdAt: note.createdAt.toISOString(),
+              acknowledgedAt: note.acknowledgedAt?.toISOString() ?? null,
+            })),
           })),
           nextBefore:
             rows.length > SESSION_HISTORY_MAX ? page.at(-1)!.completedAt.toISOString() : null,
         },
         200,
       );
+    })
+    .openapi(acknowledgePainFlagRoute, async (c) => {
+      const { clientId, noteId } = c.req.valid("param");
+      // The coach, or a solo user looking after themselves (PRD §19).
+      await requirePlanAuthority(store, c.get("user"), clientId);
+      const acknowledgedAt = await store.acknowledgePainFlag(clientId, noteId, now());
+      if (!acknowledgedAt) return c.json(errorBody("not_found", "Pain flag not found."), 404);
+      return c.json({ acknowledgedAt: acknowledgedAt.toISOString() }, 200);
     })
     .openapi(getAssignmentRoute, async (c) => {
       const { clientId } = c.req.valid("param");

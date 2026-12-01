@@ -1,7 +1,7 @@
 "use client";
 
 import { type LoadUnit, toLocalDateString } from "@formfuel/shared";
-import { ChevronRight, Users } from "lucide-react";
+import { ChevronRight, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -30,6 +30,7 @@ interface Activity {
   week: { completed: number; target: number | null };
   lastSessionDate: string | null;
   foodLogDays: number;
+  openPainFlags: number;
 }
 
 type Load = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; clients: Client[] };
@@ -145,11 +146,12 @@ export function CoachClients() {
     list = <EmptyState icon={Users} title={t("emptyTitle")} description={t("emptyBody")} />;
   } else {
     const entries = [
-      ...(selfId ? [{ id: selfId, name: t("you"), detail: [t("youHint")] }] : []),
+      ...(selfId ? [{ id: selfId, name: t("you"), detail: [t("youHint")], painFlags: 0 }] : []),
       ...load.clients.map((client) => ({
         id: client.clientId,
         name: nameOf(client),
         detail: detailOf(client),
+        painFlags: activity.get(client.clientId)?.openPainFlags ?? 0,
       })),
     ];
     list = (
@@ -174,6 +176,12 @@ export function CoachClients() {
                         {line}
                       </span>
                     ))}
+                    {entry.painFlags > 0 && (
+                      <span className="text-danger flex items-center gap-1 text-sm font-medium">
+                        <TriangleAlert className="size-4" aria-hidden="true" />
+                        {t("activityPain", { count: entry.painFlags })}
+                      </span>
+                    )}
                   </span>
                   <ChevronRight className="text-muted-foreground size-4" aria-hidden="true" />
                 </Link>
@@ -273,7 +281,13 @@ function SelfDetail({
       </div>
       <ClientPlanAssignment clientId={clientId} self onAssigned={onAssigned} />
       {unit ? (
-        <ClientSessions clientId={clientId} name={t("you")} unit={unit} self />
+        <ClientSessions
+          clientId={clientId}
+          name={t("you")}
+          unit={unit}
+          self
+          onAcknowledged={() => void onAssigned()}
+        />
       ) : (
         <LoadingState rows={1} />
       )}
@@ -326,7 +340,12 @@ function ClientDetail({
       <ClientPlanAssignment clientId={clientId} onAssigned={onAssigned} />
 
       {unit ? (
-        <ClientSessions clientId={clientId} name={name} unit={unit} />
+        <ClientSessions
+          clientId={clientId}
+          name={name}
+          unit={unit}
+          onAcknowledged={() => void onAssigned()}
+        />
       ) : (
         <LoadingState rows={1} />
       )}

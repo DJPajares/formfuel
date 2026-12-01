@@ -9,7 +9,14 @@ import {
   toLocalDateString,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Dumbbell, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ChevronLeft,
+  ChevronRight,
+  Dumbbell,
+  MessageSquarePlus,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -17,6 +24,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { ExerciseDemo } from "@/components/exercise-demo";
+import { NoteSheet } from "@/components/live/note-sheet";
+import { ReadinessPulse } from "@/components/live/readiness-pulse";
 import { RestBar, restClock } from "@/components/live/rest-bar";
 import { SetRow } from "@/components/live/set-row";
 import { SwapSheet } from "@/components/live/swap-sheet";
@@ -36,6 +45,8 @@ import {
   finishSession,
   localPreviousSets,
   setFocus,
+  setReadiness,
+  skipPulse,
   startRest,
   startSession,
   swapExercise,
@@ -285,6 +296,7 @@ function Session({
   // Values changed on sets not done yet; done sets keep theirs in the store.
   const [drafts, setDrafts] = useState<Record<string, SetValues>>({});
   const [swapOpen, setSwapOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
 
   // Set while starting (once, even when effects run twice) and while leaving, so finishing or
   // leaving never starts a new session as the old one closes.
@@ -315,6 +327,18 @@ function Session({
         : [],
     [clientId, sessionId],
   );
+  // Notes and pain flags per exercise, for the count on the Note button.
+  const noteCounts = useLiveQuery(async () => {
+    const counts = new Map<number, number>();
+    if (!sessionId) return counts;
+    for (const row of await db.notes.where({ subjectId: sessionId }).toArray()) {
+      if (row.clientId !== clientId || row.deletedAt !== null || row.subjectPosition === null) {
+        continue;
+      }
+      counts.set(row.subjectPosition, (counts.get(row.subjectPosition) ?? 0) + 1);
+    }
+    return counts;
+  }, [clientId, sessionId]);
   // Last time's values for the planned exercises and any swapped in.
   const swapIds = Object.values(session?.swaps ?? {})
     .map((swap) => swap.id)
@@ -388,6 +412,12 @@ function Session({
       }
     : plannedExercise;
   const inSuperset = exercise.supersetGroup !== null;
+  // The readiness pulse shows until it's answered or skipped, or the first set is done (PRD §16).
+  const showPulse =
+    !session.pulseSkipped &&
+    doneSets === 0 &&
+    ((session.readinessEnergy ?? null) === null || (session.readinessSoreness ?? null) === null);
+  const exerciseNotes = noteCounts?.get(plannedExercise.position) ?? 0;
 
   const valuesFor = (planned: (typeof exercise.sets)[number]): SetValues => {
     const row = doneRow(exercise.position, planned.position);
@@ -523,6 +553,16 @@ function Session({
             name: exercise.name,
           })}
         </p>
+        {showPulse && (
+          <div className="mb-4">
+            <ReadinessPulse
+              energy={session.readinessEnergy ?? null}
+              soreness={session.readinessSoreness ?? null}
+              onPick={(field, value) => void setReadiness(session, field, value)}
+              onSkip={() => void skipPulse(session.id)}
+            />
+          </div>
+        )}
         <section
           id="exercise-top"
           aria-labelledby="exercise-name"
@@ -593,17 +633,29 @@ function Session({
                 );
               })}
             </ol>
-            {/* Swap sits with the sets, in thumb reach. */}
-            <Button
-              type="button"
-              variant="outline"
-              className="h-12 gap-2 md:self-start md:px-4"
-              aria-label={t("swapButtonLabel", { name: exercise.name })}
-              onClick={() => setSwapOpen(true)}
-            >
-              <ArrowLeftRight className="size-5" aria-hidden="true" />
-              {swap ? t("swapAgain") : t("swap")}
-            </Button>
+            {/* Swap and notes sit with the sets, in thumb reach. */}
+            <div className="grid grid-cols-2 gap-2 md:flex">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 gap-2 md:px-4"
+                aria-label={t("swapButtonLabel", { name: exercise.name })}
+                onClick={() => setSwapOpen(true)}
+              >
+                <ArrowLeftRight className="size-5" aria-hidden="true" />
+                {swap ? t("swapAgain") : t("swap")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 gap-2 md:px-4"
+                aria-label={t("noteButtonLabel", { name: exercise.name, count: exerciseNotes })}
+                onClick={() => setNoteOpen(true)}
+              >
+                <MessageSquarePlus className="size-5" aria-hidden="true" />
+                {t("noteButton", { count: exerciseNotes })}
+              </Button>
+            </div>
           </div>
         </section>
       </main>
@@ -691,6 +743,14 @@ function Session({
           )}
         </div>
       </nav>
+      <NoteSheet
+        open={noteOpen}
+        onOpenChange={setNoteOpen}
+        clientId={clientId}
+        sessionId={session.id}
+        exercisePosition={plannedExercise.position}
+        title={exercise.name}
+      />
       <SwapSheet
         open={swapOpen}
         onOpenChange={setSwapOpen}

@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { FOOD_LIMITS } from "@formfuel/shared";
-import { LoggedSetSchema, WorkoutSessionSchema } from "./workout";
+import { LoggedSetSchema, WorkoutNoteSchema, WorkoutSessionSchema } from "./workout";
 
 // Food logging (PRD §12) and the offline sync endpoint (PRD §20.1). The device writes locally
 // first and sends its changes here in batches; the reads let a device fill its local store.
@@ -49,6 +49,11 @@ const SyncRecordSchema = z.discriminatedUnion("kind", [
   FoodEntrySchema.extend({ kind: z.literal("foodEntry") }).strict(),
   FavoriteMealSchema.extend({ kind: z.literal("favoriteMeal") }).strict(),
   WorkoutSessionSchema.extend({ kind: z.literal("workoutSession") }).strict(),
+  WorkoutNoteSchema.extend({ kind: z.literal("note") })
+    .strict()
+    .refine((value) => (value.subject === "loggedExercise") === (value.subjectPosition !== null), {
+      error: "subjectPosition is set for loggedExercise notes only",
+    }),
   LoggedSetSchema.extend({ kind: z.literal("loggedSet") })
     .strict()
     .refine(
@@ -60,7 +65,13 @@ const SyncRecordSchema = z.discriminatedUnion("kind", [
     ),
 ]);
 
-export const SYNC_KINDS = ["foodEntry", "favoriteMeal", "workoutSession", "loggedSet"] as const;
+export const SYNC_KINDS = [
+  "foodEntry",
+  "favoriteMeal",
+  "workoutSession",
+  "loggedSet",
+  "note",
+] as const;
 
 export const SYNC_BATCH_MAX = 100;
 
@@ -72,7 +83,7 @@ export const SyncBatchSchema = z
 /**
  * `applied`: stored. `stale`: the server already has this change or a newer one (a replay is
  * `stale`). `forbidden`: the id belongs to someone else, or the record points at something that
- * doesn't exist (an unknown exercise); the device should drop it. `retry`: a set whose session
+ * doesn't exist (an unknown exercise); the device should drop it. `retry`: a set or note whose session
  * hasn't arrived yet; the device keeps it and sends it again.
  */
 export const SyncResultSchema = z
@@ -141,7 +152,7 @@ export const syncRoute = createRoute({
   tags: ["Sync"],
   summary: "Apply a batch of the signed-in user's offline changes (idempotent)",
   description:
-    "Each record is upserted by its client-generated id. The latest updatedAt wins, and replaying a batch changes nothing. Sessions are applied before sets in a batch.",
+    "Each record is upserted by its client-generated id. The latest updatedAt wins, and replaying a batch changes nothing. Sessions are applied before sets and notes in a batch.",
   security: [{ bearerAuth: [] }],
   request: {
     body: { required: true, content: { "application/json": { schema: SyncBatchSchema } } },

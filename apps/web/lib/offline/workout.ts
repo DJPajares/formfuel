@@ -74,11 +74,39 @@ export async function startSession(
     planDayTitle: day.title,
     startedAt: iso,
     completedAt: null,
+    readinessEnergy: null,
+    readinessSoreness: null,
     updatedAt: iso,
     deletedAt: null,
     focus: 0,
   });
   return id;
+}
+
+/** One tap of the readiness pulse (PRD §16): energy or soreness, 1 to 5. Syncs with the session. */
+export async function setReadiness(
+  session: LocalWorkoutSession,
+  field: "readinessEnergy" | "readinessSoreness",
+  value: number,
+): Promise<void> {
+  // Read the latest copy in the same transaction, so two quick taps (energy, then soreness) both
+  // land.
+  await db.transaction("rw", db.workoutSessions, db.outbox, async () => {
+    const current = await db.workoutSessions.get(session.id);
+    if (!current) return;
+    await db.workoutSessions.put({
+      ...current,
+      [field]: value,
+      updatedAt: new Date().toISOString(),
+    });
+    await enqueue("workoutSession", current.id, current.clientId);
+  });
+  requestSync();
+}
+
+/** Hides the readiness pulse for this session. Stays on this device; nothing to sync. */
+export async function skipPulse(sessionId: string): Promise<void> {
+  await db.workoutSessions.update(sessionId, { pulseSkipped: true });
 }
 
 /** Remembers which exercise is showing, so a reload opens on it. Stays on this device. */

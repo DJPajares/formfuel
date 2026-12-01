@@ -79,8 +79,29 @@ async function recordFor(
       if (!row) return undefined;
       // Where live mode is on this device (exercise, rest, swaps, the summary's PRs) isn't part of
       // the record.
-      const { clientId: _c, focus: _f, rest: _r, swaps: _s, prs: _p, ...session } = row;
-      return { kind: "workoutSession", ...session };
+      const {
+        clientId: _c,
+        focus: _f,
+        rest: _r,
+        swaps: _s,
+        prs: _p,
+        pulseSkipped: _k,
+        ...session
+      } = row;
+      // Sessions saved before the readiness pulse existed have no readiness fields.
+      return {
+        kind: "workoutSession",
+        ...session,
+        readinessEnergy: session.readinessEnergy ?? null,
+        readinessSoreness: session.readinessSoreness ?? null,
+      };
+    }
+    case "note": {
+      const row = mine(await db.notes.get(item.id));
+      if (!row) return undefined;
+      // When it was written stays on this device; the server keeps its own.
+      const { clientId: _c, createdAt: _t, ...note } = row;
+      return { kind: "note", ...note };
     }
     case "loggedSet": {
       const row = mine(await db.loggedSets.get(item.id));
@@ -102,7 +123,7 @@ async function post(clientId: string, items: OutboxItem[]): Promise<BatchResult>
     const record = await recordFor(clientId, item);
     if (record) records.push(record);
   }
-  // A set whose session the server hasn't stored yet stays queued and is sent again.
+  // A set or note whose session the server hasn't stored yet stays queued and is sent again.
   const waiting = new Set<string>();
   if (records.length > 0) {
     // The server files records under the token's user, so never send one user's rows with

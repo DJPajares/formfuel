@@ -28,7 +28,13 @@ export async function clearOfflineStore(): Promise<void> {
     await db.transaction("rw", db.tables, async () => {
       const pending = new Set((await db.outbox.toArray()).map((item) => item.id));
       await db.cache.clear();
-      for (const table of [db.foodEntries, db.favoriteMeals, db.workoutSessions, db.loggedSets]) {
+      for (const table of [
+        db.foodEntries,
+        db.favoriteMeals,
+        db.workoutSessions,
+        db.loggedSets,
+        db.notes,
+      ]) {
         const ids = (await table.toCollection().primaryKeys()).filter((id) => !pending.has(id));
         await table.bulkDelete(ids);
       }
