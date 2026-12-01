@@ -302,8 +302,8 @@ export function ExerciseLibrary() {
                     aria-pressed={active}
                     className={
                       active
-                        ? "bg-primary/15 text-primary border-primary/40 h-10 shrink-0 rounded-full px-3.5 text-sm font-semibold lg:h-9"
-                        : "bg-surface text-muted-foreground h-10 shrink-0 rounded-full px-3.5 text-sm font-medium lg:h-9"
+                        ? "bg-primary/15 text-primary border-primary/40 h-11 shrink-0 rounded-full px-3.5 text-sm font-semibold lg:h-9"
+                        : "bg-surface text-muted-foreground h-11 shrink-0 rounded-full px-3.5 text-sm font-medium lg:h-9"
                     }
                     onClick={() => setMuscle(item)}
                   >
@@ -335,13 +335,7 @@ export function ExerciseLibrary() {
             <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
               {filtered.map((ex) => (
                 <li key={ex.id}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    aria-label={t("openDetails", { name: ex.name })}
-                    onClick={() => openPreview(ex.id)}
-                    className="bg-surface digest-tile hover:bg-surface flex h-full w-full flex-col items-stretch justify-between gap-3.5 rounded-2xl border p-4 text-left font-normal whitespace-normal"
-                  >
+                  <article className="bg-surface digest-tile focus-within:ring-ring relative flex h-full flex-col justify-between gap-3.5 rounded-2xl border p-4 focus-within:ring-2">
                     {/* Visual Header Strip */}
                     <div className="bg-surface-raised flex items-center justify-between gap-2 rounded-xl p-3">
                       <span
@@ -368,7 +362,16 @@ export function ExerciseLibrary() {
                     {/* Movement Name & Muscle Pills */}
                     <div className="flex flex-col gap-2">
                       <div>
-                        <h2 className="text-base font-semibold tracking-tight">{ex.name}</h2>
+                        <h2 className="text-base font-semibold tracking-tight">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => openPreview(ex.id)}
+                            className="h-auto p-0 text-left text-base font-semibold tracking-tight whitespace-normal hover:bg-transparent focus-visible:ring-0 after:absolute after:inset-0 after:rounded-2xl"
+                          >
+                            {ex.name}
+                          </Button>
+                        </h2>
                         <p className="text-muted-foreground mt-0.5 text-sm">
                           {t("cardMeta", {
                             equipment: equipmentLabel(ex.equipment),
@@ -396,7 +399,7 @@ export function ExerciseLibrary() {
                         ))}
                       </div>
                     </div>
-                  </Button>
+                  </article>
                 </li>
               ))}
             </ul>

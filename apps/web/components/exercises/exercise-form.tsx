@@ -11,7 +11,7 @@ import {
 } from "@formfuel/shared";
 import { ArrowLeft, ArrowRight, Check, Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,7 @@ const CHIP_CLASS =
   "gap-1.5 rounded-full aria-pressed:font-semibold border-border bg-surface text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-primary h-11 px-3.5 text-sm lg:h-9";
 
 const SECONDARY_CHIP_CLASS =
-  "gap-1.5 rounded-full aria-pressed:font-semibold border-border bg-surface text-muted-foreground hover:text-foreground aria-pressed:border-set-working aria-pressed:bg-set-working/15 aria-pressed:text-set-working h-10 px-3 text-sm lg:h-9";
+  "gap-1.5 rounded-full aria-pressed:font-semibold border-border bg-surface text-muted-foreground hover:text-foreground aria-pressed:border-set-working aria-pressed:bg-set-working/15 aria-pressed:text-set-working h-11 px-3 text-sm lg:h-9";
 
 /**
  * Guided 2-Step "Exercise Studio" bottom drawer (PRD §7.1):
@@ -66,7 +66,6 @@ export function ExerciseForm({
   const tMuscle = useTranslations("Muscles");
   const tEquipment = useTranslations("Equipment");
   const id = useId();
-  const nameRef = useRef<HTMLInputElement | null>(null);
 
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState(exercise?.name ?? "");
@@ -120,14 +119,16 @@ export function ExerciseForm({
   }
 
   async function saveExercise() {
+    if (saving) return;
     const found = validateAll();
     setErrors(found);
     setSaveError(null);
     if (found.length > 0) {
-      if (found.some((f) => f === "name" || f === "equipment" || f === "primary")) {
-        setStep(1);
-      }
-      focusFirstError(found);
+      const hasStepOneError = found.some(
+        (f) => f === "name" || f === "equipment" || f === "primary",
+      );
+      setStep(hasStepOneError ? 1 : 2);
+      requestAnimationFrame(() => focusFirstError(found));
       return;
     }
     const json = {
@@ -236,7 +237,6 @@ export function ExerciseForm({
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${id}-name`}>{t("nameLabel")}</Label>
                 <Input
-                  ref={nameRef}
                   id={`${id}-name`}
                   value={name}
                   maxLength={LIMITS.name}
@@ -332,7 +332,8 @@ export function ExerciseForm({
                 <Button
                   type="button"
                   variant="ghost"
-                  className="text-primary h-10 w-fit px-2 text-sm font-semibold"
+                  aria-expanded={showSecondary}
+                  className="text-primary h-11 w-fit px-2 text-sm font-semibold lg:h-9"
                   onClick={() => setShowSecondary((prev) => !prev)}
                 >
                   {showSecondary ? t("hideSecondary") : t("showSecondary")}
@@ -372,6 +373,7 @@ export function ExerciseForm({
                   type="button"
                   variant="outline"
                   className="h-11 rounded-full px-5 text-sm font-semibold"
+                  focusableWhenDisabled
                   disabled={saving}
                   onClick={() => void saveExercise()}
                 >
@@ -391,13 +393,16 @@ export function ExerciseForm({
             <div className="flex flex-col gap-5">
               {/* Coaching Cues */}
               <fieldset className="flex flex-col gap-2.5 border-0 p-0">
+                <legend className="sr-only">{t("cuesFieldLabel")}</legend>
                 <div className="flex items-center justify-between gap-2">
-                  <legend className="text-sm font-medium">{t("cuesFieldLabel")}</legend>
+                  <span aria-hidden="true" className="text-sm font-medium">
+                    {t("cuesFieldLabel")}
+                  </span>
                   {cues.length < LIMITS.cues && (
                     <Button
                       type="button"
                       variant="ghost"
-                      className="text-primary h-10 gap-1 px-2.5 text-sm font-semibold"
+                      className="text-primary h-11 gap-1 px-2.5 text-sm font-semibold lg:h-9"
                       onClick={() => setCues((prev) => [...prev, { key: uuidv7(), text: "" }])}
                     >
                       <Plus className="size-4" aria-hidden="true" />
