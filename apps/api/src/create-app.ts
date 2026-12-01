@@ -27,7 +27,13 @@ import {
 import { hashInviteToken, newInviteToken } from "./invite-token";
 import { assignmentOverview } from "./assignment-overview";
 import { assignPlanRoute, getAssignmentRoute } from "./routes/assignments";
-import { listExercisesRoute } from "./routes/exercises";
+import {
+  createExerciseRoute,
+  deleteExerciseRoute,
+  listExercisesRoute,
+  normalizeExerciseInput,
+  updateExerciseRoute,
+} from "./routes/exercises";
 import {
   FOOD_RANGE_MAX_DAYS,
   listFavoriteMealsRoute,
@@ -179,7 +185,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   app.use("/invites", signedIn);
   app.use("/invites/accept", signedIn);
   app.use("/coach/clients/*", signedIn);
-  app.use("/exercises", signedIn);
+  app.use("/exercises/*", signedIn);
   app.use("/plans/*", signedIn);
   app.use("/clients/*", signedIn);
   app.use("/sync", signedIn);
@@ -301,6 +307,35 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const { q } = c.req.valid("query");
       const exercises = await auth.store.listExercises(c.get("user").id, q);
       return c.json({ exercises }, 200);
+    })
+    .openapi(createExerciseRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const input = normalizeExerciseInput(c.req.valid("json"));
+      return c.json(await store.createExercise(user.id, input), 201);
+    })
+    .openapi(updateExerciseRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const { id } = c.req.valid("param");
+      const input = normalizeExerciseInput(c.req.valid("json"));
+      const exercise = await store.updateExercise(user.id, id, input);
+      if (!exercise) return c.json(errorBody("not_found", "Exercise not found."), 404);
+      return c.json(exercise, 200);
+    })
+    .openapi(deleteExerciseRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const { id } = c.req.valid("param");
+      const result = await store.deleteExercise(user.id, id);
+      if (result === "notFound") return c.json(errorBody("not_found", "Exercise not found."), 404);
+      if (result === "inUse") {
+        return c.json(
+          errorBody("exercise_in_use", "A plan or logged workout uses this exercise."),
+          409,
+        );
+      }
+      return c.body(null, 204);
     })
     .openapi(listPlansRoute, async (c) => {
       const user = c.get("user");

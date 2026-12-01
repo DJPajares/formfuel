@@ -48,3 +48,6 @@ export type Equipment = (typeof EQUIPMENT)[number];
 export function isEquipment(value: string): value is Equipment {
   return (EQUIPMENT as readonly string[]).includes(value);
 }
+
+/** Length limits for a coach's custom exercise (PRD §7.1), shared by the API and the form. */
+export const EXERCISE_LIMITS = { name: 80, cue: 200, cues: 8, videoUrl: 500 } as const;

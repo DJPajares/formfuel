@@ -17,6 +17,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createTokenVerifier } from "./auth/verify-token";
 import {
   definedFields,
+  type ExerciseListRecord,
   type ExerciseRecord,
   type NutritionTargetRecord,
   type PlanDetailRecord,
@@ -143,6 +144,10 @@ export function memoryStore(
   const nameOf = (id: string) => exercises.get(id)?.name ?? "";
   const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord =>
     rest;
+  const toListExercise = (exercise: MemoryExercise): ExerciseListRecord => ({
+    ...toPublicExercise(exercise),
+    isCustom: exercise.ownerCoachId !== null,
+  });
 
   const invites: StoredInvite[] = [];
 
@@ -261,7 +266,37 @@ export function memoryStore(
         .filter((e) => e.ownerCoachId === null || e.ownerCoachId === userId)
         .filter((e) => (!q ? true : e.name.toLowerCase().includes(q)))
         .toSorted((a, b) => a.name.localeCompare(b.name))
-        .map(toPublicExercise);
+        .map(toListExercise);
+    },
+    async createExercise(coachId, input) {
+      const exercise: MemoryExercise = {
+        id: uuidv7(),
+        imagePath: null,
+        ...input,
+        ownerCoachId: coachId,
+      };
+      exercises.set(exercise.id, exercise);
+      return toListExercise(exercise);
+    },
+    async updateExercise(coachId, exerciseId, input) {
+      const existing = exercises.get(exerciseId);
+      if (!existing || existing.ownerCoachId !== coachId) return null;
+      const updated = { ...existing, ...input };
+      exercises.set(exerciseId, updated);
+      return toListExercise(updated);
+    },
+    async deleteExercise(coachId, exerciseId) {
+      const existing = exercises.get(exerciseId);
+      if (!existing || existing.ownerCoachId !== coachId) return "notFound";
+      const inPlan = [...plans.values()].some((p) =>
+        p.detail.days.some((d) => d.exercises.some((e) => e.exerciseId === exerciseId)),
+      );
+      const logged = [...loggedSets.values()].some(
+        (set) => set.exerciseId === exerciseId || set.swappedFromExerciseId === exerciseId,
+      );
+      if (inPlan || logged) return "inUse";
+      exercises.delete(exerciseId);
+      return "deleted";
     },
     async listPlans(coachId) {
       return [...plans.values()]
