@@ -1,7 +1,7 @@
 "use client";
 
 import { REST_EXTEND_SECONDS, restSecondsLeft } from "@formfuel/shared";
-import { Timer } from "lucide-react";
+import { Zap } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -11,6 +11,8 @@ import { restOverAlert } from "@/lib/rest-alert";
 
 /** An alert only when rest ends while live mode is open, not long after (a reload, a locked phone). */
 const ALERT_WINDOW_MS = 10_000;
+const RING_RADIUS = 20;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 /** "1:30" for 90 seconds. */
 export const restClock = (seconds: number) =>
@@ -40,16 +42,22 @@ function useNow(endsAt: number): number {
 }
 
 /**
- * The rest timer in live mode (PRD §9.1): a countdown from the stored end time in the bottom bar,
- * with +15 s and skip. At zero it fills the screen, so it's seen from a bench, and plays a sound or
- * vibrates where the platform allows (#6 spike). A tap anywhere closes it.
+ * The rest timer in live mode (PRD §9.1): a radial countdown in the bottom dock with an "Up next"
+ * preview, +15 s and skip. At zero it fills the screen, so it's seen from a bench, and plays a
+ * sound or vibrates where the platform allows (#6 spike). A tap anywhere closes it.
  */
 export function RestBar({
   rest,
+  nextUp,
+  allDone = false,
   onExtend,
   onDone,
 }: {
   rest: RestTimer;
+  /** Short description of the upcoming set (e.g. "Set 3 · 80 kg × 8"), if any. */
+  nextUp?: string | null;
+  /** True when every set in the workout is already completed. */
+  allDone?: boolean;
   onExtend: () => void;
   onDone: () => void;
 }) {
@@ -73,6 +81,12 @@ export function RestBar({
   }, [over]);
 
   const progress = rest.seconds > 0 ? Math.min(1, left / rest.seconds) : 0;
+  const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
+  const subtitle = nextUp
+    ? t("upNext", { summary: nextUp })
+    : allDone
+      ? t("allSetsDone")
+      : t("upNextExercise");
 
   return (
     <>
@@ -87,46 +101,82 @@ export function RestBar({
             ref={overlay}
             type="button"
             onClick={onDone}
-            className="bg-primary hover:bg-primary fixed inset-0 z-40 h-auto flex-col gap-4 rounded-none p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-center whitespace-normal focus-visible:ring-4 focus-visible:ring-inset"
+            className="bg-primary text-primary-foreground hover:bg-primary fixed inset-0 z-40 h-auto flex-col gap-4 rounded-none p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-center whitespace-normal focus-visible:ring-4 focus-visible:ring-inset"
           >
-            <Timer className="size-14" aria-hidden="true" />
-            <span className="text-5xl font-semibold tracking-tight">{t("restOverTitle")}</span>
-            <span className="text-lg">{t("restOverHint")}</span>
+            <span
+              aria-hidden="true"
+              className="bg-primary-foreground/15 flex size-20 items-center justify-center rounded-full"
+            >
+              <Zap className="size-10" />
+            </span>
+            <span className="text-5xl font-bold tracking-tight">{t("restOverTitle")}</span>
+            {nextUp && (
+              <span className="bg-primary-foreground/15 rounded-full px-4 py-1.5 text-base font-semibold">
+                {t("upNext", { summary: nextUp })}
+              </span>
+            )}
+            <span className="text-base opacity-90">{t("restOverHint")}</span>
           </Button>,
           document.body,
         )
       ) : (
         <section
           aria-label={t("restLabel")}
-          className="bg-surface flex flex-col gap-2 rounded-xl border p-3"
+          className="bg-surface border-primary/40 flex flex-col gap-2.5 rounded-2xl border-2 p-3 sm:flex-row sm:items-center"
         >
-          <div className="flex items-center gap-3">
-            <Timer className="size-6 shrink-0" aria-hidden="true" />
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="relative flex size-14 shrink-0 items-center justify-center">
+              <svg className="size-14 -rotate-90" viewBox="0 0 48 48" aria-hidden="true">
+                <circle
+                  cx="24"
+                  cy="24"
+                  r={RING_RADIUS}
+                  fill="none"
+                  className="stroke-surface-raised"
+                  strokeWidth="4"
+                />
+                <circle
+                  cx="24"
+                  cy="24"
+                  r={RING_RADIUS}
+                  fill="none"
+                  className="stroke-primary transition-[stroke-dashoffset] duration-300 ease-linear"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={dashOffset}
+                />
+              </svg>
+              <Zap className="text-primary absolute size-5" aria-hidden="true" />
+            </div>
+
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="text-sm font-medium">{t("rest")}</span>
+              <span className="text-primary text-sm font-semibold">{t("restRecovering")}</span>
               {/* The clock isn't read out every second; the start and the end are. */}
-              <span className="text-5xl leading-none font-semibold tabular-nums" aria-hidden="true">
+              <span className="text-5xl leading-none font-bold tabular-nums" aria-hidden="true">
                 {restClock(left)}
               </span>
+              <span className="text-muted-foreground mt-1 truncate text-sm">{subtitle}</span>
             </div>
-            <Button type="button" variant="outline" className="h-12 px-4" onClick={onExtend}>
+          </div>
+
+          <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:items-center">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12 rounded-xl px-4 font-semibold"
+              onClick={onExtend}
+            >
               {t("restExtend", { seconds: REST_EXTEND_SECONDS })}
             </Button>
             <Button
               type="button"
-              variant="ghost"
-              className="h-12 px-4"
+              className="h-12 rounded-xl px-4 font-semibold"
               aria-label={t("restSkipLabel")}
               onClick={onDone}
             >
               {t("restSkip")}
             </Button>
-          </div>
-          <div className="bg-muted h-1.5 overflow-hidden rounded-full" aria-hidden="true">
-            <div
-              className="bg-primary h-full rounded-full"
-              style={{ width: `${Math.round(progress * 100)}%` }}
-            />
           </div>
         </section>
       )}
