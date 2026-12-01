@@ -152,7 +152,7 @@
     "inProgressBadge": "Workout in progress",
     "targetHitBadge": "Weekly target hit · {done} of {target}",
     "targetHitHeadline": "Awesome week.",
-    "targetHitBody": "You finished all {target} planned sessions. Enjoy your recovery — or start your next rotation whenever you're ready.",
+    "targetHitBody": "{target, plural, one {You finished your planned session. Enjoy your recovery — or start your next rotation whenever you're ready.} other {You finished all # planned sessions. Enjoy your recovery — or start your next rotation whenever you're ready.}}",
     "thisWeekHeading": "This week",
     "sessionsLeft": "{count, plural, one {# session left} other {# sessions left}}",
     "sessionsDoneNoTarget": "{count, plural, =0 {Ready to start} one {# session done} other {# sessions done}}",

@@ -4,6 +4,8 @@ import {
   addDays,
   type DayType,
   type LoadUnit,
+  resolveDayType,
+  sumMacros,
   toDisplayLoad,
   toLocalDateString,
   weekOf,
@@ -24,7 +26,13 @@ import { type Digest, fetchDigest, utcDate } from "@/components/weekly-digest-da
 import { api } from "@/lib/api";
 import { formatEnergy, formatGrams, formatLoad } from "@/lib/format";
 import { db } from "@/lib/offline/db";
-import { addFoodEntry, type FoodInput, readCache, writeCache } from "@/lib/offline/food";
+import {
+  addFoodEntry,
+  type FoodInput,
+  readCache,
+  refreshFood,
+  writeCache,
+} from "@/lib/offline/food";
 import { cn } from "@/lib/utils";
 
 interface NutritionTargetDto {
@@ -38,6 +46,10 @@ interface NutritionTargetDto {
 
 interface NutritionTargetsDayDto {
   date: string;
+  hasWorkout: boolean;
+  dayType: DayType;
+  training: NutritionTargetDto | null;
+  rest: NutritionTargetDto | null;
   activeTarget: NutritionTargetDto | null;
 }
 
@@ -45,7 +57,23 @@ const TARGETS_CACHE_KEY = "nutrition-targets";
 const MINI_RING_RADIUS = 24;
 const MINI_RING_CIRC = 2 * Math.PI * MINI_RING_RADIUS;
 
-const noopSubscribe = () => () => {};
+function readDayTypeOverride(clientId: string, localDate: string): DayType | null {
+  try {
+    const raw = localStorage.getItem(`formfuel:day-type-override:${clientId}:${localDate}`);
+    return raw === "training" || raw === "rest" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function subscribeVisibility(onChange: () => void) {
+  const handle = () => {
+    if (document.visibilityState === "visible") onChange();
+  };
+  document.addEventListener("visibilitychange", handle);
+  return () => document.removeEventListener("visibilitychange", handle);
+}
+
 const getClientToday = () => toLocalDateString();
 const getServerToday = () => null;
 
@@ -59,6 +87,7 @@ const noopHandler = () => {};
 export function ClientTodayDashboard() {
   const t = useTranslations("Today");
   const tDay = useTranslations("PlanDay");
+  const tDigest = useTranslations("Digest");
   const tLive = useTranslations("Live");
   const tUnits = useTranslations("Units");
   const format = useFormatter();
@@ -68,8 +97,8 @@ export function ClientTodayDashboard() {
   const displayName = meState.kind === "ready" ? meState.me.displayName : null;
   const unit: LoadUnit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
 
-  // Hydration-safe local date so UTC SSR and UTC+8 clients never mismatch.
-  const today = useSyncExternalStore(noopSubscribe, getClientToday, getServerToday);
+  // Hydration-safe local date that also rolls over when foregrounded after midnight.
+  const today = useSyncExternalStore(subscribeVisibility, getClientToday, getServerToday);
   const thisWeek = today ? weekOf(today).start : null;
 
   const online = useOnline();
@@ -89,13 +118,40 @@ export function ClientTodayDashboard() {
     return rows.filter((row) => row.deletedAt === null);
   }, [clientId, today]);
 
-  // Today's nutrition target (network with offline cache fallback).
+  // Pull food entries logged on other devices when online and when returning to foreground.
+  useEffect(() => {
+    if (!clientId || !today || !online) return;
+    const pull = () => {
+      void refreshFood(clientId, [today]);
+    };
+    pull();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") pull();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [clientId, today, online]);
+
+  // Unsynced finished workouts on this device so the M–S dots match the Weekly Rhythm ring.
+  const unsyncedWorkoutDates = useLiveQuery(async () => {
+    if (!clientId) return [];
+    const items = await db.outbox
+      .where({ clientId })
+      .filter((item) => item.kind === "workoutSession")
+      .toArray();
+    const rows = await db.workoutSessions.bulkGet(items.map((item) => item.id));
+    return rows.flatMap((row) =>
+      row && row.completedAt !== null && row.deletedAt === null ? [row.localDate] : [],
+    );
+  }, [clientId]);
+
+  // Today's nutrition targets (network with offline cache fallback + day-type override sync).
   const [targetState, setTargetState] = useState<{
     key: string;
-    target: NutritionTargetDto | null;
+    data: NutritionTargetsDayDto | null;
   } | null>(null);
   const targetKey = clientId && today ? `${clientId}:${today}` : null;
-  const activeTarget = targetKey && targetState?.key === targetKey ? targetState.target : null;
+  const targetsData = targetKey && targetState?.key === targetKey ? targetState.data : null;
 
   useEffect(() => {
     if (!clientId || !today || !targetKey) return;
@@ -104,7 +160,12 @@ export function ClientTodayDashboard() {
       const cached = await readCache<NutritionTargetsDayDto>(clientId, TARGETS_CACHE_KEY).catch(
         () => undefined,
       );
-      if (active) setTargetState({ key: targetKey, target: cached?.activeTarget ?? null });
+      if (!active) return;
+      if (!cached) return setTargetState({ key: targetKey, data: null });
+      // Saved for another day: keep the targets, but don't carry over yesterday's workout flag.
+      const normalized =
+        cached.date === today ? cached : { ...cached, date: today, hasWorkout: false };
+      setTargetState({ key: targetKey, data: normalized });
     };
     void api.clients[":clientId"].nutrition.targets
       .$get({ param: { clientId }, query: { date: today } })
@@ -114,7 +175,7 @@ export function ClientTodayDashboard() {
         const body = (await res.json()) as NutritionTargetsDayDto;
         if (!active) return;
         void writeCache(clientId, TARGETS_CACHE_KEY, body).catch(() => undefined);
-        setTargetState({ key: targetKey, target: body.activeTarget ?? null });
+        setTargetState({ key: targetKey, data: body });
       })
       .catch(() => (active ? fromCache() : undefined));
     return () => {
@@ -159,20 +220,25 @@ export function ClientTodayDashboard() {
     timeZone: "UTC",
   });
 
-  // Compute today's fuel totals from local Dexie store.
-  const totals = (todayEntries ?? []).reduce(
-    (acc, e) => ({
-      kcal: acc.kcal + e.kcal,
-      proteinG: acc.proteinG + e.proteinG,
-      carbsG: acc.carbsG + e.carbsG,
-      fatG: acc.fatG + e.fatG,
-    }),
-    { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 },
-  );
+  // Resolve today's active nutrition target honoring any day-type override set on /nutrition.
+  const override = clientId ? readDayTypeOverride(clientId, today) : null;
+  const activeTarget = targetsData
+    ? (() => {
+        const sessionDates = [
+          ...(targetsData.hasWorkout ? [today] : []),
+          ...(unsyncedWorkoutDates ?? []),
+        ];
+        const { dayType } = resolveDayType({ localDate: today, sessionDates, override });
+        return dayType === "training" ? targetsData.training : targetsData.rest;
+      })()
+    : null;
+
+  // Compute today's fuel totals using shared macro summation rule.
+  const entries = todayEntries ?? [];
+  const totals = sumMacros(entries);
   const calPct =
-    activeTarget && activeTarget.kcal > 0
-      ? Math.min(100, Math.round((totals.kcal / activeTarget.kcal) * 100))
-      : 0;
+    activeTarget && activeTarget.kcal > 0 ? Math.round((totals.kcal / activeTarget.kcal) * 100) : 0;
+  const overTarget = activeTarget !== null && totals.kcal > activeTarget.kcal;
 
   // Weekly ring progress.
   const ringTarget = week.target ?? Math.max(week.completed, 1);
@@ -183,10 +249,11 @@ export function ClientTodayDashboard() {
       : 0;
   const ringOffset = MINI_RING_CIRC * (1 - ringPct);
 
-  // Completed workout dates from digest (if loaded) for honest M–S dots.
-  const completedDates = new Set(
-    (digest?.workouts ?? []).filter((w) => w.completed).map((w) => w.localDate),
-  );
+  // Completed workout dates from digest + unsynced local completions for honest M–S dots.
+  const completedDates = new Set([
+    ...(digest?.workouts ?? []).filter((w) => w.completed).map((w) => w.localDate),
+    ...(unsyncedWorkoutDates ?? []),
+  ]);
   const weekDays = thisWeek
     ? Array.from({ length: 7 }, (_, i) => {
         const date = addDays(thisWeek, i);
@@ -198,11 +265,16 @@ export function ClientTodayDashboard() {
       })
     : [];
 
-  // Latest PR this week (if any).
-  const latestPr = digest?.prs[0] ?? null;
+  // Latest PR this week (sessions are oldest-first, so the newest PR is at the end).
+  const latestPr = digest?.prs.at(-1) ?? null;
   const latestPrValue = latestPr
     ? latestPr.kind === "reps"
-      ? format.number(latestPr.reps)
+      ? latestPr.loadKg === 0
+        ? tDigest("prDetailBodyweight", { reps: latestPr.reps })
+        : tDigest("prDetailSet", {
+            reps: latestPr.reps,
+            load: formatLoad(format, latestPr.loadKg, unit),
+          })
       : formatLoad(format, latestPr.value, unit)
     : null;
   const latestPrDiff = latestPr ? latestPr.value - latestPr.previous : 0;
@@ -365,10 +437,9 @@ export function ClientTodayDashboard() {
         aria-label={t("dashboardSummaryLabel")}
         className="grid grid-cols-1 gap-3.5 md:grid-cols-2"
       >
-        {/* Card 1: Weekly Rhythm -> /plan */}
+        {/* Card 1: Weekly Rhythm -> /plan (visible progress announced naturally to screen readers) */}
         <Link
           href="/plan"
-          aria-label={t("viewPlan")}
           className="bg-surface digest-tile focus-visible:ring-ring flex items-center justify-between gap-4 rounded-2xl border p-5 outline-none focus-visible:ring-2"
         >
           <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -452,6 +523,7 @@ export function ClientTodayDashboard() {
                 : format.number(week.completed)}
             </span>
           </div>
+          <span className="sr-only">{t("viewPlan")}</span>
         </Link>
 
         {/* Card 2: Today's Fuel + One-Tap Quick Add */}
@@ -459,13 +531,13 @@ export function ClientTodayDashboard() {
           <div className="flex items-center justify-between gap-2">
             <Link
               href="/nutrition"
-              aria-label={t("viewNutrition")}
               className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold tracking-wider uppercase outline-none focus-visible:ring-2 lg:min-h-8"
             >
               <span className="bg-success/15 text-success flex size-7 items-center justify-center rounded-lg">
                 <Flame className="size-4" aria-hidden="true" />
               </span>
               {t("fuelHeading")}
+              <span className="sr-only">{t("viewNutrition")}</span>
             </Link>
             <Button
               type="button"
@@ -489,7 +561,12 @@ export function ClientTodayDashboard() {
                 )}
               </div>
               {activeTarget ? (
-                <span className="text-success text-sm font-semibold">
+                <span
+                  className={cn(
+                    "text-sm font-semibold",
+                    overTarget ? "text-warning" : "text-success",
+                  )}
+                >
                   {t("fuelPercent", { percent: calPct })}
                 </span>
               ) : (
@@ -503,14 +580,17 @@ export function ClientTodayDashboard() {
                 aria-hidden="true"
               >
                 <div
-                  className="bg-success h-full rounded-full transition-[width] duration-200"
-                  style={{ width: `${calPct}%` }}
+                  className={cn(
+                    "h-full rounded-full transition-[width] duration-200",
+                    overTarget ? "bg-warning" : "bg-success",
+                  )}
+                  style={{ width: `${Math.min(100, calPct)}%` }}
                 />
               </div>
             )}
           </div>
 
-          {totals.kcal > 0 ? (
+          {entries.length > 0 ? (
             <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm tabular-nums">
               <span className="bg-surface-raised text-foreground rounded-full px-2.5 py-0.5 font-medium">
                 {t("macroP", { grams: formatGrams(format, totals.proteinG) })}
