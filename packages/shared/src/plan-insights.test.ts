@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { parseQuickAdd, setsByMuscleGroup, weeklySetsByMuscleGroup } from "./plan-insights";
+import type { SetType } from "./plans";
+
+const sets = (...types: SetType[]) => types.map((setType) => ({ setType }));
+
+const bench = {
+  primaryMuscles: ["chest"],
+  secondaryMuscles: ["frontDelts", "triceps"],
+  sets: sets("warmup", "working", "working", "working", "drop"),
+};
+const row = {
+  primaryMuscles: ["upperBack", "lats"],
+  secondaryMuscles: ["rearDelts", "biceps", "lowerBack"],
+  sets: sets("working", "working", "working"),
+};
+
+describe("setsByMuscleGroup", () => {
+  it("counts working and drop sets, never warm-ups", () => {
+    expect(setsByMuscleGroup([{ exercises: [bench] }]).chest).toBe(4);
+  });
+
+  it("gives secondary groups half a set", () => {
+    const totals = setsByMuscleGroup([{ exercises: [bench] }]);
+    expect(totals.shoulders).toBe(2);
+    expect(totals.arms).toBe(2);
+  });
+
+  it("counts a group once per exercise, and never as secondary when it is primary", () => {
+    // Upper back and lats are both "back"; lower back (secondary) is back too.
+    expect(setsByMuscleGroup([{ exercises: [row] }]).back).toBe(3);
+  });
+
+  it("adds across days and ignores muscles outside the vocabulary", () => {
+    const odd = { primaryMuscles: ["neck"], secondaryMuscles: [], sets: sets("working") };
+    const totals = setsByMuscleGroup([{ exercises: [bench, odd] }, { exercises: [bench] }]);
+    expect(totals.chest).toBe(8);
+    expect(Object.values(totals).reduce((a, b) => a + b, 0)).toBe(16);
+  });
+});
+
+describe("weeklySetsByMuscleGroup", () => {
+  const days = [{ exercises: [bench] }, { exercises: [row] }];
+
+  it("is one pass of the rotation without a weekly target", () => {
+    expect(weeklySetsByMuscleGroup(days, null).chest).toBe(4);
+  });
+
+  it("scales one pass by target / days", () => {
+    // 4 sessions over a 2-day rotation: each day runs twice a week.
+    expect(weeklySetsByMuscleGroup(days, 4).chest).toBe(8);
+    expect(weeklySetsByMuscleGroup(days, 3).back).toBe(5); // 3 * 1.5 = 4.5, rounded
+  });
+
+  it("handles a plan with no days", () => {
+    expect(weeklySetsByMuscleGroup([], 3).chest).toBe(0);
+  });
+});
+
+describe("parseQuickAdd", () => {
+  it("reads sets, a rep range and RIR", () => {
+    expect(parseQuickAdd("rdl 3x8-10 rir2")).toEqual({
+      query: "rdl",
+      sets: 3,
+      repMin: 8,
+      repMax: 10,
+      rir: 2,
+    });
+  });
+
+  it("reads a single rep count and the × sign, in any position", () => {
+    expect(parseQuickAdd("4 × 5 back squat")).toMatchObject({
+      query: "back squat",
+      sets: 4,
+      repMin: 5,
+      repMax: 5,
+      rir: null,
+    });
+  });
+
+  it("leaves plain text as the query", () => {
+    expect(parseQuickAdd("  incline   press ")).toEqual({
+      query: "incline press",
+      sets: null,
+      repMin: null,
+      repMax: null,
+      rir: null,
+    });
+  });
+
+  it("orders a reversed range and caps large values", () => {
+    expect(parseQuickAdd("curl 99x12-8 RIR 40")).toMatchObject({
+      sets: 20,
+      repMin: 8,
+      repMax: 12,
+      rir: 10,
+    });
+  });
+
+  it("ignores zero sets", () => {
+    expect(parseQuickAdd("curl 0x10")).toMatchObject({ query: "curl", sets: null });
+  });
+});
