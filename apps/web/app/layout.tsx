@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { MeProvider } from "@/components/me-provider";
+import { MotionProvider } from "@/components/motion-provider";
 import { PwaProvider } from "@/components/pwa-provider";
 import { locale } from "@/i18n/request";
 import "./globals.css";
@@ -46,9 +47,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="bg-background text-foreground flex min-h-full flex-col">
         <NextIntlClientProvider>
-          <PwaProvider>
-            <MeProvider>{children}</MeProvider>
-          </PwaProvider>
+          <MotionProvider>
+            <PwaProvider>
+              <MeProvider>{children}</MeProvider>
+            </PwaProvider>
+          </MotionProvider>
         </NextIntlClientProvider>
       </body>
     </html>

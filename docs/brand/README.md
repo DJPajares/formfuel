@@ -98,8 +98,14 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 
 ## Motion
 
-- Motion confirms an action (set completed, timer done) and lasts 150 to 250 ms.
-- Respect `prefers-reduced-motion`: replace movement with instant state changes.
+- Use `motion` (`motion/react-m` with `LazyMotion` + `domAnimation`, wrapped globally in
+  `<MotionConfig reducedMotion="user">`) for tactile springs, layout transitions, and calm ambient
+  breathing cues (e.g., 4-second inhale/exhale glow on the live rest timer and active set card).
+  Keep `tw-animate-css` for shadcn/Base UI primitives.
+- Motion confirms an action (set completed, timer done) and stays snappy (150 to 250 ms or crisp
+  springs).
+- Respect `prefers-reduced-motion`: replace movement with instant state changes, and disable
+  ambient infinite loops when `useReducedMotion()` is true.
 - The rest timer completion also uses vibration where the platform allows, never motion alone.
 
 ## Imagery

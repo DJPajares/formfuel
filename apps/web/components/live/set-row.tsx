@@ -10,6 +10,8 @@ import {
   toDisplayLoad,
 } from "@formfuel/shared";
 import { Check, Minus, Plus, RotateCcw, TrendingUp } from "lucide-react";
+import { useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
@@ -138,6 +140,7 @@ export function SetRow({
 }) {
   const t = useTranslations("Live");
   const format = useFormatter();
+  const reducedMotion = useReducedMotion();
 
   const name =
     planned.setType === "warmup"
@@ -257,14 +260,30 @@ export function SetRow({
     : null;
 
   return (
-    <li
+    <m.li
       id={id}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 400, damping: 32 }}
       className={cn(
-        "from-primary/10 to-surface flex flex-col gap-3.5 rounded-2xl border-2 bg-gradient-to-b p-4 transition-colors",
+        "from-primary/10 to-surface relative flex flex-col gap-3.5 overflow-hidden rounded-2xl border-2 bg-gradient-to-b p-4 transition-colors",
         done ? "border-success/50" : "border-primary/50",
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Subtle breathing aura on the active spotlight set card */}
+      {!done && reducedMotion === false && (
+        <m.span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-2xl"
+          style={{
+            background:
+              "radial-gradient(circle at 50% 0%, color-mix(in oklch, var(--primary) 18%, transparent), transparent 65%)",
+          }}
+          animate={{ opacity: [0.3, 0.85, 0.3] }}
+          transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+        />
+      )}
+      <div className="relative flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span
             className={cn(
@@ -297,7 +316,7 @@ export function SetRow({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="relative grid grid-cols-2 gap-3">
         <StepperPod
           heading={t("loadHeading", { unit })}
           label={t("loadLabel", { name })}
@@ -327,7 +346,7 @@ export function SetRow({
       </div>
 
       {(prevSummary || note || done) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        <div className="relative flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <div className="flex min-w-0 flex-col gap-0.5">
             {prevSummary && <span className="text-muted-foreground text-sm">{prevSummary}</span>}
             {note && <span className="text-sm font-medium">{note}</span>}
@@ -346,6 +365,6 @@ export function SetRow({
           )}
         </div>
       )}
-    </li>
+    </m.li>
   );
 }

@@ -12,6 +12,7 @@ import {
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowRight, Clock, Flame, Play, Plus, Sparkles, Trophy } from "lucide-react";
+import * as m from "motion/react-m";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -301,7 +302,12 @@ export function ClientTodayDashboard() {
       : "digest-hero-steady";
 
   return (
-    <div className="digest-fade-in flex max-w-3xl flex-col gap-4">
+    <m.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      className="flex max-w-3xl flex-col gap-4"
+    >
       {/* Calm Greeting Header + Sync Status Pill */}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
@@ -643,6 +649,6 @@ export function ClientTodayDashboard() {
         onDelete={noopHandler}
         onSaveFavorite={noopHandler}
       />
-    </div>
+    </m.div>
   );
 }
