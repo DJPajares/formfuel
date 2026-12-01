@@ -828,7 +828,7 @@
     "openFlags": "{count} not acknowledged",
     "foodDays": "Food logged",
     "ofDays": "{days} of 7 days",
-    "readiness": "Readiness before training, average (5 is high energy, or very sore)",
+    "readiness": "Readiness before training",
     "noReadiness": "No readiness checks.",
     "days": "By day",
     "energyShort": "Energy {value}/5",
@@ -839,6 +839,7 @@
     "workoutLineOpen": "{day} · {title} · not finished",
     "energyAvg": "Energy {value} of 5",
     "sorenessAvg": "Soreness {value} of 5",
-    "withLastWeek": "{now} · last week {last}"
+    "withLastWeek": "{now} · last week {last}",
+    "readinessScale": "Weekly average, 1 to 5: high energy is good, high soreness means very sore."
   }
 }

@@ -287,6 +287,7 @@ describe("ending a relationship in the database", () => {
     expect(calls).toEqual([
       "coachClient.updateMany",
       "assignment.updateMany",
+      "weeklyTargetChange.deleteMany",
       "weeklyTargetChange.upsert",
     ]);
   });

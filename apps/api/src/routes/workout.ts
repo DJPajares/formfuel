@@ -288,7 +288,11 @@ export const WeeklyDigestSchema = z
       }),
     ),
     prs: z.array(
-      PersonalRecordSchema.extend({ exerciseName: z.string(), localDate: z.iso.date() }),
+      PersonalRecordSchema.extend({
+        exerciseName: z.string(),
+        localDate: z.iso.date(),
+        sessionId: z.uuid(),
+      }),
     ),
     /** Pain flags written on this week's workouts, and how many are not acknowledged yet. */
     painFlags: z.object({ total: z.int().min(0), open: z.int().min(0) }),

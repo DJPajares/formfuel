@@ -376,7 +376,8 @@ export interface Store {
     input: PlanSaveInput,
     localDate: string,
   ): Promise<SavePlanResult>;
-  deletePlan(coachId: string, planId: string): Promise<boolean>;
+  /** Deletes the plan; clients it was assigned to have no weekly target from then on. */
+  deletePlan(coachId: string, planId: string, now: Date): Promise<boolean>;
   /**
    * Copies a plan or template owned by `coachId` into a new, independent plan (`asTemplate`
    * false) or template (true). Null if the source is missing or owned by someone else.
@@ -915,7 +916,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       });
     },
 
-    async deletePlan(coachId, planId) {
+    async deletePlan(coachId, planId, now) {
       return getDb().$transaction(async (tx) => {
         const active = await tx.assignment.findMany({
           where: { planId, endedAt: null, plan: { ownerId: coachId } },
@@ -924,7 +925,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         const deleted = await tx.plan.deleteMany({ where: { id: planId, ownerId: coachId } });
         if (deleted.count === 0) return false;
         // Its clients have no plan now, so no target (no device date: see targetChangeDate).
-        const today = targetChangeDate(undefined, new Date());
+        const today = targetChangeDate(undefined, now);
         for (const { clientId } of active) await recordWeeklyTarget(tx, clientId, null, today);
         return true;
       });
@@ -1238,7 +1239,11 @@ async function listSessionNotes(
   return bySession;
 }
 
-/** The client's weekly target from `localDate` on; a second change that day replaces the first. */
+/**
+ * The client's weekly target from `localDate` on. The latest action wins from its date: a second
+ * change that day replaces the first, and one dated later (a fallback date is a day ahead, see
+ * targetChangeDate) is dropped, so it can't override this newer change.
+ */
 async function recordWeeklyTarget(
   tx: Prisma.TransactionClient,
   clientId: string,
@@ -1246,6 +1251,9 @@ async function recordWeeklyTarget(
   localDate: string,
 ) {
   const effectiveFrom = toUtcDate(localDate);
+  await tx.weeklyTargetChange.deleteMany({
+    where: { clientId, effectiveFrom: { gt: effectiveFrom } },
+  });
   await tx.weeklyTargetChange.upsert({
     where: { clientId_effectiveFrom: { clientId, effectiveFrom } },
     create: { clientId, weeklyTarget, effectiveFrom },
@@ -1453,6 +1461,7 @@ export function prismaAssignmentStore(
       });
     },
 
+    // The query form of targetForWeek (packages/shared): keep the two in step.
     async weeklyTargetFor(clientId, weekEnd) {
       const row = await getDb().weeklyTargetChange.findFirst({
         where: { clientId, effectiveFrom: { lte: toUtcDate(weekEnd) } },

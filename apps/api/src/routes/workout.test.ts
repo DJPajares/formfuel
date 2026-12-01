@@ -860,6 +860,20 @@ describe("GET /clients/{clientId}/digest", () => {
     expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-16"))).target).toBe(5);
   });
 
+  it("gives a plan assigned right after another is deleted its target", async () => {
+    const list = await s.call("GET", "/plans", COACH_A);
+    const { plans } = (await list.json()) as { plans: { id: string }[] };
+    expect((await s.call("DELETE", `/plans/${plans[0]!.id}`, COACH_A)).status).toBe(204);
+    const created = await s.call("POST", "/plans", COACH_A, { title: "Pull", weeklyTarget: 4 });
+    const { id } = (await created.json()) as { id: string };
+    await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
+      planId: id,
+      localDate: "2026-11-30",
+    });
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-11-30"))).target).toBe(4);
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-14"))).target).toBe(4);
+  });
+
   it("never lets a far-off device date rewrite a past week's target", async () => {
     // The server's today is 2026-11-30: a date more than a day away counts as that.
     await editTarget(4, "2026-11-01", "2026-11-30");

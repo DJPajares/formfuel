@@ -162,8 +162,9 @@ export function memoryStore(
   /** Weekly target history by client, as recordWeeklyTarget keeps it. */
   const weeklyTargets = new Map<string, WeeklyTargetChangeRecord[]>();
   const recordTarget = (clientId: string, weeklyTarget: number | null, effectiveFrom: string) => {
+    // As recordWeeklyTarget: this newer change replaces any dated on or after it.
     const changes = (weeklyTargets.get(clientId) ?? []).filter(
-      (change) => change.effectiveFrom !== effectiveFrom,
+      (change) => change.effectiveFrom < effectiveFrom,
     );
     weeklyTargets.set(clientId, [...changes, { effectiveFrom, weeklyTarget }]);
   };
@@ -423,13 +424,13 @@ export function memoryStore(
       if (!source || source.ownerId !== coachId) return null;
       return copyStored(coachId, source, asTemplate);
     },
-    async deletePlan(coachId, planId) {
+    async deletePlan(coachId, planId, now) {
       const entry = plans.get(planId);
       if (!entry || entry.ownerId !== coachId) return false;
       plans.delete(planId);
       for (const a of assignments) {
         if (a.planId === planId && a.endedAt === null) {
-          recordTarget(a.clientId, null, targetChangeDate(undefined, new Date()));
+          recordTarget(a.clientId, null, targetChangeDate(undefined, now));
         }
       }
       return true;

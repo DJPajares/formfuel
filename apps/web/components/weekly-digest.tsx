@@ -40,6 +40,7 @@ interface Digest {
     value: number;
     previous: number;
     localDate: string;
+    sessionId: string;
   }[];
   painFlags: { total: number; open: number };
   readiness: Readiness;
@@ -217,6 +218,7 @@ function DigestBody({ digest, unit }: { digest: Digest; unit: LoadUnit }) {
 
       <div className="flex flex-col gap-1">
         <h4 className="text-sm font-medium">{t("readiness")}</h4>
+        <p className="text-muted-foreground text-sm">{t("readinessScale")}</p>
         {readiness.checks === 0 ? (
           <p className="text-muted-foreground text-base md:text-sm">{t("noReadiness")}</p>
         ) : (
@@ -293,7 +295,7 @@ function DigestBody({ digest, unit }: { digest: Digest; unit: LoadUnit }) {
                       ? ts("prRepsBodyweight", { exercise, reps: pr.reps })
                       : ts("prReps", { exercise, reps: pr.reps, load: load(pr.loadKg) });
               return (
-                <li key={`${pr.localDate}:${pr.exerciseId}:${pr.kind}:${pr.loadKg}`}>
+                <li key={`${pr.sessionId}:${pr.exerciseId}:${pr.kind}:${pr.loadKg}`}>
                   {t("prLine", { day: day(pr.localDate), line })}
                 </li>
               );

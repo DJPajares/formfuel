@@ -400,7 +400,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const user = c.get("user");
       requireCoach(user);
       const { id } = c.req.valid("param");
-      const deleted = await auth.store.deletePlan(user.id, id);
+      const deleted = await auth.store.deletePlan(user.id, id, now());
       if (!deleted) return c.json(errorBody("not_found", "Plan not found."), 404);
       return c.body(null, 204);
     })
@@ -605,6 +605,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
               exerciseName:
                 s.sets.find((set) => set.exerciseId === pr.exerciseId)?.exerciseName ?? "",
               localDate: s.localDate,
+              sessionId: s.id,
             })),
           ),
           painFlags: {
