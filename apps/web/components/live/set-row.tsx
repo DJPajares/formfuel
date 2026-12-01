@@ -177,7 +177,9 @@ export function SetRow({
                   <span className={cn("text-sm font-medium", styles.text)}>{extraTypeLabel}</span>
                 )}
               </span>
-              {note && <span className="text-muted-foreground truncate text-sm">{note}</span>}
+              {note && (
+                <span className="text-muted-foreground max-w-full truncate text-sm">{note}</span>
+              )}
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-2">
@@ -230,9 +232,13 @@ export function SetRow({
     ? (() => {
         const displayNow = Math.round(toDisplayLoad(values.loadKg, unit) * 10) / 10;
         const displayPrev = Math.round(toDisplayLoad(previous.loadKg, unit) * 10) / 10;
-        const loadDiff = displayNow - displayPrev;
+        const loadDiff = Math.round((displayNow - displayPrev) * 10) / 10;
         if (Math.abs(loadDiff) >= 0.1) {
-          const deltaText = formatLoad(format, Math.abs(values.loadKg - previous.loadKg), unit);
+          const deltaText = format.number(Math.abs(loadDiff), {
+            style: "unit",
+            unit: unit === "kg" ? "kilogram" : "pound",
+            maximumFractionDigits: 1,
+          });
           return loadDiff > 0
             ? t("vsLastPlus", { delta: deltaText })
             : t("vsLastMinus", { delta: deltaText });

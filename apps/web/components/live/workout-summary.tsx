@@ -164,8 +164,8 @@ export function WorkoutSummary({
     },
     {
       label: t("summaryPrsStat"),
-      value: format.number(records.length),
-      highlight: records.length > 0,
+      value: canCompare ? format.number(records.length) : t("summaryPrsUnavailable"),
+      highlight: canCompare && records.length > 0,
     },
   ];
 

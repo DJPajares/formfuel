@@ -741,7 +741,14 @@ function Session({
                     {exercise.cues[0] ?? t("formCuesTitle")}
                   </span>
                 </span>
-                <CirclePlay className="text-primary size-5 shrink-0" aria-hidden="true" />
+                {exercise.videoUrl ? (
+                  <CirclePlay className="text-primary size-5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronRight
+                    className="text-muted-foreground size-5 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
               </Button>
             )}
 
@@ -767,6 +774,7 @@ function Session({
                 </ol>
               )}
               <ExerciseDemo
+                key={exercise.exerciseId}
                 name={exercise.name}
                 videoUrl={exercise.videoUrl}
                 buttonClassName="h-12 lg:h-12"
@@ -780,7 +788,9 @@ function Session({
               {exercise.sets.map((planned, index) => {
                 const key = setKey(exercise.position, planned.position);
                 const row = doneRow(exercise.position, planned.position);
-                const prevSet = previous.get(exercise.exerciseId)?.get(planned.position) ?? null;
+                const prevSet =
+                  previous.get(row ? row.exerciseId : exercise.exerciseId)?.get(planned.position) ??
+                  null;
                 // A set logged before a swap (or after one was undone) names what was done.
                 const doneAs =
                   row && row.exerciseId !== exercise.exerciseId
@@ -842,10 +852,7 @@ function Session({
       </main>
 
       {/* One-thumb Action Dock: radial rest timer (when active) + Hero Complete CTA & exercise nav. */}
-      <nav
-        aria-label={t("exerciseNav")}
-        className="bg-background/90 fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
-      >
+      <div className="bg-background/90 fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-3 md:px-6">
           {/* Read out when rest starts or is extended; the bar itself announces the end. */}
           <p className="sr-only" aria-live="polite">
@@ -896,7 +903,7 @@ function Session({
               )}
             </>
           ) : (
-            <div className="flex items-center gap-2">
+            <nav aria-label={t("exerciseNav")} className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -921,7 +928,7 @@ function Session({
               ) : ctaPlanned && ctaValues ? (
                 <Button
                   type="button"
-                  className="h-14 min-w-0 flex-1 gap-2 rounded-2xl px-4 text-base font-bold"
+                  className="h-14 min-w-0 flex-1 gap-1.5 rounded-2xl px-3 text-sm font-bold sm:gap-2 sm:px-4 sm:text-base"
                   onClick={() => void toggle(ctaPlanned)}
                 >
                   <Check className="size-5 shrink-0" strokeWidth={2.75} aria-hidden="true" />
@@ -961,10 +968,10 @@ function Session({
                 <span className="hidden md:inline">{t("next")}</span>
                 <ChevronRight className="size-5" aria-hidden="true" />
               </Button>
-            </div>
+            </nav>
           )}
         </div>
-      </nav>
+      </div>
 
       <CuesSheet
         key={exercise.exerciseId}
