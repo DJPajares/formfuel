@@ -185,6 +185,7 @@
     "dayOf": "Day {position} of {count}",
     "start": "Start",
     "startWorkout": "Start workout",
+    "startWorkoutLabel": "Start workout: {title}",
     "startDay": "Start {title}",
     "preview": "Preview",
     "previewDay": "Preview exercises for {title}",
@@ -197,7 +198,7 @@
     "previewLoadFailedBody": "Check your connection and try again.",
     "previewClose": "Close",
     "warmupSets": "{count, plural, one {# warm-up} other {# warm-ups}}",
-    "workingSets": "{count} × {reps}",
+    "workingSets": "{count} × {reps} working",
     "dropSets": "{count, plural, one {# drop} other {# drops}}",
     "restShort": "Rest {time}",
     "exerciseRow": "{index}. {name}"

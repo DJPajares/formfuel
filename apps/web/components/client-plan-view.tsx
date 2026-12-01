@@ -145,10 +145,15 @@ export function ClientPlanView() {
               className="digest-ring-progress"
             />
           </svg>
-          <span className="absolute text-sm font-bold tabular-nums">
+          <span aria-hidden="true" className="absolute text-sm font-bold tabular-nums">
             {week.target !== null
               ? t("ringFraction", { done: week.completed, target: ringTarget })
               : format.number(week.completed)}
+          </span>
+          <span className="sr-only">
+            {week.target !== null
+              ? tDay("week", { completed: week.completed, target: week.target })
+              : tDay("weekNoTarget", { completed: week.completed })}
           </span>
         </div>
       </section>
@@ -200,7 +205,7 @@ export function ClientPlanView() {
         <div className="relative flex flex-wrap items-center gap-2.5 pt-1">
           <Link
             href={startHref(spotlight.dayId)}
-            aria-label={t("startDay", { title: spotlight.title })}
+            aria-label={t("startWorkoutLabel", { title: spotlight.title })}
             className={buttonVariants({
               size: "lg",
               className:
@@ -351,8 +356,8 @@ function ExercisePreviewSheet({
     <Sheet open={target !== null} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("previewClose")}>
         {target && (
-          <div className="flex flex-col gap-4">
-            <SheetHeader className="p-0 text-left">
+          <div className="flex flex-col gap-4 px-4 pt-4">
+            <SheetHeader className="p-0 pr-12 text-left">
               <SheetDescription className="text-primary text-sm font-semibold tracking-wider uppercase tabular-nums">
                 {t("previewMeta", {
                   position: target.position,
@@ -383,15 +388,17 @@ function ExercisePreviewSheet({
                     const warmups = ex.sets.filter((s) => s.setType === "warmup").length;
                     const working = ex.sets.filter((s) => s.setType === "working");
                     const drops = ex.sets.filter((s) => s.setType === "drop").length;
-                    const firstWorking = working[0] ?? ex.sets[0];
-                    const repText = firstWorking
-                      ? formatRepRange(firstWorking.repMin, firstWorking.repMax)
-                      : null;
+                    const repMin =
+                      working.length > 0 ? Math.min(...working.map((s) => s.repMin)) : null;
+                    const repMax =
+                      working.length > 0 ? Math.max(...working.map((s) => s.repMax)) : null;
+                    const repText =
+                      repMin !== null && repMax !== null ? formatRepRange(repMin, repMax) : null;
 
                     return (
                       <li
                         key={`${ex.exerciseId}:${ex.position}`}
-                        className="bg-surface-raised flex items-center justify-between gap-3 rounded-xl p-3.5"
+                        className="bg-surface flex items-center justify-between gap-3 rounded-xl border p-3.5"
                       >
                         <div className="min-w-0">
                           <div className="truncate text-base font-semibold md:text-sm">
@@ -428,7 +435,7 @@ function ExercisePreviewSheet({
                           </div>
                         </div>
                         {ex.restSeconds > 0 && (
-                          <span className="bg-surface text-muted-foreground shrink-0 rounded-full px-2.5 py-0.5 text-sm tabular-nums">
+                          <span className="bg-surface-raised text-muted-foreground shrink-0 rounded-full px-2.5 py-0.5 text-sm tabular-nums">
                             {t("restShort", { time: restClock(ex.restSeconds) })}
                           </span>
                         )}
