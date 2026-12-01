@@ -2,6 +2,8 @@
 
 import { REST_EXTEND_SECONDS, restSecondsLeft } from "@formfuel/shared";
 import { Zap } from "lucide-react";
+import { useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -62,6 +64,7 @@ export function RestBar({
   onDone: () => void;
 }) {
   const t = useTranslations("Live");
+  const reducedMotion = useReducedMotion();
   const now = useNow(rest.endsAt);
   const left = restSecondsLeft(rest.endsAt, now);
   const over = left === 0;
@@ -103,11 +106,17 @@ export function RestBar({
             onClick={onDone}
             className="bg-primary text-primary-foreground hover:bg-primary fixed inset-0 z-40 h-auto flex-col gap-4 rounded-none p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-center whitespace-normal focus-visible:ring-4 focus-visible:ring-inset"
           >
-            <span
-              aria-hidden="true"
-              className="bg-primary-foreground/15 flex size-20 items-center justify-center rounded-full"
-            >
-              <Zap className="size-10" />
+            <span aria-hidden="true" className="relative flex size-24 items-center justify-center">
+              {!reducedMotion && (
+                <m.span
+                  className="bg-primary-foreground/20 absolute inset-0 rounded-full"
+                  animate={{ scale: [1, 1.28, 1], opacity: [0.35, 0.7, 0.35] }}
+                  transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+                />
+              )}
+              <span className="bg-primary-foreground/15 relative flex size-20 items-center justify-center rounded-full">
+                <Zap className="size-10" />
+              </span>
             </span>
             <span className="text-5xl font-bold tracking-tight">{t("restOverTitle")}</span>
             {nextUp && (
@@ -120,13 +129,37 @@ export function RestBar({
           document.body,
         )
       ) : (
-        <section
+        <m.section
           aria-label={t("restLabel")}
-          className="bg-surface border-primary/40 flex flex-col gap-2.5 rounded-2xl border-2 p-3 sm:flex-row sm:items-center"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: "spring", stiffness: 400, damping: 32 }}
+          className="bg-surface border-primary/40 relative flex flex-col gap-2.5 overflow-hidden rounded-2xl border-2 p-3 sm:flex-row sm:items-center"
         >
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+          {/* Calming 4-second inhale/exhale breathing wash while resting between sets */}
+          {!reducedMotion && (
+            <m.span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-2xl"
+              style={{
+                background:
+                  "radial-gradient(circle at 18% 50%, color-mix(in oklch, var(--primary) 16%, transparent), transparent 62%)",
+              }}
+              animate={{ opacity: [0.35, 0.9, 0.35] }}
+              transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+            />
+          )}
+          <div className="relative flex min-w-0 flex-1 items-center gap-3">
             <div className="relative flex size-14 shrink-0 items-center justify-center">
-              <svg className="size-14 -rotate-90" viewBox="0 0 48 48" aria-hidden="true">
+              {!reducedMotion && (
+                <m.span
+                  aria-hidden="true"
+                  className="bg-primary/20 pointer-events-none absolute inset-0 rounded-full"
+                  animate={{ scale: [0.92, 1.18, 0.92], opacity: [0.22, 0.55, 0.22] }}
+                  transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+                />
+              )}
+              <svg className="relative size-14 -rotate-90" viewBox="0 0 48 48" aria-hidden="true">
                 <circle
                   cx="24"
                   cy="24"
@@ -160,7 +193,7 @@ export function RestBar({
             </div>
           </div>
 
-          <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:items-center">
+          <div className="relative grid shrink-0 grid-cols-2 gap-2 sm:flex sm:items-center">
             <Button
               type="button"
               variant="outline"
@@ -178,7 +211,7 @@ export function RestBar({
               {t("restSkip")}
             </Button>
           </div>
-        </section>
+        </m.section>
       )}
     </>
   );
