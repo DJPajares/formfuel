@@ -1,11 +1,11 @@
 "use client";
 
-import { addDays, type LoadUnit, toLocalDateString, weekOf } from "@formfuel/shared";
+import { addDays, type LoadUnit, toDisplayLoad, toLocalDateString, weekOf } from "@formfuel/shared";
 import { ArrowLeft, Check, Heart, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -43,6 +43,10 @@ async function fetchPainFlags(clientId: string): Promise<PainFlag[] | null> {
   }
 }
 
+const noopSubscribe = () => () => {};
+const getClientWeek = () => weekOf(toLocalDateString()).start;
+const getServerWeek = () => null;
+
 export function WeeklyDigestDetail({
   clientId,
   section,
@@ -56,15 +60,18 @@ export function WeeklyDigestDetail({
   const { state: meState } = useMe();
 
   const unit: LoadUnit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
-  const thisWeek = weekOf(toLocalDateString()).start;
-  const week = parseWeekParam(searchParams.get("week"), thisWeek);
+  // Resolve the viewer's local week on the client only so UTC SSR and UTC+8 clients never mismatch.
+  const thisWeek = useSyncExternalStore(noopSubscribe, getClientWeek, getServerWeek);
+
+  const week = thisWeek ? parseWeekParam(searchParams.get("week"), thisWeek) : null;
 
   const [attempt, setAttempt] = useState(0);
-  const key = `${clientId}:${week}:${attempt}`;
+  const key = week ? `${clientId}:${week}:${attempt}` : null;
   const [result, setResult] = useState<{ key: string; digest: Digest | null } | null>(null);
-  const digest = result?.key === key ? result.digest : undefined;
+  const digest = key && result?.key === key ? result.digest : undefined;
 
   useEffect(() => {
+    if (!week || !key) return;
     let active = true;
     void fetchDigest(clientId, week).then((next) => {
       if (active) setResult({ key, digest: next });
@@ -73,6 +80,14 @@ export function WeeklyDigestDetail({
       active = false;
     };
   }, [clientId, week, key]);
+
+  if (!week) {
+    return (
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+        <LoadingState rows={3} />
+      </div>
+    );
+  }
 
   const range = format.dateTimeRange(utcDate(week), utcDate(addDays(week, 6)), {
     month: "short",
@@ -118,7 +133,13 @@ export function WeeklyDigestDetail({
         <PrsDetail range={range} backHref={backHref} digest={digest} unit={unit} />
       )}
       {section === "care" && (
-        <CareDetail clientId={clientId} range={range} backHref={backHref} digest={digest} />
+        <CareDetail
+          key={`${clientId}:${week}`}
+          clientId={clientId}
+          range={range}
+          backHref={backHref}
+          digest={digest}
+        />
       )}
       {section === "readiness" && (
         <ReadinessDetail range={range} backHref={backHref} digest={digest} />
@@ -325,11 +346,13 @@ function PrsDetail({
 
             const diff = pr.value - pr.previous;
             const deltaText =
-              diff > 0
-                ? pr.kind === "reps"
+              pr.kind === "reps"
+                ? Math.round(diff) > 0
                   ? t("prDeltaReps", { delta: Math.round(diff) })
-                  : t("prDeltaLoad", { delta: load(diff) })
-                : null;
+                  : null
+                : diff > 0 && toDisplayLoad(diff, unit) > 0
+                  ? t("prDeltaLoad", { delta: load(diff) })
+                  : null;
 
             const setDetail =
               pr.loadKg === 0
@@ -402,7 +425,7 @@ function CareDetail({
   const flags = loaded?.key === loadKey ? loaded.flags : undefined;
 
   const [reviewed, setReviewed] = useState<PainFlag[]>([]);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const [failed, setFailed] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
 
@@ -440,27 +463,33 @@ function CareDetail({
     });
 
   async function markReviewed(flag: PainFlag) {
-    setBusyId(flag.id);
+    setBusyIds((prev) => new Set([...prev, flag.id]));
     setFailed(false);
     try {
       const res = await api.clients[":clientId"].notes[":noteId"].acknowledge.$post({
         param: { clientId, noteId: flag.id },
       });
       if (!res.ok && res.status !== 404) throw new Error("acknowledge_failed");
-      const remaining = weekFlags.filter((item) => item.id !== flag.id).length;
-      setLoaded((prev) =>
-        prev && prev.flags
-          ? { ...prev, flags: prev.flags.filter((item) => item.id !== flag.id) }
-          : prev,
-      );
-      setReviewed((prev) => [flag, ...prev]);
-      setStatusMessage(t("careReviewedStatus", { count: remaining }));
+      setLoaded((prev) => {
+        if (!prev || !prev.flags) return prev;
+        const nextFlags = prev.flags.filter((item) => item.id !== flag.id);
+        const remaining = nextFlags.filter(
+          (f) => f.localDate >= digest.weekStart && f.localDate <= digest.weekEnd,
+        ).length;
+        setStatusMessage(t("careReviewedStatus", { count: remaining }));
+        return { ...prev, flags: nextFlags };
+      });
+      if (res.ok) setReviewed((prev) => [flag, ...prev]);
       // Move keyboard focus safely back to the page heading since the clicked button is removed.
       headingRef.current?.focus();
     } catch {
       setFailed(true);
     } finally {
-      setBusyId(null);
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(flag.id);
+        return next;
+      });
     }
   }
 
@@ -542,11 +571,11 @@ function CareDetail({
                         type="button"
                         className="h-11 rounded-full px-4 text-sm font-semibold lg:h-10"
                         focusableWhenDisabled
-                        disabled={busyId === flag.id}
+                        disabled={busyIds.has(flag.id)}
                         onClick={() => void markReviewed(flag)}
                       >
                         <Check className="size-4" aria-hidden="true" />
-                        {busyId === flag.id ? t("careSaving") : t("careMarkReviewed")}
+                        {busyIds.has(flag.id) ? t("careSaving") : t("careMarkReviewed")}
                       </Button>
                     </div>
                   </li>

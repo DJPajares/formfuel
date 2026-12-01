@@ -179,7 +179,7 @@ function DigestPulseBody({
   const headline = targetMet
     ? t("headlineTargetHit")
     : hasOpenCare
-      ? t("headlineCare")
+      ? t("headlineCare", { count: digest.painFlags.open })
       : digest.target !== null
         ? t("headlineInProgress", { done: digest.completed, target: digest.target })
         : t("headlineNoTarget", { count: digest.completed });

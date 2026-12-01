@@ -855,7 +855,7 @@
     "moodInProgress": "Week in progress",
     "moodQuiet": "Quiet week so far",
     "headlineTargetHit": "Every planned session completed.",
-    "headlineCare": "A couple of signals worth a calm look.",
+    "headlineCare": "{count, plural, one {One care note worth a calm look.} other {# care notes worth a calm look.}}",
     "headlineInProgress": "{done} of {target} planned sessions completed.",
     "headlineNoTarget": "{count, plural, =0 {No sessions logged yet.} one {# session logged this week.} other {# sessions logged this week.}}",
     "sublineSummary": "{prs, plural, =0 {Steady base work} one {# new PR} other {# new PRs}} · {fuel} of 7 fuel days{openFlags, plural, =0 {} one { · # care note to review} other { · # care notes to review}}.",
