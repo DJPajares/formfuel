@@ -31,6 +31,7 @@ export interface UserRecord {
 }
 
 export interface UserUpdate {
+  displayName?: string | undefined;
   unitPreference?: "kg" | "lb" | undefined;
   isCoach?: true | undefined;
   selfCoached?: boolean | undefined;

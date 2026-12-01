@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from "jose";
+import { PROFILE_LIMITS } from "@formfuel/shared";
 
 /** What the API takes from a verified Supabase access token. Identity comes only from here. */
 export interface VerifiedToken {
@@ -62,6 +63,6 @@ export function createTokenVerifier(options: {
     const name = [metadata.full_name, metadata.name].find(
       (value): value is string => typeof value === "string" && value.trim() !== "",
     );
-    return { userId: payload.sub, name: name?.trim().slice(0, 80) };
+    return { userId: payload.sub, name: name?.trim().slice(0, PROFILE_LIMITS.displayNameMax) };
   };
 }

@@ -181,10 +181,18 @@ describe("PATCH /me", () => {
     });
   });
 
+  it("sets the display name, trimmed", async () => {
+    const { res } = await patch({ displayName: "  Ana Reyes " });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ displayName: "Ana Reyes" });
+  });
+
   it.each([
     ["a time zone (FormFuel stores none)", { timezone: "Asia/Manila" }],
     ["removing coach capability", { isCoach: false }],
-    ["a field outside the allowed set", { displayName: "x" }],
+    ["a blank name", { displayName: "   " }],
+    ["a name over 80 characters", { displayName: "x".repeat(81) }],
+    ["a field outside the allowed set", { locale: "fil" }],
     ["changing the id", { id: CLIENT_2 }],
   ])("rejects %s", async (_label, body) => {
     const { res } = await patch(body);

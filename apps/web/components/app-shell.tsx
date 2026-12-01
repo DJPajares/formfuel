@@ -25,6 +25,7 @@ import {
   VIEW_HOME,
   viewsFor,
 } from "@/components/me-provider";
+import { NamePrompt } from "@/components/name-prompt";
 import { ErrorState, LoadingState } from "@/components/states";
 import { OfflineStatus, useOnline } from "@/components/sync-status";
 import { EmptyState } from "@/components/empty-state";
@@ -81,6 +82,9 @@ function ViewSwitch({ to, className }: { to: View; className?: string }) {
  * desktop (PRD §4.3). One set of elements is restyled per breakpoint, so resizing or rotating
  * never remounts the page or loses its state.
  */
+/** Pages whose account section edits the name, so the name prompt stays off them. */
+const ACCOUNT_PAGES = ["/profile", "/coach/settings"];
+
 export function AppShell({ view, children }: { view: View; children: ReactNode }) {
   const t = useTranslations("Nav");
   const tApp = useTranslations("App");
@@ -199,7 +203,11 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         tabIndex={-1}
         className="min-w-0 flex-1 px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none md:px-6 md:py-6 lg:px-10 lg:py-8"
       >
-        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">{content}</div>
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">
+          {/* Profile and Settings have the name field already, in the account section. */}
+          {content === children && !ACCOUNT_PAGES.includes(pathname) && <NamePrompt />}
+          {content}
+        </div>
       </main>
     </div>
   );

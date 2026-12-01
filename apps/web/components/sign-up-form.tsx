@@ -1,5 +1,6 @@
 "use client";
 
+import { PROFILE_LIMITS } from "@formfuel/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -23,6 +24,7 @@ export function SignUpForm() {
   const tSignIn = useTranslations("SignIn");
   const tAccount = useTranslations("Account");
   const router = useRouter();
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<Status>("idle");
@@ -83,6 +85,9 @@ export function SignUpForm() {
       const { data, error } = await getSupabase().auth.signUp({
         email: trimmed,
         password,
+        // The API takes this as the starting display name on the first signed-in request, as it
+        // does Google's full_name.
+        options: { data: { full_name: name.trim() } },
       });
       if (!error) {
         setPassword("");
@@ -116,6 +121,25 @@ export function SignUpForm() {
       {header}
       {error && <ErrorNotice id="sign-up-error">{error}</ErrorNotice>}
       <form className="flex flex-col gap-4" onSubmit={signUp}>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="name">{t("nameLabel")}</Label>
+          <Input
+            id="name"
+            name="name"
+            autoComplete="name"
+            required
+            maxLength={PROFILE_LIMITS.displayNameMax}
+            disabled={busy}
+            aria-describedby="sign-up-name-hint"
+            placeholder={t("namePlaceholder")}
+            className="h-11 text-base md:text-base"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <p id="sign-up-name-hint" className="text-muted-foreground text-base md:text-sm">
+            {t("nameHint")}
+          </p>
+        </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">{tAuth("emailLabel")}</Label>
           <Input
