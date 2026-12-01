@@ -290,6 +290,8 @@ export const PainFlagSchema = z
     id: z.uuid(),
     body: z.string(),
     createdAt: z.iso.datetime(),
+    /** True for a flag on the whole workout; false for one on an exercise. */
+    wholeWorkout: z.boolean(),
     /** The exercise (or workout) it is about, as the client saw it; null if unknown. */
     subjectName: z.string().nullable(),
     /** The workout's local date and title. */

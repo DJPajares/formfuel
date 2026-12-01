@@ -837,6 +837,7 @@ export function memoryStore(
             id: n.id,
             body: n.body,
             createdAt: new Date(n.createdAt),
+            wholeWorkout: n.subject === "session",
             subjectName: n.subjectName,
             localDate: session.localDate,
             sessionTitle: session.record?.planDayTitle ?? null,

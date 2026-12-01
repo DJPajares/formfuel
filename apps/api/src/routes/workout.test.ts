@@ -666,6 +666,7 @@ describe("pain flags for the coach", () => {
           id: flag.id,
           body: flag.body,
           createdAt: expect.any(String),
+          wholeWorkout: false,
           subjectName: "Back Squat",
           localDate: TODAY,
           sessionTitle: "Push",

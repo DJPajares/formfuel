@@ -808,6 +808,9 @@
     "acknowledge": "Acknowledge",
     "acknowledging": "Saving…",
     "acknowledgedStatus": "{count, plural, =0 {Acknowledged. No pain flags left to review.} one {Acknowledged. # left to review.} other {Acknowledged. # left to review.}}",
-    "failed": "We couldn't save that. Check your connection and try again."
+    "failed": "We couldn't save that. Check your connection and try again.",
+    "anExercise": "An exercise",
+    "loadFailedTitle": "Couldn't load pain flags",
+    "loadFailedBody": "Check your connection and try again."
   }
 }

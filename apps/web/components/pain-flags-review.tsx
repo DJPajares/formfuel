@@ -2,8 +2,9 @@
 
 import { TriangleAlert } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
+import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 
@@ -11,6 +12,7 @@ interface PainFlag {
   id: string;
   body: string;
   createdAt: string;
+  wholeWorkout: boolean;
   subjectName: string | null;
   localDate: string;
   sessionTitle: string | null;
@@ -42,10 +44,13 @@ export function PainFlagsReview({
   const format = useFormatter();
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const [flags, setFlags] = useState<PainFlag[] | null>(null);
+  // undefined while loading; null when the load failed.
+  const [flags, setFlags] = useState<PainFlag[] | null | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [status, setStatus] = useState("");
+
+  const load = useCallback(async () => setFlags(await fetchFlags(clientId)), [clientId]);
 
   useEffect(() => {
     let active = true;
@@ -66,9 +71,12 @@ export function PainFlagsReview({
       });
       // 404: already gone (removed by the client); either way it's no longer open.
       if (!res.ok && res.status !== 404) throw new Error("acknowledge_failed");
-      const left = (flags ?? []).filter((flag) => flag.id !== noteId);
-      setFlags(left);
-      setStatus(t("acknowledgedStatus", { count: left.length }));
+      // From the latest list, so two quick acknowledgements never bring one back.
+      setFlags((prev) => {
+        const left = (prev ?? []).filter((flag) => flag.id !== noteId);
+        setStatus(t("acknowledgedStatus", { count: left.length }));
+        return left;
+      });
       onAcknowledged(noteId);
       // The pressed button is gone: keep keyboard focus in this section.
       heading.current?.focus();
@@ -79,8 +87,17 @@ export function PainFlagsReview({
     }
   }
 
-  // A failed load shows nothing here: the client list still counts the flags.
-  if (!flags || (flags.length === 0 && !status)) return null;
+  if (flags === undefined) return null;
+  if (flags === null) {
+    return (
+      <ErrorState
+        title={t("loadFailedTitle")}
+        description={t("loadFailedBody")}
+        onRetry={() => void load()}
+      />
+    );
+  }
+  if (flags.length === 0 && !status) return null;
 
   const date = (localDate: string) =>
     format.dateTime(new Date(`${localDate}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
@@ -111,7 +128,9 @@ export function PainFlagsReview({
                   {t("context", {
                     date: date(flag.localDate),
                     workout: flag.sessionTitle ?? t("untitled"),
-                    about: flag.subjectName ?? t("wholeWorkout"),
+                    about: flag.wholeWorkout
+                      ? t("wholeWorkout")
+                      : (flag.subjectName ?? t("anExercise")),
                   })}
                 </p>
                 <p className="text-base break-words whitespace-pre-line md:text-sm">{flag.body}</p>

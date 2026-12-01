@@ -284,6 +284,7 @@ export interface PainFlagRecord {
   id: string;
   body: string;
   createdAt: Date;
+  wholeWorkout: boolean;
   subjectName: string | null;
   localDate: string;
   sessionTitle: string | null;
@@ -1987,7 +1988,14 @@ export function prismaWorkoutStore(
       const flags = await db.note.findMany({
         where: { ...openPainFlagWhere, authorId: clientId },
         orderBy: { id: "asc" },
-        select: { id: true, body: true, createdAt: true, subjectName: true, subjectId: true },
+        select: {
+          id: true,
+          body: true,
+          createdAt: true,
+          subject: true,
+          subjectName: true,
+          subjectId: true,
+        },
       });
       if (flags.length === 0) return [];
       const sessions = await db.workoutSession.findMany({
@@ -1995,12 +2003,13 @@ export function prismaWorkoutStore(
         select: { id: true, localDate: true, planDayTitle: true },
       });
       const byId = new Map(sessions.map((row) => [row.id, row]));
-      return flags.flatMap(({ subjectId, ...flag }) => {
+      return flags.flatMap(({ subjectId, subject, ...flag }) => {
         const session = byId.get(subjectId);
         if (!session) return [];
         return [
           {
             ...flag,
+            wholeWorkout: subject === "session",
             localDate: fromUtcDate(session.localDate),
             sessionTitle: session.planDayTitle,
           },
