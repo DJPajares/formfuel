@@ -1,4 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { EQUIPMENT, MUSCLES, parseExerciseVideo } from "@formfuel/shared";
+import type { ExerciseInput } from "../store";
 
 export const ExerciseSummarySchema = z
   .object({
@@ -12,6 +14,56 @@ export const ExerciseSummarySchema = z
     defaultCues: z.array(z.string()),
   })
   .openapi("ExerciseSummary");
+
+/** An exercise in the Exercises list: `isCustom` marks the caller's own (PRD §7.1). */
+export const ExerciseListItemSchema = ExerciseSummarySchema.extend({
+  isCustom: z.boolean(),
+}).openapi("ExerciseListItem");
+
+export const EXERCISE_LIMITS = { name: 80, cue: 200, cues: 8, videoUrl: 500 } as const;
+
+const MuscleSchema = z.enum(MUSCLES);
+
+/**
+ * A coach's custom exercise (PRD §7.1). Muscles and equipment come from the shared taxonomy, and
+ * a video link must be one the demo player can load (#25), so a bad link is refused, not stored.
+ * Run it through `normalizeExerciseInput` before saving.
+ */
+export const ExerciseInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(EXERCISE_LIMITS.name),
+    primaryMuscles: z.array(MuscleSchema).min(1).max(MUSCLES.length),
+    secondaryMuscles: z.array(MuscleSchema).max(MUSCLES.length),
+    equipment: z.enum(EQUIPMENT),
+    defaultCues: z.array(z.string().trim().max(EXERCISE_LIMITS.cue)).max(EXERCISE_LIMITS.cues),
+    videoUrl: z
+      .string()
+      .trim()
+      .max(EXERCISE_LIMITS.videoUrl)
+      .refine((url) => url === "" || parseExerciseVideo(url) !== null, {
+        error: "Use a YouTube or Vimeo link, or an https link to an MP4 or WebM file.",
+      })
+      .nullable(),
+  })
+  .openapi("ExerciseInput");
+
+/** Drops blank cues, stores an empty link as none, and lists each muscle once, primary first. */
+export function normalizeExerciseInput(input: z.infer<typeof ExerciseInputSchema>): ExerciseInput {
+  const primaryMuscles = [...new Set(input.primaryMuscles)];
+  const secondaryMuscles = [...new Set(input.secondaryMuscles)].filter(
+    (m) => !primaryMuscles.includes(m),
+  );
+  return {
+    name: input.name,
+    primaryMuscles,
+    secondaryMuscles,
+    equipment: input.equipment,
+    defaultCues: input.defaultCues.filter(Boolean),
+    videoUrl: input.videoUrl || null,
+  };
+}
+
+const ExerciseIdParamSchema = z.object({ id: z.uuid() });
 
 const errorResponse = {
   description: "Not signed in, or the token is invalid or expired",
@@ -39,11 +91,74 @@ export const listExercisesRoute = createRoute({
       description: "Available exercises",
       content: {
         "application/json": {
-          schema: z.object({ exercises: z.array(ExerciseSummarySchema) }),
+          schema: z.object({ exercises: z.array(ExerciseListItemSchema) }),
         },
       },
     },
     401: errorResponse,
     422: { ...errorResponse, description: "The query is not valid" },
+  },
+});
+
+const jsonBody = {
+  required: true,
+  content: { "application/json": { schema: ExerciseInputSchema } },
+} as const;
+
+export const createExerciseRoute = createRoute({
+  method: "post",
+  path: "/exercises",
+  tags: ["Exercises"],
+  summary: "Create a custom exercise",
+  description: "The exercise belongs to the signed-in coach and only they see it in the library.",
+  security: [{ bearerAuth: [] }],
+  request: { body: jsonBody },
+  responses: {
+    201: {
+      description: "The new exercise",
+      content: { "application/json": { schema: ExerciseListItemSchema } },
+    },
+    401: errorResponse,
+    403: { ...errorResponse, description: "Coach capability required" },
+    422: { ...errorResponse, description: "The exercise is not valid" },
+  },
+});
+
+export const updateExerciseRoute = createRoute({
+  method: "put",
+  path: "/exercises/{id}",
+  tags: ["Exercises"],
+  summary: "Edit a custom exercise",
+  description: "Only the coach's own exercises can change. Library exercises are read-only.",
+  security: [{ bearerAuth: [] }],
+  request: { params: ExerciseIdParamSchema, body: jsonBody },
+  responses: {
+    200: {
+      description: "The saved exercise",
+      content: { "application/json": { schema: ExerciseListItemSchema } },
+    },
+    401: errorResponse,
+    403: { ...errorResponse, description: "Coach capability required" },
+    404: { ...errorResponse, description: "Not one of the coach's own exercises" },
+    422: { ...errorResponse, description: "The exercise is not valid" },
+  },
+});
+
+export const deleteExerciseRoute = createRoute({
+  method: "delete",
+  path: "/exercises/{id}",
+  tags: ["Exercises"],
+  summary: "Delete a custom exercise",
+  description:
+    "Refused with 409 while any plan or logged set uses it, so history never changes (PRD §5).",
+  security: [{ bearerAuth: [] }],
+  request: { params: ExerciseIdParamSchema },
+  responses: {
+    204: { description: "Exercise deleted" },
+    401: errorResponse,
+    403: { ...errorResponse, description: "Coach capability required" },
+    404: { ...errorResponse, description: "Not one of the coach's own exercises" },
+    409: { ...errorResponse, description: "A plan or logged set uses the exercise" },
+    422: { ...errorResponse, description: "Invalid exercise id" },
   },
 });

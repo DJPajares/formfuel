@@ -14,7 +14,9 @@ export type ApiErrorCode =
   | "has_coach"
   | "own_invite"
   // Assignments (PRD §8): a concurrent assignment for the same client won.
-  | "assignment_conflict";
+  | "assignment_conflict"
+  // Exercises (PRD §7.1): a plan or logged set still uses the custom exercise.
+  | "exercise_in_use";
 
 export interface ApiErrorBody {
   error: { code: ApiErrorCode; message: string };

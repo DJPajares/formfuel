@@ -1,7 +1,8 @@
 "use client";
 
+import { isEquipment, isMuscle } from "@formfuel/shared";
 import { Search } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -18,20 +19,28 @@ interface ExercisePickerProps {
 /** Searchable exercise picker: a bottom sheet on phone, a centered dialog on tablet and desktop. */
 export function ExercisePicker({ open, onOpenChange, exercises, onSelect }: ExercisePickerProps) {
   const t = useTranslations("PlanBuilder");
+  const tMuscle = useTranslations("Muscles");
+  const tEquipment = useTranslations("Equipment");
+  const format = useFormatter();
+  const muscleLabel = (m: string) => (isMuscle(m) ? tMuscle(m) : m);
+  const equipmentLabel = (e: string) => (isEquipment(e) ? tEquipment(e) : e);
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return exercises;
+    // Search the labels the coach sees, not the stored ids.
+    const matches = (label: string) => label.toLowerCase().includes(q);
+    const muscleMatches = (m: string) => matches(isMuscle(m) ? tMuscle(m) : m);
     return exercises.filter(
       (ex) =>
-        ex.name.toLowerCase().includes(q) ||
-        ex.equipment.toLowerCase().includes(q) ||
-        ex.primaryMuscles.some((m) => m.toLowerCase().includes(q)) ||
-        ex.secondaryMuscles.some((m) => m.toLowerCase().includes(q)),
+        matches(ex.name) ||
+        matches(isEquipment(ex.equipment) ? tEquipment(ex.equipment) : ex.equipment) ||
+        ex.primaryMuscles.some(muscleMatches) ||
+        ex.secondaryMuscles.some(muscleMatches),
     );
-  }, [exercises, query]);
+  }, [exercises, query, tMuscle, tEquipment]);
 
   return (
     <Dialog
@@ -81,11 +90,18 @@ export function ExercisePicker({ open, onOpenChange, exercises, onSelect }: Exer
                 }}
                 className="h-auto min-h-14 w-full flex-col items-start justify-center gap-0.5 px-3 py-2 text-left text-base whitespace-normal"
               >
-                <span className="font-medium">{exercise.name}</span>
+                <span className="flex items-center gap-2 font-medium">
+                  {exercise.name}
+                  {exercise.isCustom && (
+                    <span className="bg-primary/15 rounded-full px-2 py-0.5 text-xs font-medium">
+                      {t("pickerYours")}
+                    </span>
+                  )}
+                </span>
                 <span className="text-muted-foreground text-sm font-normal">
                   {t("exerciseMeta", {
-                    muscles: exercise.primaryMuscles.join(", "),
-                    equipment: exercise.equipment,
+                    muscles: format.list(exercise.primaryMuscles.map(muscleLabel)),
+                    equipment: equipmentLabel(exercise.equipment),
                   })}
                 </span>
               </Button>
