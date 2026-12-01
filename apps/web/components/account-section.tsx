@@ -43,8 +43,7 @@ export function AccountSection() {
         {/* Signing out flips the account state, and the shell then sends the user to sign in. */}
         <SignOutButton onSignedOut={() => undefined} />
       </div>
-      {/* Keyed by the saved name, so the field starts from it again after any save. */}
-      <DisplayNameForm key={me.displayName} initial={me.displayName} />
+      <DisplayNameForm initial={me.displayName} />
     </section>
   );
 }

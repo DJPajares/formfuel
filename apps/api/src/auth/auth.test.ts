@@ -192,6 +192,8 @@ describe("PATCH /me", () => {
     ["removing coach capability", { isCoach: false }],
     ["a blank name", { displayName: "   " }],
     ["a name over 80 characters", { displayName: "x".repeat(81) }],
+    ["a name with a line break", { displayName: "Ana\nReyes" }],
+    ["a name with a zero-width space", { displayName: "Ana\u200b" }],
     ["a field outside the allowed set", { locale: "fil" }],
     ["changing the id", { id: CLIENT_2 }],
   ])("rejects %s", async (_label, body) => {

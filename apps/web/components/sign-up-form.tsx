@@ -15,7 +15,8 @@ import { focusOnMount, isConnectionError, isRateLimited, isWeakPassword } from "
 import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
 
-type Status = "idle" | "creating" | "weakPassword" | "failed" | "rateLimited" | "offline";
+type Status =
+  "idle" | "creating" | "noName" | "weakPassword" | "failed" | "rateLimited" | "offline";
 
 /** Email and password sign-up followed by emailed one-time code confirmation. */
 export function SignUpForm() {
@@ -23,6 +24,7 @@ export function SignUpForm() {
   const tAuth = useTranslations("Auth");
   const tSignIn = useTranslations("SignIn");
   const tAccount = useTranslations("Account");
+  const tName = useTranslations("DisplayName");
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -80,6 +82,8 @@ export function SignUpForm() {
   async function signUp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = email.trim();
+    // `required` lets a name of only spaces through, and the API would then have no name.
+    if (!name.trim()) return setStatus("noName");
     setStatus("creating");
     try {
       const { data, error } = await getSupabase().auth.signUp({
@@ -110,9 +114,11 @@ export function SignUpForm() {
   const error =
     status === "failed"
       ? t("failed")
-      : status === "weakPassword" || status === "rateLimited" || status === "offline"
-        ? tAuth(status)
-        : null;
+      : status === "noName"
+        ? t("noName")
+        : status === "weakPassword" || status === "rateLimited" || status === "offline"
+          ? tAuth(status)
+          : null;
   const passwordInvalid = status === "weakPassword";
   const busy = status === "creating";
 
@@ -122,7 +128,7 @@ export function SignUpForm() {
       {error && <ErrorNotice id="sign-up-error">{error}</ErrorNotice>}
       <form className="flex flex-col gap-4" onSubmit={signUp}>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="name">{t("nameLabel")}</Label>
+          <Label htmlFor="name">{tName("label")}</Label>
           <Input
             id="name"
             name="name"
@@ -130,14 +136,18 @@ export function SignUpForm() {
             required
             maxLength={PROFILE_LIMITS.displayNameMax}
             disabled={busy}
-            aria-describedby="sign-up-name-hint"
+            aria-invalid={status === "noName" || undefined}
+            aria-describedby={status === "noName" ? "sign-up-error" : "sign-up-name-hint"}
             placeholder={t("namePlaceholder")}
             className="h-11 text-base md:text-base"
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              if (status === "noName") setStatus("idle");
+            }}
           />
           <p id="sign-up-name-hint" className="text-muted-foreground text-base md:text-sm">
-            {t("nameHint")}
+            {tName("hint")}
           </p>
         </div>
         <div className="flex flex-col gap-1.5">

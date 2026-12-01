@@ -17,7 +17,14 @@ export const MeUpdateSchema = z
   .object({
     // The one name shown to the user's coach and clients. Required once set: it can change, not
     // go blank.
-    displayName: z.string().trim().min(1).max(PROFILE_LIMITS.displayNameMax).optional(),
+    // No control or invisible format characters (newlines, zero-width spaces) in coach lists.
+    displayName: z
+      .string()
+      .trim()
+      .min(1)
+      .max(PROFILE_LIMITS.displayNameMax)
+      .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+      .optional(),
     unitPreference: z.enum(["kg", "lb"]).optional(),
     // First-run "I'm a coach". Coach capability is only ever added here, never removed.
     isCoach: z.literal(true).optional(),

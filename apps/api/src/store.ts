@@ -953,11 +953,25 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         orderBy: { client: { displayName: "asc" } },
         select: {
           client: {
-            select: { id: true, displayName: true, unitPreference: true },
+            select: {
+              id: true,
+              displayName: true,
+              unitPreference: true,
+              invitesAccepted: {
+                where: { coachId },
+                orderBy: { acceptedAt: "desc" },
+                take: 1,
+                select: { clientName: true },
+              },
+            },
           },
         },
       });
-      return links.map((link) => link.client);
+      // Same name as the coach's client list: the client's own, else the coach's invite label.
+      return links.map(({ client: { invitesAccepted, ...client } }) => ({
+        ...client,
+        displayName: client.displayName || invitesAccepted[0]?.clientName || "",
+      }));
     },
 
     async getNutritionTargets(clientId, localDate) {

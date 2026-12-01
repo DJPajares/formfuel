@@ -77,14 +77,14 @@ function ViewSwitch({ to, className }: { to: View; className?: string }) {
   );
 }
 
+/** Pages whose account section edits the name, so the name prompt stays off them. */
+const ACCOUNT_PAGES = ["/profile", "/coach/settings"];
+
 /**
  * The signed-in frame for one view: a bottom bar on phone, a rail on tablet and a sidebar on
  * desktop (PRD §4.3). One set of elements is restyled per breakpoint, so resizing or rotating
  * never remounts the page or loses its state.
  */
-/** Pages whose account section edits the name, so the name prompt stays off them. */
-const ACCOUNT_PAGES = ["/profile", "/coach/settings"];
-
 export function AppShell({ view, children }: { view: View; children: ReactNode }) {
   const t = useTranslations("Nav");
   const tApp = useTranslations("App");
