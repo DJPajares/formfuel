@@ -16,6 +16,7 @@ import { isSolo, useMe } from "@/components/me-provider";
 import { NutritionTargetForm } from "@/components/nutrition-target-form";
 import { PainFlagsReview } from "@/components/pain-flags-review";
 import { ErrorState, LoadingState } from "@/components/states";
+import { WeeklyDigest } from "@/components/weekly-digest";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -280,6 +281,7 @@ function SelfDetail({
         <DetailHeader title={t("you")} backHref={CLIENTS_PATH} backLabel={t("back")} />
         <p className="text-muted-foreground text-base md:text-sm">{t("youDetail")}</p>
       </div>
+      {unit && <WeeklyDigest clientId={clientId} unit={unit} />}
       <ClientPlanAssignment clientId={clientId} self onAssigned={onAssigned} />
       {unit ? (
         <ClientSessions clientId={clientId} name={t("you")} unit={unit} self />
@@ -342,6 +344,8 @@ function ClientDetail({
           void onAssigned();
         }}
       />
+
+      {unit ? <WeeklyDigest clientId={clientId} unit={unit} /> : <LoadingState rows={1} />}
 
       <ClientPlanAssignment clientId={clientId} onAssigned={onAssigned} />
 

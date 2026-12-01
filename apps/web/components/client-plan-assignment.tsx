@@ -120,7 +120,7 @@ export function ClientPlanAssignment({
     try {
       const res = await api.clients[":clientId"].assignment.$put({
         param: { clientId },
-        json: { planId: selected },
+        json: { planId: selected, localDate: toLocalDateString() },
       });
       if (res.status === 409) {
         // Someone else changed the plan meanwhile: show what is assigned now.

@@ -812,5 +812,33 @@
     "anExercise": "An exercise",
     "loadFailedTitle": "Couldn't load pain flags",
     "loadFailedBody": "Check your connection and try again."
+  },
+  "Digest": {
+    "heading": "Weekly digest",
+    "thisWeek": "This week, {range}",
+    "previousWeek": "Previous week",
+    "nextWeek": "Next week",
+    "loadFailedTitle": "Couldn't load the week",
+    "loadFailedBody": "Check your connection and try again.",
+    "workouts": "Workouts",
+    "ofTarget": "{done} of {target}",
+    "noTarget": "No weekly target",
+    "prs": "PRs",
+    "painFlags": "Pain flags",
+    "openFlags": "{count} not acknowledged",
+    "foodDays": "Food logged",
+    "ofDays": "{days} of 7 days",
+    "readiness": "Readiness before training, average",
+    "noReadiness": "No readiness checks this week.",
+    "days": "By day",
+    "energyShort": "Energy {value}",
+    "sorenessShort": "Soreness {value}",
+    "painCount": "{count, plural, one {# pain flag} other {# pain flags}}",
+    "prLine": "{day}: {line}",
+    "workoutLine": "{day} · {title}",
+    "workoutLineOpen": "{day} · {title} · not finished",
+    "energyAvg": "Energy {value} of 5",
+    "sorenessAvg": "Soreness {value} of 5",
+    "withLastWeek": "{now} · last week {last}"
   }
 }

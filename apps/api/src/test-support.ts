@@ -10,7 +10,9 @@ import {
   resolveNutritionDay,
   roundGrams,
   swapSuggestions,
+  targetForWeek,
   uuidv7,
+  type WeeklyTargetChangeRecord,
   type WorkoutNoteRecord,
   type WorkoutSessionRecord,
 } from "@formfuel/shared";
@@ -62,6 +64,8 @@ export async function testKeys() {
 
   return { verifyToken, sign, privateKey };
 }
+
+const utcToday = (at: Date) => at.toISOString().slice(0, 10);
 
 export interface Link {
   coachId: string;
@@ -155,6 +159,14 @@ export function memoryStore(
       .toSorted((a, b) => a.id.localeCompare(b.id));
 
   const nameOf = (id: string) => exercises.get(id)?.name ?? "";
+  /** Weekly target history by client, as recordWeeklyTarget keeps it. */
+  const weeklyTargets = new Map<string, WeeklyTargetChangeRecord[]>();
+  const recordTarget = (clientId: string, weeklyTarget: number | null, effectiveFrom: string) => {
+    const changes = (weeklyTargets.get(clientId) ?? []).filter(
+      (change) => change.effectiveFrom !== effectiveFrom,
+    );
+    weeklyTargets.set(clientId, [...changes, { effectiveFrom, weeklyTarget }]);
+  };
   const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord =>
     rest;
   const toListExercise = (exercise: MemoryExercise): ExerciseListRecord => ({
@@ -269,6 +281,7 @@ export function memoryStore(
           plans.get(a.planId)?.ownerId === coachId
         ) {
           a.endedAt = now;
+          recordTarget(clientId, null, utcToday(now));
         }
       }
       return true;
@@ -343,7 +356,7 @@ export function memoryStore(
       plans.set(detail.id, { ownerId: coachId, detail });
       return structuredClone(detail);
     },
-    async savePlan(coachId, planId, input) {
+    async savePlan(coachId, planId, input, localDate) {
       const entry = plans.get(planId);
       if (!entry || entry.ownerId !== coachId) return { kind: "notFound" };
 
@@ -395,6 +408,13 @@ export function memoryStore(
           };
         }),
       };
+      if (entry.detail.weeklyTarget !== input.weeklyTarget) {
+        for (const a of assignments) {
+          if (a.planId === planId && a.endedAt === null) {
+            recordTarget(a.clientId, input.weeklyTarget, localDate);
+          }
+        }
+      }
       plans.set(planId, { ownerId: coachId, isTemplate: entry.isTemplate ?? false, detail });
       return { kind: "saved", plan: structuredClone(detail) };
     },
@@ -407,9 +427,14 @@ export function memoryStore(
       const entry = plans.get(planId);
       if (!entry || entry.ownerId !== coachId) return false;
       plans.delete(planId);
+      for (const a of assignments) {
+        if (a.planId === planId && a.endedAt === null) {
+          recordTarget(a.clientId, null, utcToday(new Date()));
+        }
+      }
       return true;
     },
-    async assignPlan(coachId, clientId, planId, now) {
+    async assignPlan(coachId, clientId, planId, now, localDate) {
       const source = plans.get(planId);
       if (!source || source.ownerId !== coachId) return { kind: "notFound" };
       const current = assignments.find((a) => a.clientId === clientId && a.endedAt === null);
@@ -431,6 +456,7 @@ export function memoryStore(
         endedAt: null,
       };
       assignments.push(created);
+      recordTarget(clientId, source.detail.weeklyTarget, localDate);
       return {
         kind: "assigned",
         assignment: { id: created.id, planId: assignedPlanId, planTitle, startedAt: now },
@@ -503,6 +529,49 @@ export function memoryStore(
             openPainFlags: openFlags(clientId).length,
           };
         });
+    },
+    async weeklyTargetFor(clientId, weekEnd) {
+      return targetForWeek(weeklyTargets.get(clientId) ?? [], weekEnd);
+    },
+    async listDigestSessions(clientId, from, to) {
+      return sessions
+        .filter(
+          (x) =>
+            x.clientId === clientId && x.id && x.record && x.localDate >= from && x.localDate <= to,
+        )
+        .toSorted(
+          (a, b) =>
+            (a.completedAt ? Date.parse(a.completedAt) : Infinity) -
+              (b.completedAt ? Date.parse(b.completedAt) : Infinity) || a.id!.localeCompare(b.id!),
+        )
+        .map((x) => ({
+          id: x.id!,
+          localDate: x.localDate,
+          title: x.record!.planDayTitle,
+          completedAt: x.completedAt ? new Date(x.completedAt) : null,
+          deleted: Boolean(x.deletedAt),
+          readinessEnergy: x.record!.readinessEnergy ?? null,
+          readinessSoreness: x.record!.readinessSoreness ?? null,
+          sets: [...loggedSets.values()]
+            .filter((set) => set.sessionId === x.id && !set.deletedAt)
+            .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
+            .map(({ exerciseId, setType, reps, loadKg }) => ({
+              exerciseId,
+              setType,
+              reps,
+              loadKg,
+              exerciseName: nameOf(exerciseId),
+            })),
+          painFlags: [...notes.values()]
+            .filter(
+              (n) =>
+                n.subjectId === x.id &&
+                n.authorId === clientId &&
+                n.noteKind === "pain" &&
+                !n.deletedAt,
+            )
+            .map((n) => ({ acknowledged: n.acknowledgedAt !== null })),
+        }));
     },
     async listSessionHistory(clientId, before, limit) {
       return sessions

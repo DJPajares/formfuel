@@ -12,3 +12,4 @@ export * from "./video";
 export * from "./workout";
 export * from "./records";
 export * from "./notes";
+export * from "./digest";

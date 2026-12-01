@@ -262,6 +262,70 @@ export const listSessionHistoryRoute = createRoute({
   },
 });
 
+const ReadinessAveragesSchema = z.object({
+  energy: z.number().min(READINESS_MIN).max(READINESS_MAX).nullable(),
+  soreness: z.number().min(READINESS_MIN).max(READINESS_MAX).nullable(),
+  checks: z.int().min(0),
+});
+
+export const WeeklyDigestSchema = z
+  .object({
+    weekStart: z.iso.date(),
+    weekEnd: z.iso.date(),
+    /** Finished workouts this week, against the target the week had (PRD §18). */
+    completed: z.int().min(0),
+    target: z.int().min(1).nullable(),
+    workouts: z.array(
+      z.object({
+        id: z.uuid(),
+        localDate: z.iso.date(),
+        title: z.string().nullable(),
+        completed: z.boolean(),
+        readinessEnergy: z.int().nullable(),
+        readinessSoreness: z.int().nullable(),
+        prCount: z.int().min(0),
+        painFlags: z.int().min(0),
+      }),
+    ),
+    prs: z.array(
+      PersonalRecordSchema.extend({ exerciseName: z.string(), localDate: z.iso.date() }),
+    ),
+    /** Pain flags written on this week's workouts, and how many are not acknowledged yet. */
+    painFlags: z.object({ total: z.int().min(0), open: z.int().min(0) }),
+    readiness: ReadinessAveragesSchema,
+    previousReadiness: ReadinessAveragesSchema,
+    /** Days with at least one food entry. */
+    foodLogDays: z.int().min(0).max(7),
+  })
+  .openapi("WeeklyDigest");
+
+export const getWeeklyDigestRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/digest",
+  tags: ["Workout"],
+  summary: "One week of a client for their coach: sessions vs target, PRs, pain, readiness, food",
+  description:
+    "The client themselves or their active coach (PRD §18). A past week is stable: its target " +
+    "is the one it had, whatever the plan says now.",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({ clientId: z.uuid() }),
+    query: z.object({
+      /** Any date in the week, on the viewer's calendar. */
+      week: z.iso.date(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "The week's digest",
+      content: { "application/json": { schema: WeeklyDigestSchema } },
+    },
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Not the client or their active coach"),
+    422: errorResponse("The request is not valid"),
+  },
+});
+
 export const acknowledgePainFlagRoute = createRoute({
   method: "post",
   path: "/clients/{clientId}/notes/{noteId}/acknowledge",

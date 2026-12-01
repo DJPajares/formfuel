@@ -239,6 +239,21 @@ export interface ClientActivityRecord {
 }
 
 /** A finished session with its sets, for session history (PRD §13). */
+/** A workout in a digest week: deleted ones only count for their pain flags. */
+export interface DigestSessionRecord {
+  id: string;
+  localDate: string;
+  title: string | null;
+  completedAt: Date | null;
+  deleted: boolean;
+  readinessEnergy: number | null;
+  readinessSoreness: number | null;
+  /** Its sets that are not deleted, with the exercise's name. */
+  sets: (RecordSet & { exerciseName: string })[];
+  /** The client's pain flags on the workout and its exercises. */
+  painFlags: { acknowledged: boolean }[];
+}
+
 export interface SessionHistoryRecord {
   id: string;
   localDate: string;
@@ -350,7 +365,16 @@ export interface Store {
   /** Returns a plan or template owned by `coachId`, or null if missing or owned by someone else. */
   getPlan(coachId: string, planId: string): Promise<PlanDetailRecord | null>;
   createPlan(coachId: string, input: PlanCreateInput): Promise<PlanDetailRecord>;
-  savePlan(coachId: string, planId: string, input: PlanSaveInput): Promise<SavePlanResult>;
+  /**
+   * Saves the plan. When its weekly target changes, each client it is assigned to gets the new
+   * target from `localDate` (the coach's today) on, so past weeks keep theirs.
+   */
+  savePlan(
+    coachId: string,
+    planId: string,
+    input: PlanSaveInput,
+    localDate: string,
+  ): Promise<SavePlanResult>;
   deletePlan(coachId: string, planId: string): Promise<boolean>;
   /**
    * Copies a plan or template owned by `coachId` into a new, independent plan (`asTemplate`
@@ -364,13 +388,15 @@ export interface Store {
   /**
    * Makes `planId` (owned by `coachId`) the client's active assignment, ending the previous one.
    * A template is copied first, so the client gets their own plan (PRD §5). Assigning the plan
-   * that is already active returns that assignment unchanged.
+   * that is already active returns that assignment unchanged. The plan's weekly target applies to
+   * the client from `localDate` (the coach's today) on.
    */
   assignPlan(
     coachId: string,
     clientId: string,
     planId: string,
     now: Date,
+    localDate: string,
   ): Promise<AssignPlanResult>;
   /** The client's active assignment with its plan days, or null. */
   findActiveAssignment(clientId: string): Promise<ActiveAssignmentRecord | null>;
@@ -434,6 +460,13 @@ export interface Store {
    * finished or not (and from one they dropped), so a flag always reaches the coach.
    */
   listOpenPainFlags(clientId: string): Promise<PainFlagRecord[]>;
+  /** The weekly target the client's week ending `weekEnd` counts against (see targetForWeek). */
+  weeklyTargetFor(clientId: string, weekEnd: string): Promise<number | null>;
+  /**
+   * The client's workouts started from `from` to `to`, inclusive, deleted ones too (marked), in
+   * the order they were done.
+   */
+  listDigestSessions(clientId: string, from: string, to: string): Promise<DigestSessionRecord[]>;
   /** For each active client of `coachId`, their week from `from` to `to`, inclusive. */
   clientActivity(coachId: string, from: string, to: string): Promise<ClientActivityRecord[]>;
   /**
@@ -767,12 +800,17 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       return toPlanDetail(plan);
     },
 
-    async savePlan(coachId, planId, input) {
+    async savePlan(coachId, planId, input, localDate) {
       const db = getDb();
       return db.$transaction(async (tx) => {
         const existing = await tx.plan.findFirst({
           where: { id: planId, ownerId: coachId },
-          select: { id: true, days: { select: { id: true } } },
+          select: {
+            id: true,
+            weeklyTarget: true,
+            days: { select: { id: true } },
+            assignments: { where: { endedAt: null }, select: { clientId: true } },
+          },
         });
         if (!existing) return { kind: "notFound" as const };
 
@@ -806,6 +844,11 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             weeklyTarget: input.weeklyTarget,
           },
         });
+        if (existing.weeklyTarget !== input.weeklyTarget) {
+          for (const { clientId } of existing.assignments) {
+            await recordWeeklyTarget(tx, clientId, input.weeklyTarget, localDate);
+          }
+        }
 
         if (deletedDayIds.length > 0) {
           await tx.planDay.deleteMany({ where: { id: { in: deletedDayIds }, planId } });
@@ -872,10 +915,18 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     },
 
     async deletePlan(coachId, planId) {
-      const deleted = await getDb().plan.deleteMany({
-        where: { id: planId, ownerId: coachId },
+      return getDb().$transaction(async (tx) => {
+        const active = await tx.assignment.findMany({
+          where: { planId, endedAt: null, plan: { ownerId: coachId } },
+          select: { clientId: true },
+        });
+        const deleted = await tx.plan.deleteMany({ where: { id: planId, ownerId: coachId } });
+        if (deleted.count === 0) return false;
+        // Its clients have no plan now, so no target (the server's date: no request body here).
+        const today = new Date().toISOString().slice(0, 10);
+        for (const { clientId } of active) await recordWeeklyTarget(tx, clientId, null, today);
+        return true;
       });
-      return deleted.count > 0;
     },
 
     async copyPlan(coachId, planId, { asTemplate }) {
@@ -1102,10 +1153,14 @@ export function prismaRelationshipStore(
         if (ended.count === 0) return false;
         // The coach loses control of the client's plan too: end the assignment of a plan they
         // own, so later edits to it can't change the client's Next up. Sessions keep their links.
-        await tx.assignment.updateMany({
+        const plan = await tx.assignment.updateMany({
           where: { clientId, endedAt: null, plan: { ownerId: coachId } },
           data: { endedAt: now },
         });
+        // No plan, no target. The server's date: the coach can't see this client's digest anymore.
+        if (plan.count > 0) {
+          await recordWeeklyTarget(tx, clientId, null, now.toISOString().slice(0, 10));
+        }
         return true;
       });
     },
@@ -1182,6 +1237,21 @@ async function listSessionNotes(
   return bySession;
 }
 
+/** The client's weekly target from `localDate` on; a second change that day replaces the first. */
+async function recordWeeklyTarget(
+  tx: Prisma.TransactionClient,
+  clientId: string,
+  weeklyTarget: number | null,
+  localDate: string,
+) {
+  const effectiveFrom = toUtcDate(localDate);
+  await tx.weeklyTargetChange.upsert({
+    where: { clientId_effectiveFrom: { clientId, effectiveFrom } },
+    create: { clientId, weeklyTarget, effectiveFrom },
+    update: { weeklyTarget },
+  });
+}
+
 class AssignAborted extends Error {
   constructor() {
     super("notFound");
@@ -1197,11 +1267,13 @@ export function prismaAssignmentStore(
   | "latestCompletionsByDay"
   | "listSessionsBetween"
   | "clientActivity"
+  | "weeklyTargetFor"
+  | "listDigestSessions"
   | "listSessionHistory"
   | "listWorkingSetsBefore"
 > {
   return {
-    async assignPlan(coachId, clientId, planId, now) {
+    async assignPlan(coachId, clientId, planId, now, localDate) {
       try {
         return await getDb().$transaction(async (tx) => {
           const source = await tx.plan.findFirst({
@@ -1239,6 +1311,7 @@ export function prismaAssignmentStore(
             data: { planId: assignedPlanId, clientId, startedAt: now },
             select: { id: true, planId: true, startedAt: true },
           });
+          await recordWeeklyTarget(tx, clientId, source.weeklyTarget, localDate);
           return {
             kind: "assigned" as const,
             assignment: { ...created, planTitle: source.title },
@@ -1377,6 +1450,73 @@ export function prismaAssignmentStore(
           openPainFlags: openPainFlags.get(clientId) ?? 0,
         };
       });
+    },
+
+    async weeklyTargetFor(clientId, weekEnd) {
+      const row = await getDb().weeklyTargetChange.findFirst({
+        where: { clientId, effectiveFrom: { lte: toUtcDate(weekEnd) } },
+        orderBy: { effectiveFrom: "desc" },
+        select: { weeklyTarget: true },
+      });
+      return row?.weeklyTarget ?? null;
+    },
+
+    async listDigestSessions(clientId, from, to) {
+      const db = getDb();
+      const rows = await db.workoutSession.findMany({
+        where: { clientId, localDate: { gte: toUtcDate(from), lte: toUtcDate(to) } },
+        orderBy: [{ completedAt: { sort: "asc", nulls: "last" } }, { id: "asc" }],
+        select: {
+          id: true,
+          localDate: true,
+          planDayTitle: true,
+          completedAt: true,
+          deletedAt: true,
+          readinessEnergy: true,
+          readinessSoreness: true,
+          sets: {
+            where: { deletedAt: null },
+            orderBy: [{ exercisePosition: "asc" }, { position: "asc" }],
+            select: {
+              exerciseId: true,
+              setType: true,
+              reps: true,
+              loadKg: true,
+              exercise: { select: { name: true } },
+            },
+          },
+        },
+      });
+      const flags =
+        rows.length === 0
+          ? []
+          : await db.note.findMany({
+              where: {
+                authorId: clientId,
+                kind: "pain",
+                subject: { in: [...CLIENT_NOTE_SUBJECTS] },
+                subjectId: { in: rows.map((row) => row.id) },
+                deletedAt: null,
+              },
+              select: { subjectId: true, acknowledgedAt: true },
+            });
+      return rows.map((row) => ({
+        id: row.id,
+        localDate: fromUtcDate(row.localDate),
+        title: row.planDayTitle,
+        completedAt: row.completedAt,
+        deleted: row.deletedAt !== null,
+        readinessEnergy: row.readinessEnergy,
+        readinessSoreness: row.readinessSoreness,
+        sets: row.sets.map(({ exercise, ...set }) => ({
+          ...set,
+          loadKg: Number(set.loadKg),
+          exerciseName: exercise.name,
+        })),
+        painFlags: flags
+          .filter((flag) => flag.subjectId === row.id)
+          .map((flag) => ({ acknowledged: flag.acknowledgedAt !== null })),
+      }));
     },
 
     async listSessionHistory(clientId, before, limit) {

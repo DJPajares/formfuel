@@ -10,6 +10,7 @@ import {
   normalizeSupersetGroups,
   setSupersetLink,
   stepExercise,
+  toLocalDateString,
   uuidv7,
 } from "@formfuel/shared";
 import {
@@ -243,7 +244,8 @@ export function PlanBuilder({ planId }: { planId: string }) {
         try {
           const res = await api.plans[":id"].$put({
             param: { id: planId },
-            json: toSavePayload(snapshot),
+            // The coach's today: a changed weekly target counts from this week (PRD §18).
+            json: { ...toSavePayload(snapshot), localDate: toLocalDateString() },
           });
           if (!res.ok) {
             if (seq === dirtySeq.current) setSaveState("error");
