@@ -258,6 +258,7 @@ export function CoachClients() {
   let hasAnyTarget = false;
   let hitCount = 0;
   let careCount = 0;
+  let totalCareNotes = 0;
 
   for (const c of clients) {
     const row = activity.get(c.clientId);
@@ -268,7 +269,10 @@ export function CoachClients() {
       hasAnyTarget = true;
       if (row.week.completed >= row.week.target) hitCount++;
     }
-    if (row.openPainFlags > 0) careCount++;
+    if (row.openPainFlags > 0) {
+      careCount++;
+      totalCareNotes += row.openPainFlags;
+    }
   }
 
   const visibleClients = clients.filter((c) => {
@@ -299,7 +303,7 @@ export function CoachClients() {
         )}
       >
         <div className="flex min-w-0 flex-1 items-center gap-4">
-          {clients.length > 0 && (
+          {clients.length > 0 && activity.size > 0 && (
             <ProgressRing
               done={totalDone}
               target={hasAnyTarget ? totalTarget : null}
@@ -317,12 +321,12 @@ export function CoachClients() {
               {t("rosterEyebrow")}
             </span>
             <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
-            {load.kind === "ready" && clients.length > 0 && (
+            {load.kind === "ready" && clients.length > 0 && activity.size > 0 && (
               <p className="text-muted-foreground text-base md:text-sm">
                 {t("rosterSummary", {
                   clients: clients.length,
                   hit: hitCount,
-                  care: careCount,
+                  care: totalCareNotes,
                 })}
               </p>
             )}
@@ -375,6 +379,7 @@ export function CoachClients() {
           {selfId && (
             <Link
               href={`${CLIENTS_PATH}?client=${selfId}`}
+              onClick={() => setEnded(false)}
               className="bg-surface hover:bg-surface-raised focus-visible:ring-ring inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium outline-none focus-visible:ring-2 lg:h-10"
             >
               <span className="bg-set-working size-2 rounded-full" aria-hidden="true" />
@@ -452,6 +457,7 @@ export function CoachClients() {
                 <li key={client.clientId}>
                   <Link
                     href={`${CLIENTS_PATH}?client=${client.clientId}`}
+                    onClick={() => setEnded(false)}
                     className="bg-surface digest-tile focus-visible:ring-ring flex h-full flex-col justify-between gap-4 rounded-2xl border p-5 outline-none focus-visible:ring-2"
                   >
                     {/* Top: Avatar, Name, Mini Ring */}
@@ -503,6 +509,7 @@ export function CoachClients() {
                             {t("statusTargetHit")}
                           </span>
                         ) : (
+                          row &&
                           openFlags === 0 && (
                             <span className="bg-primary/15 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-medium">
                               {t("statusInProgress")}

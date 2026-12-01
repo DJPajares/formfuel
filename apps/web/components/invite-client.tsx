@@ -93,7 +93,7 @@ export function InviteClient({ className }: { className?: string }) {
       <Sheet
         open={step.kind !== "closed"}
         onOpenChange={(open) => {
-          if (!open) close();
+          if (!open && !(step.kind === "form" && step.status === "creating")) close();
         }}
       >
         <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
