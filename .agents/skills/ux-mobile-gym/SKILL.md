@@ -23,6 +23,8 @@ Tokens and visual rules: `docs/brand/README.md`. Requirements: PRD §4, §8, §9
 - Respect `prefers-reduced-motion`. Rest timer completion uses vibration where available plus a visible state.
 - Video never autoplays or prefetches; images first.
 - Coach workspace is fully keyboard operable with visible focus; drag-and-drop has a button alternative.
+- Visual tone is modern, premium, warm, and enjoyable — never transactional or enterprise-like.
+- Coach summaries and digests must be calm and low-stress: show a focused root overview at a glance and separate detailed breakdowns into dedicated sub-pages instead of stacking dense lists on one screen.
 
 ## Defaults (should)
 
@@ -40,6 +42,7 @@ Tokens and visual rules: `docs/brand/README.md`. Requirements: PRD §4, §8, §9
 - Breakpoints keyed on user agent or device type instead of width.
 - Spinners or toasts after each set; modals interrupting rest.
 - Tables on mobile client screens; walls of exercise text.
+- Enterprise/transactional coach layouts: flat KPI grids stacked above raw audit logs, dense `divide-y` lists, or alarmist red banners on overview screens.
 - Hard-coded strings, raw `<div onClick>` instead of buttons.
 
 ## Checklist
