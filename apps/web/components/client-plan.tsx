@@ -1,23 +1,19 @@
 "use client";
 
 import { toLocalDateString } from "@formfuel/shared";
-import { Clock, Dumbbell, ListChecks, Play } from "lucide-react";
-import Link from "next/link";
-import { useTranslations } from "next-intl";
 import { useLiveQuery } from "dexie-react-hooks";
+import { Dumbbell, ListChecks } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { useMe } from "@/components/me-provider";
-import { MuscleDiagram, MuscleTags } from "@/components/muscle-indicator";
 import { SoloSetupLink, useIsSolo } from "@/components/solo-setup-link";
 import { ErrorState, LoadingState } from "@/components/states";
-import { buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { db } from "@/lib/offline/db";
 import { activeSession } from "@/lib/offline/workout";
 import { OVERVIEW_CACHE_PREFIX } from "@/lib/sign-out";
 import { saveWorkoutDays } from "@/lib/workout-day";
-import { cn } from "@/lib/utils";
 
 interface DaySummary {
   dayId: string;
@@ -161,101 +157,6 @@ export function useOpenWorkout() {
   );
 }
 
-/** "Workout in progress", with Resume. */
-function ResumeWorkout() {
-  const t = useTranslations("Live");
-  const open = useOpenWorkout();
-  if (!open?.planDayId) return null;
-  return (
-    <section className="bg-surface border-primary flex flex-col gap-3 rounded-xl border p-4 md:max-w-2xl md:flex-row md:items-center md:justify-between">
-      <p className="font-medium">
-        {t("inProgress", { title: open.planDayTitle ?? t("untitled") })}
-      </p>
-      <Link
-        href={startHref(open.planDayId)}
-        className={buttonVariants({ className: "h-12 w-full gap-2 md:h-11 md:w-auto md:px-6" })}
-      >
-        <Play className="size-5" aria-hidden="true" />
-        {t("resume")}
-      </Link>
-    </section>
-  );
-}
-
-/** Day title, muscle tags, estimated duration and description: the same header everywhere. */
-function DayHeader({
-  day,
-  eyebrow,
-  titleId,
-  size,
-}: {
-  day: DaySummary;
-  eyebrow: string;
-  titleId: string;
-  size: "lg" | "md";
-}) {
-  const t = useTranslations("PlanDay");
-  const Heading = size === "lg" ? "h2" : "h3";
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <p className="text-muted-foreground text-base font-medium md:text-sm">{eyebrow}</p>
-          <Heading
-            id={titleId}
-            className={cn(
-              "font-semibold tracking-tight",
-              size === "lg" ? "text-2xl md:text-3xl" : "text-lg",
-            )}
-          >
-            {day.title}
-          </Heading>
-        </div>
-        <MuscleDiagram tags={day.muscleTags} className={size === "lg" ? "w-28 md:w-36" : "w-24"} />
-      </div>
-      <MuscleTags tags={day.muscleTags} />
-      <p className="text-muted-foreground flex items-center gap-1.5 text-base tabular-nums md:text-sm">
-        <Clock className="size-4" aria-hidden="true" />
-        {t("minutes", { minutes: day.estimatedMinutes })}
-      </p>
-      {day.description && (
-        <p className="text-muted-foreground max-w-prose text-base md:text-sm">{day.description}</p>
-      )}
-    </div>
-  );
-}
-
-/** "2 of 4 sessions this week", with a segment per session when the plan sets a target. */
-function WeekProgress({ week }: { week: Overview["week"] }) {
-  const t = useTranslations("PlanDay");
-  const { completed, target } = week;
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-base font-medium tabular-nums md:text-sm">
-        {target === null ? t("weekNoTarget", { completed }) : t("week", { completed, target })}
-      </p>
-      {target !== null && (
-        // The sentence above carries the count; the segments only repeat it visually.
-        <div className="flex gap-1" aria-hidden="true">
-          {Array.from({ length: target }, (_, i) => (
-            <span
-              key={i}
-              className={cn(
-                "h-2 flex-1 rounded-full",
-                i >= completed
-                  ? "bg-muted-foreground/25"
-                  : completed >= target
-                    ? "bg-success"
-                    : "bg-primary",
-              )}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** Loading, failed and empty states shared by Today and Plan. Returns null when there is a plan. */
 export function OverviewStates({
   load,
@@ -297,62 +198,4 @@ export function OverviewStates({
     );
   }
   return null;
-}
-
-/** Client Plan: every day as a card with the same header; any day can be started. */
-export function PlanDays() {
-  const t = useTranslations("PlanPage");
-  const tDay = useTranslations("PlanDay");
-  const [load, retry] = useOverview();
-  const states = <OverviewStates load={load} retry={retry} namespace="PlanPage" />;
-  if (load.kind !== "ready" || !load.assignment || load.assignment.days.length === 0) {
-    return states;
-  }
-
-  const { days, dayCount, nextUp, week, planTitle } = load.assignment;
-  return (
-    <>
-      <ResumeWorkout />
-      <div className="flex flex-col gap-3 md:max-w-md">
-        <h2 className="text-lg font-semibold">{planTitle}</h2>
-        <WeekProgress week={week} />
-        <p className="text-muted-foreground text-base md:text-sm">{t("anyDay")}</p>
-      </div>
-      <ol className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {days.map((day) => {
-          const isNext = day.dayId === nextUp?.dayId;
-          const titleId = `day-${day.dayId}`;
-          const at = { position: day.position + 1, count: dayCount };
-          return (
-            <li
-              key={day.dayId}
-              aria-labelledby={titleId}
-              className={cn(
-                "bg-surface flex flex-col justify-between gap-4 rounded-xl border p-4",
-                isNext && "border-primary",
-              )}
-            >
-              <DayHeader
-                day={day}
-                titleId={titleId}
-                size="md"
-                eyebrow={isNext ? tDay("nextUpDay", at) : t("dayOf", at)}
-              />
-              <Link
-                href={startHref(day.dayId)}
-                aria-label={t("startDay", { title: day.title })}
-                className={buttonVariants({
-                  variant: isNext ? "default" : "outline",
-                  className: "h-11 w-full gap-2 md:w-auto md:self-start md:px-4",
-                })}
-              >
-                <Play className="size-4" aria-hidden="true" />
-                {t("start")}
-              </Link>
-            </li>
-          );
-        })}
-      </ol>
-    </>
-  );
 }
