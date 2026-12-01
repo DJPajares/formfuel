@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  createSetBatch,
   type LoadUnit,
   normalizeRepRange,
   SET_LIMITS,
@@ -9,9 +8,8 @@ import {
   type SetType,
   toDisplayLoad,
   toStoredKg,
-  uuidv7,
 } from "@formfuel/shared";
-import { Plus, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -32,9 +30,6 @@ const SET_TYPE_STYLES: Record<SetType, string> = {
   drop: "text-set-drop border-set-drop/40 bg-set-drop/10 dark:bg-set-drop/10",
 };
 
-const MAX_SETS = 50;
-const BATCH_COUNTS = [1, 2, 3, 4, 5, 6] as const;
-
 /** Set type options with translated labels, for the Select `items` prop. */
 function useSetTypeItems(): { value: SetType; label: string }[] {
   const t = useTranslations("PlanBuilder");
@@ -49,8 +44,11 @@ interface SetRowProps {
   onRemove: () => void;
 }
 
-/** Single set row with local string inputs while editing so mid-keystroke values never snap. */
-function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
+/**
+ * One set's full prescription (type, reps, load, RIR), shown for the set the coach picked. Local
+ * string inputs while editing, so mid-keystroke values never snap.
+ */
+export function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
   const t = useTranslations("PlanBuilder");
   const setTypeItems = useSetTypeItems();
   const formattedLoad =
@@ -256,127 +254,6 @@ function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
           onClick={onRemove}
         >
           <Trash2 className="size-4" aria-hidden="true" />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-interface SetEditorProps {
-  sets: PlanSetDraft[];
-  unit: LoadUnit;
-  onChange: (nextSets: PlanSetDraft[]) => void;
-}
-
-/** Editable set list with set type badges, rep ranges, optional load/RIR, and "Add N sets". */
-export function SetEditor({ sets, unit, onChange }: SetEditorProps) {
-  const t = useTranslations("PlanBuilder");
-  const [batchCount, setBatchCount] = useState<number>(3);
-  const [batchType, setBatchType] = useState<SetType>("working");
-  const setTypeItems = useSetTypeItems();
-  const batchCountItems = BATCH_COUNTS.map((count) => ({
-    value: count as number,
-    label: t("addSetsCount", { count }),
-  }));
-
-  function updateSet(id: string, patch: Partial<PlanSetDraft>) {
-    onChange(sets.map((set) => (set.id === id ? { ...set, ...patch } : set)));
-  }
-
-  function removeSet(id: string) {
-    onChange(sets.filter((set) => set.id !== id));
-  }
-
-  function addBatch() {
-    const remaining = Math.max(0, MAX_SETS - sets.length);
-    if (remaining === 0) return;
-    const last = sets.at(-1);
-    const template = {
-      setType: batchType,
-      repMin: last?.repMin ?? 8,
-      repMax: last?.repMax ?? 12,
-      targetLoadKg: last?.targetLoadKg ?? null,
-      targetRir: last?.targetRir ?? null,
-    };
-    onChange([...sets, ...createSetBatch(template, Math.min(batchCount, remaining), uuidv7)]);
-  }
-
-  return (
-    <div className="@container flex flex-col gap-3">
-      {sets.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("noSets")}</p>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <div className="text-muted-foreground hidden grid-cols-[2rem_7.5rem_1fr_5.5rem_4.5rem_2.75rem] items-center gap-2 px-1 text-sm font-medium @[34rem]:grid">
-            <span>{t("setColNumber")}</span>
-            <span>{t("setColType")}</span>
-            <span>{t("setColReps")}</span>
-            <span>{t("setColLoad", { unit })}</span>
-            <span>{t("setColRir")}</span>
-            <span className="sr-only">{t("setColActions")}</span>
-          </div>
-
-          {sets.map((set, index) => (
-            <SetRow
-              key={set.id}
-              set={set}
-              index={index}
-              unit={unit}
-              onUpdate={(patch) => updateSet(set.id, patch)}
-              onRemove={() => removeSet(set.id)}
-            />
-          ))}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <Select
-          items={batchCountItems}
-          value={batchCount}
-          onValueChange={(count) => {
-            if (count) setBatchCount(count);
-          }}
-        >
-          <SelectTrigger aria-label={t("addSetsCountLabel")} className="rounded-md">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {batchCountItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select
-          items={setTypeItems}
-          value={batchType}
-          onValueChange={(type) => {
-            if (type) setBatchType(type);
-          }}
-        >
-          <SelectTrigger aria-label={t("addSetsTypeLabel")} className="rounded-md">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {setTypeItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11 gap-1.5 lg:h-9"
-          disabled={sets.length >= MAX_SETS}
-          onClick={addBatch}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          {t("addSetsButton", { count: batchCount })}
         </Button>
       </div>
     </div>

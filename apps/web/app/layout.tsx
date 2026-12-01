@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { MeProvider } from "@/components/me-provider";
 import { MotionProvider } from "@/components/motion-provider";
 import { PwaProvider } from "@/components/pwa-provider";
+import { Toaster } from "@/components/ui/sonner";
 import { locale } from "@/i18n/request";
 import "./globals.css";
 
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <MotionProvider>
             <PwaProvider>
               <MeProvider>{children}</MeProvider>
+              <Toaster position="top-center" />
             </PwaProvider>
           </MotionProvider>
         </NextIntlClientProvider>
