@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Dumbbell,
   MessageSquarePlus,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -329,13 +330,17 @@ function Session({
   );
   // Notes and pain flags per exercise, for the count on the Note button.
   const noteCounts = useLiveQuery(async () => {
-    const counts = new Map<number, number>();
+    const counts = new Map<number, { count: number; pain: boolean }>();
     if (!sessionId) return counts;
     for (const row of await db.notes.where({ subjectId: sessionId }).toArray()) {
       if (row.clientId !== clientId || row.deletedAt !== null || row.subjectPosition === null) {
         continue;
       }
-      counts.set(row.subjectPosition, (counts.get(row.subjectPosition) ?? 0) + 1);
+      const prev = counts.get(row.subjectPosition) ?? { count: 0, pain: false };
+      counts.set(row.subjectPosition, {
+        count: prev.count + 1,
+        pain: prev.pain || row.noteKind === "pain",
+      });
     }
     return counts;
   }, [clientId, sessionId]);
@@ -417,7 +422,7 @@ function Session({
     !session.pulseSkipped &&
     doneSets === 0 &&
     ((session.readinessEnergy ?? null) === null || (session.readinessSoreness ?? null) === null);
-  const exerciseNotes = noteCounts?.get(plannedExercise.position) ?? 0;
+  const exerciseNotes = noteCounts?.get(plannedExercise.position) ?? { count: 0, pain: false };
 
   const valuesFor = (planned: (typeof exercise.sets)[number]): SetValues => {
     const row = doneRow(exercise.position, planned.position);
@@ -649,11 +654,19 @@ function Session({
                 type="button"
                 variant="outline"
                 className="h-12 gap-2 md:px-4"
-                aria-label={t("noteButtonLabel", { name: exercise.name, count: exerciseNotes })}
+                aria-label={t("noteButtonLabel", {
+                  name: exercise.name,
+                  count: exerciseNotes.count,
+                })}
                 onClick={() => setNoteOpen(true)}
               >
-                <MessageSquarePlus className="size-5" aria-hidden="true" />
-                {t("noteButton", { count: exerciseNotes })}
+                {/* A pain flag on this exercise shows on the button too. */}
+                {exerciseNotes.pain ? (
+                  <TriangleAlert className="text-danger size-5" aria-hidden="true" />
+                ) : (
+                  <MessageSquarePlus className="size-5" aria-hidden="true" />
+                )}
+                {t("noteButton", { count: exerciseNotes.count })}
               </Button>
             </div>
           </div>

@@ -4,6 +4,7 @@ import { swaggerUI } from "@hono/swagger-ui";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
+import { routePath } from "hono/route";
 import packageJson from "../package.json" with { type: "json" };
 import {
   requireActiveCoachOf,
@@ -46,6 +47,7 @@ import { getMeRoute, updateMeRoute } from "./routes/me";
 import {
   acknowledgePainFlagRoute,
   getWorkoutDayRoute,
+  listPainFlagsRoute,
   listSessionHistoryRoute,
   SESSION_HISTORY_MAX,
 } from "./routes/workout";
@@ -135,7 +137,9 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
 
   app.use("*", requestId());
 
-  // Log ids, method, path, status and timing only. Never bodies, headers or tokens (data-privacy skill).
+  // Log the request id, method, route pattern, status and timing only. Never bodies, headers or
+  // tokens, and not the concrete path: ids in it would tie a client to a route such as pain-flag
+  // acknowledgement (data-privacy skill, PRD §20.3).
   app.use("*", async (c, next) => {
     const started = performance.now();
     await next();
@@ -144,7 +148,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       JSON.stringify({
         requestId: c.get("requestId"),
         method: c.req.method,
-        path: c.req.path,
+        route: routePath(c, -1),
         status: c.res.status,
         ms,
       }),
@@ -535,6 +539,15 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           nextBefore:
             rows.length > SESSION_HISTORY_MAX ? page.at(-1)!.completedAt.toISOString() : null,
         },
+        200,
+      );
+    })
+    .openapi(listPainFlagsRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      await requirePlanAuthority(store, c.get("user"), clientId);
+      const flags = await store.listOpenPainFlags(clientId);
+      return c.json(
+        { flags: flags.map((flag) => ({ ...flag, createdAt: flag.createdAt.toISOString() })) },
         200,
       );
     })

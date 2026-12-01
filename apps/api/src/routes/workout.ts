@@ -39,8 +39,9 @@ export const WorkoutSessionSchema = z
     startedAt: z.iso.datetime({ offset: true }),
     completedAt: z.iso.datetime({ offset: true }).nullable(),
     /** The readiness pulse (PRD §16). Sessions queued before it existed have none. */
-    readinessEnergy: readiness.nullable().default(null),
-    readinessSoreness: readiness.nullable().default(null),
+    // Left out by devices on a build from before the pulse: then the stored values stay.
+    readinessEnergy: readiness.nullable().optional(),
+    readinessSoreness: readiness.nullable().optional(),
   })
   .openapi("WorkoutSession");
 
@@ -77,6 +78,8 @@ export const WorkoutNoteSchema = z
     subjectId: z.uuid(),
     /** The exercise's position in the day for `loggedExercise`; null for `session`. */
     subjectPosition: position.nullable(),
+    /** The exercise's name, or the workout's title, as the client saw it. */
+    subjectName: z.string().trim().max(120).nullable().default(null),
     /** A plain note or a pain flag. (`kind` names the record type in a sync batch.) */
     noteKind: z.enum(CLIENT_NOTE_KINDS),
     body: z.string().trim().min(1).max(NOTE_LIMITS.bodyMaxLength),
@@ -197,6 +200,8 @@ export const SessionHistorySchema = z
             id: z.uuid(),
             /** The exercise's position in the day, or null for a note on the whole session. */
             exercisePosition: z.int().nullable(),
+            /** The exercise's name (or the workout's title) when the note was written. */
+            subjectName: z.string().nullable(),
             kind: z.enum(CLIENT_NOTE_KINDS),
             body: z.string(),
             createdAt: z.iso.datetime(),
@@ -276,6 +281,39 @@ export const acknowledgePainFlagRoute = createRoute({
     401: errorResponse("Not signed in"),
     403: errorResponse("Not the client's active coach"),
     404: errorResponse("No such pain flag for this client"),
+    422: errorResponse("The request is not valid"),
+  },
+});
+
+export const PainFlagSchema = z
+  .object({
+    id: z.uuid(),
+    body: z.string(),
+    createdAt: z.iso.datetime(),
+    /** The exercise (or workout) it is about, as the client saw it; null if unknown. */
+    subjectName: z.string().nullable(),
+    /** The workout's local date and title. */
+    localDate: z.iso.date(),
+    sessionTitle: z.string().nullable(),
+  })
+  .openapi("PainFlag");
+
+export const listPainFlagsRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/pain-flags",
+  tags: ["Workout"],
+  summary: "The client's pain flags not acknowledged yet, oldest first",
+  description:
+    "The client's active coach, or the client in solo mode. Includes flags from workouts still in progress or never finished, so none is missed (PRD §15).",
+  security: [{ bearerAuth: [] }],
+  request: { params: z.object({ clientId: z.uuid() }) },
+  responses: {
+    200: {
+      description: "Open pain flags",
+      content: { "application/json": { schema: z.object({ flags: z.array(PainFlagSchema) }) } },
+    },
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Not the client's active coach"),
     422: errorResponse("The request is not valid"),
   },
 });

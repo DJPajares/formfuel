@@ -37,7 +37,12 @@ export function SwapSheet({
   const format = useFormatter();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className={SHEET_CLASS} closeLabel={t("swapClose")}>
+      <SheetContent
+        side="bottom"
+        className={SHEET_CLASS}
+        closeLabel={t("swapClose")}
+        closeClassName="size-12 lg:size-12"
+      >
         <SheetHeader>
           <SheetTitle>{t("swapTitle", { name: planned.name })}</SheetTitle>
           <SheetDescription>{t("swapDescription")}</SheetDescription>

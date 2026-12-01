@@ -33,6 +33,7 @@ interface SessionNote {
   exercisePosition: number | null;
   kind: "note" | "pain";
   body: string;
+  subjectName: string | null;
   createdAt: string;
   acknowledgedAt: string | null;
 }
@@ -91,14 +92,14 @@ export function ClientSessions({
   name,
   unit,
   self = false,
-  onAcknowledged,
+  acknowledged,
 }: {
   clientId: string;
   name: string;
   unit: LoadUnit;
   self?: boolean;
-  /** After a pain flag is acknowledged, so the client list's count follows. */
-  onAcknowledged?: () => void;
+  /** Pain flags acknowledged on this screen since the history loaded. */
+  acknowledged?: ReadonlySet<string>;
 }) {
   const t = useTranslations("ClientSessions");
   const [load, setLoad] = useState<Load>({ kind: "loading" });
@@ -155,12 +156,7 @@ export function ClientSessions({
         <ul className="flex flex-col gap-3">
           {load.sessions.map((session) => (
             <li key={session.id}>
-              <SessionCard
-                clientId={clientId}
-                session={session}
-                unit={unit}
-                onAcknowledged={onAcknowledged}
-              />
+              <SessionCard session={session} unit={unit} acknowledged={acknowledged} />
             </li>
           ))}
         </ul>
@@ -192,15 +188,13 @@ export function ClientSessions({
 }
 
 function SessionCard({
-  clientId,
   session,
   unit,
-  onAcknowledged,
+  acknowledged,
 }: {
-  clientId: string;
   session: Session;
   unit: LoadUnit;
-  onAcknowledged: (() => void) | undefined;
+  acknowledged: ReadonlySet<string> | undefined;
 }) {
   const t = useTranslations("ClientSessions");
   const format = useFormatter();
@@ -249,13 +243,12 @@ function SessionCard({
 
       {session.notes.length > 0 && (
         <SessionNotes
-          clientId={clientId}
           notes={session.notes}
+          acknowledged={acknowledged}
           exerciseName={(position) =>
             session.sets.find((set) => set.exercisePosition === position)?.exerciseName ??
             t("unknownExercise")
           }
-          onAcknowledged={onAcknowledged}
         />
       )}
 
@@ -399,102 +392,58 @@ function ExerciseSets({ sets, unit }: { sets: LoggedSet[]; unit: LoadUnit }) {
 }
 
 /**
- * The client's notes and pain flags on a workout (PRD §15). Pain flags stand out, with a word
- * and an icon as well as color, until the coach acknowledges them.
+ * The client's notes and pain flags on a workout (PRD §15). Each pain flag is marked with a word
+ * and an icon as well as color; open ones are acknowledged from the review list above.
  */
 function SessionNotes({
-  clientId,
-  notes: initial,
+  notes,
+  acknowledged,
   exerciseName,
-  onAcknowledged,
 }: {
-  clientId: string;
   notes: SessionNote[];
+  acknowledged: ReadonlySet<string> | undefined;
   exerciseName: (position: number) => string;
-  onAcknowledged: (() => void) | undefined;
 }) {
   const t = useTranslations("ClientSessions");
-  const [notes, setNotes] = useState(initial);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  async function acknowledge(noteId: string) {
-    setBusy(noteId);
-    setFailed(false);
-    try {
-      const res = await api.clients[":clientId"].notes[":noteId"].acknowledge.$post({
-        param: { clientId, noteId },
-      });
-      if (!res.ok) throw new Error("acknowledge_failed");
-      const { acknowledgedAt } = await res.json();
-      setNotes((prev) =>
-        prev.map((note) => (note.id === noteId ? { ...note, acknowledgedAt } : note)),
-      );
-      onAcknowledged?.();
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(null);
-    }
-  }
-
   return (
-    <div className="flex flex-col gap-2">
-      <ul aria-label={t("notes")} className="flex flex-col gap-2">
-        {notes.map((note) => {
-          const open = note.kind === "pain" && note.acknowledgedAt === null;
-          const about =
-            note.exercisePosition === null
-              ? t("noteWholeWorkout")
-              : exerciseName(note.exercisePosition);
-          return (
-            <li
-              key={note.id}
-              className={cn(
-                "flex flex-col gap-2 rounded-md border p-3 md:flex-row md:items-start",
-                open && "border-danger",
-              )}
-            >
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                  {note.kind === "pain" && (
-                    <span
-                      className={cn(
-                        "flex items-center gap-1 font-medium",
-                        open ? "text-danger" : "text-muted-foreground",
-                      )}
-                    >
-                      <TriangleAlert className="size-4" aria-hidden="true" />
-                      {t("painFlag")}
-                    </span>
+    <ul aria-label={t("notes")} className="flex flex-col gap-2">
+      {notes.map((note) => {
+        const pain = note.kind === "pain";
+        const open = pain && note.acknowledgedAt === null && !acknowledged?.has(note.id);
+        // The name kept with the note, else today's: a note from before names were kept.
+        const about =
+          note.exercisePosition === null
+            ? t("noteWholeWorkout")
+            : (note.subjectName ?? exerciseName(note.exercisePosition));
+        return (
+          <li
+            key={note.id}
+            className={cn("flex flex-col gap-1 rounded-md border p-3", open && "border-danger")}
+          >
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+              {pain && (
+                <span
+                  className={cn(
+                    "flex items-center gap-1 font-medium",
+                    open ? "text-danger" : "text-muted-foreground",
                   )}
-                  <span className="text-muted-foreground">{about}</span>
-                  {note.kind === "pain" && !open && (
-                    <span className="text-muted-foreground flex items-center gap-1">
-                      <Check className="size-4" aria-hidden="true" />
-                      {t("acknowledged")}
-                    </span>
-                  )}
-                </p>
-                <p className="text-base break-words whitespace-pre-line md:text-sm">{note.body}</p>
-              </div>
-              {open && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11 shrink-0 md:px-4"
-                  focusableWhenDisabled
-                  disabled={busy === note.id}
-                  onClick={() => void acknowledge(note.id)}
                 >
-                  {busy === note.id ? t("acknowledging") : t("acknowledge")}
-                </Button>
+                  <TriangleAlert className="size-4" aria-hidden="true" />
+                  {t("painFlag")}
+                </span>
               )}
-            </li>
-          );
-        })}
-      </ul>
-      {failed && <ErrorNotice>{t("acknowledgeFailed")}</ErrorNotice>}
-    </div>
+              <span className="text-muted-foreground">{about}</span>
+              {pain && !open && (
+                <span className="text-muted-foreground flex items-center gap-1">
+                  <Check className="size-4" aria-hidden="true" />
+                  {t("acknowledged")}
+                </span>
+              )}
+            </p>
+            <p className="text-base break-words whitespace-pre-line md:text-sm">{note.body}</p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

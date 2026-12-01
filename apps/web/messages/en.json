@@ -691,7 +691,7 @@
     "pulseSkip": "Skip",
     "noteButton": "{count, plural, =0 {Add note} one {Note (1)} other {Notes (#)}}",
     "noteButtonLabel": "{count, plural, =0 {Add a note on {name}} one {1 note on {name}} other {# notes on {name}}}",
-    "sessionNoteButton": "{count, plural, =0 {Add a note about this workout} one {1 note about this workout} other {# notes about this workout}}",
+    "sessionNoteButton": "{count, plural, =0 {Add a workout note} other {Workout notes (#)}}",
     "noteTitle": "Notes: {name}",
     "noteDescription": "Saved on this device right away. Your coach sees it once it syncs.",
     "noteClose": "Close",
@@ -703,7 +703,10 @@
     "notePlaceholder": "How it felt, what to change, anything your coach should know",
     "notePain": "Flag pain",
     "noteSave": "Save note",
-    "noteSavePain": "Save pain flag"
+    "noteSavePain": "Save pain flag",
+    "notePainOn": "Pain flagged",
+    "noteRemoved": "Note removed.",
+    "noteUndo": "Undo"
   },
   "Muscles": {
     "chest": "Chest",
@@ -782,11 +785,8 @@
     "unknownExercise": "An exercise",
     "painFlag": "Pain flag",
     "acknowledged": "Acknowledged",
-    "acknowledge": "Acknowledge",
-    "acknowledging": "Saving…",
-    "acknowledgeFailed": "We couldn't save that. Check your connection and try again.",
-    "readinessEnergy": "energy {value} of 5",
-    "readinessSoreness": "soreness {value} of 5"
+    "readinessEnergy": "energy {value} of 5 (5 is high)",
+    "readinessSoreness": "soreness {value} of 5 (5 is very sore)"
   },
   "Equipment": {
     "barbell": "Barbell",
@@ -799,5 +799,15 @@
     "trapBar": "Trap bar",
     "band": "Band",
     "bodyweight": "Bodyweight"
+  },
+  "PainFlags": {
+    "heading": "{count, plural, =0 {Pain flags} one {# pain flag to review} other {# pain flags to review}}",
+    "context": "{date} · {workout} · {about}",
+    "untitled": "Workout",
+    "wholeWorkout": "Whole workout",
+    "acknowledge": "Acknowledge",
+    "acknowledging": "Saving…",
+    "acknowledgedStatus": "{count, plural, =0 {Acknowledged. No pain flags left to review.} one {Acknowledged. # left to review.} other {Acknowledged. # left to review.}}",
+    "failed": "We couldn't save that. Check your connection and try again."
   }
 }

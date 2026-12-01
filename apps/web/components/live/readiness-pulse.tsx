@@ -46,22 +46,23 @@ export function ReadinessPulse({
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className="bg-surface flex flex-col gap-4 rounded-xl border p-4"
+      className="bg-surface flex flex-col gap-3 rounded-xl border p-3 md:gap-4 md:p-4"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h2 id={`${id}-title`} className="font-semibold">
             {t("pulseTitle")}
           </h2>
-          <p className="text-muted-foreground text-base md:text-sm">{t("pulseBody")}</p>
+          {/* On a phone the card stays short, so the first set is close. */}
+          <p className="text-muted-foreground hidden text-sm md:block">{t("pulseBody")}</p>
         </div>
         <Button type="button" variant="ghost" className="h-12 shrink-0 px-4" onClick={onSkip}>
           {t("pulseSkip")}
         </Button>
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-2 md:gap-4">
         {rows.map((row) => (
-          <div key={row.field} className="flex flex-col gap-2">
+          <div key={row.field} className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <span id={`${id}-${row.field}`} className="font-medium">
                 {row.label}

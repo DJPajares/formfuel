@@ -645,18 +645,62 @@ describe("pain flags for the coach", () => {
     expect((await activityOf(CLIENT_1)).openPainFlags).toBe(0);
   });
 
-  it("leaves out flags that were deleted, or whose session was", async () => {
+  it("drops deleted flags, but keeps one from a workout left unfinished or dropped", async () => {
     await flagged();
     await sync(CLIENT_1, [
       painFlag({ updatedAt: "2026-11-30T05:00:00.000Z", deletedAt: "2026-11-30T05:00:00.000Z" }),
     ]);
     expect((await activityOf(CLIENT_1)).openPainFlags).toBe(0);
+    // Flagged on an exercise, then the workout was dropped with nothing logged.
     const other = uuidv7();
-    await sync(CLIENT_1, [session({ id: other }), painFlag({ id: uuidv7(), subjectId: other })]);
-    expect((await activityOf(CLIENT_1)).openPainFlags).toBe(1);
+    const flag = painFlag({ id: uuidv7(), subjectId: other, subjectName: "Back Squat" });
     const gone = "2026-11-30T06:00:00.000Z";
+    await sync(CLIENT_1, [session({ id: other }), flag]);
     await sync(CLIENT_1, [session({ id: other, updatedAt: gone, deletedAt: gone })]);
-    expect((await activityOf(CLIENT_1)).openPainFlags).toBe(0);
+    expect((await activityOf(CLIENT_1)).openPainFlags).toBe(1);
+    const res = await s.call("GET", `/clients/${CLIENT_1}/pain-flags`, COACH_A);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      flags: [
+        {
+          id: flag.id,
+          body: flag.body,
+          createdAt: expect.any(String),
+          subjectName: "Back Squat",
+          localDate: TODAY,
+          sessionTitle: "Push",
+        },
+      ],
+    });
+    expect((await acknowledge(CLIENT_1, flag.id, COACH_A)).status).toBe(200);
+    const after = await s.call("GET", `/clients/${CLIENT_1}/pain-flags`, COACH_A);
+    expect(await after.json()).toEqual({ flags: [] });
+  });
+
+  it("lists open pain flags for the active coach only", async () => {
+    await flagged();
+    const path = `/clients/${CLIENT_1}/pain-flags`;
+    expect((await s.anonymous(path)).status).toBe(401);
+    expect((await s.call("GET", path, CLIENT_2)).status).toBe(403);
+    expect((await s.call("GET", path, COACH_B)).status).toBe(403);
+    expect((await s.call("GET", path, CLIENT_1)).status).toBe(403);
+    expect((await s.call("GET", `/clients/${CLIENT_2}/pain-flags`, COACH_A)).status).toBe(200);
+  });
+
+  it("keeps the pulse when a device on an older build sends the session without it", async () => {
+    await sync(CLIENT_1, [session({ readinessEnergy: 3, readinessSoreness: 1 })]);
+    const {
+      readinessEnergy: _e,
+      readinessSoreness: _s,
+      ...old
+    } = session({
+      updatedAt: "2026-11-30T01:30:00.000Z",
+    }) as Record<string, unknown>;
+    expect(await statuses(await sync(CLIENT_1, [old]))).toEqual(["applied"]);
+    expect(s.mem.sessions.find((x) => x.id === SESSION_ID)!.record).toMatchObject({
+      readinessEnergy: 3,
+      readinessSoreness: 1,
+    });
   });
 
   it("shows readiness, notes and pain flags in session history", async () => {

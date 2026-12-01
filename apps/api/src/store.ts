@@ -273,8 +273,20 @@ export interface SessionNoteRecord {
   exercisePosition: number | null;
   kind: WorkoutNoteKind;
   body: string;
+  /** The exercise's name, or the workout's title, as the client saw it. */
+  subjectName: string | null;
   createdAt: Date;
   acknowledgedAt: Date | null;
+}
+
+/** A pain flag the coach hasn't acknowledged, with the workout it was written in (PRD §15). */
+export interface PainFlagRecord {
+  id: string;
+  body: string;
+  createdAt: Date;
+  subjectName: string | null;
+  localDate: string;
+  sessionTitle: string | null;
 }
 
 /** The outcome of one synced record (PRD §20.1). */
@@ -416,6 +428,11 @@ export interface Store {
    * time. Returns that time, or null when the client has no such pain flag.
    */
   acknowledgePainFlag(clientId: string, noteId: string, now: Date): Promise<Date | null>;
+  /**
+   * The client's pain flags not acknowledged yet, oldest first, from any of their workouts,
+   * finished or not (and from one they dropped), so a flag always reaches the coach.
+   */
+  listOpenPainFlags(clientId: string): Promise<PainFlagRecord[]>;
   /** For each active client of `coachId`, their week from `from` to `to`, inclusive. */
   clientActivity(coachId: string, from: string, to: string): Promise<ClientActivityRecord[]>;
   /**
@@ -1094,33 +1111,28 @@ export function prismaRelationshipStore(
   };
 }
 
-/** Unacknowledged pain flags each client wrote on their sessions that still exist. */
+/** A client's pain flag the coach hasn't acknowledged (add the author). */
+const openPainFlagWhere = {
+  kind: "pain" as const,
+  subject: { in: [...CLIENT_NOTE_SUBJECTS] },
+  acknowledgedAt: null,
+  deletedAt: null,
+};
+
+/**
+ * Unacknowledged pain flags each client wrote, from any workout, finished or not (sync only
+ * accepts a client's note on their own session).
+ */
 async function countOpenPainFlags(
   db: PrismaClient,
   clientIds: readonly string[],
 ): Promise<Map<string, number>> {
-  const flags = await db.note.findMany({
-    where: {
-      authorId: { in: [...clientIds] },
-      kind: "pain",
-      subject: { in: [...CLIENT_NOTE_SUBJECTS] },
-      acknowledgedAt: null,
-      deletedAt: null,
-    },
-    select: { authorId: true, subjectId: true },
+  const rows = await db.note.groupBy({
+    by: ["authorId"],
+    where: { ...openPainFlagWhere, authorId: { in: [...clientIds] } },
+    _count: { _all: true },
   });
-  if (flags.length === 0) return new Map();
-  const live = await db.workoutSession.findMany({
-    where: { id: { in: [...new Set(flags.map((flag) => flag.subjectId))] }, deletedAt: null },
-    select: { id: true, clientId: true },
-  });
-  const owner = new Map(live.map((row) => [row.id, row.clientId]));
-  const counts = new Map<string, number>();
-  for (const flag of flags) {
-    if (owner.get(flag.subjectId) !== flag.authorId) continue;
-    counts.set(flag.authorId, (counts.get(flag.authorId) ?? 0) + 1);
-  }
-  return counts;
+  return new Map(rows.map((row) => [row.authorId, row._count._all]));
 }
 
 /** The client's own notes on these sessions and their exercises, by session, oldest first. */
@@ -1138,11 +1150,13 @@ async function listSessionNotes(
       kind: { in: [...CLIENT_NOTE_KINDS] },
       deletedAt: null,
     },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    // The id is a UUIDv7 from the device's clock: the order they were written, even offline.
+    orderBy: { id: "asc" },
     select: {
       id: true,
       subjectId: true,
       subjectPosition: true,
+      subjectName: true,
       kind: true,
       body: true,
       createdAt: true,
@@ -1155,6 +1169,7 @@ async function listSessionNotes(
     list.push({
       id: row.id,
       exercisePosition: row.subjectPosition,
+      subjectName: row.subjectName,
       // Filtered to the client's kinds above.
       kind: row.kind as WorkoutNoteKind,
       body: row.body,
@@ -1616,7 +1631,12 @@ export function prismaWorkoutStore(
   getDb: () => PrismaClient,
 ): Pick<
   Store,
-  "getWorkoutDay" | "syncWorkoutSession" | "syncLoggedSet" | "syncNote" | "acknowledgePainFlag"
+  | "getWorkoutDay"
+  | "syncWorkoutSession"
+  | "syncLoggedSet"
+  | "syncNote"
+  | "acknowledgePainFlag"
+  | "listOpenPainFlags"
 > {
   return {
     async getWorkoutDay(clientId, dayId) {
@@ -1800,8 +1820,10 @@ export function prismaWorkoutStore(
         planDayTitle: record.planDayTitle,
         startedAt: new Date(record.startedAt),
         completedAt: record.completedAt === null ? null : new Date(record.completedAt),
-        readinessEnergy: record.readinessEnergy,
-        readinessSoreness: record.readinessSoreness,
+        ...definedFields({
+          readinessEnergy: record.readinessEnergy,
+          readinessSoreness: record.readinessSoreness,
+        }),
         ...syncTimes(record),
       };
       return lwwUpsert({
@@ -1907,6 +1929,7 @@ export function prismaWorkoutStore(
       const data = {
         subject: record.subject,
         subjectPosition: record.subjectPosition,
+        subjectName: record.subjectName || null,
         kind: record.noteKind,
         body: record.body,
         ...syncTimes(record),
@@ -1957,6 +1980,32 @@ export function prismaWorkoutStore(
       });
       const row = await db.note.findFirst({ where, select: { acknowledgedAt: true } });
       return row?.acknowledgedAt ?? null;
+    },
+
+    async listOpenPainFlags(clientId) {
+      const db = getDb();
+      const flags = await db.note.findMany({
+        where: { ...openPainFlagWhere, authorId: clientId },
+        orderBy: { id: "asc" },
+        select: { id: true, body: true, createdAt: true, subjectName: true, subjectId: true },
+      });
+      if (flags.length === 0) return [];
+      const sessions = await db.workoutSession.findMany({
+        where: { id: { in: [...new Set(flags.map((flag) => flag.subjectId))] }, clientId },
+        select: { id: true, localDate: true, planDayTitle: true },
+      });
+      const byId = new Map(sessions.map((row) => [row.id, row]));
+      return flags.flatMap(({ subjectId, ...flag }) => {
+        const session = byId.get(subjectId);
+        if (!session) return [];
+        return [
+          {
+            ...flag,
+            localDate: fromUtcDate(session.localDate),
+            sessionTitle: session.planDayTitle,
+          },
+        ];
+      });
     },
   };
 }

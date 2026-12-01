@@ -27,6 +27,8 @@ export interface WorkoutNoteRecord {
   subjectId: string;
   /** For `loggedExercise`: the exercise's position in the day. Null for `session`. */
   subjectPosition: number | null;
+  /** The exercise's name (or the workout's title) as the client saw it, kept with the note. */
+  subjectName: string | null;
   noteKind: WorkoutNoteKind;
   body: string;
   /** ISO timestamp from the device clock; the latest wins on sync (PRD §20.1). */

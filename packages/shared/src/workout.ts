@@ -19,9 +19,12 @@ export interface WorkoutSessionRecord {
   planDayTitle: string | null;
   startedAt: string;
   completedAt: string | null;
-  /** The readiness pulse (PRD §16), 1 to 5, or null when skipped. Health-adjacent (PRD §20.3). */
-  readinessEnergy: number | null;
-  readinessSoreness: number | null;
+  /**
+   * The readiness pulse (PRD §16), 1 to 5, or null when skipped. Health-adjacent (PRD §20.3).
+   * Undefined from devices on a build from before the pulse, which leaves the stored values.
+   */
+  readinessEnergy?: number | null | undefined;
+  readinessSoreness?: number | null | undefined;
   /** ISO timestamp from the device clock; the latest wins on sync. */
   updatedAt: string;
   deletedAt: string | null;

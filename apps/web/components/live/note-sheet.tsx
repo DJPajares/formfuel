@@ -2,7 +2,7 @@
 
 import { NOTE_LIMITS } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
-import { TriangleAlert } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { Toggle } from "@/components/ui/toggle";
-import { addNote, deleteNote, sessionNotes } from "@/lib/offline/notes";
+import type { LocalWorkoutNote } from "@/lib/offline/db";
+import { addNote, deleteNote, restoreNote, sessionNotes } from "@/lib/offline/notes";
 
 const SHEET_CLASS =
   "max-h-[85dvh] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))] md:mx-auto md:max-w-lg md:rounded-t-xl md:border-x";
@@ -46,6 +47,8 @@ export function NoteSheet({
   const id = useId();
   const [body, setBody] = useState("");
   const [pain, setPain] = useState(false);
+  // The note just removed, offered back until the next change (no confirm dialogs in live mode).
+  const [removed, setRemoved] = useState<LocalWorkoutNote | null>(null);
   const notes = useLiveQuery(
     () => sessionNotes(clientId, sessionId, exercisePosition),
     [clientId, sessionId, exercisePosition],
@@ -55,14 +58,26 @@ export function NoteSheet({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!text) return;
-    await addNote(clientId, sessionId, exercisePosition, pain ? "pain" : "note", text);
+    await addNote(clientId, sessionId, exercisePosition, pain ? "pain" : "note", text, title);
+    setRemoved(null);
     setBody("");
     setPain(false);
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className={SHEET_CLASS} closeLabel={t("noteClose")}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setRemoved(null);
+        onOpenChange(next);
+      }}
+    >
+      <SheetContent
+        side="bottom"
+        className={SHEET_CLASS}
+        closeLabel={t("noteClose")}
+        closeClassName="size-12 lg:size-12"
+      >
         <SheetHeader>
           <SheetTitle>{t("noteTitle", { name: title })}</SheetTitle>
           <SheetDescription>{t("noteDescription")}</SheetDescription>
@@ -91,13 +106,35 @@ export function NoteSheet({
                     variant="ghost"
                     className="h-12 shrink-0 px-3"
                     aria-label={t("noteRemoveLabel", { note: note.body })}
-                    onClick={() => void deleteNote(note)}
+                    onClick={() => {
+                      setRemoved(note);
+                      void deleteNote(note);
+                    }}
                   >
                     {t("noteRemove")}
                   </Button>
                 </li>
               ))}
             </ul>
+          )}
+          {removed && (
+            <div
+              aria-live="polite"
+              className="bg-surface flex items-center justify-between gap-3 rounded-lg border p-3"
+            >
+              <span className="text-base md:text-sm">{t("noteRemoved")}</span>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 px-4"
+                onClick={() => {
+                  void restoreNote(removed);
+                  setRemoved(null);
+                }}
+              >
+                {t("noteUndo")}
+              </Button>
+            </div>
           )}
           <form onSubmit={(event) => void save(event)} className="flex flex-col gap-3">
             <div className="flex flex-col gap-2">
@@ -116,10 +153,14 @@ export function NoteSheet({
                 variant="outline"
                 pressed={pain}
                 onPressedChange={setPain}
-                className="aria-pressed:border-danger aria-pressed:bg-danger/10 aria-pressed:text-danger aria-pressed:hover:text-danger h-12 justify-start gap-2 px-4 text-base md:text-sm lg:h-12"
+                className="aria-pressed:border-danger aria-pressed:bg-danger/20 aria-pressed:text-danger aria-pressed:hover:text-danger h-12 justify-start gap-2 px-4 text-base md:text-sm lg:h-12"
               >
-                <TriangleAlert className="size-5" aria-hidden="true" />
-                {t("notePain")}
+                {pain ? (
+                  <Check className="size-5" aria-hidden="true" />
+                ) : (
+                  <TriangleAlert className="size-5" aria-hidden="true" />
+                )}
+                {pain ? t("notePainOn") : t("notePain")}
               </Toggle>
               <Button type="submit" className="h-12 md:px-6" disabled={!text}>
                 {pain ? t("noteSavePain") : t("noteSave")}

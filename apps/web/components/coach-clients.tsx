@@ -14,6 +14,7 @@ import { InviteClient } from "@/components/invite-client";
 import { DetailHeader, ListDetail } from "@/components/list-detail";
 import { isSolo, useMe } from "@/components/me-provider";
 import { NutritionTargetForm } from "@/components/nutrition-target-form";
+import { PainFlagsReview } from "@/components/pain-flags-review";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -281,13 +282,7 @@ function SelfDetail({
       </div>
       <ClientPlanAssignment clientId={clientId} self onAssigned={onAssigned} />
       {unit ? (
-        <ClientSessions
-          clientId={clientId}
-          name={t("you")}
-          unit={unit}
-          self
-          onAcknowledged={() => void onAssigned()}
-        />
+        <ClientSessions clientId={clientId} name={t("you")} unit={unit} self />
       ) : (
         <LoadingState rows={1} />
       )}
@@ -316,6 +311,8 @@ function ClientDetail({
   const [step, setStep] = useState<"idle" | "confirm" | "ending" | "failed">("idle");
   // After Cancel, focus goes back to the button that opened the confirmation.
   const [cancelled, setCancelled] = useState(false);
+  // Pain flags acknowledged here, so the workout history marks them too.
+  const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
 
   async function end() {
     setStep("ending");
@@ -337,15 +334,19 @@ function ClientDetail({
         <p className="text-muted-foreground text-base md:pl-0 md:text-sm">{since}</p>
       </div>
 
+      <PainFlagsReview
+        clientId={clientId}
+        onAcknowledged={(noteId) => {
+          setAcknowledged((prev) => new Set([...prev, noteId]));
+          // The client list's count follows.
+          void onAssigned();
+        }}
+      />
+
       <ClientPlanAssignment clientId={clientId} onAssigned={onAssigned} />
 
       {unit ? (
-        <ClientSessions
-          clientId={clientId}
-          name={name}
-          unit={unit}
-          onAcknowledged={() => void onAssigned()}
-        />
+        <ClientSessions clientId={clientId} name={name} unit={unit} acknowledged={acknowledged} />
       ) : (
         <LoadingState rows={1} />
       )}

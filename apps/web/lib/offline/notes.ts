@@ -24,6 +24,8 @@ export function addNote(
   exercisePosition: number | null,
   noteKind: WorkoutNoteKind,
   body: string,
+  /** The exercise's name, or the workout's title, as shown: kept with the note for the coach. */
+  subjectName: string,
 ): Promise<void> {
   const now = new Date();
   const iso = now.toISOString();
@@ -33,6 +35,7 @@ export function addNote(
     subject: exercisePosition === null ? "session" : "loggedExercise",
     subjectId: sessionId,
     subjectPosition: exercisePosition,
+    subjectName,
     noteKind,
     body,
     createdAt: iso,
@@ -45,6 +48,11 @@ export function addNote(
 export function deleteNote(note: LocalWorkoutNote): Promise<void> {
   const now = new Date().toISOString();
   return writeNote({ ...note, updatedAt: now, deletedAt: now });
+}
+
+/** Undoes a removal: the same note comes back, as a newer change. */
+export function restoreNote(note: LocalWorkoutNote): Promise<void> {
+  return writeNote({ ...note, updatedAt: new Date().toISOString(), deletedAt: null });
 }
 
 /** The live notes on a session, or on one of its exercises, oldest first. */
