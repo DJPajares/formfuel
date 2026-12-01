@@ -161,18 +161,17 @@ export function ClientPlanView() {
       {/* Spotlight: Up Next Day */}
       <section
         aria-labelledby="plan-spotlight-title"
-        className="bg-surface digest-hero-steady border-primary/40 relative flex flex-col gap-4 overflow-hidden rounded-2xl border p-5 md:p-6"
+        className="bg-surface digest-hero-steady border-primary/40 relative flex flex-col gap-4 rounded-2xl border p-5 md:p-6"
       >
         {reducedMotion === false && (
           <m.span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-2xl"
+            className="border-primary/65 pointer-events-none absolute -inset-px rounded-2xl border"
             style={{
-              background:
-                "radial-gradient(circle at 50% 0%, color-mix(in oklch, var(--primary) 16%, transparent), transparent 62%)",
+              boxShadow: "0 0 22px -4px color-mix(in oklch, var(--primary) 38%, transparent)",
             }}
-            animate={{ opacity: [0.3, 0.85, 0.3] }}
-            transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+            animate={{ opacity: [0.2, 0.9, 0.2] }}
+            transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
           />
         )}
 

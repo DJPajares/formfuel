@@ -266,21 +266,21 @@ export function SetRow({
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 400, damping: 32 }}
       className={cn(
-        "from-primary/10 to-surface relative flex flex-col gap-3.5 overflow-hidden rounded-2xl border-2 bg-gradient-to-b p-4 transition-colors",
+        "from-primary/10 to-surface relative flex flex-col gap-3.5 rounded-2xl border-2 bg-gradient-to-b p-4 transition-colors",
         done ? "border-success/50" : "border-primary/50",
       )}
     >
-      {/* Subtle breathing aura on the active spotlight set card */}
+      {/* Crisp pulsing border & glow aura on the active spotlight set card */}
       {!done && reducedMotion === false && (
         <m.span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-2xl"
+          className="border-primary/70 pointer-events-none absolute -inset-[2px] rounded-2xl border-2"
           style={{
-            background:
-              "radial-gradient(circle at 50% 0%, color-mix(in oklch, var(--primary) 18%, transparent), transparent 65%)",
+            boxShadow:
+              "0 0 24px -2px color-mix(in oklch, var(--primary) 42%, transparent), inset 0 0 16px -6px color-mix(in oklch, var(--primary) 24%, transparent)",
           }}
-          animate={{ opacity: [0.3, 0.85, 0.3] }}
-          transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+          animate={{ opacity: [0.2, 0.95, 0.2] }}
+          transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
         />
       )}
       <div className="relative flex flex-wrap items-center justify-between gap-2">

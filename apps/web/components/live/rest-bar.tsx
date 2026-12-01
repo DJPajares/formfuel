@@ -134,19 +134,18 @@ export function RestBar({
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: "spring", stiffness: 400, damping: 32 }}
-          className="bg-surface border-primary/40 relative flex flex-col gap-2.5 overflow-hidden rounded-2xl border-2 p-3 sm:flex-row sm:items-center"
+          className="bg-surface border-primary/40 relative flex flex-col gap-2.5 rounded-2xl border-2 p-3 sm:flex-row sm:items-center"
         >
-          {/* Calming 4-second inhale/exhale breathing wash while resting between sets */}
+          {/* Crisp pulsing border & glow while resting between sets */}
           {reducedMotion === false && (
             <m.span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-2xl"
+              className="border-primary/70 pointer-events-none absolute -inset-[2px] rounded-2xl border-2"
               style={{
-                background:
-                  "radial-gradient(circle at 18% 50%, color-mix(in oklch, var(--primary) 16%, transparent), transparent 62%)",
+                boxShadow: "0 0 22px -2px color-mix(in oklch, var(--primary) 38%, transparent)",
               }}
-              animate={{ opacity: [0.35, 0.9, 0.35] }}
-              transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+              animate={{ opacity: [0.2, 0.9, 0.2] }}
+              transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
             />
           )}
           <div className="relative flex min-w-0 flex-1 items-center gap-3">
@@ -154,9 +153,9 @@ export function RestBar({
               {reducedMotion === false && (
                 <m.span
                   aria-hidden="true"
-                  className="bg-primary/20 pointer-events-none absolute inset-0 rounded-full"
-                  animate={{ scale: [0.92, 1.18, 0.92], opacity: [0.22, 0.55, 0.22] }}
-                  transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+                  className="bg-primary/25 pointer-events-none absolute inset-0 rounded-full"
+                  animate={{ scale: [0.94, 1.2, 0.94], opacity: [0.2, 0.65, 0.2] }}
+                  transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
                 />
               )}
               <svg className="relative size-14 -rotate-90" viewBox="0 0 48 48" aria-hidden="true">
