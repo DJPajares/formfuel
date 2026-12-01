@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  isMuscle,
   latestSetsByExercise,
   nextFocus,
   prefillSet,
@@ -11,8 +12,10 @@ import {
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   ArrowLeftRight,
+  Check,
   ChevronLeft,
   ChevronRight,
+  CirclePlay,
   Dumbbell,
   MessageSquarePlus,
   TriangleAlert,
@@ -20,11 +23,12 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { ExerciseDemo } from "@/components/exercise-demo";
+import { CuesSheet } from "@/components/live/cues-sheet";
 import { NoteSheet } from "@/components/live/note-sheet";
 import { ReadinessPulse } from "@/components/live/readiness-pulse";
 import { RestBar, restClock } from "@/components/live/rest-bar";
@@ -36,6 +40,7 @@ import { MuscleDiagram } from "@/components/muscle-indicator";
 import { ErrorState, LoadingState } from "@/components/states";
 import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { formatLoad } from "@/lib/format";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
 import {
   activeSession,
@@ -289,6 +294,8 @@ function Session({
   onFinished: (sessionId: string) => void;
 }) {
   const t = useTranslations("Live");
+  const tMuscle = useTranslations("Muscles");
+  const format = useFormatter();
   const router = useRouter();
   const syncState = useSyncState(clientId);
   const [startFailed, setStartFailed] = useState(false);
@@ -296,8 +303,11 @@ function Session({
   const [confirm, setConfirm] = useState<"finish" | "leave" | null>(null);
   // Values changed on sets not done yet; done sets keep theirs in the store.
   const [drafts, setDrafts] = useState<Record<string, SetValues>>({});
+  // A set the user tapped to expand/edit; null auto-spotlights the next incomplete set.
+  const [selectedSetKey, setSelectedSetKey] = useState<string | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [cuesOpen, setCuesOpen] = useState(false);
 
   // Set while starting (once, even when effects run twice) and while leaving, so finishing or
   // leaving never starts a new session as the old one closes.
@@ -445,6 +455,7 @@ function Session({
       swappedFromExerciseId: swap ? plannedExercise.exerciseId : null,
     };
     if (!(await completeSet(session!, performed, planned, valuesFor(planned)))) return;
+    setSelectedSetKey(null);
     // Move on: the next superset member, or the next exercise once this one is done.
     const after = focusExercises.map((ex, index) =>
       index === focus ? { ...ex, doneCount: ex.doneCount + 1 } : ex,
@@ -469,6 +480,7 @@ function Session({
 
   function pickSwap(option: Parameters<typeof swapExercise>[2]) {
     setSwapOpen(false);
+    setSelectedSetKey(null);
     // Values typed for the old exercise don't carry over to the new one.
     setDrafts((prev) =>
       Object.fromEntries(
@@ -488,6 +500,11 @@ function Session({
     const row = doneRow(exercise.position, planned.position);
     if (row) void updateSet(row, values);
     else setDrafts((prev) => ({ ...prev, [setKey(exercise.position, planned.position)]: values }));
+  }
+
+  function switchExercise(nextIndex: number) {
+    setSelectedSetKey(null);
+    void setFocus(session!.id, nextIndex);
   }
 
   async function finish() {
@@ -512,31 +529,124 @@ function Session({
     const counted = numbers.filter((n) => n !== null).length;
     return [...numbers, planned.setType === "warmup" ? null : counted + 1];
   }, []);
+  const setLabel = (planned: (typeof exercise.sets)[number], index: number) =>
+    planned.setType === "warmup"
+      ? t("warmup")
+      : planned.setType === "drop"
+        ? t("dropSet", { number: setNumbers[index] ?? 0 })
+        : t("setNumber", { number: setNumbers[index] ?? 0 });
+
+  // Spotlighted set: explicit user selection in this exercise, else the first incomplete set.
+  const firstIncompleteIndex = exercise.sets.findIndex(
+    (set) => !doneRow(exercise.position, set.position),
+  );
+  const selectedIndex = selectedSetKey
+    ? exercise.sets.findIndex((set) => setKey(exercise.position, set.position) === selectedSetKey)
+    : -1;
+  const activeIndex =
+    selectedIndex >= 0
+      ? selectedIndex
+      : firstIncompleteIndex >= 0
+        ? firstIncompleteIndex
+        : exercise.sets.length - 1;
+  const activePlanned = exercise.sets[activeIndex];
+  const activeDone = activePlanned
+    ? Boolean(doneRow(exercise.position, activePlanned.position))
+    : false;
+
+  // Target for the bottom Hero CTA and the Rest Bar "Up next" preview.
+  const ctaIndex = activePlanned && !activeDone ? activeIndex : firstIncompleteIndex;
+  const ctaPlanned = ctaIndex >= 0 ? exercise.sets[ctaIndex] : undefined;
+  const ctaValues = ctaPlanned ? valuesFor(ctaPlanned) : null;
+  const firstIncompleteExerciseIndex = focusExercises.findIndex((ex) => ex.doneCount < ex.setCount);
+  const nextUpSummary =
+    firstIncompleteIndex >= 0
+      ? (() => {
+          const nextSet = exercise.sets[firstIncompleteIndex]!;
+          const vals = valuesFor(nextSet);
+          return t("setSummary", {
+            name: setLabel(nextSet, firstIncompleteIndex),
+            load: formatLoad(format, vals.loadKg, unit),
+            reps: vals.reps,
+          });
+        })()
+      : null;
+
   const imageUrl =
     exercise.imagePath && SUPABASE_URL
       ? `${SUPABASE_URL}/storage/v1/object/public/${IMAGE_BUCKET}/${exercise.imagePath}`
       : null;
+  const muscleLabels = exercise.primaryMuscles.map((muscle) =>
+    isMuscle(muscle) ? tMuscle(muscle) : muscle,
+  );
+  const hasCuesOrDemo = exercise.cues.length > 0 || Boolean(exercise.videoUrl);
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="bg-background/95 sticky top-0 z-20 border-b pt-[env(safe-area-inset-top)] backdrop-blur">
-        <div className="mx-auto flex w-full max-w-5xl items-center gap-2 px-2 py-1 md:px-4">
-          <Button
-            type="button"
-            variant="ghost"
-            className="size-12 shrink-0"
-            aria-label={t("close")}
-            onClick={close}
-          >
-            <X className="size-6" aria-hidden="true" />
-          </Button>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <h1 className="truncate font-semibold">{day.title}</h1>
-            <p className="text-muted-foreground text-sm tabular-nums">
-              {t("progress", { done: doneSets, total: totalSets })}
-            </p>
+    <div className="relative flex min-h-dvh flex-col">
+      {/* Subtle athletic top aura using brand tokens only. */}
+      <div
+        aria-hidden="true"
+        className="from-primary/10 via-set-working/5 pointer-events-none fixed inset-x-0 top-0 h-56 bg-gradient-to-b to-transparent"
+      />
+
+      <header className="bg-background/90 sticky top-0 z-20 border-b pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-3 py-2 md:px-6">
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              className="size-12 shrink-0 rounded-full"
+              aria-label={t("close")}
+              onClick={close}
+            >
+              <X className="size-6" aria-hidden="true" />
+            </Button>
+            <div className="flex min-w-0 flex-1 flex-col items-center text-center">
+              <h1 className="text-primary max-w-full truncate text-sm font-semibold tracking-wide uppercase">
+                {day.title}
+              </h1>
+              <SyncStatus state={syncState} className="text-sm" />
+            </div>
+            <Button
+              type="button"
+              variant={doneSets === totalSets ? "default" : "outline"}
+              className="h-12 shrink-0 rounded-full px-4 font-semibold"
+              onClick={() => (doneSets === totalSets ? void finish() : setConfirm("finish"))}
+            >
+              {t("finishShort")}
+            </Button>
           </div>
-          <SyncStatus state={syncState} className="shrink-0 text-right" />
+
+          {/* Segmented exercise momentum strip */}
+          <progress
+            className="sr-only"
+            value={doneSets}
+            max={Math.max(1, totalSets)}
+            aria-label={t("progress", { done: doneSets, total: totalSets })}
+          />
+          <div aria-hidden="true" className="flex gap-1.5">
+            {focusExercises.map((ex, index) => {
+              const pct = ex.setCount > 0 ? Math.round((ex.doneCount / ex.setCount) * 100) : 0;
+              const isCurrent = index === focus;
+              return (
+                <div
+                  key={day.exercises[index]!.position}
+                  className={cn(
+                    "bg-surface-raised h-1.5 flex-1 overflow-hidden rounded-full",
+                    isCurrent && "ring-primary/50 ring-1",
+                  )}
+                >
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-[width] duration-200",
+                      pct === 100 ? "bg-success" : "bg-primary",
+                    )}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              );
+            })}
+          </div>
         </div>
       </header>
 
@@ -544,10 +654,10 @@ function Session({
         id="main"
         tabIndex={-1}
         className={cn(
-          "mx-auto w-full max-w-5xl flex-1 px-4 pt-4 outline-none md:px-6",
+          "relative z-10 mx-auto w-full max-w-5xl flex-1 px-4 pt-4 outline-none md:px-6",
           session.rest
-            ? "pb-[calc(13rem+env(safe-area-inset-bottom))]"
-            : "pb-[calc(6rem+env(safe-area-inset-bottom))]",
+            ? "pb-[calc(17rem+env(safe-area-inset-bottom))] sm:pb-[calc(13.5rem+env(safe-area-inset-bottom))]"
+            : "pb-[calc(7rem+env(safe-area-inset-bottom))]",
         )}
       >
         {/* Announces the exercise when it changes; the first one is the page itself. */}
@@ -568,55 +678,119 @@ function Session({
             />
           </div>
         )}
+
         <section
           id="exercise-top"
           aria-labelledby="exercise-name"
-          className="grid scroll-mt-20 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-6"
+          className="grid scroll-mt-24 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-6"
         >
-          <div className="flex flex-col gap-3">
-            <p className="text-muted-foreground text-sm font-medium">
-              {t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
-                number: focus + 1,
-                count: day.exercises.length,
-              })}
-            </p>
-            <div className="flex flex-col gap-1">
-              <h2 id="exercise-name" className="text-2xl font-semibold tracking-tight">
-                {exercise.name}
-              </h2>
-              {swap && (
-                <p className="text-muted-foreground text-base md:text-sm">
-                  {t("swappedFrom", { name: plannedExercise.name })}
-                </p>
-              )}
+          {/* Exercise header + visual: compact card on phone, full left column on tablet/desktop */}
+          <div className="bg-surface flex flex-col gap-3 rounded-2xl border p-3.5 md:rounded-none md:border-0 md:bg-transparent md:p-0">
+            <div className="flex items-center gap-3 md:flex-col md:items-stretch">
+              <div className="md:hidden">
+                <ExerciseThumb
+                  key={exercise.exerciseId}
+                  imageUrl={imageUrl}
+                  name={exercise.name}
+                  muscles={exercise.primaryMuscles}
+                />
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-muted-foreground text-sm font-medium">
+                    {t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
+                      number: focus + 1,
+                      count: day.exercises.length,
+                    })}
+                  </span>
+                  {muscleLabels.slice(0, 2).map((muscle) => (
+                    <span
+                      key={muscle}
+                      className="bg-surface border-primary/40 text-primary rounded-full border px-2.5 py-0.5 text-sm font-semibold"
+                    >
+                      {muscle}
+                    </span>
+                  ))}
+                </div>
+                <h2
+                  id="exercise-name"
+                  className="text-xl leading-tight font-bold tracking-tight md:text-2xl"
+                >
+                  {exercise.name}
+                </h2>
+                {swap && (
+                  <p className="text-muted-foreground text-sm">
+                    {t("swappedFrom", { name: plannedExercise.name })}
+                  </p>
+                )}
+              </div>
             </div>
-            <ExerciseVisual
-              key={exercise.exerciseId}
-              imageUrl={imageUrl}
-              name={exercise.name}
-              muscles={exercise.primaryMuscles}
-            />
-            {exercise.cues.length > 0 && (
-              <ul
-                aria-label={t("cues")}
-                className="text-muted-foreground flex list-disc flex-col gap-1 pl-5 text-base md:text-sm"
+
+            {hasCuesOrDemo && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="bg-surface-raised/70 h-12 w-full justify-between gap-2 rounded-xl px-3 text-left font-normal md:hidden"
+                onClick={() => setCuesOpen(true)}
               >
-                {exercise.cues.map((cue) => (
-                  <li key={cue}>{cue}</li>
-                ))}
-              </ul>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="text-primary shrink-0 text-sm font-semibold">
+                    {t("cuePreview")}
+                  </span>
+                  <span className="text-muted-foreground truncate text-sm">
+                    {exercise.cues[0] ?? t("formCuesTitle")}
+                  </span>
+                </span>
+                {exercise.videoUrl ? (
+                  <CirclePlay className="text-primary size-5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronRight
+                    className="text-muted-foreground size-5 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+              </Button>
             )}
-            <ExerciseDemo
-              name={exercise.name}
-              videoUrl={exercise.videoUrl}
-              buttonClassName="h-12 lg:h-12"
-            />
+
+            {/* Tablet & desktop full media, cues, and on-tap demo */}
+            <div className="hidden flex-col gap-3 md:flex">
+              <ExerciseVisual
+                key={exercise.exerciseId}
+                imageUrl={imageUrl}
+                name={exercise.name}
+                muscles={exercise.primaryMuscles}
+              />
+              {exercise.cues.length > 0 && (
+                <ol
+                  aria-label={t("cues")}
+                  className="bg-surface flex flex-col gap-2 rounded-2xl border p-3.5 text-sm"
+                >
+                  {exercise.cues.map((cue, index) => (
+                    <li key={`${index}:${cue}`} className="text-muted-foreground flex gap-2">
+                      <span className="text-primary font-semibold tabular-nums">{index + 1}</span>
+                      <span>{cue}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <ExerciseDemo
+                key={exercise.exerciseId}
+                name={exercise.name}
+                videoUrl={exercise.videoUrl}
+                buttonClassName="h-12 lg:h-12"
+              />
+            </div>
           </div>
 
+          {/* Spotlight Set Stack + Swap / Note actions */}
           <div className="flex flex-col gap-3">
-            <ol aria-label={t("sets", { name: exercise.name })} className="flex flex-col gap-3">
+            <ol aria-label={t("sets", { name: exercise.name })} className="flex flex-col gap-2.5">
               {exercise.sets.map((planned, index) => {
+                const key = setKey(exercise.position, planned.position);
                 const row = doneRow(exercise.position, planned.position);
+                const prevSet =
+                  previous.get(row ? row.exerciseId : exercise.exerciseId)?.get(planned.position) ??
+                  null;
                 // A set logged before a swap (or after one was undone) names what was done.
                 const doneAs =
                   row && row.exerciseId !== exercise.exerciseId
@@ -624,26 +798,30 @@ function Session({
                     : null;
                 return (
                   <SetRow
-                    key={setKey(exercise.position, planned.position)}
-                    id={`set-${setKey(exercise.position, planned.position)}`}
+                    key={key}
+                    id={`set-${key}`}
                     number={setNumbers[index] ?? null}
                     planned={planned}
                     values={valuesFor(planned)}
+                    previous={prevSet}
                     done={Boolean(row)}
+                    active={index === activeIndex}
                     note={doneAs}
                     unit={unit}
+                    onSelect={() => setSelectedSetKey(key)}
                     onChange={(values) => change(planned, values)}
                     onToggle={() => void toggle(planned)}
                   />
                 );
               })}
             </ol>
-            {/* Swap and notes sit with the sets, in thumb reach. */}
+
+            {/* Swap and notes sit right below the sets, in thumb reach. */}
             <div className="grid grid-cols-2 gap-2 md:flex">
               <Button
                 type="button"
                 variant="outline"
-                className="h-12 gap-2 md:px-4"
+                className="h-12 gap-2 rounded-xl md:px-4"
                 aria-label={t("swapButtonLabel", { name: exercise.name })}
                 onClick={() => setSwapOpen(true)}
               >
@@ -653,7 +831,7 @@ function Session({
               <Button
                 type="button"
                 variant="outline"
-                className="h-12 gap-2 md:px-4"
+                className="h-12 gap-2 rounded-xl md:px-4"
                 aria-label={t("noteButtonLabel", {
                   name: exercise.name,
                   count: exerciseNotes.count,
@@ -673,19 +851,18 @@ function Session({
         </section>
       </main>
 
-      {/* Thumb zone: moving between exercises and finishing. */}
-      <nav
-        aria-label={t("exerciseNav")}
-        className="bg-background/95 fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur"
-      >
+      {/* One-thumb Action Dock: radial rest timer (when active) + Hero Complete CTA & exercise nav. */}
+      <div className="bg-background/90 fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-3 md:px-6">
           {/* Read out when rest starts or is extended; the bar itself announces the end. */}
           <p className="sr-only" aria-live="polite">
             {session.rest ? t("restStarted", { time: restClock(session.rest.seconds) }) : ""}
           </p>
-          {session.rest && (
+          {session.rest && !confirm && (
             <RestBar
               rest={session.rest}
+              nextUp={nextUpSummary}
+              allDone={doneSets === totalSets}
               onExtend={() => void extendRest(session.id, session.rest!)}
               onDone={() => {
                 void clearRest(session.id);
@@ -705,57 +882,107 @@ function Session({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-12"
+                  className="h-12 rounded-xl"
                   onClick={() => setConfirm(null)}
                 >
                   {t("keepGoing")}
                 </Button>
-                <Button type="button" className="h-12" onClick={() => void finish()}>
+                <Button type="button" className="h-12 rounded-xl" onClick={() => void finish()}>
                   {t("finishAnyway")}
                 </Button>
               </div>
               {confirm === "leave" && (
-                <Button type="button" variant="ghost" className="h-12" onClick={() => void leave()}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-12 rounded-xl"
+                  onClick={() => void leave()}
+                >
                   {t("leaveForNow")}
                 </Button>
               )}
             </>
           ) : (
-            <div className="grid grid-cols-[3rem_minmax(0,1fr)_3rem] gap-2 md:grid-cols-[auto_minmax(0,1fr)_auto]">
+            <nav aria-label={t("exerciseNav")} className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
-                className="h-12 md:px-4"
+                className="size-14 shrink-0 rounded-2xl md:w-auto md:px-4"
                 disabled={focus === 0}
                 aria-label={t("previousExercise")}
-                onClick={() => void setFocus(session.id, focus - 1)}
+                onClick={() => switchExercise(focus - 1)}
               >
                 <ChevronLeft className="size-5" aria-hidden="true" />
                 <span className="hidden md:inline">{t("previous")}</span>
               </Button>
-              <Button
-                type="button"
-                variant={doneSets === totalSets ? "default" : "secondary"}
-                className="h-12"
-                onClick={() => (doneSets === totalSets ? void finish() : setConfirm("finish"))}
-              >
-                {t("finish")}
-              </Button>
+
+              {doneSets === totalSets ? (
+                <Button
+                  type="button"
+                  className="h-14 flex-1 gap-2 rounded-2xl text-base font-bold"
+                  onClick={() => void finish()}
+                >
+                  <Check className="size-5" strokeWidth={2.75} aria-hidden="true" />
+                  {t("finish")}
+                </Button>
+              ) : ctaPlanned && ctaValues ? (
+                <Button
+                  type="button"
+                  className="h-14 min-w-0 flex-1 gap-1.5 rounded-2xl px-3 text-sm font-bold sm:gap-2 sm:px-4 sm:text-base"
+                  onClick={() => void toggle(ctaPlanned)}
+                >
+                  <Check className="size-5 shrink-0" strokeWidth={2.75} aria-hidden="true" />
+                  <span className="truncate">
+                    {t("completeSetCta", {
+                      name: setLabel(ctaPlanned, ctaIndex),
+                      load: formatLoad(format, ctaValues.loadKg, unit),
+                      reps: ctaValues.reps,
+                    })}
+                  </span>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  className="h-14 flex-1 gap-2 rounded-2xl text-base font-bold"
+                  onClick={() =>
+                    switchExercise(
+                      firstIncompleteExerciseIndex >= 0
+                        ? firstIncompleteExerciseIndex
+                        : Math.min(day.exercises.length - 1, focus + 1),
+                    )
+                  }
+                >
+                  {t("nextExercise")}
+                  <ChevronRight className="size-5" aria-hidden="true" />
+                </Button>
+              )}
+
               <Button
                 type="button"
                 variant="outline"
-                className="h-12 md:px-4"
+                className="size-14 shrink-0 rounded-2xl md:w-auto md:px-4"
                 disabled={focus === day.exercises.length - 1}
                 aria-label={t("nextExercise")}
-                onClick={() => void setFocus(session.id, focus + 1)}
+                onClick={() => switchExercise(focus + 1)}
               >
                 <span className="hidden md:inline">{t("next")}</span>
                 <ChevronRight className="size-5" aria-hidden="true" />
               </Button>
-            </div>
+            </nav>
           )}
         </div>
-      </nav>
+      </div>
+
+      <CuesSheet
+        key={exercise.exerciseId}
+        open={cuesOpen}
+        onOpenChange={setCuesOpen}
+        name={exercise.name}
+        imageUrl={imageUrl}
+        muscles={exercise.primaryMuscles}
+        cues={exercise.cues}
+        videoUrl={exercise.videoUrl}
+      />
       <NoteSheet
         open={noteOpen}
         onOpenChange={setNoteOpen}
@@ -772,6 +999,35 @@ function Session({
         options={plannedExercise.alternatives ?? []}
         onPick={pickSwap}
       />
+    </div>
+  );
+}
+
+/** Compact 4:3 visual thumbnail for the phone exercise hero card. */
+function ExerciseThumb({
+  imageUrl,
+  name,
+  muscles,
+}: {
+  imageUrl: string | null;
+  name: string;
+  muscles: string[];
+}) {
+  const [broken, setBroken] = useState(false);
+  if (imageUrl && !broken) {
+    return (
+      // oxlint-disable-next-line nextjs/no-img-element -- public bucket, works offline without Next optimizer
+      <img
+        src={imageUrl}
+        alt={name}
+        className="bg-surface-raised aspect-[4/3] h-14 shrink-0 rounded-xl border object-contain"
+        onError={() => setBroken(true)}
+      />
+    );
+  }
+  return (
+    <div className="bg-surface-raised flex aspect-[4/3] h-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-1">
+      <MuscleDiagram tags={muscles} className="h-12 w-auto" />
     </div>
   );
 }

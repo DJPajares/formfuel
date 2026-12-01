@@ -4,11 +4,20 @@ import { Check, Copy, Share2, UserPlus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useState, useSyncExternalStore } from "react";
 import { ErrorNotice } from "@/components/error-notice";
+import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { api } from "@/lib/api";
 import { inviteUrl } from "@/lib/pending-invite";
+import { cn } from "@/lib/utils";
 
 type Step =
   | { kind: "closed" }
@@ -20,8 +29,8 @@ const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
 const noSubscribe = () => () => undefined;
 
-/** Coach creates a single-use invite link (optionally named), then copies or shares it. */
-export function InviteClient() {
+/** Coach creates a single-use invite link (optionally named) inside a calm sheet, then copies or shares it. */
+export function InviteClient({ className }: { className?: string }) {
   const t = useTranslations("Invite");
   const format = useFormatter();
   const [step, setStep] = useState<Step>({ kind: "closed" });
@@ -67,112 +76,142 @@ export function InviteClient() {
     }
   }
 
-  if (step.kind === "closed") {
-    return (
+  return (
+    <>
       <Button
         size="lg"
-        className="h-11 w-full md:w-auto md:self-start md:px-4"
+        className={cn(
+          "h-11 gap-2 rounded-full px-5 text-sm font-semibold motion-safe:active:scale-[0.99]",
+          className,
+        )}
         onClick={() => setStep({ kind: "form", status: "idle" })}
       >
-        <UserPlus aria-hidden="true" />
+        <UserPlus className="size-4" aria-hidden="true" />
         {t("start")}
       </Button>
-    );
-  }
 
-  if (step.kind === "form") {
-    const creating = step.status === "creating";
-    return (
-      <form
-        className="bg-surface flex flex-col gap-3 rounded-lg border p-4"
-        onSubmit={(event) => void create(event)}
+      <Sheet
+        open={step.kind !== "closed"}
+        onOpenChange={(open) => {
+          if (!open && !(step.kind === "form" && step.status === "creating")) close();
+        }}
       >
-        {step.status === "failed" && <ErrorNotice>{t("createFailed")}</ErrorNotice>}
-        <Label htmlFor="invite-name">{t("nameLabel")}</Label>
-        <Input
-          ref={focusOnMount}
-          id="invite-name"
-          name="clientName"
-          autoComplete="off"
-          maxLength={80}
-          className="h-11 text-base md:text-base"
-          aria-describedby="invite-name-hint"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <p id="invite-name-hint" className="text-muted-foreground text-sm">
-          {t("nameHint")}
-        </p>
-        <div className="flex flex-col gap-3 lg:flex-row">
-          <Button
-            type="submit"
-            size="lg"
-            className="h-11 w-full lg:w-auto"
-            focusableWhenDisabled
-            disabled={creating}
-          >
-            {creating ? t("creating") : t("create")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 w-full lg:w-auto"
-            disabled={creating}
-            onClick={close}
-          >
-            {t("cancel")}
-          </Button>
-        </div>
-      </form>
-    );
-  }
+        <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
+          {step.kind === "form" && (
+            <form
+              className="flex flex-col gap-4 px-4 pt-4"
+              onSubmit={(event) => void create(event)}
+            >
+              <SheetHeader className="p-0 pr-12 text-left">
+                <SheetTitle className="text-xl font-bold tracking-tight">{t("start")}</SheetTitle>
+                <SheetDescription className="text-muted-foreground text-base md:text-sm">
+                  {t("nameHint")}
+                </SheetDescription>
+              </SheetHeader>
 
-  const { url, clientName, expiresAt } = step;
-  return (
-    <section
-      aria-labelledby="invite-ready"
-      className="bg-surface flex flex-col gap-3 rounded-lg border p-4"
-    >
-      <h2 id="invite-ready" ref={focusOnMount} tabIndex={-1} className="font-medium outline-none">
-        {clientName ? t("readyTitleNamed", { name: clientName }) : t("readyTitle")}
-      </h2>
-      <Label htmlFor="invite-link" className="sr-only">
-        {t("linkLabel")}
-      </Label>
-      <Input
-        id="invite-link"
-        readOnly
-        value={url}
-        className="h-11 font-mono text-sm md:text-sm"
-        onFocus={(event) => event.target.select()}
-      />
-      <p className="text-muted-foreground text-sm">
-        {t("readyBody", {
-          date: format.dateTime(new Date(expiresAt), { dateStyle: "medium" }),
-        })}
-      </p>
-      <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap">
-        <Button size="lg" className="h-11 w-full lg:w-auto" onClick={() => void copyLink(url)}>
-          {copy === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-          {copy === "copied" ? t("copied") : t("copy")}
-        </Button>
-        {canShare && (
-          <Button
-            variant="outline"
-            className="h-11 w-full lg:w-auto"
-            onClick={() => void navigator.share({ url }).catch(() => undefined)}
-          >
-            <Share2 aria-hidden="true" />
-            {t("share")}
-          </Button>
-        )}
-        <Button variant="outline" className="h-11 w-full lg:w-auto" onClick={close}>
-          {t("done")}
-        </Button>
-      </div>
-      <p className="text-sm" aria-live="polite">
-        {copy === "failed" ? t("copyFailed") : copy === "copied" ? t("copied") : ""}
-      </p>
-    </section>
+              {step.status === "failed" && <ErrorNotice>{t("createFailed")}</ErrorNotice>}
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="invite-name">{t("nameLabel")}</Label>
+                <Input
+                  ref={focusOnMount}
+                  id="invite-name"
+                  name="clientName"
+                  autoComplete="off"
+                  maxLength={80}
+                  className="h-11 text-base"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </div>
+
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <Button
+                  type="submit"
+                  size="lg"
+                  className="h-11 w-full rounded-full sm:w-auto sm:px-6"
+                  focusableWhenDisabled
+                  disabled={step.status === "creating"}
+                >
+                  {step.status === "creating" ? t("creating") : t("create")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 w-full rounded-full sm:w-auto sm:px-5"
+                  disabled={step.status === "creating"}
+                  onClick={close}
+                >
+                  {t("cancel")}
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {step.kind === "ready" && (
+            <div className="flex flex-col gap-4 px-4 pt-4">
+              <SheetHeader className="p-0 pr-12 text-left">
+                <SheetTitle
+                  ref={focusOnMount}
+                  tabIndex={-1}
+                  className="text-xl font-bold tracking-tight outline-none"
+                >
+                  {step.clientName
+                    ? t("readyTitleNamed", { name: step.clientName })
+                    : t("readyTitle")}
+                </SheetTitle>
+                <SheetDescription className="text-muted-foreground text-base md:text-sm">
+                  {t("readyBody", {
+                    date: format.dateTime(new Date(step.expiresAt), { dateStyle: "medium" }),
+                  })}
+                </SheetDescription>
+              </SheetHeader>
+
+              <Label htmlFor="invite-link" className="sr-only">
+                {t("linkLabel")}
+              </Label>
+              <Input
+                id="invite-link"
+                readOnly
+                value={step.url}
+                className="h-11 font-mono text-sm"
+                onFocus={(event) => event.target.select()}
+              />
+
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
+                <Button
+                  size="lg"
+                  className="h-11 w-full rounded-full sm:w-auto sm:px-6"
+                  onClick={() => void copyLink(step.url)}
+                >
+                  {copy === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                  {copy === "copied" ? t("copied") : t("copy")}
+                </Button>
+                {canShare && (
+                  <Button
+                    variant="outline"
+                    className="h-11 w-full rounded-full sm:w-auto sm:px-5"
+                    onClick={() => void navigator.share({ url: step.url }).catch(() => undefined)}
+                  >
+                    <Share2 aria-hidden="true" />
+                    {t("share")}
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  className="h-11 w-full rounded-full sm:w-auto sm:px-5"
+                  onClick={close}
+                >
+                  {t("done")}
+                </Button>
+              </div>
+              <p className="text-sm empty:hidden" aria-live="polite">
+                {copy === "failed" ? t("copyFailed") : copy === "copied" ? t("copied") : ""}
+              </p>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }

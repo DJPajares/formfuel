@@ -2,7 +2,7 @@
 
 import { type LoadUnit, type PersonalRecord, sessionVolumeKg } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
-import { MessageSquarePlus, Trophy } from "lucide-react";
+import { Check, MessageSquarePlus, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
@@ -154,41 +154,90 @@ export function WorkoutSummary({
     }
   };
 
+  const volume = formatVolume(format, sessionVolumeKg(sets), unit);
   const stats = [
-    { label: t("summaryDuration"), value: duration },
+    { label: t("summaryDuration"), value: duration, highlight: false },
     {
       label: t("summarySets"),
       value: t("summarySetsValue", { done: sets.length, total: planned }),
+      highlight: false,
     },
-    { label: t("summaryVolume"), value: formatVolume(format, sessionVolumeKg(sets), unit) },
+    {
+      label: t("summaryPrsStat"),
+      value: canCompare ? format.number(records.length) : t("summaryPrsUnavailable"),
+      highlight: canCompare && records.length > 0,
+    },
   ];
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="relative flex min-h-dvh flex-col">
+      <div
+        aria-hidden="true"
+        className="from-primary/10 via-success/5 pointer-events-none fixed inset-x-0 top-0 h-56 bg-gradient-to-b to-transparent"
+      />
       <main
         id="main"
-        className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 pt-[calc(1.5rem+env(safe-area-inset-top))] md:px-6 md:pb-6"
+        className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 pt-[calc(1.5rem+env(safe-area-inset-top))] md:px-6 md:pb-6"
       >
-        <header className="flex flex-col gap-1">
+        <header className="flex flex-col items-start gap-2">
+          <span className="bg-surface border-success/50 text-success inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold">
+            <Check className="size-4" strokeWidth={2.75} aria-hidden="true" />
+            {t("summaryCompleteBadge")}
+          </span>
           <h1
             id="summary-title"
             tabIndex={-1}
             ref={focusTitle}
-            className="text-3xl font-semibold tracking-tight outline-none"
+            className="text-3xl font-bold tracking-tight outline-none"
           >
             {t("summaryTitle")}
           </h1>
           <p className="text-muted-foreground text-base md:text-sm">{day.title}</p>
         </header>
 
-        <dl aria-label={t("summaryStats")} className="grid grid-cols-3 gap-2 md:gap-4">
+        {/* Hero Volume Card */}
+        <section
+          aria-label={t("summaryVolume")}
+          className="from-primary/10 to-surface border-primary/40 flex flex-col items-center gap-1 rounded-2xl border-2 bg-gradient-to-b p-5 text-center"
+        >
+          <span className="text-primary text-sm font-semibold tracking-wide uppercase">
+            {t("summaryVolumeLabel")}
+          </span>
+          <span className="text-4xl font-bold tracking-tight tabular-nums md:text-5xl">
+            {volume}
+          </span>
+          <span className="text-muted-foreground text-sm">{t("summaryVolumeNote")}</span>
+        </section>
+
+        <dl
+          aria-label={t("summaryStats")}
+          className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4"
+        >
           {stats.map((stat) => (
             <div
               key={stat.label}
-              className="bg-surface flex flex-col gap-1 rounded-xl border p-3 md:p-4"
+              className={
+                stat.highlight
+                  ? "bg-surface border-pr/50 flex flex-col gap-1 rounded-2xl border-2 p-3.5 last:col-span-2 sm:last:col-span-1 md:p-4"
+                  : "bg-surface flex flex-col gap-1 rounded-2xl border p-3.5 last:col-span-2 sm:last:col-span-1 md:p-4"
+              }
             >
-              <dt className="text-muted-foreground text-sm">{stat.label}</dt>
-              <dd className="text-lg font-semibold whitespace-nowrap tabular-nums md:text-2xl">
+              <dt
+                className={
+                  stat.highlight
+                    ? "text-pr text-sm font-semibold"
+                    : "text-muted-foreground text-sm font-semibold"
+                }
+              >
+                {stat.label}
+              </dt>
+              <dd
+                className={
+                  stat.highlight
+                    ? "text-pr text-xl font-bold tabular-nums md:text-2xl"
+                    : "text-xl font-bold tabular-nums md:text-2xl"
+                }
+              >
                 {stat.value}
               </dd>
             </div>
@@ -199,7 +248,7 @@ export function WorkoutSummary({
         <Button
           type="button"
           variant="outline"
-          className="h-12 gap-2 md:self-start md:px-4"
+          className="h-12 gap-2 rounded-xl md:self-start md:px-4"
           onClick={() => setNoteOpen(true)}
         >
           <MessageSquarePlus className="size-5" aria-hidden="true" />
@@ -220,7 +269,7 @@ export function WorkoutSummary({
               {[...byExercise].map(([exerciseId, list]) => (
                 <li
                   key={exerciseId}
-                  className="bg-surface flex flex-col gap-2 rounded-xl border p-4"
+                  className="bg-surface border-pr/50 flex flex-col gap-2 rounded-2xl border-2 p-4"
                 >
                   <h3 className="font-semibold">{exerciseName(exerciseId)}</h3>
                   <ul className="flex flex-col gap-2">
@@ -233,7 +282,7 @@ export function WorkoutSummary({
                         >
                           <span className="text-base md:text-sm">{line.label}</span>
                           <span className="flex flex-col items-end text-right">
-                            <span className="font-semibold tabular-nums">{line.value}</span>
+                            <span className="text-pr font-semibold tabular-nums">{line.value}</span>
                             {line.detail && (
                               <span className="text-muted-foreground text-base tabular-nums md:text-sm">
                                 {line.detail}
@@ -255,12 +304,14 @@ export function WorkoutSummary({
       </main>
 
       {/* Thumb zone, like live mode. */}
-      <div className="bg-background/95 sticky bottom-0 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <div className="bg-background/90 sticky bottom-0 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-3xl px-4 py-3 md:justify-end md:px-6">
           <Link
             href={todayHref}
             replace
-            className={buttonVariants({ className: "h-12 w-full md:w-auto md:px-8" })}
+            className={buttonVariants({
+              className: "h-14 w-full rounded-2xl text-base font-bold md:w-auto md:px-8",
+            })}
           >
             {t("summaryDone")}
           </Link>
