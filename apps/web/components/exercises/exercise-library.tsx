@@ -3,7 +3,7 @@
 import { EQUIPMENT, isEquipment, isMuscle, MUSCLES } from "@formfuel/shared";
 import { Library, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { ExerciseDemo } from "@/components/exercise-demo";
@@ -45,6 +45,17 @@ export function ExerciseLibrary() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<{ id: string; message: string } | null>(null);
+  // Keyboard focus would fall to the page when the confirm buttons replace the trash button (and
+  // back), so each swap moves it to the button that takes its place.
+  const focusAfterRender = useRef<string | null>(null);
+  const newButtonRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const target = focusAfterRender.current;
+    if (!target) return;
+    focusAfterRender.current = null;
+    if (target === "new") newButtonRef.current?.focus();
+    else document.getElementById(target)?.focus();
+  });
 
   useEffect(() => {
     if (state !== "loading") return;
@@ -114,11 +125,14 @@ export function ExerciseLibrary() {
       if (res.status === 409) {
         setDeleteError({ id: exercise.id, message: t("deleteInUse", { name: exercise.name }) });
         setConfirmDeleteId(null);
-      } else if (!res.ok) {
+        focusAfterRender.current = `delete-${exercise.id}`;
+      } else if (!res.ok && res.status !== 404) {
         setDeleteError({ id: exercise.id, message: t("deleteFailed") });
       } else {
+        // 404: it was already deleted elsewhere, so it leaves the list either way.
         setExercises((prev) => prev.filter((ex) => ex.id !== exercise.id));
         setConfirmDeleteId(null);
+        focusAfterRender.current = "new";
       }
     } catch {
       setDeleteError({ id: exercise.id, message: t("deleteFailed") });
@@ -190,6 +204,7 @@ export function ExerciseLibrary() {
         <Button
           type="button"
           className="h-11 gap-1.5 md:w-auto lg:h-9"
+          ref={newButtonRef}
           onClick={() => openForm(null)}
         >
           <Plus className="size-4" aria-hidden="true" />
@@ -204,8 +219,8 @@ export function ExerciseLibrary() {
       {filtered.length === 0 ? (
         <EmptyState
           icon={Library}
-          title={t("emptyTitle")}
-          description={t("emptyBody")}
+          title={filtering ? t("emptyTitle") : t("emptyLibraryTitle")}
+          description={filtering ? t("emptyBody") : t("emptyLibraryBody")}
           action={
             filtering ? (
               <Button
@@ -220,7 +235,15 @@ export function ExerciseLibrary() {
               >
                 {t("clearFilters")}
               </Button>
-            ) : undefined
+            ) : (
+              <Button
+                type="button"
+                className="mt-2 h-11 w-full md:w-auto"
+                onClick={() => openForm(null)}
+              >
+                {t("newExercise")}
+              </Button>
+            )
           }
         />
       ) : (
@@ -285,7 +308,11 @@ export function ExerciseLibrary() {
                           variant="ghost"
                           className="h-11 lg:h-9"
                           disabled={deleting}
-                          onClick={() => setConfirmDeleteId(null)}
+                          id={`keep-${exercise.id}`}
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            focusAfterRender.current = `delete-${exercise.id}`;
+                          }}
                         >
                           {t("cancelDelete")}
                         </Button>
@@ -317,10 +344,12 @@ export function ExerciseLibrary() {
                           variant="ghost"
                           size="icon"
                           className="size-11 lg:size-9"
+                          id={`delete-${exercise.id}`}
                           aria-label={t("delete", { name: exercise.name })}
                           onClick={() => {
                             setDeleteError(null);
                             setConfirmDeleteId(exercise.id);
+                            focusAfterRender.current = `keep-${exercise.id}`;
                           }}
                         >
                           <Trash2 className="size-4" aria-hidden="true" />

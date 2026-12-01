@@ -2,13 +2,14 @@
 
 import {
   EQUIPMENT,
+  EXERCISE_LIMITS,
   isEquipment,
   MUSCLES,
   type Muscle,
   parseExerciseVideo,
   uuidv7,
 } from "@formfuel/shared";
-import { Plus, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
@@ -27,8 +28,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import type { LibraryExercise } from "./types";
 
-/** Mirrors the API's limits (apps/api routes/exercises.ts). */
-const LIMITS = { name: 80, cue: 200, cues: 8, videoUrl: 500 } as const;
+const LIMITS = EXERCISE_LIMITS;
 
 interface CueDraft {
   key: string;
@@ -38,7 +38,7 @@ interface CueDraft {
 type FieldError = "name" | "primary" | "equipment" | "video";
 
 const CHIP_CLASS =
-  "border-border bg-surface-raised/40 text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-foreground h-11 px-3 lg:h-9";
+  "gap-1.5 aria-pressed:font-semibold border-border bg-surface-raised/40 text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-foreground h-11 px-3 lg:h-9";
 
 /**
  * Create or edit one of the coach's own exercises (PRD §7.1): a bottom sheet on phone, a centered
@@ -75,7 +75,7 @@ export function ExerciseForm({
   const [videoUrl, setVideoUrl] = useState(exercise?.videoUrl ?? "");
   const [errors, setErrors] = useState<FieldError[]>([]);
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState<"failed" | "gone" | "invalid" | null>(null);
 
   const equipmentItems = EQUIPMENT.map((value) => ({ value, label: tEquipment(value) }));
 
@@ -92,9 +92,11 @@ export function ExerciseForm({
     event.preventDefault();
     const found = validate();
     setErrors(found);
-    setSaveFailed(false);
+    setSaveError(null);
     if (found.length > 0) {
-      document.getElementById(`${id}-${found[0]}`)?.focus();
+      // The muscle group itself can't take focus; its first chip can.
+      const first = document.getElementById(`${id}-${found[0]}`);
+      (found[0] === "primary" ? first?.querySelector("button") : first)?.focus();
       return;
     }
     const json = {
@@ -110,10 +112,12 @@ export function ExerciseForm({
       const res = exercise
         ? await api.exercises[":id"].$put({ param: { id: exercise.id }, json })
         : await api.exercises.$post({ json });
-      if (!res.ok) throw new Error(String(res.status));
+      if (res.status === 404) return setSaveError("gone");
+      if (res.status === 422) return setSaveError("invalid");
+      if (!res.ok) return setSaveError("failed");
       onSaved((await res.json()) as LibraryExercise);
     } catch {
-      setSaveFailed(true);
+      setSaveError("failed");
     } finally {
       setSaving(false);
     }
@@ -163,7 +167,7 @@ export function ExerciseForm({
                 className="h-11 text-base lg:h-9 lg:text-sm"
               />
               {has("name") && (
-                <p id={errorId("name")} className="text-danger text-sm">
+                <p id={errorId("name")} role="alert" className="text-danger text-sm">
                   {t("nameRequired")}
                 </p>
               )}
@@ -190,12 +194,13 @@ export function ExerciseForm({
                     variant="outline"
                     className={CHIP_CLASS}
                   >
+                    <Check className="hidden size-4 in-aria-pressed:inline" aria-hidden="true" />
                     {tMuscle(muscle)}
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
               {has("primary") ? (
-                <p id={errorId("primary")} className="text-danger text-sm">
+                <p id={errorId("primary")} role="alert" className="text-danger text-sm">
                   {t("primaryRequired")}
                 </p>
               ) : (
@@ -220,6 +225,7 @@ export function ExerciseForm({
                     variant="outline"
                     className={CHIP_CLASS}
                   >
+                    <Check className="hidden size-4 in-aria-pressed:inline" aria-hidden="true" />
                     {tMuscle(muscle)}
                   </ToggleGroupItem>
                 ))}
@@ -254,7 +260,7 @@ export function ExerciseForm({
                 </SelectContent>
               </Select>
               {has("equipment") && (
-                <p id={errorId("equipment")} className="text-danger text-sm">
+                <p id={errorId("equipment")} role="alert" className="text-danger text-sm">
                   {t("equipmentRequired")}
                 </p>
               )}
@@ -327,7 +333,7 @@ export function ExerciseForm({
                 className="h-11 text-base lg:h-9 lg:text-sm"
               />
               {has("video") ? (
-                <p id={errorId("video")} className="text-danger text-sm">
+                <p id={errorId("video")} role="alert" className="text-danger text-sm">
                   {t("videoInvalid")}
                 </p>
               ) : (
@@ -337,7 +343,15 @@ export function ExerciseForm({
               )}
             </div>
 
-            {saveFailed && <ErrorNotice>{t("saveFailed")}</ErrorNotice>}
+            {saveError && (
+              <ErrorNotice>
+                {saveError === "gone"
+                  ? t("saveGone")
+                  : saveError === "invalid"
+                    ? t("saveInvalid")
+                    : t("saveFailed")}
+              </ErrorNotice>
+            )}
           </div>
 
           <div className="flex flex-col-reverse gap-2 border-t p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:flex-row md:justify-end md:p-5">

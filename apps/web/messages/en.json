@@ -465,6 +465,8 @@
     "title": "Exercises",
     "emptyTitle": "No exercises match",
     "emptyBody": "Try another name, or clear the filters.",
+    "emptyLibraryTitle": "No exercises yet",
+    "emptyLibraryBody": "Add your own exercises here. They show up in the plan builder.",
     "clearFilters": "Clear filters",
     "searchLabel": "Search exercises",
     "searchPlaceholder": "Search by name",
@@ -512,7 +514,9 @@
     "create": "Create exercise",
     "saving": "Saving…",
     "cancel": "Cancel",
-    "saveFailed": "We couldn't save the exercise. Check your connection and try again."
+    "saveFailed": "We couldn't save the exercise. Check your connection and try again.",
+    "saveGone": "This exercise no longer exists. It may have been deleted on another device.",
+    "saveInvalid": "Some details aren't valid. Check the fields and try again."
   },
   "CoachSettings": {
     "title": "Settings"

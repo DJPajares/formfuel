@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { EQUIPMENT, MUSCLES, parseExerciseVideo } from "@formfuel/shared";
+import { EQUIPMENT, EXERCISE_LIMITS, MUSCLES, parseExerciseVideo } from "@formfuel/shared";
 import type { ExerciseInput } from "../store";
 
 export const ExerciseSummarySchema = z
@@ -19,8 +19,6 @@ export const ExerciseSummarySchema = z
 export const ExerciseListItemSchema = ExerciseSummarySchema.extend({
   isCustom: z.boolean(),
 }).openapi("ExerciseListItem");
-
-export const EXERCISE_LIMITS = { name: 80, cue: 200, cues: 8, videoUrl: 500 } as const;
 
 const MuscleSchema = z.enum(MUSCLES);
 

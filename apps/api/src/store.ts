@@ -640,8 +640,8 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         data: input,
       });
       if (updated.count === 0) return null;
-      const row = await db.exercise.findUnique({
-        where: { id: exerciseId },
+      const row = await db.exercise.findFirst({
+        where: { id: exerciseId, ownerCoachId: coachId },
         select: { ...exerciseSelect, ownerCoachId: true },
       });
       return row && toListRecord(row);
