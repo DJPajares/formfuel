@@ -338,6 +338,9 @@ model Note {
   subject         NoteSubject
   subjectId       String      @db.Uuid
   subjectPosition Int?        @db.SmallInt
+  /// What the note is about, as the client saw it: the exercise (after a swap, the one done) or
+  /// the workout's day. A copy, so plan edits never change history.
+  subjectName     String?
   kind            NoteKind    @default(note)
   body            String
   acknowledgedAt  DateTime?   @db.Timestamptz(3)

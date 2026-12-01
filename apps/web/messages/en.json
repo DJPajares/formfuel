@@ -267,7 +267,8 @@
     "activityWeekNoTarget": "{completed, plural, one {# session} other {# sessions}} this week",
     "activityLast": "Last workout {date}",
     "activityNever": "No workouts yet",
-    "activityFood": "{days, plural, =0 {No food logged this week} one {Food logged # day this week} other {Food logged # days this week}}"
+    "activityFood": "{days, plural, =0 {No food logged this week} one {Food logged # day this week} other {Food logged # days this week}}",
+    "activityPain": "{count, plural, one {# pain flag to review} other {# pain flags to review}}"
   },
   "ClientPlan": {
     "heading": "Plan",
@@ -679,7 +680,33 @@
     "prRepsBodyweight": "Most reps at bodyweight",
     "prsUnavailable": "PRs show once this workout has been opened online. Your sets are saved.",
     "summaryMissingTitle": "This summary isn't on this device",
-    "summaryMissingBody": "Your workout is saved. Head back to Today to keep going."
+    "summaryMissingBody": "Your workout is saved. Head back to Today to keep going.",
+    "pulseTitle": "How do you feel today?",
+    "pulseBody": "Optional. Two taps for your coach, or skip it.",
+    "pulseEnergy": "Energy",
+    "pulseEnergyHint": "1 low, 5 high",
+    "pulseSoreness": "Soreness",
+    "pulseSorenessHint": "1 none, 5 very sore",
+    "pulseScore": "{label} {score} of 5",
+    "pulseSkip": "Skip",
+    "noteButton": "{count, plural, =0 {Add note} one {Note (1)} other {Notes (#)}}",
+    "noteButtonLabel": "{count, plural, =0 {Add a note on {name}} one {1 note on {name}} other {# notes on {name}}}",
+    "sessionNoteButton": "{count, plural, =0 {Add a workout note} other {Workout notes (#)}}",
+    "noteTitle": "Notes: {name}",
+    "noteDescription": "Saved on this device right away. Your coach sees it once it syncs.",
+    "noteClose": "Close",
+    "notesList": "Notes so far",
+    "painFlag": "Pain flag",
+    "noteRemove": "Remove",
+    "noteRemoveLabel": "Remove note: {note}",
+    "noteLabel": "Note",
+    "notePlaceholder": "How it felt, what to change, anything your coach should know",
+    "notePain": "Flag pain",
+    "noteSave": "Save note",
+    "noteSavePain": "Save pain flag",
+    "notePainOn": "Pain flagged",
+    "noteRemoved": "Note removed.",
+    "noteUndo": "Undo"
   },
   "Muscles": {
     "chest": "Chest",
@@ -751,7 +778,15 @@
     "loadingOlder": "Loading…",
     "olderFailed": "We couldn't load older workouts. Try again.",
     "targetWithRir": "{target} · RIR {rir}",
-    "prLine": "{line} {previous}"
+    "prLine": "{line} {previous}",
+    "readiness": "Before training: {parts}",
+    "notes": "Notes",
+    "noteWholeWorkout": "Whole workout",
+    "unknownExercise": "An exercise",
+    "painFlag": "Pain flag",
+    "acknowledged": "Acknowledged",
+    "readinessEnergy": "energy {value} of 5 (5 is high)",
+    "readinessSoreness": "soreness {value} of 5 (5 is very sore)"
   },
   "Equipment": {
     "barbell": "Barbell",
@@ -764,5 +799,18 @@
     "trapBar": "Trap bar",
     "band": "Band",
     "bodyweight": "Bodyweight"
+  },
+  "PainFlags": {
+    "heading": "{count, plural, =0 {Pain flags} one {# pain flag to review} other {# pain flags to review}}",
+    "context": "{date} · {workout} · {about}",
+    "untitled": "Workout",
+    "wholeWorkout": "Whole workout",
+    "acknowledge": "Acknowledge",
+    "acknowledging": "Saving…",
+    "acknowledgedStatus": "{count, plural, =0 {Acknowledged. No pain flags left to review.} one {Acknowledged. # left to review.} other {Acknowledged. # left to review.}}",
+    "failed": "We couldn't save that. Check your connection and try again.",
+    "anExercise": "An exercise",
+    "loadFailedTitle": "Couldn't load pain flags",
+    "loadFailedBody": "Check your connection and try again."
   }
 }

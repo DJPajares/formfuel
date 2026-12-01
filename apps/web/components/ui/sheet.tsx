@@ -41,11 +41,14 @@ function SheetContent({
   children,
   side = "right",
   closeLabel,
+  closeClassName,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left";
   /** Accessible name of the built-in close button; omit to render no close button. */
   closeLabel?: string;
+  /** Extra classes for the close button, for example a 48 px target in live mode. */
+  closeClassName?: string;
 }) {
   return (
     <SheetPortal>
@@ -65,7 +68,7 @@ function SheetContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-3 right-3 size-11 lg:size-9"
+                className={cn("absolute top-3 right-3 size-11 lg:size-9", closeClassName)}
                 size="icon"
               />
             }

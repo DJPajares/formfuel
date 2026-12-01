@@ -1,7 +1,7 @@
 "use client";
 
 import { formatRepRange, type LoadUnit, type PersonalRecord, type SetType } from "@formfuel/shared";
-import { ChevronDown, Trophy } from "lucide-react";
+import { Check, ChevronDown, TriangleAlert, Trophy } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
@@ -27,6 +27,17 @@ interface LoggedSet {
   prescribedRir: number | null;
 }
 
+interface SessionNote {
+  id: string;
+  /** The exercise's position in the day, or null for the whole workout. */
+  exercisePosition: number | null;
+  kind: "note" | "pain";
+  body: string;
+  subjectName: string | null;
+  createdAt: string;
+  acknowledgedAt: string | null;
+}
+
 interface Session {
   id: string;
   localDate: string;
@@ -34,6 +45,9 @@ interface Session {
   startedAt: string;
   completedAt: string;
   volumeKg: number;
+  readinessEnergy: number | null;
+  readinessSoreness: number | null;
+  notes: SessionNote[];
   prs: PersonalRecord[];
   sets: LoggedSet[];
 }
@@ -78,11 +92,14 @@ export function ClientSessions({
   name,
   unit,
   self = false,
+  acknowledged,
 }: {
   clientId: string;
   name: string;
   unit: LoadUnit;
   self?: boolean;
+  /** Pain flags acknowledged on this screen since the history loaded. */
+  acknowledged?: ReadonlySet<string>;
 }) {
   const t = useTranslations("ClientSessions");
   const [load, setLoad] = useState<Load>({ kind: "loading" });
@@ -139,7 +156,7 @@ export function ClientSessions({
         <ul className="flex flex-col gap-3">
           {load.sessions.map((session) => (
             <li key={session.id}>
-              <SessionCard session={session} unit={unit} />
+              <SessionCard session={session} unit={unit} acknowledged={acknowledged} />
             </li>
           ))}
         </ul>
@@ -170,7 +187,15 @@ export function ClientSessions({
   );
 }
 
-function SessionCard({ session, unit }: { session: Session; unit: LoadUnit }) {
+function SessionCard({
+  session,
+  unit,
+  acknowledged,
+}: {
+  session: Session;
+  unit: LoadUnit;
+  acknowledged: ReadonlySet<string> | undefined;
+}) {
   const t = useTranslations("ClientSessions");
   const format = useFormatter();
   const localDate = useLocalDate();
@@ -200,6 +225,32 @@ function SessionCard({ session, unit }: { session: Session; unit: LoadUnit }) {
           })}
         </p>
       </div>
+
+      {(session.readinessEnergy !== null || session.readinessSoreness !== null) && (
+        <p className="text-muted-foreground text-base tabular-nums md:text-sm">
+          {t("readiness", {
+            parts: format.list(
+              [
+                session.readinessEnergy !== null &&
+                  t("readinessEnergy", { value: session.readinessEnergy }),
+                session.readinessSoreness !== null &&
+                  t("readinessSoreness", { value: session.readinessSoreness }),
+              ].filter((part): part is string => Boolean(part)),
+            ),
+          })}
+        </p>
+      )}
+
+      {session.notes.length > 0 && (
+        <SessionNotes
+          notes={session.notes}
+          acknowledged={acknowledged}
+          exerciseName={(position) =>
+            session.sets.find((set) => set.exercisePosition === position)?.exerciseName ??
+            t("unknownExercise")
+          }
+        />
+      )}
 
       {session.prs.length > 0 && (
         <p className="flex items-center gap-1.5 text-sm font-medium">
@@ -337,5 +388,62 @@ function ExerciseSets({ sets, unit }: { sets: LoggedSet[]; unit: LoadUnit }) {
         );
       })}
     </div>
+  );
+}
+
+/**
+ * The client's notes and pain flags on a workout (PRD §15). Each pain flag is marked with a word
+ * and an icon as well as color; open ones are acknowledged from the review list above.
+ */
+function SessionNotes({
+  notes,
+  acknowledged,
+  exerciseName,
+}: {
+  notes: SessionNote[];
+  acknowledged: ReadonlySet<string> | undefined;
+  exerciseName: (position: number) => string;
+}) {
+  const t = useTranslations("ClientSessions");
+  return (
+    <ul aria-label={t("notes")} className="flex flex-col gap-2">
+      {notes.map((note) => {
+        const pain = note.kind === "pain";
+        const open = pain && note.acknowledgedAt === null && !acknowledged?.has(note.id);
+        // The name kept with the note, else today's: a note from before names were kept.
+        const about =
+          note.exercisePosition === null
+            ? t("noteWholeWorkout")
+            : (note.subjectName ?? exerciseName(note.exercisePosition));
+        return (
+          <li
+            key={note.id}
+            className={cn("flex flex-col gap-1 rounded-md border p-3", open && "border-danger")}
+          >
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+              {pain && (
+                <span
+                  className={cn(
+                    "flex items-center gap-1 font-medium",
+                    open ? "text-danger" : "text-muted-foreground",
+                  )}
+                >
+                  <TriangleAlert className="size-4" aria-hidden="true" />
+                  {t("painFlag")}
+                </span>
+              )}
+              <span className="text-muted-foreground">{about}</span>
+              {pain && !open && (
+                <span className="text-muted-foreground flex items-center gap-1">
+                  <Check className="size-4" aria-hidden="true" />
+                  {t("acknowledged")}
+                </span>
+              )}
+            </p>
+            <p className="text-base break-words whitespace-pre-line md:text-sm">{note.body}</p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

@@ -5,6 +5,7 @@ import {
   type PersonalRecord,
   type SwapOption,
   uuidv7,
+  type WorkoutNoteRecord,
   type WorkoutSessionRecord,
 } from "@formfuel/shared";
 import { Dexie, type EntityTable } from "dexie";
@@ -14,7 +15,7 @@ import { Dexie, type EntityTable } from "dexie";
 // belong to, so a second account on the same device never sees or sends them.
 
 /** Record kinds the sync endpoint accepts. */
-export type SyncKind = "foodEntry" | "favoriteMeal" | "workoutSession" | "loggedSet";
+export type SyncKind = "foodEntry" | "favoriteMeal" | "workoutSession" | "loggedSet" | "note";
 
 export type LocalFoodEntry = FoodEntryRecord & { clientId: string };
 export type LocalFavoriteMeal = FavoriteMealRecord & { clientId: string };
@@ -37,8 +38,12 @@ export type LocalWorkoutSession = WorkoutSessionRecord & {
   /** The PRs set, worked out once at finish so the summary reads the same after a reload (when
    *  the server's best sets already include this session). null when they couldn't be. */
   prs?: PersonalRecord[] | null;
+  /** The readiness pulse was skipped (PRD §16), so it stays hidden. */
+  pulseSkipped?: boolean;
 };
 export type LocalLoggedSet = LoggedSetRecord & { clientId: string };
+/** A note or pain flag on a session or one of its exercises (PRD §15). */
+export type LocalWorkoutNote = WorkoutNoteRecord & { clientId: string; createdAt: string };
 
 /** One record waiting to sync. The latest local copy is read when the batch is sent. */
 export interface OutboxItem {
@@ -67,6 +72,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   favoriteMeals: EntityTable<LocalFavoriteMeal, "id">;
   workoutSessions: EntityTable<LocalWorkoutSession, "id">;
   loggedSets: EntityTable<LocalLoggedSet, "id">;
+  notes: EntityTable<LocalWorkoutNote, "id">;
   outbox: EntityTable<OutboxItem, "key">;
   cache: EntityTable<CachedRead, "key">;
 };
@@ -82,6 +88,11 @@ db.version(1).stores({
 db.version(2).stores({
   workoutSessions: "id, clientId",
   loggedSets: "id, sessionId, [clientId+exerciseId]",
+});
+
+// Notes and pain flags (PRD §15).
+db.version(3).stores({
+  notes: "id, subjectId",
 });
 
 export const outboxKey = (kind: SyncKind, id: string) => `${kind}:${id}`;

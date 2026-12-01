@@ -4,6 +4,7 @@ import { swaggerUI } from "@hono/swagger-ui";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
+import { routePath } from "hono/route";
 import packageJson from "../package.json" with { type: "json" };
 import {
   requireActiveCoachOf,
@@ -43,7 +44,13 @@ import {
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { getMeRoute, updateMeRoute } from "./routes/me";
-import { getWorkoutDayRoute, listSessionHistoryRoute, SESSION_HISTORY_MAX } from "./routes/workout";
+import {
+  acknowledgePainFlagRoute,
+  getWorkoutDayRoute,
+  listPainFlagsRoute,
+  listSessionHistoryRoute,
+  SESSION_HISTORY_MAX,
+} from "./routes/workout";
 import {
   endClientRoute,
   endMyCoachRoute,
@@ -130,7 +137,9 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
 
   app.use("*", requestId());
 
-  // Log ids, method, path, status and timing only. Never bodies, headers or tokens (data-privacy skill).
+  // Log the request id, method, route pattern, status and timing only. Never bodies, headers or
+  // tokens, and not the concrete path: ids in it would tie a client to a route such as pain-flag
+  // acknowledgement (data-privacy skill, PRD §20.3).
   app.use("*", async (c, next) => {
     const started = performance.now();
     await next();
@@ -139,7 +148,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       JSON.stringify({
         requestId: c.get("requestId"),
         method: c.req.method,
-        path: c.req.path,
+        route: routePath(c, -1),
         status: c.res.status,
         ms,
       }),
@@ -282,6 +291,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             week: { completed: week.completed, target: week.target },
             lastSessionDate: client.lastSessionDate,
             foodLogDays: client.foodLogDays,
+            openPainFlags: client.openPainFlags,
           };
         }),
         200,
@@ -438,7 +448,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       // Every record belongs to the caller: the client id comes from the token, never the body.
       const clientId = c.get("user").id;
       const { records } = c.req.valid("json");
-      // Sessions go first, so a set and its new session can arrive in the same batch.
+      // Sessions go first, so a set or note and its new session can arrive in the same batch.
       const order = records
         .map((_, index) => index)
         .toSorted(
@@ -462,6 +472,11 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           status = await store.syncWorkoutSession(
             clientId,
             record as Extract<(typeof records)[number], { kind: "workoutSession" }>,
+          );
+        } else if (kind === "note") {
+          status = await store.syncNote(
+            clientId,
+            record as Extract<(typeof records)[number], { kind: "note" }>,
           );
         } else {
           status = await store.syncLoggedSet(
@@ -515,12 +530,34 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             completedAt: row.completedAt.toISOString(),
             volumeKg: sessionVolumeKg(row.sets),
             prs: prs[index]!,
+            notes: row.notes.map((note) => ({
+              ...note,
+              createdAt: note.createdAt.toISOString(),
+              acknowledgedAt: note.acknowledgedAt?.toISOString() ?? null,
+            })),
           })),
           nextBefore:
             rows.length > SESSION_HISTORY_MAX ? page.at(-1)!.completedAt.toISOString() : null,
         },
         200,
       );
+    })
+    .openapi(listPainFlagsRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      await requirePlanAuthority(store, c.get("user"), clientId);
+      const flags = await store.listOpenPainFlags(clientId);
+      return c.json(
+        { flags: flags.map((flag) => ({ ...flag, createdAt: flag.createdAt.toISOString() })) },
+        200,
+      );
+    })
+    .openapi(acknowledgePainFlagRoute, async (c) => {
+      const { clientId, noteId } = c.req.valid("param");
+      // The coach, or a solo user looking after themselves (PRD §19).
+      await requirePlanAuthority(store, c.get("user"), clientId);
+      const acknowledgedAt = await store.acknowledgePainFlag(clientId, noteId, now());
+      if (!acknowledgedAt) return c.json(errorBody("not_found", "Pain flag not found."), 404);
+      return c.json({ acknowledgedAt: acknowledgedAt.toISOString() }, 200);
     })
     .openapi(getAssignmentRoute, async (c) => {
       const { clientId } = c.req.valid("param");

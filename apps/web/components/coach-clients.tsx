@@ -1,7 +1,7 @@
 "use client";
 
 import { type LoadUnit, toLocalDateString } from "@formfuel/shared";
-import { ChevronRight, Users } from "lucide-react";
+import { ChevronRight, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -14,6 +14,7 @@ import { InviteClient } from "@/components/invite-client";
 import { DetailHeader, ListDetail } from "@/components/list-detail";
 import { isSolo, useMe } from "@/components/me-provider";
 import { NutritionTargetForm } from "@/components/nutrition-target-form";
+import { PainFlagsReview } from "@/components/pain-flags-review";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -30,6 +31,7 @@ interface Activity {
   week: { completed: number; target: number | null };
   lastSessionDate: string | null;
   foodLogDays: number;
+  openPainFlags: number;
 }
 
 type Load = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; clients: Client[] };
@@ -145,11 +147,12 @@ export function CoachClients() {
     list = <EmptyState icon={Users} title={t("emptyTitle")} description={t("emptyBody")} />;
   } else {
     const entries = [
-      ...(selfId ? [{ id: selfId, name: t("you"), detail: [t("youHint")] }] : []),
+      ...(selfId ? [{ id: selfId, name: t("you"), detail: [t("youHint")], painFlags: 0 }] : []),
       ...load.clients.map((client) => ({
         id: client.clientId,
         name: nameOf(client),
         detail: detailOf(client),
+        painFlags: activity.get(client.clientId)?.openPainFlags ?? 0,
       })),
     ];
     list = (
@@ -174,6 +177,12 @@ export function CoachClients() {
                         {line}
                       </span>
                     ))}
+                    {entry.painFlags > 0 && (
+                      <span className="text-danger flex items-center gap-1 text-sm font-medium">
+                        <TriangleAlert className="size-4" aria-hidden="true" />
+                        {t("activityPain", { count: entry.painFlags })}
+                      </span>
+                    )}
                   </span>
                   <ChevronRight className="text-muted-foreground size-4" aria-hidden="true" />
                 </Link>
@@ -302,6 +311,8 @@ function ClientDetail({
   const [step, setStep] = useState<"idle" | "confirm" | "ending" | "failed">("idle");
   // After Cancel, focus goes back to the button that opened the confirmation.
   const [cancelled, setCancelled] = useState(false);
+  // Pain flags acknowledged here, so the workout history marks them too.
+  const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
 
   async function end() {
     setStep("ending");
@@ -323,10 +334,19 @@ function ClientDetail({
         <p className="text-muted-foreground text-base md:pl-0 md:text-sm">{since}</p>
       </div>
 
+      <PainFlagsReview
+        clientId={clientId}
+        onAcknowledged={(noteId) => {
+          setAcknowledged((prev) => new Set([...prev, noteId]));
+          // The client list's count follows.
+          void onAssigned();
+        }}
+      />
+
       <ClientPlanAssignment clientId={clientId} onAssigned={onAssigned} />
 
       {unit ? (
-        <ClientSessions clientId={clientId} name={name} unit={unit} />
+        <ClientSessions clientId={clientId} name={name} unit={unit} acknowledged={acknowledged} />
       ) : (
         <LoadingState rows={1} />
       )}

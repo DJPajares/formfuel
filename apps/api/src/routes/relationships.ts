@@ -86,6 +86,8 @@ export const ClientActivitySchema = z
     lastSessionDate: z.iso.date().nullable(),
     /** Days in the week with at least one food entry. */
     foodLogDays: z.int().min(0).max(7),
+    /** Pain flags the coach hasn't acknowledged yet, from any week (PRD §15). */
+    openPainFlags: z.int().min(0),
   })
   .openapi("ClientActivity");
 

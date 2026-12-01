@@ -11,6 +11,7 @@ import {
   roundGrams,
   swapSuggestions,
   uuidv7,
+  type WorkoutNoteRecord,
   type WorkoutSessionRecord,
 } from "@formfuel/shared";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
@@ -140,6 +141,18 @@ export function memoryStore(
   const foodEntries = new Map<string, FoodEntryRecord & { clientId: string }>();
   const favoriteMeals = new Map<string, FavoriteMealRecord & { clientId: string }>();
   const loggedSets = new Map<string, LoggedSetRecord>();
+  /** Notes by id, with their author and the coach's acknowledgement. */
+  const notes = new Map<
+    string,
+    WorkoutNoteRecord & { authorId: string; createdAt: string; acknowledgedAt: string | null }
+  >();
+  const openFlags = (clientId: string) =>
+    [...notes.values()]
+      .filter(
+        (n) =>
+          n.authorId === clientId && n.noteKind === "pain" && !n.deletedAt && !n.acknowledgedAt,
+      )
+      .toSorted((a, b) => a.id.localeCompare(b.id));
 
   const nameOf = (id: string) => exercises.get(id)?.name ?? "";
   const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord =>
@@ -487,6 +500,7 @@ export function memoryStore(
               .map((x) => ({ localDate: x.localDate, completed: Boolean(x.completedAt) })),
             lastSessionDate: finished.toSorted().at(-1) ?? null,
             foodLogDays: foodDays.size,
+            openPainFlags: openFlags(clientId).length,
           };
         });
     },
@@ -512,6 +526,20 @@ export function memoryStore(
           title: x.record!.planDayTitle,
           startedAt: new Date(x.record!.startedAt),
           completedAt: new Date(x.completedAt!),
+          readinessEnergy: x.record!.readinessEnergy ?? null,
+          readinessSoreness: x.record!.readinessSoreness ?? null,
+          notes: [...notes.values()]
+            .filter((n) => n.subjectId === x.id && n.authorId === clientId && !n.deletedAt)
+            .toSorted((a, b) => a.id.localeCompare(b.id))
+            .map((n) => ({
+              id: n.id,
+              exercisePosition: n.subjectPosition,
+              subjectName: n.subjectName,
+              kind: n.noteKind,
+              body: n.body,
+              createdAt: new Date(n.createdAt),
+              acknowledgedAt: n.acknowledgedAt ? new Date(n.acknowledgedAt) : null,
+            })),
           sets: [...loggedSets.values()]
             .filter((set) => set.sessionId === x.id && !set.deletedAt)
             .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
@@ -725,6 +753,15 @@ export function memoryStore(
         ...record,
         assignmentId: assignment ? assignment.id : null,
         planDayId: planDayOk ? record.planDayId : null,
+        // A device on a build from before the pulse leaves the stored readiness as it is.
+        readinessEnergy:
+          record.readinessEnergy === undefined
+            ? (existing?.record?.readinessEnergy ?? null)
+            : record.readinessEnergy,
+        readinessSoreness:
+          record.readinessSoreness === undefined
+            ? (existing?.record?.readinessSoreness ?? null)
+            : record.readinessSoreness,
       };
       const row: MemorySession = {
         id: record.id,
@@ -765,6 +802,49 @@ export function memoryStore(
       loggedSets.set(record.id, { ...record });
       return "applied";
     },
+    async syncNote(clientId, record) {
+      const session = sessions.find((x) => x.id === record.subjectId);
+      if (!session) return "retry";
+      if (session.clientId !== clientId) return "forbidden";
+      const existing = notes.get(record.id);
+      if (existing && (existing.authorId !== clientId || existing.subjectId !== record.subjectId)) {
+        return "forbidden";
+      }
+      if (existing && !incomingWins(existing, record.updatedAt)) return "stale";
+      notes.set(record.id, {
+        ...record,
+        subjectName: record.subjectName || null,
+        authorId: clientId,
+        createdAt: existing?.createdAt ?? new Date().toISOString(),
+        acknowledgedAt: existing?.acknowledgedAt ?? null,
+      });
+      return "applied";
+    },
+    async acknowledgePainFlag(clientId, noteId, now) {
+      const note = notes.get(noteId);
+      if (!note || note.authorId !== clientId || note.noteKind !== "pain" || note.deletedAt) {
+        return null;
+      }
+      note.acknowledgedAt ??= now.toISOString();
+      return new Date(note.acknowledgedAt);
+    },
+    async listOpenPainFlags(clientId) {
+      return openFlags(clientId).flatMap((n) => {
+        const session = sessions.find((x) => x.id === n.subjectId && x.clientId === clientId);
+        if (!session) return [];
+        return [
+          {
+            id: n.id,
+            body: n.body,
+            createdAt: new Date(n.createdAt),
+            wholeWorkout: n.subject === "session",
+            subjectName: n.subjectName,
+            localDate: session.localDate,
+            sessionTitle: session.record?.planDayTitle ?? null,
+          },
+        ];
+      });
+    },
   };
   return {
     store,
@@ -779,6 +859,7 @@ export function memoryStore(
     foodEntries,
     favoriteMeals,
     loggedSets,
+    notes,
   };
 }
 
