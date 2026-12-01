@@ -281,7 +281,7 @@ function SelfDetail({
         <DetailHeader title={t("you")} backHref={CLIENTS_PATH} backLabel={t("back")} />
         <p className="text-muted-foreground text-base md:text-sm">{t("youDetail")}</p>
       </div>
-      {unit && <WeeklyDigest clientId={clientId} unit={unit} />}
+      {unit ? <WeeklyDigest clientId={clientId} unit={unit} /> : <LoadingState rows={1} />}
       <ClientPlanAssignment clientId={clientId} self onAssigned={onAssigned} />
       {unit ? (
         <ClientSessions clientId={clientId} name={t("you")} unit={unit} self />

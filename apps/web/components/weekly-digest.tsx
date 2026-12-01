@@ -139,7 +139,6 @@ export function WeeklyDigest({ clientId, unit }: { clientId: string; unit: LoadU
             size="icon"
             className="size-11"
             aria-label={t("nextWeek")}
-            focusableWhenDisabled
             disabled={isThisWeek}
             onClick={() => setWeek((current) => addDays(current, 7))}
           >
@@ -204,7 +203,7 @@ function DigestBody({ digest, unit }: { digest: Digest; unit: LoadUnit }) {
         {stats.map((stat) => (
           <div key={stat.label} className="flex flex-col gap-0.5">
             <dt className="text-muted-foreground text-sm">{stat.label}</dt>
-            <dd className={cn("text-xl font-semibold tabular-nums", stat.met && "text-primary")}>
+            <dd className={cn("text-xl font-semibold tabular-nums", stat.met && "text-success")}>
               {stat.value}
             </dd>
             {stat.note && (

@@ -10,6 +10,8 @@ import {
   resolveNutritionDay,
   roundGrams,
   swapSuggestions,
+  CLIENT_NOTE_SUBJECTS,
+  targetChangeDate,
   targetForWeek,
   uuidv7,
   type WeeklyTargetChangeRecord,
@@ -64,8 +66,6 @@ export async function testKeys() {
 
   return { verifyToken, sign, privateKey };
 }
-
-const utcToday = (at: Date) => at.toISOString().slice(0, 10);
 
 export interface Link {
   coachId: string;
@@ -281,7 +281,7 @@ export function memoryStore(
           plans.get(a.planId)?.ownerId === coachId
         ) {
           a.endedAt = now;
-          recordTarget(clientId, null, utcToday(now));
+          recordTarget(clientId, null, targetChangeDate(undefined, now));
         }
       }
       return true;
@@ -429,7 +429,7 @@ export function memoryStore(
       plans.delete(planId);
       for (const a of assignments) {
         if (a.planId === planId && a.endedAt === null) {
-          recordTarget(a.clientId, null, utcToday(new Date()));
+          recordTarget(a.clientId, null, targetChangeDate(undefined, new Date()));
         }
       }
       return true;
@@ -568,6 +568,7 @@ export function memoryStore(
                 n.subjectId === x.id &&
                 n.authorId === clientId &&
                 n.noteKind === "pain" &&
+                CLIENT_NOTE_SUBJECTS.includes(n.subject) &&
                 !n.deletedAt,
             )
             .map((n) => ({ acknowledged: n.acknowledgedAt !== null })),

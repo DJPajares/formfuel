@@ -17,8 +17,10 @@ ALTER TABLE "formfuel"."WeeklyTargetChange" ADD CONSTRAINT "WeeklyTargetChange_c
 ALTER TABLE "formfuel"."WeeklyTargetChange" ENABLE ROW LEVEL SECURITY;
 
 -- Backfill from assignment history: each assignment's plan target from the day it started (the
--- plan's current target, the best that is known), and null from the day one ended with no
--- assignment after it. On a day with several changes, the last one wins.
+-- plan's current target, the best that is known), and null from the day one ended without being
+-- replaced at that moment (reassigning ends the old one at the new one's start). On a day with
+-- several changes, the last one wins. Dates are UTC, the best known for past rows; assignments of
+-- deleted plans were deleted with them, so those periods have no target.
 INSERT INTO "formfuel"."WeeklyTargetChange" ("id", "clientId", "weeklyTarget", "effectiveFrom")
 SELECT gen_random_uuid(), * FROM (
 SELECT DISTINCT ON ("clientId", "day") "clientId", "weeklyTarget", "day"
@@ -32,7 +34,7 @@ FROM (
     WHERE a."endedAt" IS NOT NULL
       AND NOT EXISTS (
           SELECT 1 FROM "formfuel"."Assignment" b
-          WHERE b."clientId" = a."clientId" AND b."startedAt" >= a."endedAt"
+          WHERE b."clientId" = a."clientId" AND b."startedAt" = a."endedAt"
       )
 ) changes
 ORDER BY "clientId", "day", "at" DESC

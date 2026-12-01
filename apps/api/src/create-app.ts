@@ -24,12 +24,11 @@ import {
   personalRecordsBySession,
   readinessAverages,
   sessionVolumeKg,
+  targetChangeDate,
   weeklyProgress,
   weekOf,
 } from "@formfuel/shared";
 
-/** The server's UTC date, for an older client that doesn't send its own. */
-const utcToday = (at: Date) => at.toISOString().slice(0, 10);
 import { hashInviteToken, newInviteToken } from "./invite-token";
 import { assignmentOverview } from "./assignment-overview";
 import { assignPlanRoute, getAssignmentRoute } from "./routes/assignments";
@@ -389,7 +388,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         user.id,
         id,
         { ...input, days },
-        localDate ?? utcToday(now()),
+        targetChangeDate(localDate, now()),
       );
       if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
       if (result.kind === "invalidExercise") {
@@ -579,7 +578,14 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         {
           weekStart: start,
           weekEnd: end,
-          completed: finished.length,
+          completed: weeklyProgress({
+            today: start,
+            weeklyTarget: target,
+            sessions: week.map((x) => ({
+              localDate: x.localDate,
+              completed: x.completedAt !== null,
+            })),
+          }).completed,
           target,
           workouts: week
             .toSorted((a, b) => a.localDate.localeCompare(b.localDate))
@@ -647,7 +653,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         clientId,
         planId,
         at,
-        localDate ?? utcToday(at),
+        targetChangeDate(localDate, at),
       );
       if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
       if (result.kind === "conflict") {

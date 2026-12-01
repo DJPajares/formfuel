@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readinessAverages, targetForWeek } from "./digest";
+import { readinessAverages, targetChangeDate, targetForWeek } from "./digest";
 
 describe("targetForWeek", () => {
   const changes = [
@@ -46,5 +46,21 @@ describe("readinessAverages", () => {
 
   it("is empty with no checks", () => {
     expect(readinessAverages([])).toEqual({ energy: null, soreness: null, checks: 0 });
+  });
+});
+
+describe("targetChangeDate", () => {
+  // Monday 07:00 at UTC+8 is still Sunday in UTC.
+  const now = new Date("2026-11-29T23:00:00Z");
+
+  it("uses the device's date when it is a real time zone away", () => {
+    expect(targetChangeDate("2026-11-30", now)).toBe("2026-11-30");
+    expect(targetChangeDate("2026-11-28", now)).toBe("2026-11-28");
+  });
+
+  it("never reaches back into a closed week without one, or with a far-off one", () => {
+    expect(targetChangeDate(undefined, now)).toBe("2026-11-30");
+    expect(targetChangeDate("2026-01-05", now)).toBe("2026-11-30");
+    expect(targetChangeDate("2027-01-05", now)).toBe("2026-11-30");
   });
 });

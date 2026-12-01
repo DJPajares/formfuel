@@ -17,6 +17,7 @@ import {
   resolveNutritionDay,
   type SetType,
   swapSuggestions,
+  targetChangeDate,
 } from "@formfuel/shared";
 
 /** The user fields the API returns and authorizes with. */
@@ -922,8 +923,8 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         });
         const deleted = await tx.plan.deleteMany({ where: { id: planId, ownerId: coachId } });
         if (deleted.count === 0) return false;
-        // Its clients have no plan now, so no target (the server's date: no request body here).
-        const today = new Date().toISOString().slice(0, 10);
+        // Its clients have no plan now, so no target (no device date: see targetChangeDate).
+        const today = targetChangeDate(undefined, new Date());
         for (const { clientId } of active) await recordWeeklyTarget(tx, clientId, null, today);
         return true;
       });
@@ -1157,9 +1158,9 @@ export function prismaRelationshipStore(
           where: { clientId, endedAt: null, plan: { ownerId: coachId } },
           data: { endedAt: now },
         });
-        // No plan, no target. The server's date: the coach can't see this client's digest anymore.
+        // No plan, no target. No device date here: from a date that never reaches a closed week.
         if (plan.count > 0) {
-          await recordWeeklyTarget(tx, clientId, null, now.toISOString().slice(0, 10));
+          await recordWeeklyTarget(tx, clientId, null, targetChangeDate(undefined, now));
         }
         return true;
       });

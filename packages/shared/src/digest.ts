@@ -1,3 +1,5 @@
+import { addDays } from "./rotation";
+
 /**
  * The weekly adherence digest (PRD §18): one week of one client, for their coach. A past week is
  * stable: its target comes from the target history, never from the plan as it is now.
@@ -7,6 +9,19 @@
 export interface WeeklyTargetChangeRecord {
   effectiveFrom: string;
   weeklyTarget: number | null;
+}
+
+/**
+ * The date a target change takes effect from, given the coach's device date (when sent) and the
+ * server's clock. A device date within a day of the server's UTC date is a real time zone (UTC-12
+ * to UTC+14) and is used. Otherwise, or when there is none, the latest date anywhere on Earth
+ * (UTC + 1 day): the change may start a day late, but never reaches back into a week that has
+ * already closed for the coach (PRD §18).
+ */
+export function targetChangeDate(localDate: string | undefined, now: Date): string {
+  const utc = now.toISOString().slice(0, 10);
+  if (localDate && localDate >= addDays(utc, -1) && localDate <= addDays(utc, 1)) return localDate;
+  return addDays(utc, 1);
 }
 
 /**

@@ -53,7 +53,11 @@ const EXERCISES: MemoryExercise[] = [
 ];
 const TODAY = "2026-11-30";
 
+/** The server's clock; a test may move it. */
+let clock = new Date("2026-11-30T02:00:00Z");
+
 async function setup() {
+  clock = new Date("2026-11-30T02:00:00Z");
   const keys = await testKeys();
   const mem = memoryStore(
     [
@@ -75,7 +79,7 @@ async function setup() {
   const app = createApp({
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
-    now: () => new Date("2026-11-30T02:00:00Z"),
+    now: () => clock,
   });
   const call = async (method: string, path: string, as: string, body?: unknown) => {
     const headers: Record<string, string> = { Authorization: `Bearer ${await keys.sign(as)}` };
@@ -758,7 +762,12 @@ const read = async (res: Response) => {
   return (await res.json()) as Digest;
 };
 /** Saves the plan with a new weekly target, on the coach's `localDate`. */
-const editTarget = async (weeklyTarget: number | null, localDate: string) => {
+const editTarget = async (
+  weeklyTarget: number | null,
+  localDate: string,
+  serverDate: string = localDate,
+) => {
+  clock = new Date(`${serverDate}T02:00:00Z`);
   const list = await s.call("GET", "/plans", COACH_A);
   const { plans } = (await list.json()) as { plans: { id: string }[] };
   const res = await s.call("PUT", `/plans/${plans[0]!.id}`, COACH_A, {
@@ -849,6 +858,13 @@ describe("GET /clients/{clientId}/digest", () => {
     expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-01"))).target).toBe(2);
     expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-08"))).target).toBe(4);
     expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-16"))).target).toBe(5);
+  });
+
+  it("never lets a far-off device date rewrite a past week's target", async () => {
+    // The server's today is 2026-11-30: a date more than a day away counts as that.
+    await editTarget(4, "2026-11-01", "2026-11-30");
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-11-02"))).target).toBeNull();
+    expect((await read(await digest(CLIENT_1, COACH_A, "2026-11-30"))).target).toBe(4);
   });
 
   it("is for the client and their active coach only", async () => {
