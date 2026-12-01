@@ -1,12 +1,14 @@
 "use client";
 
 import { EQUIPMENT, isEquipment, isMuscle, MUSCLES } from "@formfuel/shared";
-import { Library, Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Dumbbell, Library, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
+import * as m from "motion/react-m";
+import { useTranslations } from "next-intl";
+import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { ExerciseDemo } from "@/components/exercise-demo";
+import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,45 +19,47 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { api } from "@/lib/api";
 import { ExerciseForm } from "./exercise-form";
 import type { LibraryExercise } from "./types";
 
 const ALL = "all";
+type Scope = "all" | "custom";
 
 /**
- * The coach's Exercises page (PRD §7.1): the global library plus their own exercises, with search
- * and muscle and equipment filters. Only their own exercises can be edited or deleted.
+ * Redesigned Coach Exercises page ("Movement Library", PRD §7.1):
+ * - Library Hero with live counts and "+ New exercise" CTA
+ * - Calm search + All / My custom pills + horizontal muscle pills + equipment filter
+ * - Visual Exercise Cards grid opening a consistent bottom drawer (Preview / Edit / Delete)
+ * - Guided 2-step Exercise Studio bottom drawer for creating and editing custom exercises
  */
 export function ExerciseLibrary() {
   const t = useTranslations("Exercises");
   const tMuscle = useTranslations("Muscles");
   const tEquipment = useTranslations("Equipment");
-  const format = useFormatter();
 
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [exercises, setExercises] = useState<LibraryExercise[]>([]);
   const [query, setQuery] = useState("");
+  const [scope, setScope] = useState<Scope>("all");
   const [muscle, setMuscle] = useState<string>(ALL);
   const [equipment, setEquipment] = useState<string>(ALL);
-  // The form stays mounted while it animates closed; `formKey` gives each open a fresh draft.
+
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<LibraryExercise | null>(null);
   const [formKey, setFormKey] = useState(0);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<{ id: string; message: string } | null>(null);
-  // Keyboard focus would fall to the page when the confirm buttons replace the trash button (and
-  // back), so each swap moves it to the button that takes its place.
-  const focusAfterRender = useRef<string | null>(null);
-  const newButtonRef = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    const target = focusAfterRender.current;
-    if (!target) return;
-    focusAfterRender.current = null;
-    if (target === "new") newButtonRef.current?.focus();
-    else document.getElementById(target)?.focus();
-  });
 
   useEffect(() => {
     if (state !== "loading") return;
@@ -78,31 +82,52 @@ export function ExerciseLibrary() {
     };
   }, [state]);
 
+  const customCount = useMemo(() => exercises.filter((ex) => ex.isCustom).length, [exercises]);
+  const libraryCount = exercises.length - customCount;
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return exercises.filter(
       (ex) =>
+        (scope === "all" || ex.isCustom) &&
         (!q || ex.name.toLowerCase().includes(q)) &&
         (muscle === ALL ||
           ex.primaryMuscles.includes(muscle) ||
           ex.secondaryMuscles.includes(muscle)) &&
         (equipment === ALL || ex.equipment === equipment),
     );
-  }, [exercises, query, muscle, equipment]);
+  }, [exercises, scope, query, muscle, equipment]);
 
-  const muscleItems = [
-    { value: ALL, label: t("allMuscles") },
-    ...MUSCLES.map((value) => ({ value, label: tMuscle(value) })),
-  ];
   const equipmentItems = [
     { value: ALL, label: t("allEquipment") },
     ...EQUIPMENT.map((value) => ({ value, label: tEquipment(value) })),
   ];
 
-  const muscleLabel = (m: string) => (isMuscle(m) ? tMuscle(m) : m);
-  const equipmentLabel = (e: string) => (isEquipment(e) ? tEquipment(e) : e);
+  const muscleLabel = (value: string) => (isMuscle(value) ? tMuscle(value) : value);
+  const equipmentLabel = (value: string) => (isEquipment(value) ? tEquipment(value) : value);
+
+  const previewExercise = useMemo(
+    () => (previewId ? (exercises.find((ex) => ex.id === previewId) ?? null) : null),
+    [exercises, previewId],
+  );
+
+  function openPreview(id: string) {
+    setPreviewId(id);
+    setConfirmDelete(false);
+    setDeleteError(null);
+  }
+
+  function closePreview() {
+    if (deleting) return;
+    setPreviewId(null);
+    setConfirmDelete(false);
+    setDeleteError(null);
+  }
 
   function openForm(exercise: LibraryExercise | null) {
+    setPreviewId(null);
+    setConfirmDelete(false);
+    setDeleteError(null);
     setEditing(exercise);
     setFormKey((k) => k + 1);
     setFormOpen(true);
@@ -118,252 +143,401 @@ export function ExerciseLibrary() {
   }
 
   async function deleteExercise(exercise: LibraryExercise) {
-    setDeletingId(exercise.id);
+    setDeleting(true);
     setDeleteError(null);
     try {
       const res = await api.exercises[":id"].$delete({ param: { id: exercise.id } });
       if (res.status === 409) {
-        setDeleteError({ id: exercise.id, message: t("deleteInUse", { name: exercise.name }) });
-        setConfirmDeleteId(null);
-        focusAfterRender.current = `delete-${exercise.id}`;
+        setDeleteError(t("deleteInUse", { name: exercise.name }));
+        setConfirmDelete(false);
       } else if (!res.ok && res.status !== 404) {
-        setDeleteError({ id: exercise.id, message: t("deleteFailed") });
+        setDeleteError(t("deleteFailed"));
       } else {
-        // 404: it was already deleted elsewhere, so it leaves the list either way.
         setExercises((prev) => prev.filter((ex) => ex.id !== exercise.id));
-        setConfirmDeleteId(null);
-        focusAfterRender.current = "new";
+        setPreviewId(null);
+        setConfirmDelete(false);
       }
     } catch {
-      setDeleteError({ id: exercise.id, message: t("deleteFailed") });
+      setDeleteError(t("deleteFailed"));
     } finally {
-      setDeletingId(null);
+      setDeleting(false);
     }
   }
 
-  if (state === "loading") return <LoadingState rows={4} />;
-  if (state === "failed") {
-    return (
-      <ErrorState
-        title={t("loadFailedTitle")}
-        description={t("loadFailedBody")}
-        onRetry={() => setState("loading")}
-      />
-    );
+  function clearFilters() {
+    setQuery("");
+    setScope("all");
+    setMuscle(ALL);
+    setEquipment(ALL);
   }
 
-  const filtering = query.trim() !== "" || muscle !== ALL || equipment !== ALL;
-
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
-        <div className="relative md:min-w-56 md:flex-1">
-          <Search
-            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("searchPlaceholder")}
-            aria-label={t("searchLabel")}
-            className="h-11 pl-9 text-base lg:h-9 lg:text-sm"
-          />
+    <m.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      className="flex max-w-5xl flex-col gap-5"
+    >
+      {/* Library Hero Card */}
+      <section className="bg-surface digest-hero-steady flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 md:p-6">
+        <div className="min-w-0 space-y-1">
+          <span className="text-primary text-sm font-semibold tracking-wider uppercase">
+            {t("heroEyebrow")}
+          </span>
+          <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
+          {state === "ready" && (
+            <p className="text-muted-foreground text-base md:text-sm">
+              {t("heroSummary", {
+                total: exercises.length,
+                custom: customCount,
+                library: libraryCount,
+              })}
+            </p>
+          )}
         </div>
-        <div className="grid grid-cols-2 gap-3 md:flex">
-          <Select items={muscleItems} value={muscle} onValueChange={(v) => setMuscle(v ?? ALL)}>
-            <SelectTrigger aria-label={t("muscleFilter")} className="h-11 w-full md:w-44 lg:h-9">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {muscleItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            items={equipmentItems}
-            value={equipment}
-            onValueChange={(v) => setEquipment(v ?? ALL)}
-          >
-            <SelectTrigger aria-label={t("equipmentFilter")} className="h-11 w-full md:w-44 lg:h-9">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {equipmentItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+
         <Button
-          type="button"
-          className="h-11 gap-1.5 md:w-auto lg:h-9"
-          ref={newButtonRef}
+          size="lg"
+          className="h-11 w-full shrink-0 gap-1.5 rounded-full px-5 text-sm font-semibold motion-safe:active:scale-[0.99] sm:w-auto"
           onClick={() => openForm(null)}
         >
           <Plus className="size-4" aria-hidden="true" />
           {t("newExercise")}
         </Button>
-      </div>
+      </section>
 
-      <p className="text-muted-foreground text-sm" aria-live="polite">
-        {t("count", { count: filtered.length })}
-      </p>
+      {state === "loading" && <LoadingState rows={3} />}
 
-      {filtered.length === 0 ? (
+      {state === "failed" && (
+        <ErrorState
+          title={t("loadFailedTitle")}
+          description={t("loadFailedBody")}
+          onRetry={() => setState("loading")}
+        />
+      )}
+
+      {state === "ready" && exercises.length === 0 && (
         <EmptyState
           icon={Library}
-          title={filtering ? t("emptyTitle") : t("emptyLibraryTitle")}
-          description={filtering ? t("emptyBody") : t("emptyLibraryBody")}
-          action={
-            filtering ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="mt-2 h-11 w-full md:w-auto"
-                onClick={() => {
-                  setQuery("");
-                  setMuscle(ALL);
-                  setEquipment(ALL);
-                }}
-              >
-                {t("clearFilters")}
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                className="mt-2 h-11 w-full md:w-auto"
-                onClick={() => openForm(null)}
-              >
-                {t("newExercise")}
-              </Button>
-            )
-          }
+          title={t("emptyLibraryTitle")}
+          description={t("emptyLibraryBody")}
         />
-      ) : (
-        <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((exercise) => {
-            const confirming = confirmDeleteId === exercise.id;
-            const deleting = deletingId === exercise.id;
-            const error = deleteError?.id === exercise.id ? deleteError.message : null;
-            return (
-              <li key={exercise.id} className="bg-card flex flex-col gap-3 rounded-xl border p-4">
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="text-base font-semibold">{exercise.name}</h2>
-                    {exercise.isCustom && (
-                      <span className="bg-primary/15 text-foreground shrink-0 rounded-full px-2 py-0.5 text-xs font-medium">
-                        {t("yours")}
+      )}
+
+      {state === "ready" && exercises.length > 0 && (
+        <>
+          {/* Calm Search + Scope + Muscle + Equipment Filter Strip */}
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative min-w-[200px] flex-1">
+                <Search
+                  className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={t("searchPlaceholder")}
+                  aria-label={t("searchLabel")}
+                  className="bg-surface h-11 rounded-full pl-10 text-base lg:h-10 lg:text-sm"
+                />
+              </div>
+
+              <fieldset className="flex items-center gap-1.5 border-0 p-0">
+                <legend className="sr-only">{t("scopeLabel")}</legend>
+                {(
+                  [
+                    { id: "all", label: t("scopeAll", { count: exercises.length }) },
+                    { id: "custom", label: t("scopeCustom", { count: customCount }) },
+                  ] as const
+                ).map((item) => {
+                  const active = scope === item.id;
+                  return (
+                    <Button
+                      key={item.id}
+                      type="button"
+                      variant={active ? "default" : "outline"}
+                      aria-pressed={active}
+                      className="h-11 rounded-full px-4 text-sm font-semibold lg:h-10"
+                      onClick={() => setScope(item.id)}
+                    >
+                      {item.label}
+                    </Button>
+                  );
+                })}
+              </fieldset>
+
+              <Select
+                items={equipmentItems}
+                value={equipment}
+                onValueChange={(value) => setEquipment(value ?? ALL)}
+              >
+                <SelectTrigger
+                  aria-label={t("equipmentFilter")}
+                  className="bg-surface h-11 w-full rounded-full px-4 text-sm sm:w-44 lg:h-10"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {equipmentItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Horizontal Muscle Pills */}
+            <fieldset className="flex items-center gap-1.5 overflow-x-auto border-0 p-0 pb-1">
+              <legend className="sr-only">{t("muscleFilterLabel")}</legend>
+              {[ALL, ...MUSCLES].map((item) => {
+                const active = muscle === item;
+                return (
+                  <Button
+                    key={item}
+                    type="button"
+                    variant={active ? "secondary" : "outline"}
+                    aria-pressed={active}
+                    className={
+                      active
+                        ? "bg-primary/15 text-primary border-primary/40 h-10 shrink-0 rounded-full px-3.5 text-sm font-semibold lg:h-9"
+                        : "bg-surface text-muted-foreground h-10 shrink-0 rounded-full px-3.5 text-sm font-medium lg:h-9"
+                    }
+                    onClick={() => setMuscle(item)}
+                  >
+                    {item === ALL ? t("allMuscles") : muscleLabel(item)}
+                  </Button>
+                );
+              })}
+            </fieldset>
+          </div>
+
+          {/* Filtered Empty State or Visual Cards Grid */}
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon={Library}
+              title={t("emptyTitle")}
+              description={t("emptyBody")}
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 rounded-full px-5"
+                  onClick={clearFilters}
+                >
+                  {t("clearFilters")}
+                </Button>
+              }
+            />
+          ) : (
+            <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+              {filtered.map((ex) => (
+                <li key={ex.id}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-label={t("openDetails", { name: ex.name })}
+                    onClick={() => openPreview(ex.id)}
+                    className="bg-surface digest-tile hover:bg-surface flex h-full w-full flex-col items-stretch justify-between gap-3.5 rounded-2xl border p-4 text-left font-normal whitespace-normal"
+                  >
+                    {/* Visual Header Strip */}
+                    <div className="bg-surface-raised flex items-center justify-between gap-2 rounded-xl p-3">
+                      <span
+                        aria-hidden="true"
+                        className="bg-primary/15 text-primary flex size-10 items-center justify-center rounded-xl"
+                      >
+                        <Dumbbell className="size-5" />
                       </span>
-                    )}
-                  </div>
-                  <dl className="text-muted-foreground grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-                    <dt>{t("primaryLabel")}</dt>
-                    <dd className="text-foreground">
-                      {format.list(exercise.primaryMuscles.map(muscleLabel))}
-                    </dd>
-                    {exercise.secondaryMuscles.length > 0 && (
-                      <>
-                        <dt>{t("secondaryLabel")}</dt>
-                        <dd>{format.list(exercise.secondaryMuscles.map(muscleLabel))}</dd>
-                      </>
-                    )}
-                    <dt>{t("equipmentLabel")}</dt>
-                    <dd>{equipmentLabel(exercise.equipment)}</dd>
-                  </dl>
-                </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {ex.isCustom && (
+                          <span className="bg-set-working/15 text-set-working rounded-full px-2.5 py-0.5 text-sm font-semibold">
+                            {t("yours")}
+                          </span>
+                        )}
+                        {ex.videoUrl && (
+                          <span className="bg-surface text-foreground inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-medium">
+                            <Play className="size-3.5" aria-hidden="true" />
+                            {t("demoBadge")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
 
-                {exercise.defaultCues.length > 0 && (
-                  <div className="flex flex-col gap-1">
-                    <h3 className="text-muted-foreground text-sm">{t("cuesLabel")}</h3>
-                    <ul className="list-disc pl-5 text-sm">
-                      {exercise.defaultCues.map((cue, index) => (
-                        // Cues are plain strings that may repeat; their order is fixed here.
-                        // oxlint-disable-next-line react/no-array-index-key -- static, never reordered
-                        <li key={index}>{cue}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                <ExerciseDemo name={exercise.name} videoUrl={exercise.videoUrl} />
-
-                {error && <ErrorNotice>{error}</ErrorNotice>}
-
-                {exercise.isCustom && (
-                  <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t pt-2.5">
-                    {confirming ? (
-                      <>
-                        <p className="mr-auto basis-full text-sm md:basis-auto">
-                          {t("deletePrompt", { name: exercise.name })}
+                    {/* Movement Name & Muscle Pills */}
+                    <div className="flex flex-col gap-2">
+                      <div>
+                        <h2 className="text-base font-semibold tracking-tight">{ex.name}</h2>
+                        <p className="text-muted-foreground mt-0.5 text-sm">
+                          {t("cardMeta", {
+                            equipment: equipmentLabel(ex.equipment),
+                            cues: ex.defaultCues.length,
+                          })}
                         </p>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="h-11 lg:h-9"
-                          disabled={deleting}
-                          id={`keep-${exercise.id}`}
-                          onClick={() => {
-                            setConfirmDeleteId(null);
-                            focusAfterRender.current = `delete-${exercise.id}`;
-                          }}
-                        >
-                          {t("cancelDelete")}
-                        </Button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {ex.primaryMuscles.map((tag) => (
+                          <span
+                            key={tag}
+                            className="bg-primary/15 text-primary rounded-full px-2.5 py-0.5 text-sm font-medium"
+                          >
+                            {muscleLabel(tag)}
+                          </span>
+                        ))}
+                        {ex.secondaryMuscles.slice(0, 1).map((tag) => (
+                          <span
+                            key={tag}
+                            className="bg-surface-raised text-muted-foreground rounded-full px-2.5 py-0.5 text-sm"
+                          >
+                            {muscleLabel(tag)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+
+      {/* Exercise Detail Preview Bottom Drawer */}
+      <Sheet
+        open={previewExercise !== null}
+        onOpenChange={(next) => {
+          if (!next) closePreview();
+        }}
+      >
+        <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("formClose")}>
+          {previewExercise && (
+            <div className="flex flex-col gap-4 px-4 pt-3">
+              <div className="bg-border mx-auto h-1.5 w-10 rounded-full" aria-hidden="true" />
+
+              <SheetHeader className="p-0 pr-12 text-left">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SheetDescription className="text-primary text-sm font-semibold tracking-wider uppercase">
+                    {equipmentLabel(previewExercise.equipment)}
+                  </SheetDescription>
+                  {previewExercise.isCustom && (
+                    <span className="bg-set-working/15 text-set-working rounded-full px-2.5 py-0.5 text-sm font-semibold">
+                      {t("yours")}
+                    </span>
+                  )}
+                </div>
+                <SheetTitle className="mt-1 text-xl font-bold tracking-tight">
+                  {previewExercise.name}
+                </SheetTitle>
+              </SheetHeader>
+
+              {previewExercise.videoUrl && (
+                <ExerciseDemo name={previewExercise.name} videoUrl={previewExercise.videoUrl} />
+              )}
+
+              <div className="flex flex-wrap gap-1.5">
+                {previewExercise.primaryMuscles.map((tag) => (
+                  <span
+                    key={tag}
+                    className="bg-primary/15 text-primary rounded-full px-2.5 py-0.5 text-sm font-semibold"
+                  >
+                    {muscleLabel(tag)}
+                  </span>
+                ))}
+                {previewExercise.secondaryMuscles.map((tag) => (
+                  <span
+                    key={tag}
+                    className="bg-surface text-muted-foreground rounded-full border px-2.5 py-0.5 text-sm"
+                  >
+                    {muscleLabel(tag)}
+                  </span>
+                ))}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <h3 className="text-muted-foreground text-sm font-semibold tracking-wider uppercase">
+                  {t("cuesLabel")}
+                </h3>
+                {previewExercise.defaultCues.length === 0 ? (
+                  <p className="text-muted-foreground text-base md:text-sm">{t("noCuesPreview")}</p>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {previewExercise.defaultCues.map((cue, idx) => (
+                      <li
+                        key={`${previewExercise.id}-cue-${idx}`}
+                        className="bg-surface rounded-xl border p-3 text-base md:text-sm"
+                      >
+                        {cue}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {deleteError && <ErrorNotice>{deleteError}</ErrorNotice>}
+
+              {previewExercise.isCustom && (
+                <div className="border-t pt-4">
+                  {confirmDelete ? (
+                    <div className="flex flex-col gap-3">
+                      <p className="text-base font-medium md:text-sm">
+                        {t("deletePrompt", { name: previewExercise.name })}
+                      </p>
+                      <div className="flex flex-col gap-2 sm:flex-row">
                         <Button
                           type="button"
                           variant="destructive"
-                          className="h-11 lg:h-9"
+                          className="h-11 rounded-full px-5 text-sm font-semibold"
                           focusableWhenDisabled
                           disabled={deleting}
-                          onClick={() => void deleteExercise(exercise)}
+                          onClick={() => void deleteExercise(previewExercise)}
                         >
                           {deleting ? t("deleting") : t("confirmDelete")}
                         </Button>
-                      </>
-                    ) : (
-                      <>
                         <Button
                           type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-11 lg:size-9"
-                          aria-label={t("edit", { name: exercise.name })}
-                          onClick={() => openForm(exercise)}
+                          variant="outline"
+                          className="h-11 rounded-full px-5 text-sm font-semibold"
+                          disabled={deleting}
+                          onClick={() => setConfirmDelete(false)}
                         >
-                          <Pencil className="size-4" aria-hidden="true" />
+                          {t("cancelDelete")}
                         </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-11 lg:size-9"
-                          id={`delete-${exercise.id}`}
-                          aria-label={t("delete", { name: exercise.name })}
-                          onClick={() => {
-                            setDeleteError(null);
-                            setConfirmDeleteId(exercise.id);
-                            focusAfterRender.current = `keep-${exercise.id}`;
-                          }}
-                        >
-                          <Trash2 className="size-4" aria-hidden="true" />
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Button
+                        type="button"
+                        className="h-11 flex-1 gap-1.5 rounded-full px-5 text-sm font-semibold sm:flex-none"
+                        onClick={() => openForm(previewExercise)}
+                      >
+                        <Pencil className="size-4" aria-hidden="true" />
+                        {t("editAction")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="text-danger border-danger/30 hover:bg-danger/10 h-11 gap-1.5 rounded-full px-4 text-sm font-semibold"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setConfirmDelete(true);
+                        }}
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                        {t("deleteAction")}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
 
+      {/* Guided 2-Step Exercise Studio Bottom Drawer */}
       <ExerciseForm
         key={formKey}
         open={formOpen}
@@ -371,6 +545,6 @@ export function ExerciseLibrary() {
         exercise={editing}
         onSaved={onSaved}
       />
-    </div>
+    </m.div>
   );
 }
