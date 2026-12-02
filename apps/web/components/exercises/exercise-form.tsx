@@ -10,8 +10,8 @@ import {
   uuidv7,
 } from "@formfuel/shared";
 import { ArrowLeft, ArrowRight, Check, Plus, X } from "lucide-react";
-import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { type RefObject, useId, useRef, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,7 @@ const CHIP_CLASS =
   "gap-1.5 rounded-full aria-pressed:font-semibold border-border bg-surface text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-primary h-11 px-3.5 text-sm lg:h-9";
 
 const SECONDARY_CHIP_CLASS =
-  "gap-1.5 rounded-full aria-pressed:font-semibold border-border bg-surface text-muted-foreground hover:text-foreground aria-pressed:border-set-working aria-pressed:bg-set-working/15 aria-pressed:text-set-working h-11 px-3 text-sm lg:h-9";
+  "gap-1.5 rounded-full aria-pressed:font-semibold border-border bg-surface text-muted-foreground hover:text-foreground aria-pressed:border-foreground/40 aria-pressed:bg-surface-raised aria-pressed:text-foreground h-11 px-3 text-sm lg:h-9";
 
 /**
  * Guided 2-Step "Exercise Studio" bottom drawer (PRD §7.1):
@@ -55,6 +55,7 @@ export function ExerciseForm({
   onOpenChange,
   exercise,
   initialName,
+  finalFocus,
   onSaved,
 }: {
   open: boolean;
@@ -63,12 +64,16 @@ export function ExerciseForm({
   exercise: LibraryExercise | null;
   /** Prefills the name when creating, for example from the plan builder's add bar. */
   initialName?: string;
+  /** Where focus goes when the sheet closes, when the element that opened it may be gone. */
+  finalFocus?: RefObject<HTMLElement | null>;
   onSaved: (exercise: LibraryExercise) => void;
 }) {
   const t = useTranslations("Exercises");
   const tMuscle = useTranslations("Muscles");
   const tEquipment = useTranslations("Equipment");
+  const format = useFormatter();
   const id = useId();
+  const nameRef = useRef<HTMLInputElement | null>(null);
 
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState(exercise?.name ?? initialName ?? "");
@@ -119,6 +124,13 @@ export function ExerciseForm({
       return;
     }
     setStep(2);
+    // The button that was pressed unmounts with step 1, so move focus to the first cue.
+    requestAnimationFrame(() => document.getElementById(`${id}-cue-${cues[0]?.key}`)?.focus());
+  }
+
+  function backToStepOne() {
+    setStep(1);
+    requestAnimationFrame(() => nameRef.current?.focus());
   }
 
   async function saveExercise() {
@@ -166,7 +178,7 @@ export function ExerciseForm({
     equipment && isEquipment(equipment) ? tEquipment(equipment) : t("livePreviewPickEquipment");
   const previewMuscles =
     primary.length > 0
-      ? primary.map((m) => tMuscle(m as Muscle)).join(", ")
+      ? format.list(primary.map((m) => tMuscle(m as Muscle)))
       : t("livePreviewPickMuscles");
 
   return (
@@ -181,6 +193,9 @@ export function ExerciseForm({
         scrollable
         className={FOOD_SHEET_CLASS}
         closeLabel={t("formClose")}
+        // Name first on keyboard and pointer; on touch, don't pop the keyboard over the sheet.
+        initialFocus={(type) => (type === "touch" ? true : nameRef.current)}
+        finalFocus={finalFocus ?? true}
       >
         <form
           noValidate
@@ -191,15 +206,15 @@ export function ExerciseForm({
           }}
           className="flex flex-col gap-4 px-4 pt-3"
         >
-          {/* Consistent drag handle pill */}
-          <div className="bg-border mx-auto h-1.5 w-10 rounded-full" aria-hidden="true" />
+          {/* Drag handle pill (phone bottom sheet only) */}
+          <div className="bg-border mx-auto h-1.5 w-10 rounded-full md:hidden" aria-hidden="true" />
 
           <SheetHeader className="p-0 pr-12 text-left">
             <div className="flex items-center gap-2">
               <span className="bg-primary/15 text-primary rounded-full px-2.5 py-0.5 text-sm font-semibold">
                 {t("stepIndicator", { step })}
               </span>
-              <span className="text-muted-foreground text-sm">
+              <span className="text-muted-foreground text-sm" aria-live="polite">
                 {step === 1 ? t("stepOneLabel") : t("stepTwoLabel")}
               </span>
             </div>
@@ -224,7 +239,7 @@ export function ExerciseForm({
                 })}
               </div>
             </div>
-            <span className="bg-set-working/15 text-set-working shrink-0 rounded-full px-2.5 py-0.5 text-sm font-semibold">
+            <span className="bg-primary/15 text-foreground shrink-0 rounded-full px-2.5 py-0.5 text-sm font-semibold">
               {t("yours")}
             </span>
           </div>
@@ -245,6 +260,7 @@ export function ExerciseForm({
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${id}-name`}>{t("nameLabel")}</Label>
                 <Input
+                  ref={nameRef}
                   id={`${id}-name`}
                   value={name}
                   maxLength={LIMITS.name}
@@ -380,7 +396,7 @@ export function ExerciseForm({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-11 rounded-full px-5 text-sm font-semibold"
+                  className="h-11 rounded-full px-5 text-sm font-semibold lg:h-9"
                   focusableWhenDisabled
                   disabled={saving}
                   onClick={() => void saveExercise()}
@@ -389,7 +405,7 @@ export function ExerciseForm({
                 </Button>
                 <Button
                   type="submit"
-                  className="h-11 gap-1.5 rounded-full px-5 text-sm font-semibold"
+                  className="h-11 gap-1.5 rounded-full px-5 text-sm font-semibold lg:h-9"
                   disabled={saving}
                 >
                   {t("nextStep")}
@@ -491,16 +507,16 @@ export function ExerciseForm({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-11 gap-1.5 rounded-full px-4 text-sm font-semibold"
+                  className="h-11 gap-1.5 rounded-full px-4 text-sm font-semibold lg:h-9"
                   disabled={saving}
-                  onClick={() => setStep(1)}
+                  onClick={backToStepOne}
                 >
                   <ArrowLeft className="size-4" aria-hidden="true" />
                   {t("backStep")}
                 </Button>
                 <Button
                   type="submit"
-                  className="h-11 gap-1.5 rounded-full px-6 text-sm font-semibold"
+                  className="h-11 gap-1.5 rounded-full px-6 text-sm font-semibold lg:h-9"
                   focusableWhenDisabled
                   disabled={saving}
                 >

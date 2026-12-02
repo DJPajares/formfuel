@@ -4,7 +4,7 @@ import { EQUIPMENT, isEquipment, isMuscle, MUSCLES } from "@formfuel/shared";
 import { Dumbbell, Library, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
 import * as m from "motion/react-m";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { ExerciseDemo } from "@/components/exercise-demo";
@@ -53,7 +53,9 @@ export function ExerciseLibrary() {
   const [muscle, setMuscle] = useState<string>(ALL);
   const [equipment, setEquipment] = useState<string>(ALL);
 
-  const [previewId, setPreviewId] = useState<string | null>(null);
+  // The previewed exercise stays rendered while the sheet animates closed (even after a delete).
+  const [preview, setPreview] = useState<LibraryExercise | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -61,6 +63,19 @@ export function ExerciseLibrary() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<LibraryExercise | null>(null);
   const [formKey, setFormKey] = useState(0);
+
+  const newButtonRef = useRef<HTMLButtonElement | null>(null);
+  // Elements that unmount while focused (Delete / Keep swap) hand focus to their replacement.
+  const focusAfterRender = useRef<string | null>(null);
+  // Set when the preview closes because its exercise was deleted or the form replaced it.
+  const previewLeftFor = useRef<"form" | "deleted" | null>(null);
+
+  useEffect(() => {
+    const target = focusAfterRender.current;
+    if (!target) return;
+    focusAfterRender.current = null;
+    document.getElementById(target)?.focus();
+  });
 
   useEffect(() => {
     if (state !== "loading") return;
@@ -107,28 +122,26 @@ export function ExerciseLibrary() {
   const muscleLabel = (value: string) => (isMuscle(value) ? tMuscle(value) : value);
   const equipmentLabel = (value: string) => (isEquipment(value) ? tEquipment(value) : value);
 
-  const previewExercise = useMemo(
-    () => (previewId ? (exercises.find((ex) => ex.id === previewId) ?? null) : null),
-    [exercises, previewId],
-  );
+  const previewExercise = preview
+    ? (exercises.find((ex) => ex.id === preview.id) ?? preview)
+    : null;
 
-  function openPreview(id: string) {
-    setPreviewId(id);
+  function openPreview(exercise: LibraryExercise) {
+    previewLeftFor.current = null;
+    setPreview(exercise);
+    setPreviewOpen(true);
     setConfirmDelete(false);
     setDeleteError(null);
   }
 
   function closePreview() {
     if (deleting) return;
-    setPreviewId(null);
-    setConfirmDelete(false);
-    setDeleteError(null);
+    setPreviewOpen(false);
   }
 
   function openForm(exercise: LibraryExercise | null) {
-    setPreviewId(null);
-    setConfirmDelete(false);
-    setDeleteError(null);
+    if (previewOpen) previewLeftFor.current = "form";
+    setPreviewOpen(false);
     setEditing(exercise);
     setFormKey((k) => k + 1);
     setFormOpen(true);
@@ -150,13 +163,14 @@ export function ExerciseLibrary() {
       const res = await api.exercises[":id"].$delete({ param: { id: exercise.id } });
       if (res.status === 409) {
         setDeleteError(t("deleteInUse", { name: exercise.name }));
+        focusAfterRender.current = "exercise-preview-delete";
         setConfirmDelete(false);
       } else if (!res.ok && res.status !== 404) {
         setDeleteError(t("deleteFailed"));
       } else {
         setExercises((prev) => prev.filter((ex) => ex.id !== exercise.id));
-        setPreviewId(null);
-        setConfirmDelete(false);
+        previewLeftFor.current = "deleted";
+        setPreviewOpen(false);
       }
     } catch {
       setDeleteError(t("deleteFailed"));
@@ -198,8 +212,9 @@ export function ExerciseLibrary() {
         </div>
 
         <Button
+          ref={newButtonRef}
           size="lg"
-          className="h-11 w-full shrink-0 gap-1.5 rounded-full px-5 text-sm font-semibold motion-safe:active:scale-[0.99] sm:w-auto"
+          className="h-11 lg:h-9 w-full shrink-0 gap-1.5 rounded-full px-5 text-sm font-semibold motion-safe:active:scale-[0.99] sm:w-auto"
           onClick={() => openForm(null)}
         >
           <Plus className="size-4" aria-hidden="true" />
@@ -260,7 +275,7 @@ export function ExerciseLibrary() {
                       type="button"
                       variant={active ? "default" : "outline"}
                       aria-pressed={active}
-                      className="h-11 rounded-full px-4 text-sm font-semibold lg:h-10"
+                      className="h-11 rounded-full px-4 text-sm font-semibold lg:h-9"
                       onClick={() => setScope(item.id)}
                     >
                       {item.label}
@@ -317,6 +332,10 @@ export function ExerciseLibrary() {
             </ScrollShadow>
           </div>
 
+          <p className="sr-only" aria-live="polite">
+            {t("count", { count: filtered.length })}
+          </p>
+
           {/* Filtered Empty State or Visual Cards Grid */}
           {filtered.length === 0 ? (
             <EmptyState
@@ -338,7 +357,7 @@ export function ExerciseLibrary() {
             <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
               {filtered.map((ex) => (
                 <li key={ex.id}>
-                  <article className="bg-surface digest-tile focus-within:ring-ring relative flex h-full flex-col justify-between gap-3.5 rounded-2xl border p-4 focus-within:ring-2">
+                  <article className="bg-surface digest-tile has-[:focus-visible]:ring-ring relative flex h-full flex-col justify-between gap-3.5 rounded-2xl border p-4 has-[:focus-visible]:ring-2">
                     {/* Visual Header Strip */}
                     <div className="bg-surface-raised flex items-center justify-between gap-2 rounded-xl p-3">
                       <span
@@ -349,7 +368,7 @@ export function ExerciseLibrary() {
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {ex.isCustom && (
-                          <span className="bg-set-working/15 text-set-working rounded-full px-2.5 py-0.5 text-sm font-semibold">
+                          <span className="bg-primary/15 text-foreground rounded-full px-2.5 py-0.5 text-sm font-semibold">
                             {t("yours")}
                           </span>
                         )}
@@ -369,8 +388,8 @@ export function ExerciseLibrary() {
                           <Button
                             type="button"
                             variant="ghost"
-                            onClick={() => openPreview(ex.id)}
-                            className="h-auto p-0 text-left text-base font-semibold tracking-tight whitespace-normal hover:bg-transparent focus-visible:ring-0 after:absolute after:inset-0 after:rounded-2xl"
+                            onClick={() => openPreview(ex)}
+                            className="h-auto p-0 text-left text-base font-semibold tracking-tight whitespace-normal hover:bg-transparent focus-visible:ring-0 active:not-aria-[haspopup]:translate-none after:absolute after:inset-0 after:rounded-2xl"
                           >
                             {ex.name}
                           </Button>
@@ -412,7 +431,7 @@ export function ExerciseLibrary() {
 
       {/* Exercise Detail Preview Bottom Drawer */}
       <Sheet
-        open={previewExercise !== null}
+        open={previewOpen}
         onOpenChange={(next) => {
           if (!next) closePreview();
         }}
@@ -422,10 +441,21 @@ export function ExerciseLibrary() {
           scrollable
           className={FOOD_SHEET_CLASS}
           closeLabel={t("formClose")}
+          finalFocus={() => {
+            const reason = previewLeftFor.current;
+            previewLeftFor.current = null;
+            // The form takes focus itself; after a delete the card that opened the sheet is gone.
+            if (reason === "form") return false;
+            if (reason === "deleted") return newButtonRef.current;
+            return true;
+          }}
         >
           {previewExercise && (
             <div className="flex flex-col gap-4 px-4 pt-3">
-              <div className="bg-border mx-auto h-1.5 w-10 rounded-full" aria-hidden="true" />
+              <div
+                className="bg-border mx-auto h-1.5 w-10 rounded-full md:hidden"
+                aria-hidden="true"
+              />
 
               <SheetHeader className="p-0 pr-12 text-left">
                 <div className="flex flex-wrap items-center gap-2">
@@ -433,7 +463,7 @@ export function ExerciseLibrary() {
                     {equipmentLabel(previewExercise.equipment)}
                   </SheetDescription>
                   {previewExercise.isCustom && (
-                    <span className="bg-set-working/15 text-set-working rounded-full px-2.5 py-0.5 text-sm font-semibold">
+                    <span className="bg-primary/15 text-foreground rounded-full px-2.5 py-0.5 text-sm font-semibold">
                       {t("yours")}
                     </span>
                   )}
@@ -497,9 +527,10 @@ export function ExerciseLibrary() {
                       </p>
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <Button
+                          id="exercise-preview-confirm-delete"
                           type="button"
                           variant="destructive"
-                          className="h-11 rounded-full px-5 text-sm font-semibold"
+                          className="h-11 rounded-full px-5 text-sm font-semibold lg:h-9"
                           focusableWhenDisabled
                           disabled={deleting}
                           onClick={() => void deleteExercise(previewExercise)}
@@ -509,9 +540,12 @@ export function ExerciseLibrary() {
                         <Button
                           type="button"
                           variant="outline"
-                          className="h-11 rounded-full px-5 text-sm font-semibold"
+                          className="h-11 rounded-full px-5 text-sm font-semibold lg:h-9"
                           disabled={deleting}
-                          onClick={() => setConfirmDelete(false)}
+                          onClick={() => {
+                            focusAfterRender.current = "exercise-preview-delete";
+                            setConfirmDelete(false);
+                          }}
                         >
                           {t("cancelDelete")}
                         </Button>
@@ -521,18 +555,20 @@ export function ExerciseLibrary() {
                     <div className="flex flex-wrap items-center gap-2.5">
                       <Button
                         type="button"
-                        className="h-11 flex-1 gap-1.5 rounded-full px-5 text-sm font-semibold sm:flex-none"
+                        className="h-11 flex-1 gap-1.5 rounded-full px-5 text-sm font-semibold sm:flex-none lg:h-9"
                         onClick={() => openForm(previewExercise)}
                       >
                         <Pencil className="size-4" aria-hidden="true" />
                         {t("editAction")}
                       </Button>
                       <Button
+                        id="exercise-preview-delete"
                         type="button"
                         variant="outline"
-                        className="text-danger border-danger/30 hover:bg-danger/10 h-11 gap-1.5 rounded-full px-4 text-sm font-semibold"
+                        className="text-danger border-danger/30 hover:bg-danger/10 h-11 gap-1.5 rounded-full px-4 text-sm font-semibold lg:h-9"
                         onClick={() => {
                           setDeleteError(null);
+                          focusAfterRender.current = "exercise-preview-confirm-delete";
                           setConfirmDelete(true);
                         }}
                       >
@@ -554,6 +590,7 @@ export function ExerciseLibrary() {
         open={formOpen}
         onOpenChange={setFormOpen}
         exercise={editing}
+        finalFocus={newButtonRef}
         onSaved={onSaved}
       />
     </m.div>
