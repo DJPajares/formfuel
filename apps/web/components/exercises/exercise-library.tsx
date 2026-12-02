@@ -29,6 +29,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { api } from "@/lib/api";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { ExerciseForm } from "./exercise-form";
 import type { LibraryExercise } from "./types";
 
@@ -98,6 +99,17 @@ export function ExerciseLibrary() {
       active = false;
     };
   }, [state]);
+
+  useRevalidateOnReturn(() => {
+    void api.exercises
+      .$get({ query: {} })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as { exercises: LibraryExercise[] };
+        setExercises(data.exercises);
+      })
+      .catch(() => undefined);
+  }, state === "ready");
 
   const customCount = useMemo(() => exercises.filter((ex) => ex.isCustom).length, [exercises]);
   const libraryCount = exercises.length - customCount;

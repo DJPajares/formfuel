@@ -1,19 +1,21 @@
 "use client";
 
-import { toLocalDateString } from "@formfuel/shared";
+import { toLocalDateString, weekOf } from "@formfuel/shared";
 import { ArrowRight, Heart, Sparkles, Users } from "lucide-react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ClientDashboardPage } from "@/components/client-pages";
 import { EmptyState } from "@/components/empty-state";
 import { InviteClient } from "@/components/invite-client";
 import { isSolo, useMe } from "@/components/me-provider";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { fetchDigest } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
 interface Client {
@@ -28,6 +30,14 @@ interface Activity {
   lastSessionDate: string | null;
   foodLogDays: number;
   openPainFlags: number;
+}
+
+interface RosterCardEntry {
+  id: string;
+  name: string;
+  subtitle: string;
+  avatarText: string;
+  isSelf: boolean;
 }
 
 type Load = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; clients: Client[] };
@@ -47,17 +57,47 @@ async function fetchClients(): Promise<Load> {
   }
 }
 
-/** This week's activity for each client, by the coach's own week (PRD §13). Empty on failure:
- *  the list still works without it. */
-async function fetchActivity(): Promise<Map<string, Activity>> {
-  try {
-    const res = await api.coach.clients.activity.$get({ query: { date: toLocalDateString() } });
-    if (!res.ok) return new Map();
-    const rows: Activity[] = await res.json();
-    return new Map(rows.map((row) => [row.clientId, row]));
-  } catch {
-    return new Map();
+/** This week's activity for each client, plus the coach's own solo week when coaching themselves. */
+async function fetchActivity(
+  selfId: string | null,
+): Promise<{ ok: boolean; map: Map<string, Activity> }> {
+  const today = toLocalDateString();
+  const [clientsRes, selfDigest] = await Promise.all([
+    api.coach.clients.activity.$get({ query: { date: today } }).catch(() => null),
+    selfId ? fetchDigest(selfId, weekOf(today).start) : Promise.resolve(null),
+  ]);
+
+  const map = new Map<string, Activity>();
+  let ok = false;
+  if (clientsRes?.ok) {
+    ok = true;
+    const rows: Activity[] = await clientsRes.json();
+    for (const row of rows) map.set(row.clientId, row);
   }
+  if (selfId && selfDigest) {
+    ok = true;
+    const completedWorkouts = selfDigest.workouts.filter((w) => w.completed);
+    let lastSessionDate = completedWorkouts.at(-1)?.localDate ?? null;
+    // Current-week digest only contains Mon–Sun sessions; fall back to all-time latest session
+    // so Monday morning doesn't show "No workouts yet" for a solo coach who trained earlier.
+    if (!lastSessionDate) {
+      const sessionsRes = await api.clients[":clientId"].sessions
+        .$get({ param: { clientId: selfId }, query: {} })
+        .catch(() => null);
+      if (sessionsRes?.ok) {
+        const { sessions } = await sessionsRes.json();
+        lastSessionDate = sessions[0]?.localDate ?? null;
+      }
+    }
+    map.set(selfId, {
+      clientId: selfId,
+      week: { completed: selfDigest.completed, target: selfDigest.target },
+      lastSessionDate,
+      foodLogDays: selfDigest.foodLogDays,
+      openPainFlags: selfDigest.painFlags.open,
+    });
+  }
+  return { ok, map };
 }
 
 /** A calendar date as the client recorded it, never shifted by a time zone. */
@@ -138,7 +178,7 @@ function ProgressRing({
 /**
  * Coach's Clients root page ("Your Roster") and focused client workspace:
  * - Root view: calm Roster Pulse Hero, simple filter chips (All / Needs care / Target hit),
- *   and human-centered Client Cards.
+ *   and human-centered Client Cards (with solo "You" rendered as the same card, always on top).
  * - Selected client view: that client's dashboard (see client-dashboard.tsx).
  */
 export function CoachClients() {
@@ -147,38 +187,73 @@ export function CoachClients() {
   const searchParams = useSearchParams();
   const selectedId = searchParams.get("client");
   const { state: meState } = useMe();
-  // Solo mode (PRD §19): the user's own entry, while they have no active coach.
+  // Solo mode (PRD §19): the user's own entry, always shown first as a full client card.
   const selfId = meState.kind === "ready" && isSolo(meState.me) ? meState.me.id : null;
+  const selfDisplayName = meState.kind === "ready" ? meState.me.displayName : null;
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   // Set by the coaching page after ending coaching, so the roster can say so.
   const ended = searchParams.get("ended") === "1";
   const [filter, setFilter] = useState<RosterFilter>("all");
   const [activity, setActivity] = useState<Map<string, Activity>>(new Map());
 
+  const activeSelfIdRef = useRef(selfId);
+  const inFlightRef = useRef(false);
+  useLayoutEffect(() => {
+    activeSelfIdRef.current = selfId;
+  });
+
   // Both at once, so cards don't shift when activity arrives.
-  const fetchBoth = useCallback(async () => {
-    const [clients, rows] = await Promise.all([fetchClients(), fetchActivity()]);
-    setActivity(rows);
-    setLoad(clients);
-  }, []);
+  const fetchBoth = useCallback(
+    async (silent = false) => {
+      const requestSelfId = selfId;
+      inFlightRef.current = true;
+      try {
+        const [clients, rows] = await Promise.all([fetchClients(), fetchActivity(requestSelfId)]);
+        if (activeSelfIdRef.current !== requestSelfId) return;
+        if (silent) {
+          if (rows.ok) setActivity(rows.map);
+          if (clients.kind === "ready") setLoad(clients);
+        } else {
+          setActivity(rows.map);
+          setLoad(clients);
+        }
+      } finally {
+        inFlightRef.current = false;
+      }
+    },
+    [selfId],
+  );
 
   useEffect(() => {
     // A selected client's dashboard loads its own data.
     if (selectedId) return;
     let active = true;
-    void Promise.all([fetchClients(), fetchActivity()]).then(([clients, rows]) => {
-      if (!active) return;
-      setActivity(rows);
-      setLoad(clients);
-    });
+    inFlightRef.current = true;
+    void Promise.all([fetchClients(), fetchActivity(selfId)])
+      .then(([clients, rows]) => {
+        if (!active) return;
+        setActivity(rows.map);
+        setLoad(clients);
+      })
+      .finally(() => {
+        inFlightRef.current = false;
+      });
     return () => {
       active = false;
     };
-  }, [selectedId]);
+  }, [selectedId, selfId]);
+
+  // Silently refresh when returning via bfcache or foregrounding the app, keeping existing data on error.
+  useRevalidateOnReturn(
+    () => {
+      if (!selectedId && !inFlightRef.current) void fetchBoth(true);
+    },
+    !selectedId && load.kind === "ready",
+  );
 
   const refresh = useCallback(async () => {
     setLoad((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));
-    await fetchBoth();
+    await fetchBoth(false);
   }, [fetchBoth]);
 
   const nameOf = (client: Client) => client.name || t("unnamed");
@@ -190,6 +265,7 @@ export function CoachClients() {
 
   // Root Roster Pulse view
   const clients = load.kind === "ready" ? load.clients : [];
+  const rosterIds = [...(selfId ? [selfId] : []), ...clients.map((c) => c.clientId)];
   let totalDone = 0;
   let totalTarget = 0;
   let hasAnyTarget = false;
@@ -197,8 +273,8 @@ export function CoachClients() {
   let careCount = 0;
   let totalCareNotes = 0;
 
-  for (const c of clients) {
-    const row = activity.get(c.clientId);
+  for (const id of rosterIds) {
+    const row = activity.get(id);
     if (!row) continue;
     totalDone += row.week.completed;
     if (row.week.target !== null) {
@@ -212,8 +288,32 @@ export function CoachClients() {
     }
   }
 
-  const visibleClients = clients.filter((c) => {
-    const row = activity.get(c.clientId);
+  const selfHasName = Boolean(selfDisplayName?.trim());
+  const selfEntry: RosterCardEntry | null = selfId
+    ? {
+        id: selfId,
+        name: selfDisplayName?.trim() || t("you"),
+        subtitle: t("youHint"),
+        avatarText: initialsOf(selfDisplayName || t("you")),
+        isSelf: true,
+      }
+    : null;
+
+  const clientEntries: RosterCardEntry[] = clients.map((client) => {
+    const name = nameOf(client);
+    return {
+      id: client.clientId,
+      name,
+      subtitle: sinceOf(client),
+      avatarText: initialsOf(name),
+      isSelf: false,
+    };
+  });
+
+  // When coaching yourself, "You" is rendered as the exact same card and stays on top always.
+  const allEntries: RosterCardEntry[] = [...(selfEntry ? [selfEntry] : []), ...clientEntries];
+  const visibleEntries: RosterCardEntry[] = allEntries.filter((entry) => {
+    const row = activity.get(entry.id);
     if (filter === "care") return (row?.openPainFlags ?? 0) > 0;
     if (filter === "hit") {
       return (
@@ -240,7 +340,7 @@ export function CoachClients() {
         )}
       >
         <div className="flex min-w-0 flex-1 items-center gap-4">
-          {clients.length > 0 && activity.size > 0 && (
+          {rosterIds.length > 0 && activity.size > 0 && (
             <ProgressRing
               done={totalDone}
               target={hasAnyTarget ? totalTarget : null}
@@ -258,10 +358,10 @@ export function CoachClients() {
               {t("rosterEyebrow")}
             </span>
             <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
-            {load.kind === "ready" && clients.length > 0 && activity.size > 0 && (
+            {load.kind === "ready" && rosterIds.length > 0 && activity.size > 0 && (
               <p className="text-muted-foreground text-base md:text-sm">
                 {t("rosterSummary", {
-                  clients: clients.length,
+                  clients: rosterIds.length,
                   hit: hitCount,
                   care: totalCareNotes,
                 })}
@@ -283,47 +383,32 @@ export function CoachClients() {
         {ended ? t("ended") : ""}
       </p>
 
-      {/* Calm Filter Chips + Solo Mode Pill */}
-      {(clients.length > 0 || selfId) && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {clients.length > 0 && (
-            <fieldset className="flex flex-wrap items-center gap-2 border-0 p-0">
-              <legend className="sr-only">{t("filterLabel")}</legend>
-              {(
-                [
-                  { id: "all", label: t("filterAll", { count: clients.length }) },
-                  { id: "care", label: t("filterCare", { count: careCount }) },
-                  { id: "hit", label: t("filterHit", { count: hitCount }) },
-                ] as const
-              ).map((chip) => {
-                const active = filter === chip.id;
-                return (
-                  <Button
-                    key={chip.id}
-                    type="button"
-                    variant={active ? "default" : "outline"}
-                    aria-pressed={active}
-                    className="h-11 rounded-full px-4 text-sm font-semibold lg:h-10"
-                    onClick={() => setFilter(chip.id)}
-                  >
-                    {chip.label}
-                  </Button>
-                );
-              })}
-            </fieldset>
-          )}
-
-          {selfId && (
-            <Link
-              href={`${CLIENTS_PATH}?client=${selfId}`}
-              className="bg-surface hover:bg-surface-raised focus-visible:ring-ring inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium outline-none focus-visible:ring-2 lg:h-10"
-            >
-              <span className="bg-set-working size-2 rounded-full" aria-hidden="true" />
-              {t("soloPill")}
-              <ArrowRight className="text-muted-foreground size-4" aria-hidden="true" />
-            </Link>
-          )}
-        </div>
+      {/* Calm Filter Chips */}
+      {clients.length > 0 && (
+        <fieldset className="flex flex-wrap items-center gap-2 border-0 p-0">
+          <legend className="sr-only">{t("filterLabel")}</legend>
+          {(
+            [
+              { id: "all", label: t("filterAll", { count: rosterIds.length }) },
+              { id: "care", label: t("filterCare", { count: careCount }) },
+              { id: "hit", label: t("filterHit", { count: hitCount }) },
+            ] as const
+          ).map((chip) => {
+            const active = filter === chip.id;
+            return (
+              <Button
+                key={chip.id}
+                type="button"
+                variant={active ? "default" : "outline"}
+                aria-pressed={active}
+                className="h-11 rounded-full px-4 text-sm font-semibold lg:h-10"
+                onClick={() => setFilter(chip.id)}
+              >
+                {chip.label}
+              </Button>
+            );
+          })}
+        </fieldset>
       )}
 
       {/* States & Roster Grid */}
@@ -337,33 +422,15 @@ export function CoachClients() {
         />
       )}
 
-      {load.kind === "ready" && clients.length === 0 && !selfId && (
+      {load.kind === "ready" && visibleEntries.length === 0 && clients.length === 0 && (
         <EmptyState icon={Users} title={t("emptyTitle")} description={t("emptyBody")} />
       )}
 
-      {load.kind === "ready" && clients.length > 0 && visibleClients.length === 0 && (
-        <div className="bg-surface flex flex-col items-center gap-3 rounded-2xl border p-8 text-center">
-          <h2 className="text-base font-semibold">{t("filterEmptyTitle")}</h2>
-          <p className="text-muted-foreground max-w-sm text-base md:text-sm">
-            {t("filterEmptyBody")}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 rounded-full px-5 text-sm font-semibold lg:h-10"
-            onClick={() => setFilter("all")}
-          >
-            {t("filterReset")}
-          </Button>
-        </div>
-      )}
-
-      {load.kind === "ready" && visibleClients.length > 0 && (
+      {load.kind === "ready" && visibleEntries.length > 0 && (
         <nav aria-label={t("listLabel")}>
           <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-            {visibleClients.map((client) => {
-              const name = nameOf(client);
-              const row = activity.get(client.clientId);
+            {visibleEntries.map((entry) => {
+              const row = activity.get(entry.id);
               const done = row?.week.completed ?? 0;
               const target = row?.week.target ?? null;
               const openFlags = row?.openPainFlags ?? 0;
@@ -390,10 +457,13 @@ export function CoachClients() {
                   : t("activityWeekNoTarget", { completed: done });
 
               return (
-                <li key={client.clientId}>
+                <li key={entry.id}>
                   <Link
-                    href={`${CLIENTS_PATH}?client=${client.clientId}`}
-                    className="bg-surface digest-tile focus-visible:ring-ring flex h-full flex-col justify-between gap-4 rounded-2xl border p-5 outline-none focus-visible:ring-2"
+                    href={`${CLIENTS_PATH}?client=${entry.id}`}
+                    className={cn(
+                      "bg-surface digest-tile focus-visible:ring-ring flex h-full flex-col justify-between gap-4 rounded-2xl border p-5 outline-none focus-visible:ring-2",
+                      entry.isSelf && "border-primary/35",
+                    )}
                   >
                     {/* Top: Avatar, Name, Mini Ring */}
                     <div className="flex items-center justify-between gap-3">
@@ -407,15 +477,20 @@ export function CoachClients() {
                             tone === "primary" && "bg-primary/15 text-primary",
                           )}
                         >
-                          {initialsOf(name)}
+                          {entry.avatarText}
                         </span>
                         <div className="min-w-0">
-                          <h2 className="truncate text-base font-semibold tracking-tight">
-                            {name}
-                          </h2>
-                          <p className="text-muted-foreground truncate text-sm">
-                            {sinceOf(client)}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <h2 className="truncate text-base font-semibold tracking-tight">
+                              {entry.name}
+                            </h2>
+                            {entry.isSelf && selfHasName && (
+                              <span className="bg-set-working/15 text-set-working shrink-0 rounded-full px-2 py-0.5 text-sm font-semibold">
+                                {t("you")}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-muted-foreground truncate text-sm">{entry.subtitle}</p>
                         </div>
                       </div>
                       {row && (
@@ -495,6 +570,26 @@ export function CoachClients() {
           </ul>
         </nav>
       )}
+
+      {load.kind === "ready" &&
+        allEntries.length > 0 &&
+        visibleEntries.length === 0 &&
+        filter !== "all" && (
+          <div className="bg-surface flex flex-col items-center gap-3 rounded-2xl border p-6 text-center">
+            <h2 className="text-base font-semibold">{t("filterEmptyTitle")}</h2>
+            <p className="text-muted-foreground max-w-sm text-base md:text-sm">
+              {t("filterEmptyBody")}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 rounded-full px-5 text-sm font-semibold lg:h-10"
+              onClick={() => setFilter("all")}
+            >
+              {t("filterReset")}
+            </Button>
+          </div>
+        )}
     </m.div>
   );
 }

@@ -28,7 +28,7 @@ import {
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { ClientWeekSchedule, nextScheduledAfter } from "@/components/client-week-schedule";
 import { FoodEntrySheet } from "@/components/food-entry-sheet";
@@ -48,6 +48,7 @@ import {
   refreshFood,
   writeCache,
 } from "@/lib/offline/food";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
 interface NutritionTargetDto {
@@ -136,18 +137,10 @@ export function ClientTodayDashboard() {
     return rows.filter((row) => row.deletedAt === null);
   }, [clientId, today]);
 
-  // Pull food entries logged on other devices when online and when returning to foreground.
+  // Pull food entries logged on other devices when online (return/foreground handled below).
   useEffect(() => {
     if (!clientId || !today || !online) return;
-    const pull = () => {
-      void refreshFood(clientId, [today]);
-    };
-    pull();
-    const onVisible = () => {
-      if (document.visibilityState === "visible") pull();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    void refreshFood(clientId, [today]);
   }, [clientId, today, online]);
 
   // Unsynced finished workouts on this device so the M–S dots match the Weekly Rhythm ring.
@@ -220,6 +213,40 @@ export function ClientTodayDashboard() {
       active = false;
     };
   }, [clientId, thisWeek, digestKey]);
+
+  const activeTargetKeyRef = useRef(targetKey);
+  const activeDigestKeyRef = useRef(digestKey);
+  useEffect(() => {
+    activeTargetKeyRef.current = targetKey;
+    activeDigestKeyRef.current = digestKey;
+  }, [targetKey, digestKey]);
+
+  // Silently refresh digest, nutrition targets, and food entries when returning or foregrounding.
+  useRevalidateOnReturn(() => {
+    if (!clientId) return;
+    if (thisWeek && digestKey) {
+      const reqDigestKey = digestKey;
+      void fetchDigest(clientId, thisWeek).then((next) => {
+        if (activeDigestKeyRef.current === reqDigestKey && next) {
+          setDigestState({ key: reqDigestKey, digest: next });
+        }
+      });
+    }
+    if (today && targetKey) {
+      const reqTargetKey = targetKey;
+      void api.clients[":clientId"].nutrition.targets
+        .$get({ param: { clientId }, query: { date: today } })
+        .then(async (res) => {
+          if (!res.ok || activeTargetKeyRef.current !== reqTargetKey) return;
+          const body = (await res.json()) as NutritionTargetsDayDto;
+          if (activeTargetKeyRef.current !== reqTargetKey) return;
+          void writeCache(clientId, TARGETS_CACHE_KEY, body).catch(() => undefined);
+          setTargetState({ key: reqTargetKey, data: body });
+        })
+        .catch(() => undefined);
+    }
+    if (today && online) void refreshFood(clientId, [today]);
+  }, Boolean(clientId));
 
   const [quickAddOpen, setQuickAddOpen] = useState(false);
 

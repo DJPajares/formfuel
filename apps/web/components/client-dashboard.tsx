@@ -27,6 +27,7 @@ import { LoadingState } from "@/components/states";
 import { type Digest, fetchDigest, utcDate } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
 import { formatEnergy } from "@/lib/format";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
 /** What a card shows while its data loads, after a failure, and once it's there. */
@@ -37,8 +38,10 @@ function useLoaded<T>(clientId: string, load: () => Promise<T | null>): Loaded<T
   const [result, setResult] = useState<{ clientId: string; value: Loaded<T> } | null>(null);
   // The loader closes over this render's client; keep the latest without re-running the effect.
   const loadRef = useRef(load);
+  const activeClientRef = useRef(clientId);
   useLayoutEffect(() => {
     loadRef.current = load;
+    activeClientRef.current = clientId;
   });
   useEffect(() => {
     let active = true;
@@ -57,7 +60,20 @@ function useLoaded<T>(clientId: string, load: () => Promise<T | null>): Loaded<T
       active = false;
     };
   }, [clientId]);
-  return result?.clientId === clientId ? result.value : { kind: "loading" };
+
+  const current = result?.clientId === clientId ? result.value : { kind: "loading" as const };
+  useRevalidateOnReturn(() => {
+    void loadRef
+      .current()
+      .catch(() => null)
+      .then((value) => {
+        if (activeClientRef.current === clientId && value !== null) {
+          setResult({ clientId, value: { kind: "ready", value } });
+        }
+      });
+  }, current.kind === "ready");
+
+  return current;
 }
 
 interface Overview {

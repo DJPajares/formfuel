@@ -25,7 +25,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ErrorNotice } from "@/components/error-notice";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
@@ -47,6 +47,7 @@ import { WeekdayPicker } from "@/components/weekday-picker";
 import { utcDate } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
 import { entryStatus, type ScheduledEntry } from "@/lib/schedule";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
 /** Weeks shown at once: four, like a month. */
@@ -229,6 +230,37 @@ export function ClientSchedule({
       active = false;
     };
   }, [library.kind]);
+
+  const activeKeyRef = useRef(key);
+  const activeClientRef = useRef(clientId);
+  useEffect(() => {
+    activeKeyRef.current = key;
+    activeClientRef.current = clientId;
+  }, [key, clientId]);
+
+  // Silently refresh calendar entries, workouts, and library plans when returning from editing a workout.
+  useRevalidateOnReturn(
+    () => {
+      const reqKey = key;
+      const reqClientId = clientId;
+      void Promise.all([
+        fetchEntries(reqClientId, windowStart, windowEnd),
+        fetchCalendar(reqClientId),
+        fetchLibrary(),
+      ]).then(([entries, nextCalendar, nextLibrary]) => {
+        if (activeKeyRef.current === reqKey && entries.kind === "ready") {
+          setEntriesResult({ key: reqKey, load: entries });
+        }
+        if (activeClientRef.current === reqClientId && nextCalendar.kind === "ready") {
+          setCalendar(nextCalendar);
+        }
+        if (nextLibrary.kind === "ready") {
+          setLibrary(nextLibrary);
+        }
+      });
+    },
+    entriesLoad.kind === "ready" && calendar.kind === "ready",
+  );
 
   const changed = useCallback(async () => {
     const [entries, nextCalendar] = await Promise.all([

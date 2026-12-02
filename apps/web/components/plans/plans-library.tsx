@@ -25,6 +25,7 @@ import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import type { PlanSummary } from "@/lib/plan-types";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 
 /** How long a deleted plan can be brought back before it is deleted for real. */
 const UNDO_DELETE_MS = 10_000;
@@ -91,6 +92,11 @@ export function PlansLibrary() {
       active = false;
     };
   }, [load.kind]);
+
+  // Silently refresh plans when returning via Back button / bfcache / tab focus.
+  useRevalidateOnReturn(() => {
+    void refresh();
+  }, load.kind === "ready");
 
   // Leaving the page doesn't cancel a delete: send the ones still waiting on Undo now.
   useEffect(() => {
