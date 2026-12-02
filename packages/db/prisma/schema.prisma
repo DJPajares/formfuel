@@ -203,7 +203,7 @@ model Plan {
   frequency         PlanFrequency @default(strict)
   weeklyTarget      Int?          @db.SmallInt
   weeklyTargetMax   Int?          @db.SmallInt
-  suggestedWeekdays Int[]         @db.SmallInt
+  suggestedWeekdays Int[]         @default([]) @db.SmallInt
   forClientId       String?       @db.Uuid
   sourcePlanId      String?       @db.Uuid
   createdAt         DateTime      @default(now()) @db.Timestamptz(3)
@@ -298,7 +298,7 @@ model Assignment {
   endedOn        DateTime?    @db.Date
   lengthWeeks    Int?         @db.SmallInt
   lengthSessions Int?         @db.SmallInt
-  weekdays       Int[]        @db.SmallInt
+  weekdays       Int[]        @default([]) @db.SmallInt
   startedAt      DateTime     @default(now()) @db.Timestamptz(3)
   endedAt        DateTime?    @db.Timestamptz(3)
 

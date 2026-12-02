@@ -7,7 +7,7 @@ ALTER TABLE "formfuel"."User" ADD COLUMN "trainingDaysPerWeek" SMALLINT;
 ALTER TABLE "formfuel"."Plan"
   ADD COLUMN "frequency" "formfuel"."PlanFrequency" NOT NULL DEFAULT 'strict',
   ADD COLUMN "weeklyTargetMax" SMALLINT,
-  ADD COLUMN "suggestedWeekdays" SMALLINT[],
+  ADD COLUMN "suggestedWeekdays" SMALLINT[] DEFAULT ARRAY[]::SMALLINT[],
   ADD COLUMN "forClientId" UUID,
   ADD COLUMN "sourcePlanId" UUID;
 
@@ -18,7 +18,7 @@ ALTER TABLE "formfuel"."Assignment"
   ADD COLUMN "endedOn" DATE,
   ADD COLUMN "lengthWeeks" SMALLINT,
   ADD COLUMN "lengthSessions" SMALLINT,
-  ADD COLUMN "weekdays" SMALLINT[];
+  ADD COLUMN "weekdays" SMALLINT[] DEFAULT ARRAY[]::SMALLINT[];
 
 CREATE INDEX "Plan_sourcePlanId_idx" ON "formfuel"."Plan"("sourcePlanId");
 

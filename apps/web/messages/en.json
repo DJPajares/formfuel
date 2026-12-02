@@ -434,6 +434,7 @@
     "changeLength": "Change length",
     "remove": "Remove",
     "removeConfirm": "Remove block",
+    "tooShort": "That length would end the block before today. Pick a longer one.",
     "queueWaits": "Queued blocks wait until this one has a length. Change its length, or start the next block next Monday.",
     "removed": "{title} removed from the program.",
     "changeFailed": "We couldn't change the program. Check your connection and try again.",

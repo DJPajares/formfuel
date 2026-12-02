@@ -33,6 +33,7 @@ import {
   targetChangeDate,
   weeklyProgress,
   weekOf,
+  suggestedWeekdays,
 } from "@formfuel/shared";
 
 import { hashInviteToken, newInviteToken } from "./invite-token";
@@ -840,6 +841,13 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           422,
         );
       }
+      // A calendar block needs training days: the plan's suggestion when none were picked.
+      if (input.scheduleMode === "calendar" && input.weekdays.length === 0) {
+        input.weekdays =
+          plan.suggestedWeekdays.length > 0
+            ? plan.suggestedWeekdays
+            : suggestedWeekdays(plan.weeklyTarget ?? Math.max(1, plan.days.length));
+      }
       const result = await store.addBlock(user.id, clientId, input, now(), localDate);
       if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
       if (result.kind === "tooMany") {
@@ -861,6 +869,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const { localDate, ...update } = c.req.valid("json");
       const result = await store.updateBlock(user.id, clientId, blockId, update, localDate);
       if (result === "notFound") return c.json(errorBody("not_found", "Block not found."), 404);
+      if (result === "tooShort") {
+        return c.json(
+          errorBody("block_too_short", "That length would end the block before today."),
+          422,
+        );
+      }
       return c.body(null, 204);
     })
     .openapi(removeBlockRoute, async (c) => {

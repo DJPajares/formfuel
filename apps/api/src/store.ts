@@ -31,6 +31,8 @@ import {
   type SetType,
   swapSuggestions,
   targetChangeDate,
+  lengthKeepsEnd,
+  remainingLength,
 } from "@formfuel/shared";
 
 /** The user fields the API returns and authorizes with. */
@@ -627,7 +629,7 @@ export interface Store {
     blockId: string,
     update: BlockLengthUpdate,
     localDate: string,
-  ): Promise<"updated" | "notFound">;
+  ): Promise<"updated" | "notFound" | "tooShort">;
   /** Removes a queued block whose plan `coachId` owns, with its plan copy. */
   removeBlock(coachId: string, clientId: string, blockId: string): Promise<"removed" | "notFound">;
   /**
@@ -1912,6 +1914,9 @@ export function prismaAssignmentStore(
             select: {
               ...assignmentSelect,
               startsOn: true,
+              lengthWeeks: true,
+              lengthSessions: true,
+              _count: { select: { sessions: { where: doneSessionWhere } } },
               plan: { select: { sourcePlanId: true } },
             },
           });
@@ -1922,10 +1927,16 @@ export function prismaAssignmentStore(
               (!source.isTemplate && current.plan.sourcePlanId === planId));
           if (current && same) {
             if (current.scheduleMode === scheduleMode) {
-              const { plan: _plan, startsOn: _startsOn, ...assignment } = current;
+              const { id, planId: currentPlanId, scheduleMode: mode, startedAt } = current;
               return {
                 kind: "assigned" as const,
-                assignment: { ...assignment, planTitle: source.title },
+                assignment: {
+                  id,
+                  planId: currentPlanId,
+                  scheduleMode: mode,
+                  startedAt,
+                  planTitle: source.title,
+                },
                 removed: [],
               };
             }
@@ -1959,6 +1970,18 @@ export function prismaAssignmentStore(
               data: { endedAt: now, endedOn: endedOnDate(current.startsOn, localDate) },
             });
           }
+          // Switching plans mid-block keeps the block's end, so queued blocks start on time.
+          const length = current
+            ? remainingLength(
+                {
+                  startsOn: current.startsOn && fromUtcDate(current.startsOn),
+                  lengthWeeks: current.lengthWeeks,
+                  lengthSessions: current.lengthSessions,
+                },
+                localDate,
+                current._count.sessions,
+              )
+            : { lengthWeeks: null, lengthSessions: null };
           const created = await tx.assignment.create({
             data: {
               planId: copy.id,
@@ -1966,6 +1989,7 @@ export function prismaAssignmentStore(
               startedAt: now,
               scheduleMode,
               startsOn: toUtcDate(localDate),
+              ...length,
             },
             select: assignmentSelect,
           });
@@ -2143,7 +2167,11 @@ export function prismaAssignmentStore(
             select: { id: true },
           });
           const startNow = !current && queued.length === 0;
-          const first = input.start === "nextMonday" && current !== null;
+          // Behind a block with no length, "after" would wait forever: it starts next Monday too.
+          const first =
+            current !== null &&
+            (input.start === "nextMonday" ||
+              (current.lengthWeeks === null && current.lengthSessions === null));
           // Queued blocks keep positions 0..n-1; a "next Monday" block goes first.
           for (const [index, block] of queued.entries()) {
             await tx.assignment.update({
@@ -2193,9 +2221,24 @@ export function prismaAssignmentStore(
       return getDb().$transaction(async (tx) => {
         const block = await tx.assignment.findFirst({
           where: { id: blockId, clientId, endedAt: null, plan: { ownerId: coachId } },
-          select: { ...blockStartSelect, queued: true, startsOn: true },
+          select: {
+            ...blockStartSelect,
+            queued: true,
+            startsOn: true,
+            _count: { select: { sessions: { where: doneSessionWhere } } },
+          },
         });
         if (!block) return "notFound";
+        if (
+          !block.queued &&
+          !lengthKeepsEnd(
+            { startsOn: block.startsOn && fromUtcDate(block.startsOn), ...update },
+            localDate,
+            block._count.sessions,
+          )
+        ) {
+          return "tooShort";
+        }
         await tx.assignment.update({
           where: { id: block.id },
           data: { lengthWeeks: update.lengthWeeks, lengthSessions: update.lengthSessions },

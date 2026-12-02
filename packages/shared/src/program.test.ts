@@ -6,8 +6,10 @@ import {
   blockFits,
   blockWeekNumber,
   isBlockOver,
+  lengthKeepsEnd,
   nextBlockStart,
   programTimeline,
+  remainingLength,
   suggestedWeekdays,
   weeklyPace,
   weeksToEndThisWeek,
@@ -40,6 +42,12 @@ describe("block settings (PRD §6.1, §8.5)", () => {
   });
 });
 
+const weeksBlock = (lengthWeeks: number) => ({
+  startsOn: "2026-11-16",
+  lengthWeeks,
+  lengthSessions: null,
+});
+
 describe("block length (PRD §8.6)", () => {
   it("ends a 6-week block started Mon 16 Nov on Sun 27 Dec", () => {
     expect(blockEndDate("2026-11-16", 6)).toBe("2026-12-27");
@@ -58,6 +66,35 @@ describe("block length (PRD §8.6)", () => {
     expect(isBlockOver(block, "2027-03-01", 11)).toBe(false);
     expect(isBlockOver(block, "2026-12-10", 12)).toBe(true);
     expect(nextBlockStart(block, "2026-12-10")).toBe("2026-12-10");
+  });
+
+  it("keeps a block's end when the plan is switched mid-block", () => {
+    const weeks = { startsOn: "2026-11-16", lengthWeeks: 6, lengthSessions: null };
+    // Ends Sun 27 Dec: from Wed 2 Dec that is this week and 3 more.
+    expect(remainingLength(weeks, "2026-12-02", 0)).toEqual({
+      lengthWeeks: 4,
+      lengthSessions: null,
+    });
+    const sessions = { startsOn: "2026-11-16", lengthWeeks: null, lengthSessions: 12 };
+    expect(remainingLength(sessions, "2026-12-02", 5)).toEqual({
+      lengthWeeks: null,
+      lengthSessions: 7,
+    });
+    expect(
+      remainingLength({ startsOn: null, lengthWeeks: null, lengthSessions: null }, "2026-12-02", 0),
+    ).toEqual({
+      lengthWeeks: null,
+      lengthSessions: null,
+    });
+  });
+
+  it("never shortens a block to end before yesterday", () => {
+    // Wed 2 Dec is in week 3: 2 weeks ended Sun 29 Nov.
+    expect(lengthKeepsEnd(weeksBlock(2), "2026-12-02", 0)).toBe(false);
+    expect(lengthKeepsEnd(weeksBlock(3), "2026-12-02", 0)).toBe(true);
+    expect(lengthKeepsEnd(weeksBlock(2), "2026-11-30", 0)).toBe(true);
+    const sessions = { startsOn: "2026-11-16", lengthWeeks: null, lengthSessions: 4 };
+    expect(lengthKeepsEnd(sessions, "2026-12-02", 5)).toBe(false);
   });
 
   it("runs on without a length", () => {

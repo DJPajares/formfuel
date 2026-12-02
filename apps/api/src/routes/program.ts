@@ -151,7 +151,7 @@ export const updateBlockRoute = createRoute({
     401: error("Not signed in"),
     403: error("Not this coach's active client, and not yourself in solo mode"),
     404: error("No such current or queued block of this coach's"),
-    422: error("The request is not valid"),
+    422: error("The request is not valid, or the length would end the current block before today"),
   },
 });
 

@@ -123,6 +123,44 @@ export function blockWeekNumber(startsOn: string, today: string): number {
   return weeksToEndThisWeek(startsOn, today);
 }
 
+/**
+ * What is left of a block from `today` (PRD §8.5): switching plans mid-block keeps the block's
+ * end, so the blocks queued after it still start on time. At least a week, or one session.
+ */
+export function remainingLength(
+  block: BlockLength,
+  today: string,
+  completedSessions: number,
+): { lengthWeeks: number | null; lengthSessions: number | null } {
+  if (block.lengthSessions !== null) {
+    return {
+      lengthWeeks: null,
+      lengthSessions: Math.max(1, block.lengthSessions - completedSessions),
+    };
+  }
+  if (block.lengthWeeks !== null && block.startsOn !== null) {
+    const end = blockEndDate(block.startsOn, block.lengthWeeks);
+    return { lengthWeeks: weeksToEndThisWeek(today, end), lengthSessions: null };
+  }
+  return { lengthWeeks: null, lengthSessions: null };
+}
+
+/**
+ * Whether a current block's new length still ends yesterday or later, so shortening it never
+ * moves its end, and the next block's start, into the past.
+ */
+export function lengthKeepsEnd(
+  block: BlockLength,
+  today: string,
+  completedSessions: number,
+): boolean {
+  if (block.lengthSessions !== null) return block.lengthSessions >= completedSessions;
+  if (block.lengthWeeks !== null && block.startsOn !== null) {
+    return blockEndDate(block.startsOn, block.lengthWeeks) >= addDays(today, -1);
+  }
+  return true;
+}
+
 /** Weekly pace in rotation (PRD §8.5). */
 export interface WeeklyPace {
   /** Sessions still needed this week to reach the target. */

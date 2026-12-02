@@ -594,7 +594,7 @@ function LengthEditor({
   const [count, setCount] = useState(
     block.lengthSessions ?? block.lengthWeeks ?? DEFAULT_BLOCK_WEEKS,
   );
-  const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "saving" | "failed" | "tooShort">("idle");
 
   async function save() {
     setState("saving");
@@ -607,6 +607,7 @@ function LengthEditor({
           localDate: toLocalDateString(),
         },
       });
+      if (res.status === 422) return setState("tooShort");
       if (!res.ok) return setState("failed");
       await onDone(true);
     } catch {
@@ -633,6 +634,7 @@ function LengthEditor({
         disabled={state === "saving"}
       />
       {state === "failed" && <ErrorNotice>{t("changeFailed")}</ErrorNotice>}
+      {state === "tooShort" && <ErrorNotice>{t("tooShort")}</ErrorNotice>}
       <div className="flex gap-2">
         <Button type="submit" className="h-11 rounded-xl lg:h-9" disabled={state === "saving"}>
           {state === "saving" ? t("saving") : t("saveLength")}

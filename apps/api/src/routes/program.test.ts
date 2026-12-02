@@ -392,6 +392,69 @@ describe("program of blocks (PRD §8.5, §8.6)", () => {
     expect([...s.mem.plans.values()].filter((p) => p.forClientId === CLIENT_1)).toHaveLength(1);
   });
 
+  it("never shortens the current block to end before today", async () => {
+    const plan = await s.createPlan("Strength");
+    const { blockId } = (await (await s.addBlock(plan.id, { lengthWeeks: 4 })).json()) as {
+      blockId: string;
+    };
+    // Two weeks on, a 1-week length would have ended last Sunday.
+    const res = await s.call("PATCH", `${blocksPath()}/${blockId}`, COACH_A, {
+      lengthWeeks: 1,
+      lengthSessions: null,
+      localDate: "2026-12-16",
+    });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ error: { code: "block_too_short" } });
+  });
+
+  it("keeps the block's end when the coach switches plans mid-block", async () => {
+    const strength = await s.createPlan("Strength");
+    const other = await s.createPlan("Other");
+    const next = await s.createPlan("Hypertrophy");
+    await s.addBlock(strength.id, { lengthWeeks: 3 });
+    await s.addBlock(next.id);
+    s.setClock("2026-12-09T02:00:00Z");
+    await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
+      planId: other.id,
+      localDate: "2026-12-09",
+    });
+    const { blocks } = await s.program("2026-12-09");
+    expect(blocks.map((b) => [b.planTitle, b.status, b.start, b.end])).toEqual([
+      ["Strength", "ended", "2026-12-02", "2026-12-08"],
+      ["Other", "current", "2026-12-09", "2026-12-20"],
+      ["Hypertrophy", "queued", "2026-12-21", "2027-01-03"],
+    ]);
+  });
+
+  it("starts a block queued behind one with no length next Monday", async () => {
+    const strength = await s.createPlan("Strength");
+    const next = await s.createPlan("Hypertrophy");
+    // The old assign flow makes a current block with no length.
+    await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
+      planId: strength.id,
+      localDate: TODAY,
+    });
+    await s.addBlock(next.id, { start: "after" });
+    const { blocks } = await s.program();
+    expect(blocks.map((b) => [b.planTitle, b.start, b.end])).toEqual([
+      ["Strength", "2026-12-02", "2026-12-06"],
+      ["Hypertrophy", "2026-12-07", "2026-12-20"],
+    ]);
+  });
+
+  it("fills a calendar block on the plan's suggested days when none are picked", async () => {
+    const plan = await s.createPlan("Strength");
+    await s.addBlock(plan.id, { scheduleMode: "calendar", weekdays: [] });
+    const res = await s.call(
+      "GET",
+      `/clients/${CLIENT_1}/schedule?from=${TODAY}&to=2026-12-06`,
+      CLIENT_1,
+    );
+    const { entries } = (await res.json()) as { entries: { localDate: string }[] };
+    // 3 days a week suggests Tue, Thu, Sat: from Wednesday that is Thursday and Saturday.
+    expect(entries.map((e) => e.localDate)).toEqual(["2026-12-03", "2026-12-05"]);
+  });
+
   it("warns in rotation when the week falls behind its target", async () => {
     const plan = await s.createPlan("Four", { weeklyTarget: 4 });
     await s.addBlock(plan.id);

@@ -25,6 +25,8 @@ import {
   type WorkoutNoteRecord,
   type WorkoutSessionRecord,
   weeksToEndThisWeek,
+  lengthKeepsEnd,
+  remainingLength,
 } from "@formfuel/shared";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createTokenVerifier } from "./auth/verify-token";
@@ -696,6 +698,17 @@ export function memoryStore(
         current.endedAt = now;
         current.endedOn = endedOnFor(current.startsOn ?? null, localDate);
       }
+      const length = current
+        ? remainingLength(
+            {
+              startsOn: current.startsOn ?? null,
+              lengthWeeks: current.lengthWeeks ?? null,
+              lengthSessions: current.lengthSessions ?? null,
+            },
+            localDate,
+            doneSessions(current.id),
+          )
+        : { lengthWeeks: null, lengthSessions: null };
       const created: MemoryAssignment = {
         id: uuidv7(),
         planId: assignedPlanId,
@@ -704,6 +717,7 @@ export function memoryStore(
         startedAt: now,
         endedAt: null,
         startsOn: localDate,
+        ...length,
       };
       assignments.push(created);
       recordTarget(clientId, source.detail.weeklyTarget, localDate);
@@ -819,7 +833,10 @@ export function memoryStore(
       }
       const copy = copyStored(coachId, source, false, clientId);
       const startNow = !current && queued.length === 0;
-      const first = input.start === "nextMonday" && current !== undefined;
+      const first =
+        current !== undefined &&
+        (input.start === "nextMonday" ||
+          ((current.lengthWeeks ?? null) === null && (current.lengthSessions ?? null) === null));
       queued.forEach((a, index) => {
         a.position = first ? index + 1 : index;
       });
@@ -858,6 +875,16 @@ export function memoryStore(
           plans.get(a.planId)?.ownerId === coachId,
       );
       if (!block) return "notFound";
+      if (
+        !block.queued &&
+        !lengthKeepsEnd(
+          { startsOn: block.startsOn ?? null, ...update },
+          localDate,
+          doneSessions(block.id),
+        )
+      ) {
+        return "tooShort";
+      }
       const before = {
         lengthWeeks: block.lengthWeeks ?? null,
         lengthSessions: block.lengthSessions ?? null,
