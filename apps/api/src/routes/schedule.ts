@@ -118,3 +118,69 @@ export const removeScheduledRoute = createRoute({
   request: { params: ScheduledParamSchema },
   responses: { 204: { description: "Removed" }, ...writeErrors },
 });
+
+export const AddToCalendarSchema = z
+  .object({
+    entries: z
+      .array(
+        z
+          .object({
+            /** A UUIDv7 from the device, so a repeated write never duplicates it. */
+            id: z.uuid(),
+            localDate: z.iso.date(),
+            /** A day of one of your library plans, or one already on the client's calendar. */
+            dayId: z.uuid().optional(),
+            /** Or a new, empty session with this title. */
+            title: z.string().trim().min(1).max(120).optional(),
+          })
+          .strict()
+          .refine((entry) => (entry.dayId === undefined) !== (entry.title === undefined), {
+            error: "Give either dayId or title.",
+          }),
+      )
+      .min(1)
+      .max(SCHEDULE_WRITE_MAX),
+    /** Removes the calendar's workouts dated in this range that aren't done, first. */
+    replace: z
+      .object({ from: z.iso.date(), to: z.iso.date() })
+      .strict()
+      .refine((range) => range.from <= range.to, { error: "from must not be after to." })
+      .optional(),
+    /** The library plan being spread, shown as the one the client trains on (PRD §8). */
+    planId: z.uuid().optional(),
+    /** The title of the client's calendar, when one is made (the web app's words). */
+    calendarTitle: z.string().trim().min(1).max(120),
+    /** The coach's today: days with nothing scheduled from it on are tidied away. */
+    localDate: z.iso.date(),
+  })
+  .strict()
+  .openapi("AddToCalendar");
+
+export const addToCalendarRoute = createRoute({
+  method: "post",
+  path: "/clients/{clientId}/calendar",
+  tags: ["Schedule"],
+  summary: "Put workouts on the client's calendar",
+  description:
+    "The simple planning model (PRD §8.3): a plan's workouts spread over dates, or one session " +
+    "on a date. A library plan's days are copied in, so editing them on the calendar never " +
+    "changes the plan. Starts the client's calendar when they have none.",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: ClientIdParamSchema,
+    body: { required: true, content: { "application/json": { schema: AddToCalendarSchema } } },
+  },
+  responses: {
+    201: {
+      description: "Added",
+      content: {
+        "application/json": { schema: z.object({ planId: z.uuid() }).openapi("CalendarAdded") },
+      },
+    },
+    401: error("Not signed in"),
+    403: error("Not this coach's active client, and not yourself in solo mode"),
+    404: error("A day isn't in your plans or on the client's calendar"),
+    409: error("Another change to the client's plan happened at the same time"),
+    422: error("The request is not valid"),
+  },
+});

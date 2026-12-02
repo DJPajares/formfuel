@@ -51,6 +51,7 @@ import {
   getScheduleRoute,
   moveScheduledRoute,
   removeScheduledRoute,
+  addToCalendarRoute,
 } from "./routes/schedule";
 import {
   createExerciseRoute,
@@ -962,6 +963,40 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         return c.json(errorBody("scheduled_done", "A done workout stays as history."), 409);
       }
       return c.body(null, 204);
+    })
+    .openapi(addToCalendarRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      // The client's coach, or the user themselves in solo mode: the calendar's owner.
+      const user = c.get("user");
+      await requirePlanAuthority(store, user, clientId);
+      const { entries, replace, calendarTitle, localDate, planId } = c.req.valid("json");
+      const result = await store.addToCalendar(
+        user.id,
+        clientId,
+        {
+          entries: entries.map(({ id, localDate: date, dayId, title }) => ({
+            id,
+            localDate: date,
+            ...(dayId !== undefined && { sourceDayId: dayId }),
+            ...(title !== undefined && { title }),
+          })),
+          replace: replace ?? null,
+          calendarTitle,
+          planId: planId ?? null,
+        },
+        now(),
+        localDate,
+      );
+      if (result.kind === "notFound") {
+        return c.json(errorBody("not_found", "That workout isn't in your plans."), 404);
+      }
+      if (result.kind === "conflict") {
+        return c.json(
+          errorBody("assignment_conflict", "The plan changed at the same time. Try again."),
+          409,
+        );
+      }
+      return c.json({ planId: result.planId }, 201);
     });
 }
 

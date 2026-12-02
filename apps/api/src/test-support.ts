@@ -780,6 +780,130 @@ export function memoryStore(
       scheduled.splice(scheduled.indexOf(row), 1);
       return "removed";
     },
+    async addToCalendar(coachId, clientId, input, now, localDate) {
+      // Validate before writing anything, as the Prisma transaction does.
+      const current = assignments.find((a) => a.clientId === clientId && isCurrent(a));
+      const currentPlan = current && plans.get(current.planId);
+      const keep =
+        current !== undefined &&
+        currentPlan?.ownerId === coachId &&
+        currentPlan.forClientId === clientId;
+      const sourceIds = [
+        ...new Set(input.entries.flatMap((e) => (e.sourceDayId ? [e.sourceDayId] : []))),
+      ];
+      const sourceOf = new Map<string, { day: PlanDetailRecord["days"][number]; own: boolean }>();
+      for (const id of sourceIds) {
+        for (const [planId, plan] of plans) {
+          const day = plan.detail.days.find((d) => d.id === id);
+          if (!day || plan.ownerId !== coachId) continue;
+          const own = keep && planId === current.planId;
+          if ((plan.forClientId ?? null) === null || own) sourceOf.set(id, { day, own });
+        }
+      }
+      if (sourceOf.size !== sourceIds.length) return { kind: "notFound" };
+      const library = input.planId !== null ? plans.get(input.planId) : undefined;
+      if (
+        input.planId !== null &&
+        (library?.ownerId !== coachId || (library.forClientId ?? null) !== null)
+      ) {
+        return { kind: "notFound" };
+      }
+
+      for (const block of queuedOf(clientId)) {
+        assignments.splice(assignments.indexOf(block), 1);
+        if (plans.get(block.planId)?.forClientId === clientId) plans.delete(block.planId);
+      }
+      let calendar: MemoryAssignment;
+      if (keep) {
+        calendar = current;
+        calendar.scheduleMode = "calendar";
+        calendar.lengthWeeks = null;
+        calendar.lengthSessions = null;
+      } else {
+        const planId = uuidv7();
+        plans.set(planId, {
+          ownerId: coachId,
+          forClientId: clientId,
+          detail: {
+            id: planId,
+            title: input.calendarTitle,
+            description: null,
+            isTemplate: false,
+            frequency: "strict",
+            weeklyTarget: null,
+            weeklyTargetMax: null,
+            suggestedWeekdays: [],
+            updatedAt: now.toISOString(),
+            days: [],
+          },
+        });
+        if (current) {
+          clearFuture(current.id, localDate);
+          current.endedAt = now;
+          current.endedOn = endedOnFor(current.startsOn ?? null, localDate);
+        }
+        calendar = {
+          id: uuidv7(),
+          planId,
+          clientId,
+          scheduleMode: "calendar",
+          startedAt: now,
+          endedAt: null,
+          startsOn: localDate,
+        };
+        assignments.push(calendar);
+        recordTarget(clientId, null, localDate);
+      }
+      if (input.planId !== null) plans.get(calendar.planId)!.sourcePlanId = input.planId;
+      const days = plans.get(calendar.planId)!.detail.days;
+      let position = Math.max(-1, ...days.map((d) => d.position)) + 1;
+      const addDay = (day: Omit<PlanDetailRecord["days"][number], "id" | "position">) => {
+        const copy = structuredClone({ ...day, id: uuidv7(), position: position++ });
+        for (const pe of copy.exercises) {
+          pe.id = uuidv7();
+          for (const set of pe.sets) set.id = uuidv7();
+        }
+        days.push(copy);
+        return copy;
+      };
+      const dayFor = new Map<string, { id: string; title: string }>();
+      for (const [id, { day, own }] of sourceOf) dayFor.set(id, own ? day : addDay(day));
+
+      if (input.replace) {
+        const { from, to } = input.replace;
+        for (let i = scheduled.length - 1; i >= 0; i--) {
+          const row = scheduled[i]!;
+          if (row.assignmentId !== calendar.id || row.localDate < from || row.localDate > to) {
+            continue;
+          }
+          if (readScheduled(row).doneDate !== null) continue;
+          for (const x of sessions)
+            if (x.scheduledWorkoutId === row.id) x.scheduledWorkoutId = null;
+          scheduled.splice(i, 1);
+        }
+      }
+      for (const entry of input.entries) {
+        const day =
+          entry.sourceDayId !== undefined
+            ? dayFor.get(entry.sourceDayId)!
+            : addDay({ title: entry.title!, description: null, exercises: [] });
+        if (scheduled.some((row) => row.id === entry.id)) continue;
+        scheduled.push({
+          id: entry.id,
+          assignmentId: calendar.id,
+          planDayId: day.id,
+          dayTitle: day.title,
+          localDate: entry.localDate,
+        });
+      }
+      const ahead = new Set(
+        scheduled.filter((row) => row.localDate >= localDate).map((row) => row.planDayId),
+      );
+      plans.get(calendar.planId)!.detail.days = days
+        .filter((d) => ahead.has(d.id))
+        .map((d, index) => ({ ...d, position: index }));
+      return { kind: "added", planId: calendar.planId };
+    },
     async listProgram(clientId) {
       return sortProgram(
         assignments
