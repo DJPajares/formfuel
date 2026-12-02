@@ -65,6 +65,11 @@ export interface PlanSummary {
   weeklyTarget: number | null;
   isTemplate: boolean;
   dayCount: number;
+  /** The rotation, for the plan card's day strip. */
+  days: { title: string; exerciseCount: number; estimatedMinutes: number }[];
+  supersetCount: number;
+  /** Who trains on it now: the coach's active clients, or the coach in solo mode. */
+  assignees: { id: string; displayName: string; isSelf: boolean }[];
   updatedAt: string;
 }
 

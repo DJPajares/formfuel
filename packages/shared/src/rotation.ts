@@ -144,6 +144,20 @@ export function estimateDayMinutes(exercises: readonly DurationExercise[]): numb
 }
 
 /**
+ * A plan's typical session in minutes, for the plans list: the average estimate of its days
+ * that have exercises, rounded to the nearest 5 and at least 5 (PRD §8.1). Null when no day has
+ * an exercise yet.
+ */
+export function typicalSessionMinutes(
+  days: readonly { exerciseCount: number; estimatedMinutes: number }[],
+): number | null {
+  const filled = days.filter((d) => d.exerciseCount > 0);
+  if (filled.length === 0) return null;
+  const average = filled.reduce((sum, d) => sum + d.estimatedMinutes, 0) / filled.length;
+  return Math.max(5, Math.round(average / 5) * 5);
+}
+
+/**
  * A day's muscle tags (PRD §5, §8): the coach's override when set, otherwise the primary muscles
  * of its exercises in order, without repeats.
  */

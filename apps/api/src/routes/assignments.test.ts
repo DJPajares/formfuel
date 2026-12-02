@@ -114,6 +114,43 @@ describe("plan assignment and rotation API", () => {
     };
   }
 
+  it("lists who trains on each plan: only active clients, never ended or other coaches' ones", async () => {
+    const { call, tokens, createPlan, assignments } = await setup();
+    const plan = await createPlan();
+    expect(
+      (await call("PUT", `/clients/${CLIENT_1}/assignment`, tokens.coachA, { planId: plan.id }))
+        .status,
+    ).toBe(200);
+    // An assignment left over for a client whose relationship ended stays hidden.
+    assignments.push({
+      id: "0193a8f0-0000-7000-8000-00000000a0a1",
+      planId: plan.id,
+      clientId: CLIENT_2,
+      startedAt: new Date("2026-11-01T00:00:00Z"),
+      endedAt: null,
+    });
+    const listed = (await (await call("GET", "/plans", tokens.coachA)).json()) as {
+      plans: {
+        id: string;
+        dayCount: number;
+        supersetCount: number;
+        days: { title: string; exerciseCount: number; estimatedMinutes: number }[];
+        assignees: { id: string; displayName: string; isSelf: boolean }[];
+      }[];
+    };
+    const summary = listed.plans.find((p) => p.id === plan.id);
+    expect(summary?.assignees).toEqual([{ id: CLIENT_1, displayName: CLIENT_1, isSelf: false }]);
+    expect(summary?.dayCount).toBe(4);
+    expect(summary?.supersetCount).toBe(0);
+    // 60 s setup + 30 + 40 + 40 s of sets + 3 × 90 s rest = 440 s, about 5 minutes.
+    expect(summary?.days[0]).toEqual({ title: "Day 1", exerciseCount: 1, estimatedMinutes: 5 });
+    // Another coach never sees Coach A's plans or clients.
+    const other = (await (await call("GET", "/plans", tokens.coachB)).json()) as {
+      plans: unknown[];
+    };
+    expect(other.plans).toEqual([]);
+  });
+
   it("lets only the client and their active coach read the assignment", async () => {
     const { call, tokens } = await setup();
     expect((await call("GET", overviewPath(CLIENT_1))).status).toBe(401);

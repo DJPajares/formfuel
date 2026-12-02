@@ -78,6 +78,11 @@ describe("solo mode", () => {
     expect(await overview.json()).toMatchObject({ assignment: { planTitle: "My split" } });
     const targets = await s.call("GET", `/clients/${SOLO}/nutrition/targets?date=${TODAY}`, SOLO);
     expect(await targets.json()).toMatchObject({ training: { kcal: 2600 }, rest: { kcal: 2200 } });
+    // The plans list shows the solo user as training on their own plan.
+    const list = await s.call("GET", "/plans", SOLO);
+    expect(await list.json()).toMatchObject({
+      plans: [{ id: planId, assignees: [{ id: SOLO, displayName: "Sam", isSelf: true }] }],
+    });
   });
 
   it("refuses self-assignment and own targets when solo mode is off", async () => {

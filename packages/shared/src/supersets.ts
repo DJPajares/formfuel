@@ -156,3 +156,12 @@ export function moveExerciseTo<T extends SupersetMember>(
   rest.splice(to, 0, item.supersetGroup === supersetGroup ? item : { ...item, supersetGroup });
   return normalizeSupersetGroups(rest);
 }
+
+/** How many supersets a day has: runs of two or more adjacent exercises in the same group. */
+export function countSupersets(items: readonly SupersetMember[]): number {
+  return new Set(
+    normalizeSupersetGroups(items)
+      .map((item) => item.supersetGroup)
+      .filter((group) => group !== null && group !== undefined),
+  ).size;
+}

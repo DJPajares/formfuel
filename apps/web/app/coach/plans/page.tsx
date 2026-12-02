@@ -1,19 +1,12 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { PageHeader } from "@/components/app-shell";
-import { PlansList } from "@/components/plans-list";
+import { PlansLibrary } from "@/components/plans/plans-library";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("CoachPlans");
   return { title: t("title") };
 }
 
-export default async function Page() {
-  const t = await getTranslations("CoachPlans");
-  return (
-    <>
-      <PageHeader title={t("title")} />
-      <PlansList />
-    </>
-  );
+export default function Page() {
+  return <PlansLibrary />;
 }
