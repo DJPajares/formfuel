@@ -49,6 +49,7 @@ import {
   refreshFood,
   writeCache,
 } from "@/lib/offline/food";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
 interface NutritionTargetDto {
@@ -221,6 +222,17 @@ export function ClientTodayDashboard() {
       active = false;
     };
   }, [clientId, thisWeek, digestKey]);
+
+  // Silently refresh digest & food entries when returning via Back/Forward or foregrounding.
+  useRevalidateOnReturn(() => {
+    if (!clientId) return;
+    if (thisWeek && digestKey) {
+      void fetchDigest(clientId, thisWeek).then((next) => {
+        if (next) setDigestState({ key: digestKey, digest: next });
+      });
+    }
+    if (today && online) void refreshFood(clientId, [today]);
+  }, Boolean(clientId));
 
   const [quickAddOpen, setQuickAddOpen] = useState(false);
 

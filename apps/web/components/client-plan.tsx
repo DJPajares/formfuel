@@ -19,6 +19,7 @@ import { db } from "@/lib/offline/db";
 import { activeSession } from "@/lib/offline/workout";
 import { entryRef, type ScheduledEntry } from "@/lib/schedule";
 import { OVERVIEW_CACHE_PREFIX } from "@/lib/sign-out";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { saveWorkoutDays } from "@/lib/workout-day";
 
 interface DaySummary {
@@ -205,6 +206,14 @@ export function useOverview(): [Load<ClientOverview>, () => void] {
       active = false;
     };
   }, [clientId, unsyncedCount]);
+
+  // Silently refresh the active plan when returning via Back/Forward or foregrounding the app.
+  useRevalidateOnReturn(() => {
+    if (!clientId) return;
+    void fetchOverview(clientId).then((next) => {
+      if (next.kind === "ready") setResult({ clientId, load: next });
+    });
+  }, load.kind === "ready");
 
   const retry = () => setResult(null);
   if (load.kind !== "ready" || !load.assignment) return [load as Load<ClientOverview>, retry];

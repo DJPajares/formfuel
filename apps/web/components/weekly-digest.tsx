@@ -26,6 +26,7 @@ import {
   utcDate,
 } from "@/components/weekly-digest-data";
 import { formatLoad } from "@/lib/format";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
 const RING_RADIUS = 42;
@@ -67,6 +68,13 @@ export function WeeklyDigest({ clientId, unit }: { clientId: string; unit: LoadU
       active = false;
     };
   }, [clientId, week, key]);
+
+  // Silently revalidate when returning from a detail page (e.g. after marking a care note reviewed).
+  useRevalidateOnReturn(() => {
+    void fetchDigest(clientId, week).then((next) => {
+      if (next !== null) setResult({ key, digest: next });
+    });
+  }, digest !== undefined);
 
   const range = format.dateTimeRange(utcDate(week), utcDate(addDays(week, 6)), {
     month: "short",
