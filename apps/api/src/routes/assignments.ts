@@ -66,6 +66,8 @@ export const WeeklyProgressSchema = z
 export const AssignmentOverviewSchema = z
   .object({
     assignment: AssignmentSchema.extend({
+      /** The coach's library plan this client's copy came from (PRD §8.5); null once deleted. */
+      sourcePlanId: z.uuid().nullable(),
       dayCount: z.int().min(0),
       nextUp: PlanDaySummarySchema.nullable(),
       days: z.array(PlanDaySummarySchema),

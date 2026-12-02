@@ -847,6 +847,7 @@ export function memoryStore(
         id: assignment.id,
         planId: assignment.planId,
         planTitle: plan.detail.title,
+        sourcePlanId: plan.sourcePlanId ?? null,
         scheduleMode: assignment.scheduleMode ?? "rotation",
         startedAt: assignment.startedAt,
         startsOn: assignment.startsOn ?? null,

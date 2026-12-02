@@ -348,6 +348,8 @@ export interface BlockLengthUpdate {
 
 /** What rotation, duration and muscle tags need from the active plan (PRD §8). */
 export interface ActiveAssignmentRecord extends AssignmentRecord {
+  /** The coach's library plan the client's copy came from; null when it was deleted. */
+  sourcePlanId: string | null;
   weeklyTarget: number | null;
   frequency: PlanFrequency;
   weeklyTargetMax: number | null;
@@ -1931,6 +1933,7 @@ export function prismaAssignmentStore(
           plan: {
             select: {
               title: true,
+              sourcePlanId: true,
               frequency: true,
               weeklyTarget: true,
               weeklyTargetMax: true,
@@ -1963,6 +1966,7 @@ export function prismaAssignmentStore(
         ...rest,
         startsOn: rest.startsOn && fromUtcDate(rest.startsOn),
         planTitle: plan.title,
+        sourcePlanId: plan.sourcePlanId,
         frequency: plan.frequency,
         weeklyTarget: plan.weeklyTarget,
         weeklyTargetMax: plan.frequency === "flexible" ? plan.weeklyTargetMax : null,

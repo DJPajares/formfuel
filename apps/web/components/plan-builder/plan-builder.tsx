@@ -25,6 +25,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -48,6 +49,7 @@ import { useMe } from "@/components/me-provider";
 import { ExerciseCard } from "@/components/plan-builder/exercise-card";
 import { ExerciseDetails } from "@/components/plan-builder/exercise-details";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
+import { BlockSettings, DEFAULT_BLOCK_SETTINGS } from "@/components/plan-builder/block-settings";
 import { DayStrip } from "@/components/plan-builder/day-strip";
 import { QuickAdd } from "@/components/plan-builder/quick-add";
 import {
@@ -1012,6 +1014,24 @@ export function PlanBuilder({ planId }: { planId: string }) {
             </ScrollShadow>
           </div>
         </div>
+        {draft.weeklyTarget !== null && (
+          <details className="group">
+            <summary className="text-primary focus-visible:ring-ring inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-sm text-sm font-semibold outline-none focus-visible:ring-3 lg:min-h-8">
+              <ChevronDown
+                className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                aria-hidden="true"
+              />
+              {t("blockHeading")}
+            </summary>
+            <div className="pt-2">
+              <BlockSettings
+                weeklyTarget={draft.weeklyTarget}
+                value={draft.block ?? DEFAULT_BLOCK_SETTINGS}
+                onChange={(block) => mutateDraft((prev) => ({ ...prev, block }))}
+              />
+            </div>
+          </details>
+        )}
         <DayStrip
           days={draft.days}
           activeId={activeDay?.clientId ?? null}

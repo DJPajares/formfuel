@@ -93,6 +93,7 @@ export async function assignmentOverview(store: Store, clientId: string, today: 
   return {
     id: assignment.id,
     planId: assignment.planId,
+    sourcePlanId: assignment.sourcePlanId,
     planTitle: assignment.planTitle,
     scheduleMode: assignment.scheduleMode,
     startedAt: assignment.startedAt.toISOString(),

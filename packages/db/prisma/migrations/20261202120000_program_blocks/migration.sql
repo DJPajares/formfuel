@@ -29,3 +29,12 @@ ALTER TABLE "formfuel"."Plan" ADD CONSTRAINT "Plan_sourcePlanId_fkey" FOREIGN KE
 -- Queued blocks also have no end, so only the current block is unique per client.
 DROP INDEX "formfuel"."Assignment_one_active_per_client";
 CREATE UNIQUE INDEX "Assignment_one_active_per_client" ON "formfuel"."Assignment"("clientId") WHERE ("endedAt" IS NULL AND NOT "queued");
+
+-- Existing assignments become blocks with no length. Their dates come from their timestamps on the
+-- first users' calendars (UTC+8, Singapore and the Philippines), since no time zone is stored.
+UPDATE "formfuel"."Assignment"
+  SET "startsOn" = ("startedAt" AT TIME ZONE 'Asia/Singapore')::date
+  WHERE "startsOn" IS NULL;
+UPDATE "formfuel"."Assignment"
+  SET "endedOn" = GREATEST("startsOn", ("endedAt" AT TIME ZONE 'Asia/Singapore')::date - 1)
+  WHERE "endedAt" IS NOT NULL AND "endedOn" IS NULL;

@@ -233,9 +233,8 @@ No feature is phone-only or desktop-only.
 
 | Entity           | Key fields                                                                                                                      | Notes                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| User             | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach                                                  | One account; capabilities, not separate accounts                  |
+| User             | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach, trainingDaysPerWeek? (1 to 7)                   | One account; training days are for the block fit check (§8.5)     |
 | CoachClient      | coachId, clientId, status (invited, active, ended)                                                                              | A client has at most one active coach                             |
-| ClientProfile    | clientId, trainingDaysPerWeek? (1 to 7)                                                                                         | Days a week the client can train; used for the block fit check    |
 | Invite           | token, coachId, expiresAt, acceptedByUserId                                                                                     | Single use, expires in 14 days                                    |
 | Exercise         | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?                       | `ownerCoachId` null = global library                              |
 | Plan             | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]      | Every assignment copies the plan (§8.5)                           |

@@ -24,6 +24,8 @@ export interface Me {
   /** Solo mode is on (PRD §19). It is in effect only while hasActiveCoach is false. */
   selfCoached: boolean;
   hasActiveCoach: boolean;
+  /** Days a week they can train, for the block fit check (PRD §8.5). Missing from an older cache. */
+  trainingDaysPerWeek?: number | null;
 }
 
 export type MeState =
