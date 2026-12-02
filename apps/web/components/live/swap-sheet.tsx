@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/sheet";
 
 const SHEET_CLASS =
-  "max-h-[85dvh] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))] md:mx-auto md:max-w-lg md:rounded-t-xl md:border-x";
+  "max-h-[85dvh] overflow-y-auto rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
 
 /** Pick an exercise to do instead of the planned one, for this session only (PRD §9.1). */
 export function SwapSheet({

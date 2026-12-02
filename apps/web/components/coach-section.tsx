@@ -128,7 +128,7 @@ export function CoachSection() {
           </Button>
           <SheetContent
             side="bottom"
-            className="gap-4 rounded-t-3xl px-5 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:mx-auto md:max-w-lg md:border-x"
+            className="gap-4 rounded-t-3xl px-5 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:rounded-2xl md:pb-6"
           >
             <div className="flex items-center gap-4">
               <div

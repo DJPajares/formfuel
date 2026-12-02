@@ -18,9 +18,9 @@ import {
 } from "@/components/ui/sheet";
 import type { FoodInput } from "@/lib/offline/food";
 
-/** Bottom sheet on phones; centered and narrower from tablet up, so it stays near the thumb. */
+/** Bottom sheet on phones; centered modal from tablet up (via SheetContent). */
 export const FOOD_SHEET_CLASS =
-  "max-h-[90dvh] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))] md:mx-auto md:max-w-lg md:rounded-t-xl md:border-x";
+  "max-h-[90dvh] overflow-y-auto rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
 
 type Fields = Record<"name" | "kcal" | "proteinG" | "carbsG" | "fatG", string>;
 

@@ -511,7 +511,7 @@ export function PlansLibrary() {
       <Sheet open={newOpen} onOpenChange={setNewOpen}>
         <SheetContent
           side="bottom"
-          className="max-h-[90dvh] gap-0 overflow-y-auto rounded-t-3xl pb-[max(1.25rem,env(safe-area-inset-bottom))] md:mx-auto md:max-w-3xl md:border-x"
+          className="max-h-[90dvh] gap-0 overflow-y-auto rounded-t-3xl pb-[max(1.25rem,env(safe-area-inset-bottom))] md:max-w-3xl md:rounded-2xl md:pb-6"
           closeLabel={t("close")}
         >
           <SheetHeader className="gap-1.5 px-5 pt-6 pr-14 pb-4">
