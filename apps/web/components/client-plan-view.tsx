@@ -123,7 +123,7 @@ export function ClientPlanView() {
           </span>
           <h1 className="truncate text-2xl font-bold tracking-tight">{planTitle}</h1>
           <p className="text-muted-foreground text-base md:text-sm">
-            {t("splitSummary", { count: dayCount })}
+            {t(calendar ? "workoutsSummary" : "splitSummary", { count: dayCount })}
           </p>
         </div>
 
@@ -256,12 +256,12 @@ export function ClientPlanView() {
         </section>
       )}
 
-      {/* Other Days in Rotation */}
+      {/* The other days: in rotation, or the calendar's other workouts */}
       {otherDays.length > 0 && (
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-muted-foreground text-sm font-semibold tracking-wider uppercase">
-              {t("allDaysHeading")}
+              {t(calendar ? "allWorkoutsHeading" : "allDaysHeading")}
             </h2>
             <span className="text-muted-foreground text-sm">{t("anyDay")}</span>
           </div>
