@@ -68,7 +68,7 @@ export function PlanCard({
     <li
       aria-labelledby={titleId}
       className={cn(
-        "bg-card relative flex flex-col gap-3.5 rounded-3xl border p-4 transition-[transform,border-color,box-shadow] duration-200 motion-safe:hover:-translate-y-0.5 hover:shadow-lg md:p-5",
+        "bg-card relative flex min-w-0 flex-col gap-3.5 rounded-3xl border p-4 transition-[transform,border-color,box-shadow] duration-200 motion-safe:hover:-translate-y-0.5 hover:shadow-lg md:p-5",
         plan.assignees.length > 0 ? "border-primary/35" : "hover:border-foreground/20",
       )}
     >
@@ -154,7 +154,7 @@ export function PlanCard({
             <span className="truncate text-[13px] font-semibold">
               {day.title || t("untitledDay")}
             </span>
-            <span className="flex h-4 items-end gap-0.5">
+            <span className="flex h-4 items-end gap-0.5 overflow-hidden">
               {Array.from({ length: Math.min(day.exerciseCount, MAX_BARS) }, (_, bar) => (
                 <i
                   key={bar}
