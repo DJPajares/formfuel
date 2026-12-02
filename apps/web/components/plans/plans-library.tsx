@@ -75,7 +75,9 @@ export function PlansLibrary() {
   const [creating, setCreating] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   /** Plans hidden while their Undo toast shows; each is deleted when its timer runs out. */
-  const pendingDeletes = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const pendingDeletes = useRef(
+    new Map<string, { timer: ReturnType<typeof setTimeout>; toastId: string | number }>(),
+  );
 
   useEffect(() => {
     if (load.kind !== "loading") return;
@@ -92,8 +94,10 @@ export function PlansLibrary() {
   useEffect(() => {
     const pending = pendingDeletes.current;
     return () => {
-      for (const [id, timer] of pending) {
+      for (const [id, { timer, toastId }] of pending) {
         clearTimeout(timer);
+        // Undo can't work once the page is gone, so the toast must not offer it.
+        toast.dismiss(toastId);
         void api.plans[":id"].$delete({ param: { id } }).catch(() => undefined);
       }
       pending.clear();
@@ -103,7 +107,10 @@ export function PlansLibrary() {
   /** Loads the library again without the loading state, after a change the server shapes. */
   async function refresh() {
     const next = await fetchLibrary();
-    if (next.kind === "ready") setLoad(next);
+    if (next.kind !== "ready") return;
+    // Plans waiting on Undo stay hidden until their delete is sent.
+    const pending = pendingDeletes.current;
+    setLoad({ ...next, plans: next.plans.filter((p) => !pending.has(p.id)) });
   }
 
   const plans = load.kind === "ready" ? load.plans : [];
@@ -229,8 +236,11 @@ export function PlansLibrary() {
           toast.error(t("deleteFailed", { title: plan.title }));
         });
     }, UNDO_DELETE_MS);
-    pendingDeletes.current.set(plan.id, timer);
-    toast(t("toastDeleted", { title: plan.title }), {
+    const message =
+      plan.assignees.length > 0
+        ? t("toastDeletedAssigned", { title: plan.title, count: plan.assignees.length })
+        : t("toastDeleted", { title: plan.title });
+    const toastId = toast(message, {
       duration: UNDO_DELETE_MS,
       action: {
         label: t("undo"),
@@ -241,6 +251,7 @@ export function PlansLibrary() {
         },
       },
     });
+    pendingDeletes.current.set(plan.id, { timer, toastId });
   }
 
   async function assign(plan: PlanSummary, ids: string[]) {
@@ -284,25 +295,63 @@ export function PlansLibrary() {
     setPickFor(null);
   }
 
-  if (load.kind === "loading") return <LoadingState rows={3} />;
-  if (load.kind === "failed") {
+  const heading = (
+    <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">{t("title")}</h1>
+  );
+  if (load.kind !== "ready") {
     return (
-      <ErrorState
-        title={t("loadFailedTitle")}
-        description={t("loadFailedBody")}
-        onRetry={() => setLoad({ kind: "loading" })}
-      />
+      <div className="flex flex-col gap-5 md:gap-6">
+        {heading}
+        {load.kind === "loading" ? (
+          <LoadingState rows={3} />
+        ) : (
+          <ErrorState
+            title={t("loadFailedTitle")}
+            description={t("loadFailedBody")}
+            onRetry={() => setLoad({ kind: "loading" })}
+          />
+        )}
+      </div>
     );
   }
 
-  const hasPlans = regular.length > 0;
+  const hasPlans = plans.length > 0;
+  // With templates but no plans yet, the first-plan card stands in for the plan grid.
+  const showFirstPlan = regular.length === 0 && filter !== "templates";
+  const firstPlanCard = (
+    <section
+      aria-labelledby="first-plan-heading"
+      className="bg-card relative flex flex-col gap-5 overflow-hidden rounded-3xl border p-5 md:p-7"
+    >
+      <div
+        aria-hidden="true"
+        className="bg-primary/20 pointer-events-none absolute -top-28 -right-20 size-72 rounded-full blur-3xl"
+      />
+      <div className="relative flex flex-col gap-2">
+        <span className="bg-primary/10 text-primary self-start rounded-full px-2.5 py-1 text-xs font-semibold">
+          {t("emptyEyebrow")}
+        </span>
+        <h2 id="first-plan-heading" className="text-2xl font-extrabold tracking-tight">
+          {t("emptyTitle")}
+        </h2>
+        <p className="text-muted-foreground max-w-prose text-base">{t("emptyBody")}</p>
+      </div>
+      <NewPlanOptions
+        className="relative lg:grid-cols-3"
+        templates={templates}
+        creating={creating}
+        onBlank={() => void createBlank()}
+        onTemplate={(id) => void createFromTemplate(id)}
+      />
+    </section>
+  );
   const nudgeClient = pickForClient ?? clientsWithoutPlan[0] ?? null;
 
   return (
     <div className="flex flex-col gap-5 md:gap-6">
       <div className="flex flex-wrap items-end gap-3 md:gap-4">
         <div className="min-w-48 flex-1">
-          <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">{t("title")}</h1>
+          {heading}
           <p className="text-muted-foreground mt-1.5 text-base">
             {t("summary", {
               clients: clientsTraining,
@@ -340,7 +389,7 @@ export function PlansLibrary() {
 
       {hasPlans ? (
         <>
-          {nudgeClient && filter !== "templates" && (
+          {nudgeClient && regular.length > 0 && filter !== "templates" && (
             <div className="bg-warning/10 flex flex-wrap items-center gap-3 rounded-2xl border p-3.5 md:flex-nowrap">
               <PlanAvatar
                 id={nudgeClient.id}
@@ -416,7 +465,9 @@ export function PlansLibrary() {
             ))}
           </ToggleGroup>
 
-          {shown.length > 0 ? (
+          {showFirstPlan ? (
+            firstPlanCard
+          ) : shown.length > 0 ? (
             <ul className="grid gap-3.5 md:gap-4 lg:grid-cols-2 2xl:grid-cols-3">
               {shown.map((plan) => (
                 <PlanCard
@@ -446,31 +497,7 @@ export function PlansLibrary() {
           )}
         </>
       ) : (
-        <section
-          aria-labelledby="first-plan-heading"
-          className="bg-card relative flex flex-col gap-5 overflow-hidden rounded-3xl border p-5 md:p-7"
-        >
-          <div
-            aria-hidden="true"
-            className="bg-primary/20 pointer-events-none absolute -top-28 -right-20 size-72 rounded-full blur-3xl"
-          />
-          <div className="relative flex flex-col gap-2">
-            <span className="bg-primary/10 text-primary self-start rounded-full px-2.5 py-1 text-xs font-semibold">
-              {t("emptyEyebrow")}
-            </span>
-            <h2 id="first-plan-heading" className="text-2xl font-extrabold tracking-tight">
-              {t("emptyTitle")}
-            </h2>
-            <p className="text-muted-foreground max-w-prose text-base">{t("emptyBody")}</p>
-          </div>
-          <NewPlanOptions
-            className="relative lg:grid-cols-3"
-            templates={templates}
-            creating={creating}
-            onBlank={() => void createBlank()}
-            onTemplate={(id) => void createFromTemplate(id)}
-          />
-        </section>
+        firstPlanCard
       )}
 
       <AssignSheet

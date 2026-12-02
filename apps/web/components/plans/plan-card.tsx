@@ -1,5 +1,6 @@
 "use client";
 
+import { typicalSessionMinutes } from "@formfuel/shared";
 import { Ellipsis, LayoutTemplate, Link2, RefreshCw, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
@@ -19,14 +20,6 @@ import type { PlanSummary } from "@/lib/plan-types";
 const MAX_DAYS_SHOWN = 4;
 /** Exercise bars drawn per day; a longer day still reads as "full". */
 const MAX_BARS = 8;
-
-/** The average estimated session, rounded to 5 minutes (PRD §8.1), or null with no exercises. */
-function typicalMinutes(plan: PlanSummary): number | null {
-  const filled = plan.days.filter((d) => d.exerciseCount > 0);
-  if (filled.length === 0) return null;
-  const average = filled.reduce((sum, d) => sum + d.estimatedMinutes, 0) / filled.length;
-  return Math.max(5, Math.round(average / 5) * 5);
-}
 
 export interface PlanCardProps {
   plan: PlanSummary;
@@ -59,7 +52,7 @@ export function PlanCard({
   const titleId = `plan-${plan.id}`;
   const shownDays = plan.days.slice(0, MAX_DAYS_SHOWN);
   const hiddenDays = plan.days.length - shownDays.length;
-  const minutes = typicalMinutes(plan);
+  const minutes = typicalSessionMinutes(plan.days);
   const names = plan.assignees.map(nameOf);
   const visible = plan.assignees.slice(0, 3);
   const extra = plan.assignees.length - visible.length;
@@ -221,7 +214,7 @@ export function PlanCard({
               ))}
               {extra > 0 && (
                 <span className="bg-surface-raised border-card -ml-2 flex size-8 items-center justify-center rounded-full border-2 font-mono text-xs font-bold">
-                  {t("moreDays", { count: extra })}
+                  {t("moreAssignees", { count: extra })}
                 </span>
               )}
             </span>
@@ -254,7 +247,11 @@ export function PlanCard({
                 ? "bg-warning/15 text-warning hover:bg-warning/20"
                 : "bg-primary/10 text-primary hover:bg-primary/15",
             )}
-            aria-label={pickForName ? undefined : t("assignLabel", { title: plan.title })}
+            aria-label={
+              pickForName
+                ? t("giveToLabel", { title: plan.title, name: pickForName })
+                : t("assignLabel", { title: plan.title })
+            }
             onClick={onAssign}
           >
             {pickForName ? t("giveTo", { name: pickForName }) : t("assign")}

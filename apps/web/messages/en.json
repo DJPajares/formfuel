@@ -478,7 +478,10 @@
     "assignTo": "Assign to {count, plural, one {1 person} other {# people}}",
     "assigning": "Assigning…",
     "toastAssigned": "{title} assigned to {names}",
-    "assignFailed": "We couldn't assign {title} to {names}. Try again."
+    "assignFailed": "We couldn't assign {title} to {names}. Try again.",
+    "moreAssignees": "+{count}",
+    "giveToLabel": "Give {title} to {name}",
+    "toastDeletedAssigned": "Deleted {title}. {count, plural, one {1 person has} other {# people have}} no plan now."
   },
   "PlanBuilder": {
     "pageTitle": "Plan builder",

@@ -84,6 +84,10 @@ function AssignBody({
   const switching = candidates.filter(
     (c) => picked.includes(c.id) && c.current !== null && c.current.id !== plan.id,
   );
+  // After a partial failure the ones already assigned show as on this plan: only send the rest.
+  const toAssign = picked.filter((id) =>
+    candidates.some((c) => c.id === id && c.current?.id !== plan.id),
+  );
 
   function toggle(id: string, checked: boolean) {
     setPicked((prev) => (checked ? [...prev, id] : prev.filter((p) => p !== id)));
@@ -91,7 +95,7 @@ function AssignBody({
 
   async function submit() {
     setSaving(true);
-    await onAssign(picked);
+    await onAssign(toAssign);
     setSaving(false);
   }
 
@@ -195,14 +199,14 @@ function AssignBody({
             type="button"
             className="h-12 rounded-xl px-5 text-base font-semibold md:h-10 md:text-sm"
             focusableWhenDisabled
-            disabled={picked.length === 0 || saving}
+            disabled={toAssign.length === 0 || saving}
             onClick={() => void submit()}
           >
             {saving
               ? t("assigning")
-              : picked.length === 0
+              : toAssign.length === 0
                 ? t("pickWho")
-                : t("assignTo", { count: picked.length })}
+                : t("assignTo", { count: toAssign.length })}
           </Button>
         </div>
       </SheetFooter>
