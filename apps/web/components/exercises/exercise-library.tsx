@@ -482,7 +482,7 @@ export function ExerciseLibrary() {
                 <ExerciseThumb
                   primary={previewExercise.primaryMuscles}
                   secondary={previewExercise.secondaryMuscles}
-                  className="h-40 w-full sm:h-32 sm:w-44"
+                  className="mx-auto h-36 w-48 sm:mx-0 sm:h-32 sm:w-44 [&_svg]:scale-100"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {previewExercise.primaryMuscles.map((tag) => (
