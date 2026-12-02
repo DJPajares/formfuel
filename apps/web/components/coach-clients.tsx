@@ -6,7 +6,7 @@ import * as m from "motion/react-m";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ClientDashboardPage } from "@/components/client-pages";
 import { EmptyState } from "@/components/empty-state";
 import { InviteClient } from "@/components/invite-client";
@@ -58,7 +58,9 @@ async function fetchClients(): Promise<Load> {
 }
 
 /** This week's activity for each client, plus the coach's own solo week when coaching themselves. */
-async function fetchActivity(selfId: string | null): Promise<Map<string, Activity>> {
+async function fetchActivity(
+  selfId: string | null,
+): Promise<{ ok: boolean; map: Map<string, Activity> }> {
   const today = toLocalDateString();
   const [clientsRes, selfDigest] = await Promise.all([
     api.coach.clients.activity.$get({ query: { date: today } }).catch(() => null),
@@ -66,13 +68,27 @@ async function fetchActivity(selfId: string | null): Promise<Map<string, Activit
   ]);
 
   const map = new Map<string, Activity>();
+  let ok = false;
   if (clientsRes?.ok) {
+    ok = true;
     const rows: Activity[] = await clientsRes.json();
     for (const row of rows) map.set(row.clientId, row);
   }
   if (selfId && selfDigest) {
+    ok = true;
     const completedWorkouts = selfDigest.workouts.filter((w) => w.completed);
-    const lastSessionDate = completedWorkouts.at(-1)?.localDate ?? null;
+    let lastSessionDate = completedWorkouts.at(-1)?.localDate ?? null;
+    // Current-week digest only contains Mon–Sun sessions; fall back to all-time latest session
+    // so Monday morning doesn't show "No workouts yet" for a solo coach who trained earlier.
+    if (!lastSessionDate) {
+      const sessionsRes = await api.clients[":clientId"].sessions
+        .$get({ param: { clientId: selfId }, query: {} })
+        .catch(() => null);
+      if (sessionsRes?.ok) {
+        const { sessions } = await sessionsRes.json();
+        lastSessionDate = sessions[0]?.localDate ?? null;
+      }
+    }
     map.set(selfId, {
       clientId: selfId,
       week: { completed: selfDigest.completed, target: selfDigest.target },
@@ -81,7 +97,7 @@ async function fetchActivity(selfId: string | null): Promise<Map<string, Activit
       openPainFlags: selfDigest.painFlags.open,
     });
   }
-  return map;
+  return { ok, map };
 }
 
 /** A calendar date as the client recorded it, never shifted by a time zone. */
@@ -180,38 +196,64 @@ export function CoachClients() {
   const [filter, setFilter] = useState<RosterFilter>("all");
   const [activity, setActivity] = useState<Map<string, Activity>>(new Map());
 
+  const activeSelfIdRef = useRef(selfId);
+  const inFlightRef = useRef(false);
+  useLayoutEffect(() => {
+    activeSelfIdRef.current = selfId;
+  });
+
   // Both at once, so cards don't shift when activity arrives.
-  const fetchBoth = useCallback(async () => {
-    const [clients, rows] = await Promise.all([fetchClients(), fetchActivity(selfId)]);
-    setActivity(rows);
-    setLoad(clients);
-  }, [selfId]);
+  const fetchBoth = useCallback(
+    async (silent = false) => {
+      const requestSelfId = selfId;
+      inFlightRef.current = true;
+      try {
+        const [clients, rows] = await Promise.all([fetchClients(), fetchActivity(requestSelfId)]);
+        if (activeSelfIdRef.current !== requestSelfId) return;
+        if (silent) {
+          if (rows.ok) setActivity(rows.map);
+          if (clients.kind === "ready") setLoad(clients);
+        } else {
+          setActivity(rows.map);
+          setLoad(clients);
+        }
+      } finally {
+        inFlightRef.current = false;
+      }
+    },
+    [selfId],
+  );
 
   useEffect(() => {
     // A selected client's dashboard loads its own data.
     if (selectedId) return;
     let active = true;
-    void Promise.all([fetchClients(), fetchActivity(selfId)]).then(([clients, rows]) => {
-      if (!active) return;
-      setActivity(rows);
-      setLoad(clients);
-    });
+    inFlightRef.current = true;
+    void Promise.all([fetchClients(), fetchActivity(selfId)])
+      .then(([clients, rows]) => {
+        if (!active) return;
+        setActivity(rows.map);
+        setLoad(clients);
+      })
+      .finally(() => {
+        inFlightRef.current = false;
+      });
     return () => {
       active = false;
     };
   }, [selectedId, selfId]);
 
-  // Silently refresh when returning via browser Back/Forward or foregrounding the app.
+  // Silently refresh when returning via bfcache or foregrounding the app, keeping existing data on error.
   useRevalidateOnReturn(
     () => {
-      if (!selectedId) void fetchBoth();
+      if (!selectedId && !inFlightRef.current) void fetchBoth(true);
     },
     !selectedId && load.kind === "ready",
   );
 
   const refresh = useCallback(async () => {
     setLoad((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));
-    await fetchBoth();
+    await fetchBoth(false);
   }, [fetchBoth]);
 
   const nameOf = (client: Client) => client.name || t("unnamed");
@@ -246,6 +288,7 @@ export function CoachClients() {
     }
   }
 
+  const selfHasName = Boolean(selfDisplayName?.trim());
   const selfEntry: RosterCardEntry | null = selfId
     ? {
         id: selfId,
@@ -256,30 +299,29 @@ export function CoachClients() {
       }
     : null;
 
-  const clientEntries: RosterCardEntry[] = clients
-    .filter((c) => {
-      const row = activity.get(c.clientId);
-      if (filter === "care") return (row?.openPainFlags ?? 0) > 0;
-      if (filter === "hit") {
-        return (
-          row?.week.target !== null && row !== undefined && row.week.completed >= row.week.target
-        );
-      }
-      return true;
-    })
-    .map((client) => {
-      const name = nameOf(client);
-      return {
-        id: client.clientId,
-        name,
-        subtitle: sinceOf(client),
-        avatarText: initialsOf(name),
-        isSelf: false,
-      };
-    });
+  const clientEntries: RosterCardEntry[] = clients.map((client) => {
+    const name = nameOf(client);
+    return {
+      id: client.clientId,
+      name,
+      subtitle: sinceOf(client),
+      avatarText: initialsOf(name),
+      isSelf: false,
+    };
+  });
 
   // When coaching yourself, "You" is rendered as the exact same card and stays on top always.
-  const visibleEntries: RosterCardEntry[] = [...(selfEntry ? [selfEntry] : []), ...clientEntries];
+  const allEntries: RosterCardEntry[] = [...(selfEntry ? [selfEntry] : []), ...clientEntries];
+  const visibleEntries: RosterCardEntry[] = allEntries.filter((entry) => {
+    const row = activity.get(entry.id);
+    if (filter === "care") return (row?.openPainFlags ?? 0) > 0;
+    if (filter === "hit") {
+      return (
+        row?.week.target !== null && row !== undefined && row.week.completed >= row.week.target
+      );
+    }
+    return true;
+  });
 
   const allTargetsHit = hasAnyTarget && totalTarget > 0 && totalDone >= totalTarget;
 
@@ -442,7 +484,7 @@ export function CoachClients() {
                             <h2 className="truncate text-base font-semibold tracking-tight">
                               {entry.name}
                             </h2>
-                            {entry.isSelf && (
+                            {entry.isSelf && selfHasName && (
                               <span className="bg-set-working/15 text-set-working shrink-0 rounded-full px-2 py-0.5 text-sm font-semibold">
                                 {t("you")}
                               </span>
@@ -530,8 +572,9 @@ export function CoachClients() {
       )}
 
       {load.kind === "ready" &&
-        clients.length > 0 &&
-        ((filter === "care" && careCount === 0) || (filter === "hit" && hitCount === 0)) && (
+        allEntries.length > 0 &&
+        visibleEntries.length === 0 &&
+        filter !== "all" && (
           <div className="bg-surface flex flex-col items-center gap-3 rounded-2xl border p-6 text-center">
             <h2 className="text-base font-semibold">{t("filterEmptyTitle")}</h2>
             <p className="text-muted-foreground max-w-sm text-base md:text-sm">

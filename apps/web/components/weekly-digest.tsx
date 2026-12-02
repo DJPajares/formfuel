@@ -15,7 +15,7 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,6 +58,10 @@ export function WeeklyDigest({ clientId, unit }: { clientId: string; unit: LoadU
   const key = `${clientId}:${week}:${attempt}`;
   const [result, setResult] = useState<{ key: string; digest: Digest | null } | null>(null);
   const digest = result?.key === key ? result.digest : undefined;
+  const activeKeyRef = useRef(key);
+  useEffect(() => {
+    activeKeyRef.current = key;
+  }, [key]);
 
   useEffect(() => {
     let active = true;
@@ -71,8 +75,11 @@ export function WeeklyDigest({ clientId, unit }: { clientId: string; unit: LoadU
 
   // Silently revalidate when returning from a detail page (e.g. after marking a care note reviewed).
   useRevalidateOnReturn(() => {
+    const requestKey = key;
     void fetchDigest(clientId, week).then((next) => {
-      if (next !== null) setResult({ key, digest: next });
+      if (activeKeyRef.current === requestKey && next !== null) {
+        setResult({ key: requestKey, digest: next });
+      }
     });
   }, digest !== undefined);
 

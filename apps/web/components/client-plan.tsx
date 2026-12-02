@@ -207,11 +207,19 @@ export function useOverview(): [Load<ClientOverview>, () => void] {
     };
   }, [clientId, unsyncedCount]);
 
-  // Silently refresh the active plan when returning via Back/Forward or foregrounding the app.
+  const activeClientRef = useRef(clientId);
+  useEffect(() => {
+    activeClientRef.current = clientId;
+  }, [clientId]);
+
+  // Silently refresh the active plan when returning via bfcache or foregrounding the app.
   useRevalidateOnReturn(() => {
     if (!clientId) return;
-    void fetchOverview(clientId).then((next) => {
-      if (next.kind === "ready") setResult({ clientId, load: next });
+    const reqClientId = clientId;
+    void fetchOverview(reqClientId).then((next) => {
+      if (activeClientRef.current === reqClientId && next.kind === "ready") {
+        setResult({ clientId: reqClientId, load: next });
+      }
     });
   }, load.kind === "ready");
 

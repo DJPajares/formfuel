@@ -3,7 +3,7 @@
 import { SCHEDULE_WRITE_MAX, type ScheduleMode, toLocalDateString } from "@formfuel/shared";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ClientSchedule } from "@/components/client-schedule";
 import { ErrorNotice } from "@/components/error-notice";
@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { api } from "@/lib/api";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 
 interface PlanOption {
   id: string;
@@ -88,6 +89,11 @@ export function ClientPlanAssignment({
     "idle",
   );
 
+  const activeClientRef = useRef(clientId);
+  useEffect(() => {
+    activeClientRef.current = clientId;
+  }, [clientId]);
+
   useEffect(() => {
     let active = true;
     if (load.kind === "loading") {
@@ -99,6 +105,16 @@ export function ClientPlanAssignment({
       active = false;
     };
   }, [clientId, load.kind]);
+
+  // Silently refresh plans & assignment when returning from editing a plan.
+  useRevalidateOnReturn(() => {
+    const reqClientId = clientId;
+    void fetchAll(reqClientId).then((next) => {
+      if (activeClientRef.current === reqClientId && next.kind === "ready") {
+        setLoad(next);
+      }
+    });
+  }, load.kind === "ready");
 
   if (load.kind === "loading") return <LoadingState rows={1} />;
   if (load.kind === "failed") {

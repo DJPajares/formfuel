@@ -16,7 +16,7 @@ import {
 } from "@formfuel/shared";
 import { Minus, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ErrorNotice } from "@/components/error-notice";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
@@ -44,6 +44,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { WeekdayPicker } from "@/components/weekday-picker";
 import { utcDate } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
 interface BlockSettings {
@@ -133,6 +134,11 @@ export function ClientProgram({
   const [adding, setAdding] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
+  const activeClientRef = useRef(clientId);
+  useEffect(() => {
+    activeClientRef.current = clientId;
+  }, [clientId]);
+
   useEffect(() => {
     let active = true;
     void fetchProgram(clientId).then((next) => {
@@ -142,6 +148,16 @@ export function ClientProgram({
       active = false;
     };
   }, [clientId]);
+
+  // Silently refresh blocks & plans when returning from editing a plan.
+  useRevalidateOnReturn(() => {
+    const reqClientId = clientId;
+    void fetchProgram(reqClientId).then((next) => {
+      if (activeClientRef.current === reqClientId && next.kind === "ready") {
+        setLoad(next);
+      }
+    });
+  }, load.kind === "ready");
 
   if (load.kind === "loading") return <LoadingState rows={2} />;
   if (load.kind === "failed") {
