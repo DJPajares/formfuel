@@ -33,6 +33,20 @@ describe("toLocalDateString", () => {
 });
 
 describe("resolveDayType", () => {
+  it("makes a scheduled date a training day in calendar mode (PRD §8.3)", () => {
+    expect(
+      resolveDayType({ localDate: "2026-11-30", sessionDates: [], scheduledDates: ["2026-11-30"] }),
+    ).toEqual({ dayType: "training", source: "scheduled" });
+    expect(
+      resolveDayType({
+        localDate: "2026-11-30",
+        sessionDates: [],
+        scheduledDates: ["2026-11-30"],
+        override: "rest",
+      }),
+    ).toEqual({ dayType: "rest", source: "override" });
+  });
+
   it("defaults to rest when there is no workout on the local date", () => {
     expect(resolveDayType({ localDate: "2026-11-30", sessionDates: ["2026-11-29"] })).toEqual({
       dayType: "rest",

@@ -20,6 +20,8 @@ export interface SessionStart {
   assignmentId: string;
   dayId: string;
   title: string;
+  /** The calendar workout it was started from, if any (PRD §8.3). */
+  scheduledWorkoutId?: string | null;
 }
 
 /** The planned set a logged set copies its prescription from (PRD §5). */
@@ -72,6 +74,8 @@ export async function startSession(
     assignmentId: day.assignmentId,
     planDayId: day.dayId,
     planDayTitle: day.title,
+    // Only a calendar start carries the link, so other syncs never touch it on the server.
+    ...(day.scheduledWorkoutId ? { scheduledWorkoutId: day.scheduledWorkoutId } : {}),
     startedAt: iso,
     completedAt: null,
     readinessEnergy: null,

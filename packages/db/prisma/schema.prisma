@@ -73,6 +73,14 @@ enum DayType {
   @@schema("formfuel")
 }
 
+/// How an assignment's workouts are scheduled (PRD §8): rotation, or on calendar dates (§8.3).
+enum ScheduleMode {
+  rotation
+  calendar
+
+  @@schema("formfuel")
+}
+
 /// One account per person. `id` is the Supabase Auth user id; identity (email, provider) stays
 /// in Supabase and is not copied here. No time zone: dates are the client's own calendar dates,
 /// recorded by their device (PRD §8).
@@ -88,17 +96,17 @@ model User {
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
 
-  coachLinks         CoachClient[]     @relation("CoachLinks")
-  clientLinks        CoachClient[]     @relation("ClientLinks")
-  invitesSent        Invite[]          @relation("InvitesSent")
-  invitesAccepted    Invite[]          @relation("InvitesAccepted")
+  coachLinks         CoachClient[]        @relation("CoachLinks")
+  clientLinks        CoachClient[]        @relation("ClientLinks")
+  invitesSent        Invite[]             @relation("InvitesSent")
+  invitesAccepted    Invite[]             @relation("InvitesAccepted")
   exercises          Exercise[]
   plans              Plan[]
   assignments        Assignment[]
   sessions           WorkoutSession[]
   notes              Note[]
-  nutritionTargets   NutritionTarget[] @relation("TargetClient")
-  nutritionTargetSet NutritionTarget[] @relation("TargetSetBy")
+  nutritionTargets   NutritionTarget[]    @relation("TargetClient")
+  nutritionTargetSet NutritionTarget[]    @relation("TargetSetBy")
   foodEntries        FoodEntry[]
   favoriteMeals      FavoriteMeal[]
   weeklyTargets      WeeklyTargetChange[]
@@ -202,9 +210,10 @@ model PlanDay {
   createdAt          DateTime @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime @updatedAt @db.Timestamptz(3)
 
-  plan      Plan             @relation(fields: [planId], references: [id], onDelete: Cascade)
+  plan      Plan               @relation(fields: [planId], references: [id], onDelete: Cascade)
   exercises PlanExercise[]
   sessions  WorkoutSession[]
+  scheduled ScheduledWorkout[]
 
   @@unique([planId, position])
   @@schema("formfuel")
@@ -251,15 +260,17 @@ model PlanSet {
 
 /// One active assignment per client (endedAt null).
 model Assignment {
-  id        String    @id @default(uuid(7)) @db.Uuid
-  planId    String    @db.Uuid
-  clientId  String    @db.Uuid
-  startedAt DateTime  @default(now()) @db.Timestamptz(3)
-  endedAt   DateTime? @db.Timestamptz(3)
+  id           String       @id @default(uuid(7)) @db.Uuid
+  planId       String       @db.Uuid
+  clientId     String       @db.Uuid
+  scheduleMode ScheduleMode @default(rotation)
+  startedAt    DateTime     @default(now()) @db.Timestamptz(3)
+  endedAt      DateTime?    @db.Timestamptz(3)
 
-  plan     Plan             @relation(fields: [planId], references: [id], onDelete: Cascade)
-  client   User             @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  sessions WorkoutSession[]
+  plan      Plan               @relation(fields: [planId], references: [id], onDelete: Cascade)
+  client    User               @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  sessions  WorkoutSession[]
+  scheduled ScheduledWorkout[]
 
   @@unique([clientId], where: raw("\"endedAt\" IS NULL"), map: "Assignment_one_active_per_client")
   @@index([clientId])
@@ -272,6 +283,26 @@ model Assignment {
 /// ends. A week counts against the row with the latest effectiveFrom on or before its Sunday, so
 /// later plan edits never change a past week's digest (PRD §18). `effectiveFrom` is the coach's
 /// local date; one row per day, the last change that day wins.
+/// A plan day placed on one of the client's calendar dates, in calendar mode (PRD §8.3). The id
+/// comes from the device that placed it (UUIDv7), so a repeated write never duplicates it. Its
+/// day's title is copied in: when the day is deleted, past ones stay as history.
+model ScheduledWorkout {
+  id           String   @id @db.Uuid
+  assignmentId String   @db.Uuid
+  planDayId    String?  @db.Uuid
+  dayTitle     String
+  localDate    DateTime @db.Date
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  assignment Assignment       @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  planDay    PlanDay?         @relation(fields: [planDayId], references: [id], onDelete: SetNull)
+  sessions   WorkoutSession[]
+
+  @@index([assignmentId, localDate])
+  @@index([planDayId])
+  @@schema("formfuel")
+}
+
 model WeeklyTargetChange {
   id            String   @id @default(uuid(7)) @db.Uuid
   clientId      String   @db.Uuid
@@ -290,29 +321,32 @@ model WeeklyTargetChange {
 /// data (PRD §20.3): never in URLs, logs or analytics. `localDate` is the calendar date on the
 /// client's device when the session started; the week (Monday to Sunday) is counted from it.
 model WorkoutSession {
-  id                String    @id @db.Uuid
-  clientId          String    @db.Uuid
-  assignmentId      String?   @db.Uuid
-  planDayId         String?   @db.Uuid
-  planDayTitle      String?
-  localDate         DateTime  @db.Date
-  startedAt         DateTime  @db.Timestamptz(3)
-  completedAt       DateTime? @db.Timestamptz(3)
-  readinessEnergy   Int?      @db.SmallInt
-  readinessSoreness Int?      @db.SmallInt
-  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime  @db.Timestamptz(3)
-  deletedAt         DateTime? @db.Timestamptz(3)
+  id                 String    @id @db.Uuid
+  clientId           String    @db.Uuid
+  assignmentId       String?   @db.Uuid
+  planDayId          String?   @db.Uuid
+  planDayTitle       String?
+  scheduledWorkoutId String?   @db.Uuid
+  localDate          DateTime  @db.Date
+  startedAt          DateTime  @db.Timestamptz(3)
+  completedAt        DateTime? @db.Timestamptz(3)
+  readinessEnergy    Int?      @db.SmallInt
+  readinessSoreness  Int?      @db.SmallInt
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @db.Timestamptz(3)
+  deletedAt          DateTime? @db.Timestamptz(3)
 
-  client     User        @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  assignment Assignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
-  planDay    PlanDay?    @relation(fields: [planDayId], references: [id], onDelete: SetNull)
-  sets       LoggedSet[]
+  client           User              @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  assignment       Assignment?       @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  planDay          PlanDay?          @relation(fields: [planDayId], references: [id], onDelete: SetNull)
+  scheduledWorkout ScheduledWorkout? @relation(fields: [scheduledWorkoutId], references: [id], onDelete: SetNull)
+  sets             LoggedSet[]
 
   @@index([clientId, startedAt])
   @@index([clientId, localDate])
   @@index([assignmentId])
   @@index([planDayId])
+  @@index([scheduledWorkoutId])
   @@schema("formfuel")
 }
 

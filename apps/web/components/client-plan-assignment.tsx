@@ -1,10 +1,13 @@
 "use client";
 
-import { toLocalDateString } from "@formfuel/shared";
+import { SCHEDULE_WRITE_MAX, type ScheduleMode, toLocalDateString } from "@formfuel/shared";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { ClientSchedule } from "@/components/client-schedule";
 import { ErrorNotice } from "@/components/error-notice";
+import { ScheduleModePicker } from "@/components/schedule-mode-picker";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -28,10 +31,14 @@ interface PlanOption {
 interface Overview {
   planId: string;
   planTitle: string;
+  scheduleMode: ScheduleMode;
   dayCount: number;
+  days: { dayId: string; title: string }[];
   nextUp: { title: string; estimatedMinutes: number } | null;
   week: { completed: number; target: number | null };
 }
+
+type Removed = { id: string; dayId: string; localDate: string }[];
 
 type Load =
   | { kind: "loading" }
@@ -70,6 +77,9 @@ export function ClientPlanAssignment({
   const t = useTranslations("ClientPlan");
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [choice, setChoice] = useState<string | null>(null);
+  const [modeChoice, setModeChoice] = useState<ScheduleMode | null>(null);
+  // Whether the last save changed only the schedule mode, for its confirmation line.
+  const [savedModeOnly, setSavedModeOnly] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed" | "conflict">(
     "idle",
   );
@@ -101,7 +111,12 @@ export function ClientPlanAssignment({
   // The active plan may not be one of this coach's (a previous coach's plan): then nothing is selected.
   const ownsCurrent = plans.some((plan) => plan.id === assignment?.planId);
   const selected = choice ?? (ownsCurrent ? assignment?.planId : null) ?? null;
-  const unchanged = selected === null || selected === assignment?.planId;
+  const currentMode = assignment?.scheduleMode ?? "rotation";
+  const mode = modeChoice ?? currentMode;
+  const samePlan = selected !== null && selected === assignment?.planId;
+  const unchanged = selected === null || (samePlan && mode === currentMode);
+  // Leaving calendar mode on the same plan removes its future workouts (PRD §8.3).
+  const leavingCalendar = samePlan && currentMode === "calendar" && mode === "rotation";
   const items = plans.map((plan) => ({ value: plan.id, label: plan.title }));
   const groups = [
     { key: "plans", label: t("plansGroup"), plans: plans.filter((plan) => !plan.isTemplate) },
@@ -113,6 +128,36 @@ export function ClientPlanAssignment({
   ].filter((group) => group.plans.length > 0);
   const selectedIsTemplate = plans.some((plan) => plan.id === selected && plan.isTemplate);
 
+  /** Refreshes the summary in place; keeps the page if only the refresh failed. */
+  async function refresh() {
+    const next = await fetchAll(clientId);
+    if (next.kind === "ready") setLoad(next);
+  }
+
+  /** Undo of a switch to rotation: back to calendar, then the removed workouts by their own ids. */
+  async function restoreCalendar(planId: string, removed: Removed) {
+    try {
+      const back = await api.clients[":clientId"].assignment.$put({
+        param: { clientId },
+        json: { planId, localDate: toLocalDateString(), scheduleMode: "calendar" },
+      });
+      let ok = back.ok;
+      for (let i = 0; ok && i < removed.length; i += SCHEDULE_WRITE_MAX) {
+        const res = await api.clients[":clientId"].schedule.$post({
+          param: { clientId },
+          json: { entries: removed.slice(i, i + SCHEDULE_WRITE_MAX) },
+        });
+        ok = res.ok;
+      }
+      if (!ok) toast.error(t("undoFailed"));
+    } catch {
+      toast.error(t("undoFailed"));
+    }
+    setSaveState("idle");
+    await refresh();
+    void onAssigned?.();
+  }
+
   async function assign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected || unchanged) return;
@@ -120,21 +165,28 @@ export function ClientPlanAssignment({
     try {
       const res = await api.clients[":clientId"].assignment.$put({
         param: { clientId },
-        json: { planId: selected, localDate: toLocalDateString() },
+        json: { planId: selected, localDate: toLocalDateString(), scheduleMode: mode },
       });
       if (res.status === 409) {
         // Someone else changed the plan meanwhile: show what is assigned now.
         setChoice(null);
+        setModeChoice(null);
         setLoad(await fetchAll(clientId));
         return setSaveState("conflict");
       }
       if (!res.ok) return setSaveState("failed");
-      const next = await fetchAll(clientId);
+      const { planId, removed } = await res.json();
+      setSavedModeOnly(samePlan);
+      await refresh();
       setChoice(null);
-      // Keep the page if only the refresh failed: the plan is assigned either way.
-      if (next.kind === "ready") setLoad(next);
+      setModeChoice(null);
       setSaveState("saved");
       void onAssigned?.();
+      if (removed.length > 0) {
+        toast(t("scheduleCleared", { count: removed.length }), {
+          action: { label: t("undo"), onClick: () => void restoreCalendar(planId, removed) },
+        });
+      }
     } catch {
       setSaveState("failed");
     }
@@ -151,19 +203,28 @@ export function ClientPlanAssignment({
             <p className="font-medium">{assignment.planTitle}</p>
             <p className="text-muted-foreground text-base md:text-sm">
               {assignment.nextUp
-                ? t("nextUp", {
+                ? t(assignment.scheduleMode === "calendar" ? "todayScheduled" : "nextUp", {
                     title: assignment.nextUp.title,
                     minutes: assignment.nextUp.estimatedMinutes,
                   })
-                : t("noDays")}
+                : assignment.dayCount === 0
+                  ? t("noDays")
+                  : t("restToday")}
             </p>
             <p className="text-muted-foreground text-base tabular-nums md:text-sm">
-              {assignment.week.target === null
-                ? t("weekNoTarget", { completed: assignment.week.completed })
-                : t("week", {
-                    completed: assignment.week.completed,
-                    target: assignment.week.target,
-                  })}
+              {assignment.scheduleMode === "calendar"
+                ? assignment.week.target === null
+                  ? t("weekNothingScheduled")
+                  : t("weekScheduled", {
+                      completed: assignment.week.completed,
+                      target: assignment.week.target,
+                    })
+                : assignment.week.target === null
+                  ? t("weekNoTarget", { completed: assignment.week.completed })
+                  : t("week", {
+                      completed: assignment.week.completed,
+                      target: assignment.week.target,
+                    })}
             </p>
             {/* Edits change what they train next, never their history. A plan assigned as-is (not
                 from a template) is shared, so edits reach every client who follows it. */}
@@ -227,16 +288,27 @@ export function ClientPlanAssignment({
                 {t(self ? "templateCopyHintSelf" : "templateCopyHint")}
               </p>
             )}
-            {assignment && (
+            {assignment && !samePlan && (
               <p className="text-muted-foreground text-sm">
                 {t(self ? "replaceHintSelf" : "replaceHint")}
               </p>
             )}
           </div>
+          <ScheduleModePicker
+            value={mode}
+            onChange={(next) => {
+              setModeChoice(next);
+              setSaveState("idle");
+            }}
+            disabled={saveState === "saving"}
+          />
+          {leavingCalendar && (
+            <p className="text-muted-foreground text-sm">{t("toRotationHint")}</p>
+          )}
           {saveState === "failed" && <ErrorNotice>{t("assignFailed")}</ErrorNotice>}
           <p className="min-h-5 text-sm" aria-live="polite">
             {saveState === "saved"
-              ? t("assigned")
+              ? t(savedModeOnly ? "modeSaved" : "assigned")
               : saveState === "conflict"
                 ? t(self ? "conflictSelf" : "conflict")
                 : ""}
@@ -247,9 +319,18 @@ export function ClientPlanAssignment({
             focusableWhenDisabled
             disabled={unchanged || saveState === "saving"}
           >
-            {saveState === "saving" ? t("assigning") : t("assign")}
+            {saveState === "saving" ? t("assigning") : samePlan ? t("saveMode") : t("assign")}
           </Button>
         </form>
+      )}
+
+      {assignment?.scheduleMode === "calendar" && (
+        <ClientSchedule
+          clientId={clientId}
+          days={assignment.days}
+          self={self}
+          onChanged={() => void refresh()}
+        />
       )}
     </section>
   );

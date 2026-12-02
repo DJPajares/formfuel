@@ -1,5 +1,6 @@
 "use client";
 
+import type { ScheduleMode } from "@formfuel/shared";
 import { ArrowLeftRight } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -17,6 +18,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
+import { ScheduleModePicker } from "@/components/schedule-mode-picker";
 
 export interface AssignCandidate {
   id: string;
@@ -41,7 +43,7 @@ export function AssignSheet({
   initialPicked: string[];
   onClose: () => void;
   /** Resolves once every assignment is saved or has failed (the caller reports failures). */
-  onAssign: (ids: string[]) => Promise<void>;
+  onAssign: (ids: string[], scheduleMode: ScheduleMode) => Promise<void>;
 }) {
   return (
     <Sheet open={plan !== null} onOpenChange={(open) => !open && onClose()}>
@@ -76,7 +78,7 @@ function AssignBody({
   candidates: AssignCandidate[];
   initialPicked: string[];
   onClose: () => void;
-  onAssign: (ids: string[]) => Promise<void>;
+  onAssign: (ids: string[], scheduleMode: ScheduleMode) => Promise<void>;
 }) {
   const t = useTranslations("CoachPlans");
   const format = useFormatter();
@@ -84,6 +86,7 @@ function AssignBody({
     initialPicked.filter((id) => candidates.some((c) => c.id === id && c.current?.id !== plan.id)),
   );
   const [saving, setSaving] = useState(false);
+  const [mode, setMode] = useState<ScheduleMode>("rotation");
 
   const switching = candidates.filter(
     (c) => picked.includes(c.id) && c.current !== null && c.current.id !== plan.id,
@@ -99,7 +102,7 @@ function AssignBody({
 
   async function submit() {
     setSaving(true);
-    await onAssign(toAssign);
+    await onAssign(toAssign, mode);
     setSaving(false);
   }
 
@@ -179,6 +182,7 @@ function AssignBody({
       </ScrollShadow>
 
       <SheetFooter className="gap-2.5 border-t px-5 pt-4">
+        <ScheduleModePicker value={mode} onChange={setMode} disabled={saving} />
         {switching.length > 0 && (
           <p className="bg-surface-raised text-muted-foreground flex gap-2.5 rounded-xl p-3 text-sm leading-relaxed">
             <ArrowLeftRight className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import {
+  isoWeekday,
+  isScheduledLive,
+  quickFill,
+  scheduledStatus,
+  scheduledWeek,
+  sortScheduled,
+} from "./schedule";
+
+describe("isoWeekday", () => {
+  it("counts Monday as 1 and Sunday as 7", () => {
+    expect(isoWeekday("2026-12-07")).toBe(1);
+    expect(isoWeekday("2026-12-09")).toBe(3);
+    expect(isoWeekday("2026-12-13")).toBe(7);
+  });
+
+  it("rejects a date that doesn't exist", () => {
+    expect(() => isoWeekday("2026-02-30")).toThrow(RangeError);
+  });
+});
+
+describe("quickFill (PRD §8.3)", () => {
+  const days = ["d1", "d2", "d3"];
+
+  it("lays a 3-day plan on Mon, Wed, Fri for 4 weeks as 12 workouts, D1 to D3 each week", () => {
+    const fill = quickFill({ start: "2026-12-07", weekdays: [1, 3, 5], weeks: 4, days });
+    expect(fill).toHaveLength(12);
+    expect(fill.slice(0, 4)).toEqual([
+      { localDate: "2026-12-07", day: "d1" },
+      { localDate: "2026-12-09", day: "d2" },
+      { localDate: "2026-12-11", day: "d3" },
+      { localDate: "2026-12-14", day: "d1" },
+    ]);
+    expect(fill.at(-1)).toEqual({ localDate: "2027-01-01", day: "d3" });
+  });
+
+  it("wraps back to the first day when there are more dates than days", () => {
+    const fill = quickFill({ start: "2026-12-07", weekdays: [1, 2, 3, 4], weeks: 1, days });
+    expect(fill.map((f) => f.day)).toEqual(["d1", "d2", "d3", "d1"]);
+  });
+
+  it("counts weeks from the start date, even mid-week", () => {
+    // Wednesday start, Mondays only: the following two Mondays.
+    const fill = quickFill({ start: "2026-12-09", weekdays: [1], weeks: 2, days });
+    expect(fill.map((f) => f.localDate)).toEqual(["2026-12-14", "2026-12-21"]);
+  });
+
+  it("is empty with no days, weekdays or weeks", () => {
+    expect(quickFill({ start: "2026-12-07", weekdays: [1], weeks: 4, days: [] })).toEqual([]);
+    expect(quickFill({ start: "2026-12-07", weekdays: [], weeks: 4, days })).toEqual([]);
+    expect(quickFill({ start: "2026-12-07", weekdays: [1], weeks: 0, days })).toEqual([]);
+  });
+});
+
+const entry = (localDate: string, done = false) => ({ localDate, done, hasDay: true });
+
+describe("scheduledStatus (PRD §8.3)", () => {
+  const today = "2026-12-10";
+
+  it("is done when completed, on any date", () => {
+    expect(scheduledStatus(entry("2026-12-09", true), today)).toBe("done");
+    expect(scheduledStatus(entry("2026-12-12", true), today)).toBe("done");
+  });
+
+  it("is missed once its date passes without a completed session, and never moves", () => {
+    expect(scheduledStatus(entry("2026-12-09"), today)).toBe("missed");
+  });
+
+  it("is today or upcoming otherwise", () => {
+    expect(scheduledStatus(entry(today), today)).toBe("today");
+    expect(scheduledStatus(entry("2026-12-11"), today)).toBe("upcoming");
+  });
+});
+
+describe("isScheduledLive", () => {
+  const today = "2026-12-10";
+
+  it("drops a future workout whose plan day was deleted", () => {
+    expect(isScheduledLive({ localDate: "2026-12-11", done: false, hasDay: false }, today)).toBe(
+      false,
+    );
+    expect(isScheduledLive({ localDate: today, done: false, hasDay: false }, today)).toBe(false);
+  });
+
+  it("keeps past and done ones as history", () => {
+    expect(isScheduledLive({ localDate: "2026-12-09", done: false, hasDay: false }, today)).toBe(
+      true,
+    );
+    expect(isScheduledLive({ localDate: "2026-12-11", done: true, hasDay: false }, today)).toBe(
+      true,
+    );
+  });
+});
+
+describe("scheduledWeek (PRD §8.3)", () => {
+  it("counts completed out of scheduled for the Monday to Sunday week", () => {
+    const week = scheduledWeek({
+      today: "2026-12-10",
+      entries: [
+        { localDate: "2026-12-06", done: true, hasDay: true }, // last week
+        { localDate: "2026-12-07", done: true, hasDay: true },
+        { localDate: "2026-12-09", done: false, hasDay: true }, // missed
+        { localDate: "2026-12-11", done: false, hasDay: true },
+        { localDate: "2026-12-12", done: false, hasDay: false }, // day deleted: removed
+        { localDate: "2026-12-14", done: false, hasDay: true }, // next week
+      ],
+    });
+    expect(week).toEqual({
+      weekStart: "2026-12-07",
+      weekEnd: "2026-12-13",
+      completed: 1,
+      target: 3,
+    });
+  });
+
+  it("counts a workout done late on its own scheduled date", () => {
+    // Wednesday's workout, completed on Thursday, is done for the week either way.
+    const week = scheduledWeek({
+      today: "2026-12-10",
+      entries: [{ localDate: "2026-12-09", done: true, hasDay: true }],
+    });
+    expect(week.completed).toBe(1);
+  });
+});
+
+describe("sortScheduled", () => {
+  it("orders by date, then by id", () => {
+    const sorted = sortScheduled([
+      { id: "b", localDate: "2026-12-09" },
+      { id: "c", localDate: "2026-12-08" },
+      { id: "a", localDate: "2026-12-09" },
+    ]);
+    expect(sorted.map((e) => e.id)).toEqual(["c", "a", "b"]);
+  });
+});

@@ -312,6 +312,8 @@ function Session({
   // Set while starting (once, even when effects run twice) and while leaving, so finishing or
   // leaving never starts a new session as the old one closes.
   const busy = useRef(false);
+  // Started from a calendar date (PRD §8.3): finishing it marks that scheduled workout done.
+  const scheduledWorkoutId = useSearchParams().get("scheduled");
 
   // Opening a day starts its session, so the first set is one tap away.
   useEffect(() => {
@@ -319,14 +321,14 @@ function Session({
     busy.current = true;
     void startSession(
       clientId,
-      { assignmentId: day.assignmentId, dayId: day.dayId, title: day.title },
+      { assignmentId: day.assignmentId, dayId: day.dayId, title: day.title, scheduledWorkoutId },
       toLocalDateString(),
     )
       .catch(() => setStartFailed(true))
       .finally(() => {
         busy.current = false;
       });
-  }, [clientId, day, session]);
+  }, [clientId, day, session, scheduledWorkoutId]);
 
   const sessionId = session?.id ?? null;
   const logged = useLiveQuery(

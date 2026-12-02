@@ -18,6 +18,7 @@ import {
   type NutritionMacros,
   type RecordSet,
   resolveNutritionDay,
+  type ScheduleMode,
   type SetType,
   swapSuggestions,
   targetChangeDate,
@@ -226,6 +227,8 @@ export interface NutritionTargetRecord extends NutritionMacros {
 export interface NutritionTargetsDayRecord {
   date: string;
   hasWorkout: boolean;
+  /** A workout is scheduled on the date, in calendar mode (PRD §8.3). */
+  scheduled: boolean;
   dayType: DayType;
   training: NutritionTargetRecord | null;
   rest: NutritionTargetRecord | null;
@@ -243,11 +246,42 @@ export interface AssignmentRecord {
   id: string;
   planId: string;
   planTitle: string;
+  scheduleMode: ScheduleMode;
   startedAt: Date;
 }
 
+/** A plan day on one of the client's calendar dates, in calendar mode (PRD §8.3). */
+export interface ScheduledWorkoutRecord {
+  id: string;
+  assignmentId: string;
+  /** Null once the plan day was deleted. */
+  planDayId: string | null;
+  /** The day's current title, or the copy made when it was scheduled once the day is gone. */
+  title: string;
+  localDate: string;
+  /** The date of the completed session started from it, or null while it isn't done. */
+  doneDate: string | null;
+}
+
+/** New scheduled workouts, with ids from the device that placed them (UUIDv7). */
+export interface ScheduledWorkoutInput {
+  id: string;
+  planDayId: string;
+  localDate: string;
+}
+
+export type AddScheduledResult = "added" | "badDay";
+export type MoveScheduledResult = "moved" | "notFound" | "done";
+
 export type AssignPlanResult =
-  { kind: "assigned"; assignment: AssignmentRecord } | { kind: "notFound" } | { kind: "conflict" };
+  | {
+      kind: "assigned";
+      assignment: AssignmentRecord;
+      /** Switching this plan to rotation: the scheduled workouts it removed, for undo (§8.3). */
+      removed: ScheduledWorkoutInput[];
+    }
+  | { kind: "notFound" }
+  | { kind: "conflict" };
 
 /** What rotation, duration and muscle tags need from the active plan (PRD §8). */
 export interface ActiveAssignmentRecord extends AssignmentRecord {
@@ -272,6 +306,10 @@ export interface ClientActivityRecord {
   clientId: string;
   /** The active plan's weekly target; null without a plan or target. */
   weeklyTarget: number | null;
+  /** The active assignment's schedule mode; rotation without a plan. */
+  scheduleMode: ScheduleMode;
+  /** In calendar mode, the active assignment's scheduled workouts in the week. */
+  scheduled: ScheduledWorkoutRecord[];
   /** Non-deleted sessions started in the week. */
   sessions: { localDate: string; completed: boolean }[];
   /** The local date of the last finished session, or null. */
@@ -433,8 +471,10 @@ export interface Store {
   /**
    * Makes `planId` (owned by `coachId`) the client's active assignment, ending the previous one.
    * A template is copied first, so the client gets their own plan (PRD §5). Assigning the plan
-   * that is already active returns that assignment unchanged. The plan's weekly target applies to
-   * the client from `localDate` (the coach's today) on.
+   * that is already active only changes its schedule mode, when another is given. Leaving
+   * calendar mode (another plan, or rotation) removes the old schedule's workouts dated on or
+   * after `localDate` that aren't done; past and done ones stay (PRD §8.3). The plan's weekly
+   * target applies to the client from `localDate` (the coach's today) on.
    */
   assignPlan(
     coachId: string,
@@ -442,7 +482,45 @@ export interface Store {
     planId: string,
     now: Date,
     localDate: string,
+    scheduleMode: ScheduleMode,
   ): Promise<AssignPlanResult>;
+  /**
+   * The client's scheduled workouts dated `from` to `to`, inclusive, of one assignment, or of any
+   * of theirs when `assignmentId` is null (PRD §8.3).
+   */
+  listScheduled(
+    clientId: string,
+    from: string,
+    to: string,
+    assignmentId: string | null,
+  ): Promise<ScheduledWorkoutRecord[]>;
+  /** The client's first scheduled workout of this assignment dated after `after`, not done. */
+  nextScheduled(
+    clientId: string,
+    assignmentId: string,
+    after: string,
+  ): Promise<ScheduledWorkoutRecord | null>;
+  /**
+   * Places plan days on dates for the client's assignment. Ids already stored are left as they
+   * are, so a repeated write changes nothing. With `replaceFrom`, first removes the assignment's
+   * workouts dated on or after it that aren't done (a quick fill over earlier dates). `badDay`
+   * when a day isn't in the assignment's plan; nothing is written then.
+   */
+  addScheduled(
+    clientId: string,
+    assignmentId: string,
+    entries: readonly ScheduledWorkoutInput[],
+    replaceFrom: string | null,
+  ): Promise<AddScheduledResult>;
+  /** Moves one of the assignment's scheduled workouts to another date, unless it is done. */
+  moveScheduled(
+    clientId: string,
+    assignmentId: string,
+    id: string,
+    localDate: string,
+  ): Promise<MoveScheduledResult>;
+  /** Removes one of the assignment's scheduled workouts. Sessions started from it keep their data. */
+  removeScheduled(clientId: string, assignmentId: string, id: string): Promise<boolean>;
   /** The client's active assignment with its plan days, or null. */
   findActiveAssignment(clientId: string): Promise<ActiveAssignmentRecord | null>;
   /** For each plan day, the latest completion of a non-deleted session under this assignment. */
@@ -1073,7 +1151,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     async getNutritionTargets(clientId, localDate) {
       const db = getDb();
       const dateObj = toUtcDate(localDate);
-      const [targets, session] = await Promise.all([
+      const [targets, session, scheduled] = await Promise.all([
         db.nutritionTarget.findMany({
           where: { clientId, effectiveFrom: { lte: dateObj } },
           select: {
@@ -1088,6 +1166,15 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         }),
         db.workoutSession.findFirst({
           where: { clientId, localDate: dateObj, deletedAt: null },
+          select: { id: true },
+        }),
+        // A workout of the active calendar schedule on the date, whose day still exists (§8.3).
+        db.scheduledWorkout.findFirst({
+          where: {
+            assignment: { clientId, endedAt: null, scheduleMode: "calendar" },
+            localDate: dateObj,
+            planDayId: { not: null },
+          },
           select: { id: true },
         }),
       ]);
@@ -1105,11 +1192,13 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       const resolved = resolveNutritionDay({
         localDate,
         sessionDates: hasWorkout ? [localDate] : [],
+        scheduledDates: scheduled ? [localDate] : [],
         targets: mapped,
       });
       return {
         date: localDate,
         hasWorkout,
+        scheduled: scheduled !== null,
         dayType: resolved.dayType,
         training: resolved.trainingTarget,
         rest: resolved.restTarget,
@@ -1266,6 +1355,12 @@ export function prismaRelationshipStore(
         if (ended.count === 0) return false;
         // The coach loses control of the client's plan too: end the assignment of a plan they
         // own, so later edits to it can't change the client's Next up. Sessions keep their links.
+        const ending = await tx.assignment.findFirst({
+          where: { clientId, endedAt: null, plan: { ownerId: coachId } },
+          select: { id: true },
+        });
+        // Its calendar ends too: what wasn't done yet is no longer planned (PRD §8.3).
+        if (ending) await clearFutureSchedule(tx, ending.id, targetChangeDate(undefined, now));
         const plan = await tx.assignment.updateMany({
           where: { clientId, endedAt: null, plan: { ownerId: coachId } },
           data: { endedAt: now },
@@ -1378,11 +1473,98 @@ class AssignAborted extends Error {
   }
 }
 
+const assignmentSelect = {
+  id: true,
+  planId: true,
+  scheduleMode: true,
+  startedAt: true,
+} as const;
+
+/** A finished, non-deleted session: what makes a scheduled workout done (PRD §8.3). */
+const doneSessionWhere = { completedAt: { not: null }, deletedAt: null } as const;
+
+const scheduledSelect = {
+  id: true,
+  assignmentId: true,
+  planDayId: true,
+  dayTitle: true,
+  localDate: true,
+  planDay: { select: { title: true } },
+  sessions: {
+    where: doneSessionWhere,
+    orderBy: { completedAt: "asc" },
+    take: 1,
+    select: { localDate: true },
+  },
+} as const;
+
+function toScheduledRecord(row: {
+  id: string;
+  assignmentId: string;
+  planDayId: string | null;
+  dayTitle: string;
+  localDate: Date;
+  planDay: { title: string } | null;
+  sessions: { localDate: Date }[];
+}): ScheduledWorkoutRecord {
+  const done = row.sessions[0];
+  return {
+    id: row.id,
+    assignmentId: row.assignmentId,
+    planDayId: row.planDayId,
+    title: row.planDay?.title ?? row.dayTitle,
+    localDate: fromUtcDate(row.localDate),
+    doneDate: done ? fromUtcDate(done.localDate) : null,
+  };
+}
+
+const futureScheduleWhere = (assignmentId: string, from: string) => ({
+  assignmentId,
+  localDate: { gte: toUtcDate(from) },
+  sessions: { none: doneSessionWhere },
+});
+
+/** Removes an assignment's scheduled workouts dated on or after `from` that aren't done. */
+async function clearFutureSchedule(
+  tx: Prisma.TransactionClient,
+  assignmentId: string,
+  from: string,
+): Promise<void> {
+  await tx.scheduledWorkout.deleteMany({ where: futureScheduleWhere(assignmentId, from) });
+}
+
+/**
+ * As `clearFutureSchedule`, returning the removed workouts that still have a plan day: the ones
+ * an undo can add back (PRD §8.3).
+ */
+async function takeFutureSchedule(
+  tx: Prisma.TransactionClient,
+  assignmentId: string,
+  from: string,
+): Promise<ScheduledWorkoutInput[]> {
+  const rows = await tx.scheduledWorkout.findMany({
+    where: futureScheduleWhere(assignmentId, from),
+    select: { id: true, planDayId: true, localDate: true },
+    orderBy: [{ localDate: "asc" }, { id: "asc" }],
+  });
+  await tx.scheduledWorkout.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
+  return rows.flatMap((row) =>
+    row.planDayId === null
+      ? []
+      : [{ id: row.id, planDayId: row.planDayId, localDate: fromUtcDate(row.localDate) }],
+  );
+}
+
 export function prismaAssignmentStore(
   getDb: () => PrismaClient,
 ): Pick<
   Store,
   | "assignPlan"
+  | "listScheduled"
+  | "nextScheduled"
+  | "addScheduled"
+  | "moveScheduled"
+  | "removeScheduled"
   | "findActiveAssignment"
   | "latestCompletionsByDay"
   | "listSessionsBetween"
@@ -1395,7 +1577,7 @@ export function prismaAssignmentStore(
   | "listWorkingSetsBefore"
 > {
   return {
-    async assignPlan(coachId, clientId, planId, now, localDate) {
+    async assignPlan(coachId, clientId, planId, now, localDate, scheduleMode) {
       try {
         return await getDb().$transaction(async (tx) => {
           const source = await tx.plan.findFirst({
@@ -1406,12 +1588,29 @@ export function prismaAssignmentStore(
 
           const current = await tx.assignment.findFirst({
             where: { clientId, endedAt: null },
-            select: { id: true, planId: true, startedAt: true },
+            select: assignmentSelect,
           });
           if (current && current.planId === planId && !source.isTemplate) {
+            if (current.scheduleMode === scheduleMode) {
+              return {
+                kind: "assigned" as const,
+                assignment: { ...current, planTitle: source.title },
+                removed: [],
+              };
+            }
+            const removed =
+              scheduleMode === "rotation"
+                ? await takeFutureSchedule(tx, current.id, localDate)
+                : [];
+            const updated = await tx.assignment.update({
+              where: { id: current.id },
+              data: { scheduleMode },
+              select: assignmentSelect,
+            });
             return {
               kind: "assigned" as const,
-              assignment: { ...current, planTitle: source.title },
+              assignment: { ...updated, planTitle: source.title },
+              removed,
             };
           }
 
@@ -1427,16 +1626,18 @@ export function prismaAssignmentStore(
 
           // Ending the old assignment keeps its sessions and their links (PRD §5).
           if (current) {
+            await clearFutureSchedule(tx, current.id, localDate);
             await tx.assignment.update({ where: { id: current.id }, data: { endedAt: now } });
           }
           const created = await tx.assignment.create({
-            data: { planId: assignedPlanId, clientId, startedAt: now },
-            select: { id: true, planId: true, startedAt: true },
+            data: { planId: assignedPlanId, clientId, startedAt: now, scheduleMode },
+            select: assignmentSelect,
           });
           await recordWeeklyTarget(tx, clientId, source.weeklyTarget, localDate);
           return {
             kind: "assigned" as const,
             assignment: { ...created, planTitle: source.title },
+            removed: [],
           };
         });
       } catch (err) {
@@ -1451,9 +1652,7 @@ export function prismaAssignmentStore(
       const assignment = await getDb().assignment.findFirst({
         where: { clientId, endedAt: null },
         select: {
-          id: true,
-          planId: true,
-          startedAt: true,
+          ...assignmentSelect,
           plan: {
             select: {
               title: true,
@@ -1495,6 +1694,80 @@ export function prismaAssignmentStore(
           })),
         })),
       };
+    },
+
+    async listScheduled(clientId, from, to, assignmentId) {
+      const rows = await getDb().scheduledWorkout.findMany({
+        where: {
+          assignment: { clientId, ...(assignmentId !== null && { id: assignmentId }) },
+          localDate: { gte: toUtcDate(from), lte: toUtcDate(to) },
+        },
+        orderBy: [{ localDate: "asc" }, { id: "asc" }],
+        select: scheduledSelect,
+      });
+      return rows.map(toScheduledRecord);
+    },
+
+    async nextScheduled(clientId, assignmentId, after) {
+      const row = await getDb().scheduledWorkout.findFirst({
+        where: {
+          assignment: { id: assignmentId, clientId },
+          localDate: { gt: toUtcDate(after) },
+          planDayId: { not: null },
+          sessions: { none: doneSessionWhere },
+        },
+        orderBy: [{ localDate: "asc" }, { id: "asc" }],
+        select: scheduledSelect,
+      });
+      return row ? toScheduledRecord(row) : null;
+    },
+
+    async addScheduled(clientId, assignmentId, entries, replaceFrom) {
+      const db = getDb();
+      const dayIds = [...new Set(entries.map((e) => e.planDayId))];
+      // Only days of this client's own assignment's plan, with their titles copied in.
+      const days = await db.planDay.findMany({
+        where: {
+          id: { in: dayIds },
+          plan: { assignments: { some: { id: assignmentId, clientId } } },
+        },
+        select: { id: true, title: true },
+      });
+      if (days.length !== dayIds.length) return "badDay";
+      const titleOf = new Map(days.map((day) => [day.id, day.title]));
+      await db.$transaction(async (tx) => {
+        if (replaceFrom !== null) await clearFutureSchedule(tx, assignmentId, replaceFrom);
+        await tx.scheduledWorkout.createMany({
+          data: entries.map((entry) => ({
+            id: entry.id,
+            assignmentId,
+            planDayId: entry.planDayId,
+            dayTitle: titleOf.get(entry.planDayId)!,
+            localDate: toUtcDate(entry.localDate),
+          })),
+          // A repeated write (a retry, or undoing a removal) leaves stored ids as they are.
+          skipDuplicates: true,
+        });
+      });
+      return "added";
+    },
+
+    async moveScheduled(clientId, assignmentId, id, localDate) {
+      const db = getDb();
+      const where = { id, assignment: { id: assignmentId, clientId } };
+      const { count } = await db.scheduledWorkout.updateMany({
+        where: { ...where, sessions: { none: doneSessionWhere } },
+        data: { localDate: toUtcDate(localDate) },
+      });
+      if (count > 0) return "moved";
+      return (await db.scheduledWorkout.count({ where })) > 0 ? "done" : "notFound";
+    },
+
+    async removeScheduled(clientId, assignmentId, id) {
+      const { count } = await getDb().scheduledWorkout.deleteMany({
+        where: { id, assignment: { id: assignmentId, clientId } },
+      });
+      return count > 0;
     },
 
     async latestCompletionsByDay(assignmentId) {
@@ -1579,16 +1852,26 @@ export function prismaAssignmentStore(
         }),
         db.assignment.findMany({
           where: { clientId: { in: clientIds }, endedAt: null },
-          select: { clientId: true, plan: { select: { weeklyTarget: true } } },
+          select: {
+            clientId: true,
+            scheduleMode: true,
+            plan: { select: { weeklyTarget: true } },
+            scheduled: { where: { localDate: week }, select: scheduledSelect },
+          },
         }),
       ]);
       const openPainFlags = await countOpenPainFlags(db, clientIds);
       return clientIds.map((clientId) => {
         const lastDate = last.find((row) => row.clientId === clientId)?._max.localDate;
+        const assignment = assignments.find((row) => row.clientId === clientId);
         return {
           clientId,
-          weeklyTarget:
-            assignments.find((row) => row.clientId === clientId)?.plan.weeklyTarget ?? null,
+          weeklyTarget: assignment?.plan.weeklyTarget ?? null,
+          scheduleMode: assignment?.scheduleMode ?? "rotation",
+          scheduled:
+            assignment?.scheduleMode === "calendar"
+              ? assignment.scheduled.map(toScheduledRecord)
+              : [],
           sessions: sessions
             .filter((row) => row.clientId === clientId)
             .map((row) => ({
@@ -2105,10 +2388,22 @@ export function prismaWorkoutStore(
               select: { id: true },
             })
           : null;
+      // And only to a scheduled workout of that assignment (PRD §8.3). Undefined from older
+      // builds: the stored link stays.
+      const scheduled =
+        assignment && record.scheduledWorkoutId
+          ? await db.scheduledWorkout.findFirst({
+              where: { id: record.scheduledWorkoutId, assignmentId: assignment.id },
+              select: { id: true },
+            })
+          : null;
       const data = {
         localDate: toUtcDate(record.localDate),
         assignmentId: assignment?.id ?? null,
         planDayId: planDay?.id ?? null,
+        ...(record.scheduledWorkoutId !== undefined && {
+          scheduledWorkoutId: scheduled?.id ?? null,
+        }),
         planDayTitle: record.planDayTitle,
         startedAt: new Date(record.startedAt),
         completedAt: record.completedAt === null ? null : new Date(record.completedAt),

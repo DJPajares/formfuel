@@ -323,6 +323,33 @@ function WorkoutsDetail({
           ))}
         </ul>
       )}
+
+      {digest.missed.length > 0 && (
+        <section aria-labelledby="digest-missed" className="flex flex-col gap-3">
+          <h2
+            id="digest-missed"
+            className="text-muted-foreground text-sm font-semibold tracking-wider uppercase"
+          >
+            {t("missedHeading")}
+          </h2>
+          <ul className="flex flex-col gap-3">
+            {digest.missed.map((entry) => (
+              <li
+                key={entry.id}
+                className="bg-surface flex flex-wrap items-center gap-2 rounded-2xl border p-4 md:p-5"
+              >
+                <span className="text-primary text-sm font-semibold tracking-wide uppercase tabular-nums">
+                  {day(entry.localDate)}
+                </span>
+                <span className="bg-warning/15 text-warning rounded-full px-2.5 py-0.5 text-sm font-medium">
+                  {t("missedBadge")}
+                </span>
+                <h3 className="w-full text-base font-semibold tracking-tight">{entry.title}</h3>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

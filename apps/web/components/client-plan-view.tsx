@@ -1,13 +1,14 @@
 "use client";
 
-import { formatRepRange } from "@formfuel/shared";
-import { Clock, ListChecks, Play, Sparkles } from "lucide-react";
+import { formatRepRange, toLocalDateString } from "@formfuel/shared";
+import { CalendarDays, Clock, ListChecks, Play, Sparkles } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
+import { ClientWeekSchedule } from "@/components/client-week-schedule";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { restClock } from "@/components/live/rest-bar";
 import { useMe } from "@/components/me-provider";
@@ -43,6 +44,7 @@ export function ClientPlanView() {
   const t = useTranslations("PlanPage");
   const tDay = useTranslations("PlanDay");
   const tLive = useTranslations("Live");
+  const tSchedule = useTranslations("Schedule");
   const format = useFormatter();
   const reducedMotion = useReducedMotion();
 
@@ -58,7 +60,10 @@ export function ClientPlanView() {
     return states;
   }
 
-  const { days, dayCount, nextUp, week, planTitle } = load.assignment;
+  const overview = load.assignment;
+  const { days, dayCount, nextUp, nextUpScheduledId, week, planTitle } = overview;
+  // Calendar mode (PRD §8.3): the spotlight is today's scheduled workout, and none on a rest day.
+  const calendar = overview.calendar !== null;
   const resume = open?.planDayId ? { ...open, planDayId: open.planDayId } : null;
   const targetMet = week.target !== null && week.completed >= week.target;
 
@@ -70,8 +75,8 @@ export function ClientPlanView() {
       : 0;
   const ringOffset = MINI_RING_CIRC * (1 - ringPct);
 
-  const spotlight = nextUp ?? days[0]!;
-  const otherDays = days.filter((d) => d.dayId !== spotlight.dayId);
+  const spotlight = nextUp ?? (calendar ? null : days[0]!);
+  const otherDays = days.filter((d) => d.dayId !== spotlight?.dayId);
 
   return (
     <m.div
@@ -151,88 +156,105 @@ export function ClientPlanView() {
               : format.number(week.completed)}
           </span>
           <span className="sr-only">
-            {week.target !== null
-              ? tDay("week", { completed: week.completed, target: week.target })
-              : tDay("weekNoTarget", { completed: week.completed })}
+            {calendar
+              ? week.target !== null
+                ? tSchedule("weekDone", { completed: week.completed, target: week.target })
+                : tSchedule("weekNothing")
+              : week.target !== null
+                ? tDay("week", { completed: week.completed, target: week.target })
+                : tDay("weekNoTarget", { completed: week.completed })}
           </span>
         </div>
       </section>
+
+      {calendar && <ClientWeekSchedule overview={overview} today={toLocalDateString()} />}
 
       {/* Spotlight: Up Next Day */}
-      <section
-        aria-labelledby="plan-spotlight-title"
-        className="bg-surface digest-hero-steady border-primary/40 relative flex flex-col gap-4 rounded-2xl border p-5 md:p-6"
-      >
-        {reducedMotion === false && (
-          <m.span
-            aria-hidden="true"
-            className="border-primary/65 pointer-events-none absolute -inset-px rounded-2xl border"
-            style={{
-              boxShadow: "0 0 22px -4px color-mix(in oklch, var(--primary) 38%, transparent)",
-            }}
-            animate={{ opacity: [0.2, 0.9, 0.2] }}
-            transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-          />
-        )}
+      {spotlight && (
+        <section
+          aria-labelledby="plan-spotlight-title"
+          className="bg-surface digest-hero-steady border-primary/40 relative flex flex-col gap-4 rounded-2xl border p-5 md:p-6"
+        >
+          {reducedMotion === false && (
+            <m.span
+              aria-hidden="true"
+              className="border-primary/65 pointer-events-none absolute -inset-px rounded-2xl border"
+              style={{
+                boxShadow: "0 0 22px -4px color-mix(in oklch, var(--primary) 38%, transparent)",
+              }}
+              animate={{ opacity: [0.2, 0.9, 0.2] }}
+              transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+            />
+          )}
 
-        <div className="relative flex flex-wrap items-center justify-between gap-2">
-          <span className="bg-primary/15 text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold">
-            <Sparkles className="size-4" aria-hidden="true" />
-            {tDay("nextUpDay", { position: spotlight.position + 1, count: dayCount })}
-          </span>
-          <span className="text-muted-foreground inline-flex items-center gap-1.5 text-sm font-medium tabular-nums">
-            <Clock className="size-4" aria-hidden="true" />
-            {tDay("minutes", { minutes: spotlight.estimatedMinutes })}
-          </span>
-        </div>
-
-        <div className="relative flex items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <h2 id="plan-spotlight-title" className="text-2xl font-bold tracking-tight md:text-3xl">
-              {spotlight.title}
-            </h2>
-            <MuscleTags tags={spotlight.muscleTags} />
-            {spotlight.description && (
-              <p className="text-muted-foreground max-w-prose text-base leading-relaxed md:text-sm">
-                {spotlight.description}
-              </p>
-            )}
+          <div className="relative flex flex-wrap items-center justify-between gap-2">
+            <span className="bg-primary/15 text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold">
+              {calendar ? (
+                <CalendarDays className="size-4" aria-hidden="true" />
+              ) : (
+                <Sparkles className="size-4" aria-hidden="true" />
+              )}
+              {calendar
+                ? tSchedule("scheduledToday")
+                : tDay("nextUpDay", { position: spotlight.position + 1, count: dayCount })}
+            </span>
+            <span className="text-muted-foreground inline-flex items-center gap-1.5 text-sm font-medium tabular-nums">
+              <Clock className="size-4" aria-hidden="true" />
+              {tDay("minutes", { minutes: spotlight.estimatedMinutes })}
+            </span>
           </div>
-          <MuscleDiagram tags={spotlight.muscleTags} className="w-24 shrink-0 md:w-32" />
-        </div>
 
-        <div className="relative flex flex-wrap items-center gap-2.5 pt-1">
-          <Link
-            href={startHref(spotlight.dayId)}
-            aria-label={t("startWorkoutLabel", { title: spotlight.title })}
-            className={buttonVariants({
-              size: "lg",
-              className:
-                "focus-visible:ring-offset-surface h-12 flex-1 gap-2 rounded-full text-base font-semibold focus-visible:ring-offset-2 motion-safe:active:scale-[0.99] sm:flex-none sm:px-6",
-            })}
-          >
-            <Play className="size-4" aria-hidden="true" />
-            {t("startWorkout")}
-          </Link>
-          <Button
-            type="button"
-            variant="outline"
-            className="bg-surface-raised h-12 gap-1.5 rounded-full px-4 text-sm font-semibold"
-            aria-label={t("previewDay", { title: spotlight.title })}
-            onClick={() =>
-              setPreviewTarget({
-                dayId: spotlight.dayId,
-                position: spotlight.position + 1,
-                title: spotlight.title,
-                estimatedMinutes: spotlight.estimatedMinutes,
-              })
-            }
-          >
-            <ListChecks className="size-4" aria-hidden="true" />
-            {t("preview")}
-          </Button>
-        </div>
-      </section>
+          <div className="relative flex items-start justify-between gap-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <h2
+                id="plan-spotlight-title"
+                className="text-2xl font-bold tracking-tight md:text-3xl"
+              >
+                {spotlight.title}
+              </h2>
+              <MuscleTags tags={spotlight.muscleTags} />
+              {spotlight.description && (
+                <p className="text-muted-foreground max-w-prose text-base leading-relaxed md:text-sm">
+                  {spotlight.description}
+                </p>
+              )}
+            </div>
+            <MuscleDiagram tags={spotlight.muscleTags} className="w-24 shrink-0 md:w-32" />
+          </div>
+
+          <div className="relative flex flex-wrap items-center gap-2.5 pt-1">
+            <Link
+              href={startHref(spotlight.dayId, nextUpScheduledId)}
+              aria-label={t("startWorkoutLabel", { title: spotlight.title })}
+              className={buttonVariants({
+                size: "lg",
+                className:
+                  "focus-visible:ring-offset-surface h-12 flex-1 gap-2 rounded-full text-base font-semibold focus-visible:ring-offset-2 motion-safe:active:scale-[0.99] sm:flex-none sm:px-6",
+              })}
+            >
+              <Play className="size-4" aria-hidden="true" />
+              {t("startWorkout")}
+            </Link>
+            <Button
+              type="button"
+              variant="outline"
+              className="bg-surface-raised h-12 gap-1.5 rounded-full px-4 text-sm font-semibold"
+              aria-label={t("previewDay", { title: spotlight.title })}
+              onClick={() =>
+                setPreviewTarget({
+                  dayId: spotlight.dayId,
+                  position: spotlight.position + 1,
+                  title: spotlight.title,
+                  estimatedMinutes: spotlight.estimatedMinutes,
+                })
+              }
+            >
+              <ListChecks className="size-4" aria-hidden="true" />
+              {t("preview")}
+            </Button>
+          </div>
+        </section>
+      )}
 
       {/* Other Days in Rotation */}
       {otherDays.length > 0 && (
