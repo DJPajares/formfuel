@@ -372,13 +372,13 @@ export function ExerciseLibrary() {
                             type="button"
                             variant="ghost"
                             onClick={() => openPreview(ex)}
-                            className="h-auto p-0 text-left text-base font-semibold tracking-tight whitespace-normal hover:bg-transparent focus-visible:ring-0 active:not-aria-[haspopup]:translate-none after:absolute after:inset-0 after:rounded-2xl"
+                            className="h-auto p-0 text-left text-base font-semibold tracking-tight whitespace-normal [overflow-wrap:anywhere] hover:bg-transparent focus-visible:ring-0 active:not-aria-[haspopup]:translate-none after:absolute after:inset-0 after:rounded-2xl"
                           >
                             {ex.name}
                           </Button>
                         </h2>
                         {ex.isCustom && (
-                          <span className="bg-primary/15 text-foreground shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold">
+                          <span className="bg-primary/15 text-foreground shrink-0 rounded-full px-2 py-0.5 text-sm font-semibold">
                             {t("yours")}
                           </span>
                         )}
