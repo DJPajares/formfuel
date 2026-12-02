@@ -57,6 +57,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 interface Workout {
   dayId: string;
   title: string;
+  /** On the calendar: its next date in view, which tells apart two copies of one workout. */
+  next?: string;
 }
 
 interface LibraryPlan {
@@ -75,6 +77,9 @@ interface Calendar {
 }
 
 type Load<T> = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; value: T };
+
+/** How putting workouts on the calendar went. */
+type AddOutcome = "added" | "full" | "failed";
 
 async function fetchCalendar(clientId: string): Promise<Load<Calendar>> {
   try {
@@ -232,6 +237,7 @@ export function ClientSchedule({
     ]);
     setEntriesResult({ key: `${clientId}:${windowStart}`, load: entries });
     setCalendar(nextCalendar);
+    return nextCalendar;
   }, [clientId, windowStart, windowEnd]);
 
   const shortDate = (date: string) =>
@@ -250,23 +256,28 @@ export function ClientSchedule({
 
   const calendarTitle = self ? t("calendarTitleSelf") : t("calendarTitle", { name });
 
-  /** Puts workouts on the calendar; false when it failed. */
+  /** Puts workouts on the calendar. `full`: it holds as many workouts as it can. */
   async function addToCalendar(body: {
     entries: { id: string; localDate: string; dayId?: string; title?: string }[];
     replace?: { from: string; to: string };
     planId?: string;
-  }): Promise<boolean> {
+  }): Promise<AddOutcome> {
     try {
       const res = await api.clients[":clientId"].calendar.$post({
         param: { clientId },
         json: { ...body, calendarTitle, localDate: toLocalDateString() },
       });
-      if (!res.ok) return false;
+      if (!res.ok) {
+        const failure = (await res.json().catch(() => null)) as {
+          error?: { code?: string };
+        } | null;
+        return failure?.error?.code === "calendar_full" ? "full" : "failed";
+      }
     } catch {
-      return false;
+      return "failed";
     }
     await changed();
-    return true;
+    return "added";
   }
 
   async function remove(entry: ScheduledEntry) {
@@ -283,7 +294,15 @@ export function ClientSchedule({
       return;
     }
     setEditing(null);
-    await changed();
+    const next = await changed();
+    // Removing a workout's last date removes the workout from the calendar: nothing to undo then.
+    const dayId = entry.dayId;
+    const kept =
+      dayId !== null && next.kind === "ready" && next.value.workouts.some((w) => w.dayId === dayId);
+    if (!kept) {
+      toast(t("removed", { title: entry.title, date: shortDate(entry.localDate) }));
+      return;
+    }
     toast(t("removed", { title: entry.title, date: shortDate(entry.localDate) }), {
       action: {
         label: t("undo"),
@@ -503,17 +522,23 @@ export function ClientSchedule({
       />
       <AddSessionSheet
         date={addingOn}
-        workouts={current?.workouts ?? []}
+        workouts={(current?.workouts ?? []).map((w) => ({
+          ...w,
+          next: entries
+            .filter((e) => e.dayId === w.dayId && e.localDate >= today)
+            .map((e) => e.localDate)
+            .toSorted()[0],
+        }))}
         library={library}
         onRetryLibrary={() => setLibrary({ kind: "loading" })}
         onClose={() => setAddingOn(null)}
         onAdd={async (entry) => {
-          const ok = await addToCalendar({ entries: [entry] });
-          if (ok) {
+          const outcome = await addToCalendar({ entries: [entry] });
+          if (outcome === "added") {
             setAddingOn(null);
             toast(t("sessionAdded", { date: shortDate(entry.localDate) }));
           }
-          return ok;
+          return outcome;
         }}
         shortDate={shortDate}
       />
@@ -525,14 +550,14 @@ export function ClientSchedule({
         onRetryLibrary={() => setLibrary({ kind: "loading" })}
         onClose={closePlanSheet}
         onAdd={async (body, start) => {
-          const ok = await addToCalendar(body);
-          if (ok) {
+          const outcome = await addToCalendar(body);
+          if (outcome === "added") {
             closePlanSheet();
             setWindowStart(weekOf(start).start);
             setEntriesResult(null);
             toast(t("filled", { count: body.entries.length }));
           }
-          return ok;
+          return outcome;
         }}
       />
     </section>
@@ -733,7 +758,7 @@ function AddSessionSheet({
   library: Load<LibraryPlan[]>;
   onRetryLibrary: () => void;
   onClose: () => void;
-  onAdd: (entry: NewEntry) => Promise<boolean>;
+  onAdd: (entry: NewEntry) => Promise<AddOutcome>;
   shortDate: (date: string) => string;
 }) {
   return (
@@ -767,11 +792,11 @@ function AddSessionBody({
   workouts: Workout[];
   library: Load<LibraryPlan[]>;
   onRetryLibrary: () => void;
-  onAdd: (entry: NewEntry) => Promise<boolean>;
+  onAdd: (entry: NewEntry) => Promise<AddOutcome>;
   shortDate: (date: string) => string;
 }) {
   const t = useTranslations("Schedule");
-  const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "saving" | "failed" | "full">("idle");
   const [title, setTitle] = useState("");
   const [openPlan, setOpenPlan] = useState<string | null>(null);
   // One id until it's added, so a retry after a lost response never adds it twice.
@@ -780,8 +805,8 @@ function AddSessionBody({
 
   function add(entry: Omit<NewEntry, "id" | "localDate">) {
     setState("saving");
-    void onAdd({ id: entryId, localDate: date, ...entry }).then((ok) =>
-      setState(ok ? "idle" : "failed"),
+    void onAdd({ id: entryId, localDate: date, ...entry }).then((outcome) =>
+      setState(outcome === "added" ? "idle" : outcome),
     );
   }
 
@@ -810,6 +835,11 @@ function AddSessionBody({
       >
         <Dumbbell className="text-muted-foreground size-4" aria-hidden="true" />
         <span className="truncate">{workout.title}</span>
+        {workout.next && (
+          <span className="text-muted-foreground ml-auto shrink-0 text-sm font-normal">
+            {t("nextOn", { date: shortDate(workout.next) })}
+          </span>
+        )}
       </Button>
     </li>
   );
@@ -907,6 +937,7 @@ function AddSessionBody({
           )}
         </div>
         {state === "failed" && <ErrorNotice>{t("addFailed")}</ErrorNotice>}
+        {state === "full" && <ErrorNotice>{t("calendarFull")}</ErrorNotice>}
       </ScrollShadow>
     </>
   );
@@ -935,7 +966,7 @@ function AddPlanSheet({
       planId: string;
     },
     start: string,
-  ) => Promise<boolean>;
+  ) => Promise<AddOutcome>;
 }) {
   return (
     <Sheet open={open !== null} onOpenChange={(next) => !next && onClose()}>
@@ -972,7 +1003,7 @@ function AddPlanBody({
   onAdd: (
     body: { entries: NewEntry[]; replace: { from: string; to: string }; planId: string },
     start: string,
-  ) => Promise<boolean>;
+  ) => Promise<AddOutcome>;
 }) {
   const t = useTranslations("Schedule");
   const [planId, setPlanId] = useState<string | null>(initialPlanId);
@@ -984,7 +1015,7 @@ function AddPlanBody({
   const [start, setStart] = useState(today);
   const [weekdays, setWeekdays] = useState<IsoWeekday[]>([]);
   const [weeks, setWeeks] = useState(QUICK_FILL_DEFAULT_WEEKS);
-  const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "saving" | "failed" | "full">("idle");
   const plan = library.kind === "ready" ? library.value.find((p) => p.id === planId) : undefined;
 
   useEffect(() => {
@@ -1058,7 +1089,7 @@ function AddPlanBody({
   async function submit() {
     if (planId === null || fill.length === 0 || tooMany) return;
     setState("saving");
-    const ok = await onAdd(
+    const outcome = await onAdd(
       {
         entries: fill.map(({ localDate, day }) => ({
           id: uuidv7(),
@@ -1070,7 +1101,7 @@ function AddPlanBody({
       },
       start,
     );
-    setState(ok ? "idle" : "failed");
+    setState(outcome === "added" ? "idle" : outcome);
   }
 
   return (
@@ -1153,10 +1184,13 @@ function AddPlanBody({
           <FillPreview validStart={validStart} fill={fill} tooMany={tooMany} />
           <p className="text-muted-foreground text-sm">{t("fillReplaces")}</p>
           {state === "failed" && <ErrorNotice>{t("fillFailed")}</ErrorNotice>}
+          {state === "full" && <ErrorNotice>{t("calendarFull")}</ErrorNotice>}
         </form>
       </ScrollShadow>
       <SheetFooter className="flex-col-reverse gap-2 border-t px-5 pt-4 md:flex-row md:justify-between">
-        {(initialPlanId === null || days?.kind === "failed") && (
+        {(initialPlanId === null ||
+          days?.kind === "failed" ||
+          (days?.kind === "ready" && days.value.length === 0)) && (
           <Button
             type="button"
             variant="ghost"

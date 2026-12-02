@@ -35,6 +35,8 @@ type Filter = (typeof FILTERS)[number];
 interface Client {
   id: string;
   displayName: string;
+  /** Trains on one of this coach's plans now, even one no library plan is the source of. */
+  hasPlan: boolean;
 }
 
 type Load =
@@ -131,7 +133,7 @@ export function PlansLibrary() {
     idle: regular.filter((p) => p.assignees.length === 0).length,
     templates: templates.length,
   };
-  const clientsWithoutPlan = clients.filter((c) => !planOfPerson.has(c.id));
+  const clientsWithoutPlan = clients.filter((c) => !c.hasPlan && !planOfPerson.has(c.id));
   const clientsTraining = clients.length - clientsWithoutPlan.length;
 
   const needle = query.trim().toLocaleLowerCase();

@@ -188,11 +188,7 @@
     "viewNutrition": "Open nutrition log",
     "dashboardSummaryLabel": "Today overview",
     "paceBehind": "Behind: {left, plural, one {# session} other {# sessions}} left and {days, plural, one {# day} other {# days}} to do them.",
-    "paceTight": "Train every day left to hit your target: {days, plural, one {# day} other {# days}} to go.",
-    "blockWeek": "Week {week} of {count}",
-    "blockSessions": "{done} of {count} sessions",
-    "blockNext": "Next: {title}",
-    "blockWeeksDone": "All {count} weeks done"
+    "paceTight": "Train every day left to hit your target: {days, plural, one {# day} other {# days}} to go."
   },
   "PlanPage": {
     "title": "Plan",
@@ -1213,6 +1209,8 @@
     "fillPreview": "{count, plural, one {# workout} other {# workouts}}, {from} to {to}.",
     "fillReplaces": "Workouts already on these weeks that aren't done are replaced.",
     "fillFailed": "We couldn't fill the calendar. Check your connection and try again.",
+    "nextOn": "Next {date}",
+    "calendarFull": "The calendar holds as many workouts as it can. Remove some, then try again.",
     "filling": "Filling…",
     "fill": "{count, plural, one {Add # workout} other {Add # workouts}}",
     "filled": "{count, plural, one {# workout scheduled.} other {# workouts scheduled.}}",

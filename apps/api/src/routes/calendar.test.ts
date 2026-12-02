@@ -351,4 +351,103 @@ describe("POST /clients/{clientId}/calendar", () => {
     ).json()) as { blocks: { status: string; lengthWeeks: number | null }[] };
     expect(program.blocks.map((b) => [b.status, b.lengthWeeks])).toEqual([["current", null]]);
   });
+
+  it("removes a workout's copy with its last date, and keeps one still scheduled", async () => {
+    const res = await s.add([
+      { id: newId(), localDate: "2026-12-03", title: "Mobility" },
+      { id: newId(), localDate: "2026-12-04", title: "Conditioning" },
+    ]);
+    const { planId } = (await res.json()) as { planId: string };
+    const [mobility, conditioning] = (await s.schedule()).entries;
+    await s.add([{ id: newId(), localDate: "2026-12-10", dayId: conditioning!.dayId }]);
+
+    expect(
+      (await s.call("DELETE", `/clients/${CLIENT_1}/schedule/${mobility!.id}`, COACH_A)).status,
+    ).toBe(204);
+    expect(
+      (await s.call("DELETE", `/clients/${CLIENT_1}/schedule/${conditioning!.id}`, COACH_A)).status,
+    ).toBe(204);
+    const detail = (await (await s.call("GET", `/plans/${planId}`, COACH_A)).json()) as {
+      days: { id: string; title: string; position: number }[];
+    };
+    // Mobility had no other date, so it's gone; Conditioning is still on the 10th.
+    expect(detail.days.map((d) => [d.title, d.position])).toEqual([["Conditioning", 0]]);
+    expect((await s.schedule()).entries.map((e) => e.localDate)).toEqual(["2026-12-10"]);
+  });
+
+  it("names a rotation copy after the calendar and clears any weekly target", async () => {
+    const plan = await s.createPlan("PPL");
+    await s.call("PUT", `/plans/${plan.id}`, COACH_A, {
+      title: "PPL",
+      description: null,
+      weeklyTarget: 3,
+      days: [{ title: "Push", description: null, exercises: [] }],
+    });
+    // An earlier calendar assignment with the plan's weekly target copied in.
+    const assigned = await s.call("PUT", `/clients/${CLIENT_3}/assignment`, COACH_A, {
+      planId: plan.id,
+      scheduleMode: "calendar",
+      localDate: TODAY,
+    });
+    expect(assigned.status).toBe(200);
+    const res = await s.add(
+      [{ id: newId(), localDate: TODAY, title: "Mobility" }],
+      {},
+      COACH_A,
+      CLIENT_3,
+    );
+    expect(res.status).toBe(201);
+    const { planId } = (await res.json()) as { planId: string };
+    const detail = (await (await s.call("GET", `/plans/${planId}`, COACH_A)).json()) as {
+      weeklyTarget: number | null;
+    };
+    expect(detail.weeklyTarget).toBeNull();
+
+    const rotation = await s.createPlan("Split");
+    await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
+      planId: rotation.id,
+      localDate: TODAY,
+    });
+    const moved = await s.add([{ id: newId(), localDate: TODAY, title: "Mobility" }]);
+    const copy = (await (
+      await s.call("GET", `/plans/${((await moved.json()) as { planId: string }).planId}`, COACH_A)
+    ).json()) as { title: string };
+    expect(copy.title).toBe("Training");
+  });
+
+  it("keeps a library plan to 14 days while a calendar holds more", async () => {
+    const days = Array.from({ length: 15 }, (_, i) => ({
+      title: `Day ${i + 1}`,
+      description: null,
+      exercises: [],
+    }));
+    const plan = await s.createPlan("Long");
+    const library = await s.call("PUT", `/plans/${plan.id}`, COACH_A, {
+      title: "Long",
+      description: null,
+      weeklyTarget: null,
+      days,
+    });
+    expect(library.status).toBe(422);
+
+    const res = await s.add([{ id: newId(), localDate: TODAY, title: "Mobility" }]);
+    const { planId } = (await res.json()) as { planId: string };
+    const calendar = await s.call("PUT", `/plans/${planId}`, COACH_A, {
+      title: "Training",
+      description: null,
+      weeklyTarget: null,
+      days,
+    });
+    expect(calendar.status).toBe(200);
+  });
+
+  it("tells the coach which clients train on one of their plans", async () => {
+    await s.add([{ id: newId(), localDate: TODAY, title: "Mobility" }]);
+    const res = await s.call("GET", "/clients", COACH_A);
+    const { clients } = (await res.json()) as { clients: { id: string; hasPlan: boolean }[] };
+    expect(Object.fromEntries(clients.map((c) => [c.id, c.hasPlan]))).toEqual({
+      [CLIENT_1]: true,
+      [CLIENT_3]: false,
+    });
+  });
 });

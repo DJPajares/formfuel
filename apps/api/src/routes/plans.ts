@@ -164,8 +164,8 @@ export const PlanSaveSchema = z
     frequency: z.enum(PLAN_FREQUENCIES).optional(),
     weeklyTargetMax: DayCountSchema.nullable().optional(),
     suggestedWeekdays: z.array(IsoWeekdaySchema).max(7).optional(),
-    // A library plan has up to 14 days in the builder; a client's calendar holds every workout
-    // scheduled ahead (PRD §8.3), so the cap is higher.
+    // A client's calendar holds every workout scheduled ahead (PRD §8.3); the save handler keeps
+    // a library plan to 14 days.
     days: z.array(PlanDayInputSchema).max(100),
     /** The coach's today: a new weekly target counts from this week on (PRD §18). */
     localDate: z.iso.date().optional(),

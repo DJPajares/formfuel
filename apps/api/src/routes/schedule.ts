@@ -150,7 +150,7 @@ export const AddToCalendarSchema = z
     planId: z.uuid().optional(),
     /** The title of the client's calendar, when one is made (the web app's words). */
     calendarTitle: z.string().trim().min(1).max(120),
-    /** The coach's today: days with nothing scheduled from it on are tidied away. */
+    /** The coach's today: no workout goes on a date before it. */
     localDate: z.iso.date(),
   })
   .strict()

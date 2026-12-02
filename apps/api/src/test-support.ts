@@ -34,6 +34,7 @@ import {
   definedFields,
   endedOnFor,
   MAX_CALENDAR_DAYS,
+  MAX_LIBRARY_PLAN_DAYS,
   type ExerciseListRecord,
   type ExerciseRecord,
   type NutritionTargetRecord,
@@ -579,6 +580,9 @@ export function memoryStore(
     async savePlan(coachId, planId, input, localDate) {
       const entry = plans.get(planId);
       if (!entry || entry.ownerId !== coachId) return { kind: "notFound" };
+      if ((entry.forClientId ?? null) === null && input.days.length > MAX_LIBRARY_PLAN_DAYS) {
+        return { kind: "tooManyDays" };
+      }
 
       for (const day of input.days) {
         for (const ex of day.exercises) {
@@ -779,6 +783,17 @@ export function memoryStore(
       if (readScheduled(row).doneDate !== null) return "done";
       for (const x of sessions) if (x.scheduledWorkoutId === id) x.scheduledWorkoutId = null;
       scheduled.splice(scheduled.indexOf(row), 1);
+      // As the Prisma store: the calendar's copy goes with its last date, unless being trained.
+      const assignment = assignments.find((a) => a.id === assignmentId);
+      const plan = assignment && plans.get(assignment.planId);
+      if (
+        plan?.forClientId === clientId &&
+        !scheduled.some((r) => r.planDayId === row.planDayId) &&
+        !sessions.some((x) => x.planDayId === row.planDayId && !x.completedAt && !x.deletedAt)
+      ) {
+        const left = plan.detail.days.filter((d) => d.id !== row.planDayId);
+        plan.detail.days = left.map((d, index) => ({ ...d, position: index }));
+      }
       return "removed";
     },
     async addToCalendar(coachId, clientId, input, now, localDate) {
@@ -817,10 +832,12 @@ export function memoryStore(
       let calendar: MemoryAssignment;
       if (keep) {
         calendar = current;
+        const { detail } = plans.get(calendar.planId)!;
+        // A rotation copy takes the calendar's title, as in the Prisma store.
+        if (calendar.scheduleMode !== "calendar") detail.title = input.calendarTitle;
         calendar.scheduleMode = "calendar";
         calendar.lengthWeeks = null;
         calendar.lengthSessions = null;
-        const { detail } = plans.get(calendar.planId)!;
         detail.weeklyTarget = null;
         detail.weeklyTargetMax = null;
         recordTarget(clientId, null, localDate);
@@ -1324,6 +1341,9 @@ export function memoryStore(
               ?.clientName ||
             "",
           unitPreference,
+          hasPlan: assignments.some(
+            (a) => a.clientId === id && isCurrent(a) && plans.get(a.planId)?.ownerId === coachId,
+          ),
         }));
     },
     async getNutritionTargets(clientId, localDate) {

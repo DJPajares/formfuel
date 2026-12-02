@@ -493,6 +493,9 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       if (result.kind === "invalidExercise") {
         return c.json(errorBody("validation_error", "One or more exercises are not valid."), 422);
       }
+      if (result.kind === "tooManyDays") {
+        return c.json(errorBody("validation_error", "A plan has up to 14 days."), 422);
+      }
       return c.json(result.plan, 200);
     })
     .openapi(deletePlanRoute, async (c) => {
