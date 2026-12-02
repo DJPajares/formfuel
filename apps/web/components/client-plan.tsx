@@ -266,7 +266,7 @@ export function OverviewStates({
         icon={namespace === "Today" ? Dumbbell : ListChecks}
         title={tPage("emptyTitle")}
         description={tPage(solo ? "emptyBodySolo" : "emptyBody")}
-        action={<SoloSetupLink />}
+        action={<SoloSetupLink to="plan" />}
       />
     );
   }

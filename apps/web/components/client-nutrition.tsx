@@ -246,7 +246,7 @@ export function ClientNutrition() {
           icon={Apple}
           title={t("noTargetsTitle")}
           description={t(solo ? "noTargetsBodySolo" : "noTargetsBody")}
-          action={<SoloSetupLink />}
+          action={<SoloSetupLink to="nutrition" />}
         />
       ) : !activeTarget ? (
         <EmptyState
@@ -256,7 +256,7 @@ export function ClientNutrition() {
           action={
             (solo || otherTarget) && (
               <div className="flex w-full flex-col items-center gap-3 md:w-auto md:flex-row">
-                <SoloSetupLink />
+                <SoloSetupLink to="nutrition" />
                 {otherTarget && (
                   <Button
                     type="button"

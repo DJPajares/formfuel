@@ -304,7 +304,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const fromClient = useSearchParams().get("client");
   const back =
     fromClient && UUID.test(fromClient)
-      ? { href: `/coach/clients?client=${fromClient}`, label: t("backToClient") }
+      ? { href: `/coach/clients/${fromClient}/plan`, label: t("backToClient") }
       : { href: "/coach/plans", label: t("backToPlans") };
 
   const [loadState, setLoadState] = useState<"loading" | "ready" | "notFound" | "failed">(
