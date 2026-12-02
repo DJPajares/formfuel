@@ -56,7 +56,8 @@ First users are in **Singapore and the Philippines** (affects hosting region and
 1. **Build:** a coach builds a plan of training days from the exercise library, with sets, rep
    ranges, rest, supersets, set types and form cues, and saves it as a reusable template.
 2. **Invite and assign:** the coach invites a client by link; the client signs up, accepts, and the
-   coach assigns a plan with a weekly session target.
+   coach adds a plan to the client's program as a block, with its days per week and length, and
+   lines up the next blocks (§8.5).
 3. **Train:** the client opens the app, sees "Next up" with the day's focus, muscles and duration,
    starts the workout and completes sets with one tap each, with rest timers starting by themselves,
    even offline. They finish with a summary of PRs and volume.
@@ -234,13 +235,14 @@ No feature is phone-only or desktop-only.
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | User             | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach                                                  | One account; capabilities, not separate accounts                  |
 | CoachClient      | coachId, clientId, status (invited, active, ended)                                                                              | A client has at most one active coach                             |
+| ClientProfile    | clientId, trainingDaysPerWeek? (1 to 7)                                                                                         | Days a week the client can train; used for the block fit check    |
 | Invite           | token, coachId, expiresAt, acceptedByUserId                                                                                     | Single use, expires in 14 days                                    |
 | Exercise         | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?                       | `ownerCoachId` null = global library                              |
-| Plan             | ownerId, title, description, isTemplate, weeklyTarget                                                                           | A template is copied, not shared, on assignment                   |
-| PlanDay          | planId, position, title, description, muscleTagsOverride?                                                                       | Muscle tags derive from exercises unless overridden               |
+| Plan             | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]      | Every assignment copies the plan (§8.5)                           |
+| PlanDay          | planId, position, title, description, muscleTagsOverride?, isOneOff                                                             | A one-off day is never in rotation or quick fill (§8.5)           |
 | PlanExercise     | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[]                                                            | Same `supersetGroup` within a day = superset                      |
 | PlanSet          | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir?                              |                                                                   |
-| Assignment       | planId, clientId, scheduleMode (rotation, calendar), startedAt, endedAt?                                                        | One active assignment per client                                  |
+| Assignment       | planId, clientId, scheduleMode (rotation, calendar), position, startsOn, lengthWeeks?, lengthSessions?, startedAt?, endedAt?    | A block (§8.5): one current per client, others queued or ended    |
 | ScheduledWorkout | id (client-generated), assignmentId, planDayId, localDate                                                                       | Calendar mode only (§8.3); a date can hold more than one          |
 | WorkoutSession   | id (client-generated), clientId, assignmentId?, planDayId?, scheduledWorkoutId?, localDate, startedAt, completedAt?, readiness? | `scheduledWorkoutId` is set when started from a scheduled workout |
 | LoggedSet        | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt              | Records what was done, with prescribed targets copied in          |
@@ -253,8 +255,8 @@ No feature is phone-only or desktop-only.
 
 - Editing or deleting a plan never changes logged history: a LoggedSet keeps its own exercise,
   set type, reps, load and a copy of the prescribed targets.
-- Assigning a template creates a copy owned by the coach for that client; editing the copy does not
-  change the template, and vice versa.
+- Assigning any plan (template or not) creates a copy owned by the coach for that client; editing the
+  copy does not change the source or any other client's copy, and vice versa.
 - Warm-up sets never count toward PRs or volume (§11).
 - Loads are stored in kilograms; display converts to the user's unit.
 - Client-generated ids (UUIDv7) make every offline write idempotent: replaying a sync never
@@ -267,7 +269,11 @@ No feature is phone-only or desktop-only.
 
 ## 6.1 Behavior
 
-- A plan has a title, description, weekly target (1 to 7 sessions) and an ordered list of days.
+- A plan has a title, description, block settings and an ordered list of days.
+- **Block settings:** days per week and frequency. **Strict** means exactly that many sessions a
+  week (1 to 7). **Flexible** means a range (for example 3 to 5). The plan also keeps suggested
+  training weekdays for calendar mode, pre-filled from the days per week (2: Tue, Fri; 3: Tue, Thu,
+  Sat; 4: Mon, Tue, Thu, Fri; 5: Mon, Tue, Wed, Fri, Sat; 6: Mon to Sat; 7: every day) and editable.
 - A day has a title (for example "Shoulder Day"), optional description, and ordered exercises.
 - An exercise entry has ordered sets, rest in seconds (default 90), optional superset group, and
   form cues (pre-filled from the exercise's default cues, editable).
@@ -331,7 +337,8 @@ No feature is phone-only or desktop-only.
   (default, §8.1) or **Calendar**. A solo user picks the same way. The mode can be switched later.
 - **Quick fill:** the coach picks a start date, training weekdays (for example Mon, Wed, Fri) and a
   number of weeks (default 4). The plan's days fill those dates in plan order, wrapping back to
-  day 1.
+  day 1. When a block (§8.5) starts in calendar mode, quick fill runs for the block's dates on the
+  plan's suggested weekdays, which the coach can change first.
 - The coach then edits single dates: move, remove, or add any day of the plan. A date can hold more
   than one workout, shown in order. Tablet and desktop show a month grid; phone shows a
   week-by-week list. Every action has a non-drag alternative. Only the coach (or a solo user)
@@ -344,7 +351,7 @@ No feature is phone-only or desktop-only.
   past scheduled workout with no completed session shows as **Missed** to the client and the
   coach; it is never moved automatically. The client can still do it late from the week view.
 - **This week's progress** in calendar mode is completed out of scheduled for Monday to Sunday
-  ("2 of 3 done"). The plan's weekly target applies only to rotation.
+  ("2 of 3 done"). The block's weekly target and pace (§8.5) apply only to rotation.
 - Switching a calendar assignment to rotation removes its future scheduled workouts (with undo).
   Past ones and all sessions stay.
 - Today works offline: the client's schedule for this week and next is cached on the device.
@@ -359,6 +366,60 @@ No feature is phone-only or desktop-only.
 - A scheduled date that passes without a completed session shows as Missed and is not moved.
 - Switching to rotation removes only future scheduled workouts.
 - Rotation assignments behave exactly as in §8.2.
+
+## 8.5 Programs and Blocks
+
+- A client's **program** is a timeline of **blocks**. A block is one assignment: the client's own
+  copy of a plan, with a start date, a length and a schedule mode (rotation or calendar). One block
+  is **current**; finished blocks are **ended** and stay as read-only history; later blocks are
+  **queued**. A coach changes training style by adding a block, never by editing history.
+- **Adding a block** (coach, or a solo user for themselves): start from a library plan, a copy of one
+  of the client's blocks, or blank. Defaults: starts after the last block; length from the plan
+  (weeks for strict, sessions for flexible); schedule mode rotation. "Start next Monday" instead
+  ends the current block on Sunday and moves queued blocks back.
+- **Length:** in weeks (ends on the Sunday of its last week) or in completed sessions (ends when the
+  last one is completed). The next queued block becomes current the day after a weeks block ends,
+  or right after the last session of a sessions block. With nothing queued, the current block keeps
+  going and the coach sees "Program ends this week" or "No block queued" under Needs you.
+- **Fit check:** a client can have a number of days a week they can train (set by the client or the
+  coach). A block fits when its days per week (strict) or its lowest day count (flexible) is no more
+  than that number. A block that doesn't fit can't be added until the coach picks another block or
+  changes the client's days. With no number set, there is no check.
+- **Calendar blocks:** quick fill places the block's days on the plan's suggested weekdays for the
+  block's length. For a flexible block the coach picks a day count in its range first. The coach can
+  then change single dates as in §8.3.
+- **Weekly pace (rotation):** the weekly target is the block's days per week (strict) or its lowest
+  day count (flexible). Today shows done of target with the days left in the week (Monday to
+  Sunday). When the sessions left exceed the days left, Today shows a "behind" notice. A finished
+  week under target counts as missed sessions in the digest (§18), and the coach sees the client
+  under Needs you.
+- **Single-date changes:** the coach can swap the workout on one date for another day of the block,
+  or add a **one-off workout** built for that date only. A one-off day belongs to the block's plan
+  copy but never takes part in rotation or quick fill. In rotation mode a dated one-off is Next up on
+  its date and doesn't move the rotation.
+- **Deload week:** "Make deload week" adds a 1-week block after the current one (or from next
+  Monday) that copies the current block's days with working and drop sets cut by a third (rounded
+  down, at least 1) and target RIR raised by 2. Warm-ups and loads stay as they are.
+- **Extend:** the coach can extend the current block by a week (or by its days per week in
+  sessions), and change the start, length or order of queued blocks, or remove them.
+- Sessions keep their block link. Ending, extending or removing a block never changes logged history.
+- Running two blocks at the same time (for example lifting plus conditioning) and week-to-week
+  progression inside a block are future features (§17).
+
+## 8.6 Programs and Blocks Acceptance
+
+- Assigning the same library plan to two clients gives each a separate copy; editing one never
+  changes the other or the library plan.
+- A 6-week block started Mon 16 Nov ends Sun 27 Dec, and the queued block is current on Mon 28 Dec.
+- A 12-session flexible block ends when the 12th session is completed, and the next Next up is the
+  queued block's day 1.
+- "Start next Monday" ends the current block that Sunday and moves the queued blocks back by the new
+  block's length.
+- A strict 5-day block can't be added for a client who trains 4 days a week.
+- In a strict 4-day rotation block, a client with 1 session done and 2 days left in the week sees the
+  behind notice.
+- A one-off workout never appears as Next up in rotation except on its date.
+- A deload week of a block with 4 working sets gives 2 sets (4 cut by a third, rounded down) at RIR +2.
 
 # 9. Active Workout Execution (Live Mode)
 
@@ -434,7 +495,9 @@ label and color, and can be changed in live mode before or after completion.
   food-logging days this week.
 - Client detail: assigned plan, session history with logged sets vs prescribed, PRs, notes and pain
   flags, readiness history, nutrition totals by day.
-- From the client detail the coach can edit the client's plan copy.
+- From the client detail the coach can edit the client's plan copy and manage the client's program
+  timeline (§8.5): add, extend, reorder or remove blocks, make a deload week, and see finished
+  blocks as history.
 - For a calendar-mode client (§8.3), "sessions this week vs target" reads done vs scheduled, and
   missed workouts are listed. The client detail shows the calendar with done, missed and upcoming
   workouts, and the coach edits the schedule there.
@@ -490,6 +553,8 @@ one tap, skippable. Stored on the session and charted for the coach.
 | Wearables, progress photos, body measurements           | Scope                                            | None                                                          |
 | Multi-coach teams and gyms                              | Scope                                            | CoachClient stays a separate table                            |
 | Weekly adherence digest by email                        | Needs an email provider                          | Adherence is computable per week                              |
+| Concurrent blocks (for example lifting + conditioning)  | One block at a time covers most coaching first   | Blocks are separate assignments with their own plan copy      |
+| Week-to-week progression inside a block                 | Scope; deload weeks and new blocks cover phases  | Blocks keep a length in weeks                                 |
 
 # 18. Weekly Adherence Digest — should-have
 
@@ -563,33 +628,34 @@ Auth (§3.6), i18n foundation, dark-first design system, PWA install.
 ## Approved Extensions
 
 Should-haves: notes and pain flags (§15), readiness pulse (§16), optional video (§7), weekly
-adherence digest (§18), solo mode (§19).
+adherence digest (§18), solo mode (§19), programs and blocks (§8.5).
 
 # 22. Decision Log
 
-| Date       | Decision                                                                             | Status                | Why                                                                                    | Sections affected            |
-| ---------- | ------------------------------------------------------------------------------------ | --------------------- | -------------------------------------------------------------------------------------- | ---------------------------- |
-| 2026-11-29 | PWA first; native only if the iPhone spike fails                                     | approved              | User choice; one codebase                                                              | 3.1, 1.5                     |
-| 2026-11-29 | Audience: coaches and clients together; solo mode as should-have                     | approved              | User choice                                                                            | 1.2, 19                      |
-| 2026-11-29 | Rotation scheduling, no calendar dates                                               | superseded 2026-12-02 | User choice; solves "missed day breaks the week"                                       | 8                            |
-| 2026-11-29 | Monorepo (pnpm + Turborepo) with a separate API                                      | approved              | User choice                                                                            | 3.2, 3.5                     |
-| 2026-11-29 | API framework: Hono                                                                  | approved              | Chosen by agent at user's request; see ADR 0001                                        | 3.2                          |
-| 2026-11-29 | GitHub Issues and GitHub Projects as tracker                                         | approved              | User choice                                                                            | AGENTS.md                    |
-| 2026-11-29 | AI tools: Claude Code and Antigravity                                                | approved              | User choice                                                                            | AGENTS.md                    |
-| 2026-11-29 | Hosting in Singapore; PDPA and PH DPA apply                                          | approved              | First users in SG and PH                                                               | 3.3, 20.3                    |
-| 2026-11-29 | Wedge: independent online coaches with 5 to 30 strength clients                      | assumed               | Idea Brief suggestion                                                                  | 1.2                          |
-| 2026-11-29 | Weekly adherence digest                                                              | assumed               | Idea Brief suggestion                                                                  | 18                           |
-| 2026-11-29 | Invite links as growth loop                                                          | assumed               | Idea Brief suggestion                                                                  | 14                           |
-| 2026-11-29 | Freemium per active client (billing later)                                           | assumed               | Idea Brief suggestion                                                                  | 17                           |
-| 2026-11-29 | English only at launch, i18n-ready                                                   | assumed               | Default                                                                                | 20.2                         |
-| 2026-11-29 | Sign-in by magic link and Google                                                     | assumed               | Default                                                                                | 3.6                          |
-| 2026-11-29 | kg default, lb per user                                                              | assumed               | SG and PH use metric                                                                   | 5                            |
-| 2026-11-29 | Drop sets count toward volume but not PRs                                            | assumed               | Matches "warm-ups don't skew PRs or volume"                                            | 11                           |
-| 2026-11-29 | Solo builder, no fixed MVP date                                                      | assumed               | Interview                                                                              | 23                           |
-| 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client) | approved              | User request                                                                           | 1.1, 1.2, 3.1, 4.3, 4.4      |
-| 2026-11-29 | TypeScript 7, with oxlint instead of ESLint                                          | approved              | User request; typescript-eslint has no TS 7 support; matches the user's other projects | 3.4, 3.5                     |
-| 2026-11-29 | No stored time zone: dates are the client's device calendar dates; time logs in UTC  | approved              | User decision; the coach reads the client's own dates, devices convert times           | 5, 8                         |
-| 2026-12-02 | Schedule mode per assignment: rotation (default) or calendar                         | approved              | User choice; coaches with fixed days and timed programs need dates                     | 1.1, 2, 5, 8, 12, 13, 18, 25 |
+| Date       | Decision                                                                                         | Status                | Why                                                                                    | Sections affected            |
+| ---------- | ------------------------------------------------------------------------------------------------ | --------------------- | -------------------------------------------------------------------------------------- | ---------------------------- |
+| 2026-11-29 | PWA first; native only if the iPhone spike fails                                                 | approved              | User choice; one codebase                                                              | 3.1, 1.5                     |
+| 2026-11-29 | Audience: coaches and clients together; solo mode as should-have                                 | approved              | User choice                                                                            | 1.2, 19                      |
+| 2026-11-29 | Rotation scheduling, no calendar dates                                                           | superseded 2026-12-02 | User choice; solves "missed day breaks the week"                                       | 8                            |
+| 2026-11-29 | Monorepo (pnpm + Turborepo) with a separate API                                                  | approved              | User choice                                                                            | 3.2, 3.5                     |
+| 2026-11-29 | API framework: Hono                                                                              | approved              | Chosen by agent at user's request; see ADR 0001                                        | 3.2                          |
+| 2026-11-29 | GitHub Issues and GitHub Projects as tracker                                                     | approved              | User choice                                                                            | AGENTS.md                    |
+| 2026-11-29 | AI tools: Claude Code and Antigravity                                                            | approved              | User choice                                                                            | AGENTS.md                    |
+| 2026-11-29 | Hosting in Singapore; PDPA and PH DPA apply                                                      | approved              | First users in SG and PH                                                               | 3.3, 20.3                    |
+| 2026-11-29 | Wedge: independent online coaches with 5 to 30 strength clients                                  | assumed               | Idea Brief suggestion                                                                  | 1.2                          |
+| 2026-11-29 | Weekly adherence digest                                                                          | assumed               | Idea Brief suggestion                                                                  | 18                           |
+| 2026-11-29 | Invite links as growth loop                                                                      | assumed               | Idea Brief suggestion                                                                  | 14                           |
+| 2026-11-29 | Freemium per active client (billing later)                                                       | assumed               | Idea Brief suggestion                                                                  | 17                           |
+| 2026-11-29 | English only at launch, i18n-ready                                                               | assumed               | Default                                                                                | 20.2                         |
+| 2026-11-29 | Sign-in by magic link and Google                                                                 | assumed               | Default                                                                                | 3.6                          |
+| 2026-11-29 | kg default, lb per user                                                                          | assumed               | SG and PH use metric                                                                   | 5                            |
+| 2026-11-29 | Drop sets count toward volume but not PRs                                                        | assumed               | Matches "warm-ups don't skew PRs or volume"                                            | 11                           |
+| 2026-11-29 | Solo builder, no fixed MVP date                                                                  | assumed               | Interview                                                                              | 23                           |
+| 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client)             | approved              | User request                                                                           | 1.1, 1.2, 3.1, 4.3, 4.4      |
+| 2026-11-29 | TypeScript 7, with oxlint instead of ESLint                                                      | approved              | User request; typescript-eslint has no TS 7 support; matches the user's other projects | 3.4, 3.5                     |
+| 2026-11-29 | No stored time zone: dates are the client's device calendar dates; time logs in UTC              | approved              | User decision; the coach reads the client's own dates, devices convert times           | 5, 8                         |
+| 2026-12-02 | Schedule mode per assignment: rotation (default) or calendar                                     | approved              | User choice; coaches with fixed days and timed programs need dates                     | 1.1, 2, 5, 8, 12, 13, 18, 25 |
+| 2026-12-02 | Program of blocks per client; every assignment copies the plan; strict or flexible days per week | approved              | User choice; coaches plan in phases, switch styles and tailor plans per client         | 1.3, 5, 6, 8, 13, 17, 21     |
 
 # 23. Delivery Phases and Dependency Guidance
 
