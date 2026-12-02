@@ -1,8 +1,38 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { MAX_WEEKLY_TARGET, MIN_WEEKLY_TARGET, SET_LIMITS, SET_TYPES } from "@formfuel/shared";
+import {
+  MAX_WEEKLY_TARGET,
+  MIN_WEEKLY_TARGET,
+  PLAN_FREQUENCIES,
+  SET_LIMITS,
+  SET_TYPES,
+} from "@formfuel/shared";
 import { ExerciseSummarySchema } from "./exercises";
 
 const SetTypeSchema = z.enum(SET_TYPES);
+
+const DayCountSchema = z.int().min(MIN_WEEKLY_TARGET).max(MAX_WEEKLY_TARGET);
+export const IsoWeekdaySchema = z.union([
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+  z.literal(6),
+  z.literal(7),
+]);
+
+/** A plan's block settings (PRD §6.1, §8.5). */
+export const BlockSettingsSchema = z.object({
+  frequency: z.enum(PLAN_FREQUENCIES).openapi({
+    description:
+      "Strict: exactly `weeklyTarget` a week. Flexible: `weeklyTarget` to `weeklyTargetMax`.",
+  }),
+  weeklyTarget: DayCountSchema.nullable(),
+  weeklyTargetMax: DayCountSchema.nullable(),
+  suggestedWeekdays: z.array(IsoWeekdaySchema).max(7).openapi({
+    description: "ISO weekdays (1 = Monday) that calendar quick fill suggests.",
+  }),
+});
 
 export const PlanSetSchema = z
   .object({
@@ -42,52 +72,46 @@ export const PlanDaySchema = z
   })
   .openapi("PlanDay");
 
-export const PlanSummarySchema = z
-  .object({
-    id: z.uuid(),
-    title: z.string(),
-    description: z.string().nullable(),
-    weeklyTarget: z.int().min(MIN_WEEKLY_TARGET).max(MAX_WEEKLY_TARGET).nullable(),
-    isTemplate: z.boolean(),
-    dayCount: z.int().min(0),
-    days: z.array(
+export const PlanSummarySchema = BlockSettingsSchema.extend({
+  id: z.uuid(),
+  title: z.string(),
+  description: z.string().nullable(),
+  isTemplate: z.boolean(),
+  dayCount: z.int().min(0),
+  days: z.array(
+    z
+      .object({
+        title: z.string(),
+        exerciseCount: z.int().min(0),
+        estimatedMinutes: z.int().min(0),
+      })
+      .openapi("PlanSummaryDay"),
+  ),
+  supersetCount: z.int().min(0),
+  assignees: z
+    .array(
       z
         .object({
-          title: z.string(),
-          exerciseCount: z.int().min(0),
-          estimatedMinutes: z.int().min(0),
+          id: z.uuid(),
+          displayName: z.string(),
+          isSelf: z.boolean().openapi({ description: "The coach, in solo mode." }),
         })
-        .openapi("PlanSummaryDay"),
-    ),
-    supersetCount: z.int().min(0),
-    assignees: z
-      .array(
-        z
-          .object({
-            id: z.uuid(),
-            displayName: z.string(),
-            isSelf: z.boolean().openapi({ description: "The coach, in solo mode." }),
-          })
-          .openapi("PlanAssignee"),
-      )
-      .openapi({
-        description: "Who trains on the plan now: the coach's active clients, or the coach.",
-      }),
-    updatedAt: z.iso.datetime(),
-  })
-  .openapi("PlanSummary");
+        .openapi("PlanAssignee"),
+    )
+    .openapi({
+      description: "Who trains on the plan now: the coach's active clients, or the coach.",
+    }),
+  updatedAt: z.iso.datetime(),
+}).openapi("PlanSummary");
 
-export const PlanDetailSchema = z
-  .object({
-    id: z.uuid(),
-    title: z.string(),
-    description: z.string().nullable(),
-    weeklyTarget: z.int().min(MIN_WEEKLY_TARGET).max(MAX_WEEKLY_TARGET).nullable(),
-    isTemplate: z.boolean(),
-    days: z.array(PlanDaySchema),
-    updatedAt: z.iso.datetime(),
-  })
-  .openapi("PlanDetail");
+export const PlanDetailSchema = BlockSettingsSchema.extend({
+  id: z.uuid(),
+  title: z.string(),
+  description: z.string().nullable(),
+  isTemplate: z.boolean(),
+  days: z.array(PlanDaySchema),
+  updatedAt: z.iso.datetime(),
+}).openapi("PlanDetail");
 
 export const PlanSetInputSchema = z
   .object({
@@ -136,6 +160,10 @@ export const PlanSaveSchema = z
     title: z.string().trim().min(1).max(120),
     description: z.string().trim().max(500).nullable(),
     weeklyTarget: z.int().min(MIN_WEEKLY_TARGET).max(MAX_WEEKLY_TARGET).nullable(),
+    // Block settings (PRD §6.1). Left out: kept as they are.
+    frequency: z.enum(PLAN_FREQUENCIES).optional(),
+    weeklyTargetMax: DayCountSchema.nullable().optional(),
+    suggestedWeekdays: z.array(IsoWeekdaySchema).max(7).optional(),
     days: z.array(PlanDayInputSchema).max(14),
     /** The coach's today: a new weekly target counts from this week on (PRD §18). */
     localDate: z.iso.date().optional(),

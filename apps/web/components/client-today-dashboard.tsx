@@ -2,6 +2,7 @@
 
 import {
   addDays,
+  blockWeekNumber,
   type DayType,
   type LoadUnit,
   resolveDayType,
@@ -9,9 +10,11 @@ import {
   toDisplayLoad,
   toLocalDateString,
   weekOf,
+  weeklyPace,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
+  AlertTriangle,
   ArrowRight,
   CalendarDays,
   Check,
@@ -277,6 +280,25 @@ export function ClientTodayDashboard() {
   const calPct =
     activeTarget && activeTarget.kcal > 0 ? Math.round((totals.kcal / activeTarget.kcal) * 100) : 0;
   const overTarget = activeTarget !== null && totals.kcal > activeTarget.kcal;
+
+  // Rotation pace (PRD §8.5): worked out on this device, so it stays right offline.
+  const pace = calendar
+    ? null
+    : weeklyPace({ today, target: week.target, completed: week.completed });
+  const block = overview.block;
+  const blockWeek =
+    block && block.lengthWeeks !== null && block.startsOn !== null
+      ? blockWeekNumber(block.startsOn, today)
+      : null;
+  const blockLine = block
+    ? block.lengthSessions !== null
+      ? t("blockSessions", { done: block.completedSessions, count: block.lengthSessions })
+      : blockWeek !== null && block.lengthWeeks !== null
+        ? blockWeek > block.lengthWeeks
+          ? t("blockWeeksDone", { count: block.lengthWeeks })
+          : t("blockWeek", { week: blockWeek, count: block.lengthWeeks })
+        : null
+    : null;
 
   // Weekly ring progress.
   const ringTarget = week.target ?? Math.max(week.completed, 1);
@@ -554,6 +576,19 @@ export function ClientTodayDashboard() {
                     ? t("targetHitShort")
                     : t("sessionsLeft", { count: Math.max(0, week.target - week.completed) })}
             </div>
+            {pace && pace.left > 0 && pace.left >= pace.daysLeft && (
+              <p
+                className={cn(
+                  "flex items-start gap-1.5 text-sm leading-snug",
+                  pace.behind ? "text-warning" : "text-muted-foreground",
+                )}
+              >
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                {pace.behind
+                  ? t("paceBehind", { left: pace.left, days: pace.daysLeft })
+                  : t("paceTight", { days: pace.daysLeft })}
+              </p>
+            )}
             {digest ? (
               <div className="flex items-center gap-1.5" aria-hidden="true">
                 {weekDays.map((d) => (
@@ -588,6 +623,13 @@ export function ClientTodayDashboard() {
                   ))}
                 </div>
               )
+            )}
+            {blockLine && (
+              <p className="text-muted-foreground text-sm">
+                {[planTitle, blockLine, block?.next && t("blockNext", { title: block.next.title })]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
             )}
           </div>
 

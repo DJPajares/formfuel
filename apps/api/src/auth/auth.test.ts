@@ -52,6 +52,7 @@ const user = (id: string, selfCoached = false) => ({
   unitPreference: "kg" as const,
   isCoach: true,
   selfCoached,
+  trainingDaysPerWeek: null,
 });
 const status = (p: Promise<unknown>) =>
   p.then(
@@ -138,6 +139,7 @@ describe("GET /me", () => {
       isCoach: false,
       selfCoached: false,
       hasActiveCoach: false,
+      trainingDaysPerWeek: null,
     });
     expect(mem.users.size).toBe(1);
   });

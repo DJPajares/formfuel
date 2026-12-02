@@ -1,10 +1,13 @@
 import {
   addDays,
+  blockEndDate,
+  blockWeekNumber,
   dayMuscleTags,
   estimateDayMinutes,
   isScheduledLive,
   nextUpIndex,
   scheduledWeek,
+  weeklyPace,
   weeklyProgress,
   weekOf,
 } from "@formfuel/shared";
@@ -34,7 +37,9 @@ export const scheduledRef = (entry: ScheduledWorkoutRecord) => ({
  * rules live in `packages/shared`; this only gathers their inputs. `today` is the caller's
  * device date.
  */
-export async function assignmentOverview(store: Store, clientId: string, today: string) {
+export async function assignmentOverview(store: Store, clientId: string, today: string, now: Date) {
+  // A block that is over hands over to the next queued one first (PRD §8.5).
+  await store.advanceProgram(clientId, today, now);
   const assignment = await store.findActiveAssignment(clientId);
   if (!assignment) return null;
 
@@ -42,11 +47,12 @@ export async function assignmentOverview(store: Store, clientId: string, today: 
   const calendar = assignment.scheduleMode === "calendar";
   // This week and next, so Today opens offline through next week (PRD §8.3).
   const horizon = addDays(start, 13);
-  const [weekSessions, completions, scheduled, next] = await Promise.all([
+  const [weekSessions, completions, scheduled, next, program] = await Promise.all([
     store.listSessionsBetween(clientId, start, end),
     store.latestCompletionsByDay(assignment.id),
     calendar ? store.listScheduled(clientId, start, horizon, assignment.id) : [],
     calendar ? store.nextScheduled(clientId, assignment.id, horizon) : null,
+    store.listProgram(clientId),
   ]);
   // Each day with the same header the Plan screen and Next up show (PRD §8).
   const days = assignment.days.map((day) => ({
@@ -69,21 +75,47 @@ export async function assignmentOverview(store: Store, clientId: string, today: 
     nextUp = (index === null ? undefined : days[index]) ?? null;
   }
 
+  const week = calendar
+    ? (() => {
+        const scheduledThisWeek = scheduledWeek({ today, entries: live.map(scheduledRef) });
+        return {
+          ...scheduledThisWeek,
+          target: scheduledThisWeek.target === 0 ? null : scheduledThisWeek.target,
+        };
+      })()
+    : weeklyProgress({ today, weeklyTarget: assignment.weeklyTarget, sessions: weekSessions });
+  const current = program.find((b) => b.status === "current");
+  const queued = program.find((b) => b.status === "queued");
+  const blockEnd =
+    assignment.startsOn !== null && assignment.lengthWeeks !== null
+      ? blockEndDate(assignment.startsOn, assignment.lengthWeeks)
+      : null;
+
   return {
     id: assignment.id,
     planId: assignment.planId,
+    sourcePlanId: assignment.sourcePlanId,
     planTitle: assignment.planTitle,
     scheduleMode: assignment.scheduleMode,
     startedAt: assignment.startedAt.toISOString(),
     dayCount: assignment.days.length,
     nextUp,
     days,
-    week: calendar
-      ? (() => {
-          const week = scheduledWeek({ today, entries: live.map(scheduledRef) });
-          return { ...week, target: week.target === 0 ? null : week.target };
-        })()
-      : weeklyProgress({ today, weeklyTarget: assignment.weeklyTarget, sessions: weekSessions }),
+    week,
+    // Rotation only (PRD §8.5): how many are left this week and whether that still fits.
+    pace: calendar ? null : weeklyPace({ today, target: week.target, completed: week.completed }),
+    block: {
+      startsOn: assignment.startsOn,
+      lengthWeeks: assignment.lengthWeeks,
+      lengthSessions: assignment.lengthSessions,
+      /** The week of the block today falls in (1-based), when it has a start. */
+      weekNumber: assignment.startsOn === null ? null : blockWeekNumber(assignment.startsOn, today),
+      end: blockEnd,
+      completedSessions: current?.completedSessions ?? 0,
+      next: queued ? { title: queued.planTitle } : null,
+      /** Quick fill's starting weekdays (PRD §8.3). */
+      weekdays: assignment.weekdays,
+    },
     calendar: calendar
       ? { entries: live.map(toScheduledDto), next: next && toScheduledDto(next) }
       : null,

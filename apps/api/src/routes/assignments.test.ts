@@ -105,11 +105,18 @@ describe("plan assignment and rotation API", () => {
       return (await saved.json()) as { id: string; days: { id: string }[] };
     }
 
+    /** The client's copy of an assigned plan, as its coach reads it. */
+    async function clientPlan(planId: string) {
+      const res = await call("GET", `/plans/${planId}`, tokens.coachA);
+      return (await res.json()) as { id: string; days: { id: string }[] };
+    }
+
     return {
       ...memory,
       call,
       tokens,
       createPlan,
+      clientPlan,
       setClock: (iso: string) => (clock = new Date(iso)),
     };
   }
@@ -192,15 +199,19 @@ describe("plan assignment and rotation API", () => {
   });
 
   it("returns Next up, estimated duration and weekly progress", async () => {
-    const { call, tokens, createPlan } = await setup();
+    const { call, tokens, createPlan, clientPlan } = await setup();
     const empty = await call("GET", overviewPath(CLIENT_1), tokens.client1);
     expect(await empty.json()).toEqual({ assignment: null });
 
-    const plan = await createPlan();
+    const library = await createPlan();
     const assigned = await call("PUT", `/clients/${CLIENT_1}/assignment`, tokens.coachA, {
-      planId: plan.id,
+      planId: library.id,
     });
     expect(assigned.status).toBe(200);
+    // The client follows their own copy of the plan (PRD §8.5).
+    const { planId } = (await assigned.clone().json()) as { planId: string };
+    expect(planId).not.toBe(library.id);
+    const plan = await clientPlan(planId);
     expect(await assigned.json()).toMatchObject({
       planId: plan.id,
       planTitle: "Upper Lower",
@@ -231,12 +242,12 @@ describe("plan assignment and rotation API", () => {
   });
 
   it("rotates by completion, wrapping and following out-of-order days", async () => {
-    const { call, tokens, createPlan, sessions } = await setup();
-    const plan = await createPlan();
+    const { call, tokens, createPlan, clientPlan, sessions } = await setup();
     const res = await call("PUT", `/clients/${CLIENT_1}/assignment`, tokens.coachA, {
-      planId: plan.id,
+      planId: (await createPlan()).id,
     });
-    const { id: assignmentId } = (await res.json()) as { id: string };
+    const { id: assignmentId, planId } = (await res.json()) as { id: string; planId: string };
+    const plan = await clientPlan(planId);
     const [d1, d2, , d4] = plan.days.map((d) => d.id) as [string, string, string, string];
     const nextUp = async (date = TODAY) => {
       const body = (await (
@@ -271,18 +282,19 @@ describe("plan assignment and rotation API", () => {
   });
 
   it("replaces the active assignment, which restarts rotation; re-assigning is a no-op", async () => {
-    const { call, tokens, createPlan, sessions, assignments, setClock } = await setup();
+    const { call, tokens, createPlan, clientPlan, sessions, assignments, setClock } = await setup();
     const first = await createPlan("First");
     const second = await createPlan("Second");
     const path = `/clients/${CLIENT_1}/assignment`;
 
     const a1 = (await (await call("PUT", path, tokens.coachA, { planId: first.id })).json()) as {
       id: string;
+      planId: string;
     };
     sessions.push({
       clientId: CLIENT_1,
       assignmentId: a1.id,
-      planDayId: first.days[0]!.id,
+      planDayId: (await clientPlan(a1.planId)).days[0]!.id,
       localDate: TODAY,
       completedAt: "2026-11-26T03:00:00Z",
     });
@@ -292,6 +304,11 @@ describe("plan assignment and rotation API", () => {
       id: string;
     };
     expect(again.id).toBe(a1.id);
+    // So is assigning the client's own copy.
+    const copy = (await (await call("PUT", path, tokens.coachA, { planId: a1.planId })).json()) as {
+      id: string;
+    };
+    expect(copy.id).toBe(a1.id);
 
     const a2 = (await (await call("PUT", path, tokens.coachA, { planId: second.id })).json()) as {
       id: string;

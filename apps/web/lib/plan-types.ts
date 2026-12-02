@@ -1,7 +1,9 @@
 import {
   DEFAULT_REST_SECONDS,
+  type IsoWeekday,
   normalizeRepRange,
   normalizeSupersetGroups,
+  type PlanFrequency,
   type SetType,
   uuidv7,
 } from "@formfuel/shared";
@@ -49,11 +51,22 @@ export interface PlanDayDraft {
   exercises: PlanExerciseDraft[];
 }
 
+/** A plan's block settings (PRD §6.1). */
+export interface BlockSettingsDraft {
+  frequency: PlanFrequency;
+  /** Flexible only: the most days a week. */
+  weeklyTargetMax: number | null;
+  /** The weekdays calendar quick fill suggests; empty: the default spread for the days. */
+  suggestedWeekdays: IsoWeekday[];
+}
+
 export interface PlanDraft {
   id: string;
   title: string;
   description: string;
   weeklyTarget: number | null;
+  /** Missing in a draft saved on this device before block settings existed. */
+  block?: BlockSettingsDraft;
   days: PlanDayDraft[];
   updatedAt: string;
 }
@@ -78,6 +91,9 @@ export interface ApiPlanDetail {
   title: string;
   description: string | null;
   weeklyTarget: number | null;
+  frequency: PlanFrequency;
+  weeklyTargetMax: number | null;
+  suggestedWeekdays: IsoWeekday[];
   isTemplate: boolean;
   updatedAt: string;
   days: {
@@ -112,6 +128,11 @@ export function toPlanDraft(plan: ApiPlanDetail): PlanDraft {
     title: plan.title,
     description: plan.description ?? "",
     weeklyTarget: plan.weeklyTarget,
+    block: {
+      frequency: plan.frequency,
+      weeklyTargetMax: plan.weeklyTargetMax,
+      suggestedWeekdays: [...plan.suggestedWeekdays],
+    },
     updatedAt: plan.updatedAt,
     days: plan.days.map((day) => ({
       clientId: day.id,
@@ -143,6 +164,12 @@ export function toSavePayload(draft: PlanDraft) {
     title: draft.title.trim(),
     description: draft.description.trim() || null,
     weeklyTarget: draft.weeklyTarget,
+    // Left out for an older local draft: the server keeps what it has.
+    ...(draft.block && {
+      frequency: draft.block.frequency,
+      weeklyTargetMax: draft.block.frequency === "flexible" ? draft.block.weeklyTargetMax : null,
+      suggestedWeekdays: draft.block.suggestedWeekdays,
+    }),
     days: draft.days.map((day) => ({
       ...(day.serverId ? { id: day.serverId } : {}),
       title: day.title.trim(),

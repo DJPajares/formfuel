@@ -23,17 +23,4 @@ export function entryStatus(entry: ScheduledEntry, today: string): ScheduledStat
   return scheduledStatus(entryRef(entry), today);
 }
 
-/** Quick fill's starting weekdays for a plan of `dayCount` days, spread over the week. */
-export function defaultWeekdays(dayCount: number): IsoWeekday[] {
-  const spreads: Record<number, IsoWeekday[]> = {
-    1: [1],
-    2: [1, 4],
-    3: [1, 3, 5],
-    4: [1, 2, 4, 5],
-    5: [1, 2, 3, 4, 5],
-    6: [1, 2, 3, 4, 5, 6],
-  };
-  return spreads[dayCount] ?? [1, 2, 3, 4, 5, 6, 7];
-}
-
 export const WEEKDAYS: readonly IsoWeekday[] = [1, 2, 3, 4, 5, 6, 7];

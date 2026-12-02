@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
 import { ClientDashboard } from "@/components/client-dashboard";
 import { ClientPlanAssignment } from "@/components/client-plan-assignment";
+import { ClientProgram } from "@/components/client-program";
 import { ClientSessions } from "@/components/client-sessions";
 import {
   BackLink,
@@ -53,11 +54,34 @@ export function ClientDashboardPage({ clientId }: { clientId: string }) {
   );
 }
 
+/** The client's program of blocks, then the current block with its schedule (PRD §8.5). */
+function ClientPlanSections({ clientId, self }: { clientId: string; self: boolean }) {
+  // Each part reloads when the other changes the current block.
+  const [programVersion, setProgramVersion] = useState(0);
+  const [currentVersion, setCurrentVersion] = useState(0);
+  return (
+    <div className="flex flex-col gap-8">
+      <ClientProgram
+        key={`program-${programVersion}`}
+        clientId={clientId}
+        self={self}
+        onChanged={() => setCurrentVersion((v) => v + 1)}
+      />
+      <ClientPlanAssignment
+        key={`current-${currentVersion}`}
+        clientId={clientId}
+        self={self}
+        onAssigned={async () => setProgramVersion((v) => v + 1)}
+      />
+    </div>
+  );
+}
+
 export function ClientPlanPage({ clientId }: { clientId: string }) {
   const t = useTranslations("ClientHub");
   return (
     <ClientSubPage clientId={clientId} title={t("pagePlan")}>
-      {(who) => <ClientPlanAssignment clientId={clientId} self={who.self} />}
+      {(who) => <ClientPlanSections clientId={clientId} self={who.self} />}
     </ClientSubPage>
   );
 }

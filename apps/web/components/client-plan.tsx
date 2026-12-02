@@ -41,6 +41,15 @@ interface Overview {
   week: { weekStart: string; weekEnd: string; completed: number; target: number | null };
   /** Calendar mode (PRD §8.3): this week's and next week's workouts, and the first one after. */
   calendar: { entries: ScheduledEntry[]; next: ScheduledEntry | null } | null;
+  /** The current block (PRD §8.5). Missing from a copy cached before programs existed. */
+  block?: {
+    startsOn: string | null;
+    lengthWeeks: number | null;
+    lengthSessions: number | null;
+    end: string | null;
+    completedSessions: number;
+    next: { title: string } | null;
+  };
 }
 
 /** The overview as Today and Plan show it, with the calendar workout Next up starts from. */

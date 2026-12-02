@@ -66,10 +66,29 @@ export const WeeklyProgressSchema = z
 export const AssignmentOverviewSchema = z
   .object({
     assignment: AssignmentSchema.extend({
+      /** The coach's library plan this client's copy came from (PRD §8.5); null once deleted. */
+      sourcePlanId: z.uuid().nullable(),
       dayCount: z.int().min(0),
       nextUp: PlanDaySummarySchema.nullable(),
       days: z.array(PlanDaySummarySchema),
       week: WeeklyProgressSchema,
+      /** Rotation only (PRD §8.5): sessions left this week, days left, and whether it's behind. */
+      pace: z
+        .object({ left: z.int().min(0), daysLeft: z.int().min(1).max(7), behind: z.boolean() })
+        .nullable(),
+      /** The current block of the program (PRD §8.5). */
+      block: z.object({
+        startsOn: z.iso.date().nullable(),
+        lengthWeeks: z.int().min(1).nullable(),
+        lengthSessions: z.int().min(1).nullable(),
+        weekNumber: z.int().nullable(),
+        end: z.iso.date().nullable(),
+        completedSessions: z.int().min(0),
+        /** The next queued block, for "Coming up". */
+        next: z.object({ title: z.string() }).nullable(),
+        /** ISO weekdays quick fill starts with: the block's, else the plan's suggestion. */
+        weekdays: z.array(z.int().min(1).max(7)),
+      }),
       /**
        * Calendar mode only (PRD §8.3): this week's and next week's scheduled workouts, so Today
        * opens offline, and the first one after them that isn't done.

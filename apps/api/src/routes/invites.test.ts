@@ -229,6 +229,7 @@ describe("coach clients", () => {
       unitPreference: "kg" as const,
       isCoach: true,
       selfCoached: false,
+      trainingDaysPerWeek: null,
     };
     await expect(requireActiveCoachOf(s.mem.store, caller, CLIENT_1)).rejects.toMatchObject({
       status: 403,
@@ -302,6 +303,7 @@ describe("ending a relationship in the database", () => {
       "assignment.findFirst",
       "scheduledWorkout.deleteMany",
       "assignment.updateMany",
+      "assignment.findMany",
       "weeklyTargetChange.deleteMany",
       "weeklyTargetChange.upsert",
     ]);

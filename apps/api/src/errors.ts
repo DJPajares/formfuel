@@ -15,6 +15,9 @@ export type ApiErrorCode =
   | "own_invite"
   // Assignments (PRD §8): a concurrent assignment for the same client won.
   | "assignment_conflict"
+  | "block_unfit"
+  | "program_full"
+  | "block_too_short"
   // Exercises (PRD §7.1): a plan or logged set still uses the custom exercise.
   | "exercise_in_use"
   // Schedule (PRD §8.3): the plan isn't on the calendar, or the workout is already done.

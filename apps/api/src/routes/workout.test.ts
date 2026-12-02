@@ -117,11 +117,17 @@ async function setup() {
       },
     ],
   });
-  const plan = (await saved.json()) as { days: { id: string }[] };
+  expect(saved.status).toBe(200);
   const assigned = await call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, { planId });
-  const { id: assignmentId } = (await assigned.json()) as { id: string };
+  const { id: assignmentId, planId: copyId } = (await assigned.json()) as {
+    id: string;
+    planId: string;
+  };
+  // The client follows their own copy of the plan (PRD §8.5).
+  const copy = await call("GET", `/plans/${copyId}`, COACH_A);
+  const plan = (await copy.json()) as { days: { id: string }[] };
   const anonymous = (path: string) => app.request(path);
-  return { mem, call, anonymous, dayId: plan.days[0]!.id, assignmentId };
+  return { mem, call, anonymous, dayId: plan.days[0]!.id, assignmentId, clientPlanId: copyId };
 }
 
 let s: Awaited<ReturnType<typeof setup>>;
@@ -768,9 +774,8 @@ const editTarget = async (
   serverDate: string = localDate,
 ) => {
   clock = new Date(`${serverDate}T02:00:00Z`);
-  const list = await s.call("GET", "/plans", COACH_A);
-  const { plans } = (await list.json()) as { plans: { id: string }[] };
-  const res = await s.call("PUT", `/plans/${plans[0]!.id}`, COACH_A, {
+  // The coach edits the client's own copy of the plan (PRD §8.5).
+  const res = await s.call("PUT", `/plans/${s.clientPlanId}`, COACH_A, {
     title: "Press",
     description: null,
     weeklyTarget,

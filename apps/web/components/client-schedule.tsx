@@ -7,6 +7,7 @@ import {
   QUICK_FILL_MAX_WEEKS,
   quickFill,
   SCHEDULE_WRITE_MAX,
+  suggestedWeekdays,
   toLocalDateString,
   uuidv7,
   weekOf,
@@ -38,16 +39,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { utcDate } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
-import { defaultWeekdays, entryStatus, type ScheduledEntry, WEEKDAYS } from "@/lib/schedule";
+import { entryStatus, type ScheduledEntry } from "@/lib/schedule";
+import { WeekdayPicker } from "@/components/weekday-picker";
 import { cn } from "@/lib/utils";
 
 /** Weeks shown at once: four, like a month. */
 const WINDOW_WEEKS = 4;
-/** A Monday, to name the weekdays in the viewer's language. */
-const A_MONDAY = "2024-01-01";
 
 export interface ScheduleDay {
   dayId: string;
@@ -79,11 +78,14 @@ async function fetchEntries(clientId: string, from: string, to: string): Promise
 export function ClientSchedule({
   clientId,
   days,
+  weekdays = [],
   self = false,
   onChanged,
 }: {
   clientId: string;
   days: ScheduleDay[];
+  /** Quick fill's starting weekdays: the block's or the plan's (PRD §6.1). */
+  weekdays?: readonly number[];
   self?: boolean;
   /** Called after a change, so the plan summary's week can refresh. */
   onChanged?: () => void;
@@ -229,6 +231,7 @@ export function ClientSchedule({
         <QuickFill
           clientId={clientId}
           days={days}
+          initialWeekdays={weekdays}
           today={today}
           self={self}
           onDone={async (start) => {
@@ -610,12 +613,14 @@ function AddSheet({
 function QuickFill({
   clientId,
   days,
+  initialWeekdays,
   today,
   self,
   onDone,
 }: {
   clientId: string;
   days: ScheduleDay[];
+  initialWeekdays: readonly number[];
   today: string;
   self: boolean;
   onDone: (start: string) => Promise<void>;
@@ -623,7 +628,10 @@ function QuickFill({
   const t = useTranslations("Schedule");
   const format = useFormatter();
   const [start, setStart] = useState(today);
-  const [weekdays, setWeekdays] = useState<IsoWeekday[]>(() => defaultWeekdays(days.length));
+  const [weekdays, setWeekdays] = useState<IsoWeekday[]>(() => {
+    const own = initialWeekdays.filter((d): d is IsoWeekday => d >= 1 && d <= 7);
+    return own.length > 0 ? own : suggestedWeekdays(days.length);
+  });
   const [weeks, setWeeks] = useState(QUICK_FILL_DEFAULT_WEEKS);
   const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
   // From today on: a past start would replace missed workouts (history) with already-missed ones.
@@ -680,33 +688,7 @@ function QuickFill({
         <span id="fill-weekdays" className="text-sm font-medium">
           {t("weekdaysLabel")}
         </span>
-        <ToggleGroup
-          multiple
-          aria-labelledby="fill-weekdays"
-          value={weekdays.map(String)}
-          onValueChange={(next) =>
-            setWeekdays(next.map(Number).toSorted((a, b) => a - b) as IsoWeekday[])
-          }
-          className="flex-wrap"
-        >
-          {WEEKDAYS.map((weekday) => (
-            <ToggleGroupItem
-              key={weekday}
-              value={String(weekday)}
-              variant="outline"
-              aria-label={format.dateTime(utcDate(addDays(A_MONDAY, weekday - 1)), {
-                weekday: "long",
-                timeZone: "UTC",
-              })}
-              className="aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground size-11 rounded-full font-semibold lg:size-10"
-            >
-              {format.dateTime(utcDate(addDays(A_MONDAY, weekday - 1)), {
-                weekday: "narrow",
-                timeZone: "UTC",
-              })}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <WeekdayPicker labelledBy="fill-weekdays" value={weekdays} onChange={setWeekdays} />
       </div>
       <div className="flex flex-col gap-1.5">
         <span id="fill-weeks" className="text-sm font-medium">

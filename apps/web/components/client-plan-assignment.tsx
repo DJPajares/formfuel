@@ -30,6 +30,8 @@ interface PlanOption {
 
 interface Overview {
   planId: string;
+  /** The library plan the client's copy came from (PRD §8.5). */
+  sourcePlanId: string | null;
   planTitle: string;
   scheduleMode: ScheduleMode;
   dayCount: number;
@@ -37,6 +39,7 @@ interface Overview {
   nextUp: { title: string; estimatedMinutes: number } | null;
   week: { completed: number; target: number | null };
   calendar: { entries: { localDate: string; doneDate: string | null }[] } | null;
+  block?: { weekdays: number[] };
 }
 
 type Removed = { id: string; dayId: string; localDate: string }[];
@@ -109,12 +112,14 @@ export function ClientPlanAssignment({
   }
 
   const { plans, assignment } = load;
-  // The active plan may not be one of this coach's (a previous coach's plan): then nothing is selected.
-  const ownsCurrent = plans.some((plan) => plan.id === assignment?.planId);
-  const selected = choice ?? (ownsCurrent ? assignment?.planId : null) ?? null;
+  // The client follows a copy of a library plan (PRD §8.5). It may not be one of this coach's (a
+  // previous coach's plan, or a deleted one): then nothing is selected.
+  const currentLibraryId = assignment ? (assignment.sourcePlanId ?? assignment.planId) : null;
+  const ownsCurrent = plans.some((plan) => plan.id === currentLibraryId);
+  const selected = choice ?? (ownsCurrent ? currentLibraryId : null);
   const currentMode = assignment?.scheduleMode ?? "rotation";
   const mode = modeChoice ?? currentMode;
-  const samePlan = selected !== null && selected === assignment?.planId;
+  const samePlan = selected !== null && selected === currentLibraryId;
   const unchanged = selected === null || (samePlan && mode === currentMode);
   // Leaving calendar mode on the same plan removes its future workouts (PRD §8.3).
   const leavingCalendar = samePlan && currentMode === "calendar" && mode === "rotation";
@@ -166,7 +171,12 @@ export function ClientPlanAssignment({
     try {
       const res = await api.clients[":clientId"].assignment.$put({
         param: { clientId },
-        json: { planId: selected, localDate: toLocalDateString(), scheduleMode: mode },
+        // The same plan changes only its mode: name the client's copy, so a template isn't copied again.
+        json: {
+          planId: samePlan && assignment ? assignment.planId : selected,
+          localDate: toLocalDateString(),
+          scheduleMode: mode,
+        },
       });
       if (res.status === 409) {
         // Someone else changed the plan meanwhile: show what is assigned now.
@@ -231,8 +241,8 @@ export function ClientPlanAssignment({
                       target: assignment.week.target,
                     })}
             </p>
-            {/* Edits change what they train next, never their history. A plan assigned as-is (not
-                from a template) is shared, so edits reach every client who follows it. */}
+            {/* The client's own copy: edits change what they train next, never their history, and
+                never the coach's library plan (PRD §8.5). */}
             <Link
               href={`/coach/plans/${assignment.planId}${self ? "" : `?client=${clientId}`}`}
               className="text-primary focus-visible:ring-ring inline-flex min-h-11 items-center self-start rounded-sm underline underline-offset-4 outline-none focus-visible:ring-3"
@@ -338,6 +348,7 @@ export function ClientPlanAssignment({
         <ClientSchedule
           clientId={clientId}
           days={assignment.days}
+          weekdays={assignment.block?.weekdays ?? []}
           self={self}
           onChanged={() => void refresh()}
         />
