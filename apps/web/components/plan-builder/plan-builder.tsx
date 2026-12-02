@@ -25,7 +25,6 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -49,11 +48,7 @@ import { useMe } from "@/components/me-provider";
 import { ExerciseCard } from "@/components/plan-builder/exercise-card";
 import { ExerciseDetails } from "@/components/plan-builder/exercise-details";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
-import {
-  BlockSettings,
-  DEFAULT_BLOCK_SETTINGS,
-  fitBlockSettings,
-} from "@/components/plan-builder/block-settings";
+import { fitBlockSettings } from "@/components/plan-builder/block-settings";
 import { DayStrip } from "@/components/plan-builder/day-strip";
 import { QuickAdd } from "@/components/plan-builder/quick-add";
 import {
@@ -142,6 +137,8 @@ function supersetLetter(ordinal: number): string {
 }
 
 const MAX_DAYS = 14;
+/** A client's calendar holds every workout scheduled ahead (PRD §8.3). */
+const MAX_CALENDAR_DAYS = 100;
 /** Tablet and desktop open exercise cards inline; phone opens a sheet. */
 const WIDE_QUERY = "(min-width: 768px)";
 
@@ -307,7 +304,11 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
   // Opened from a client's detail ("Edit plan"): back goes there, not to the plan list.
-  const fromClient = useSearchParams().get("client");
+  const searchParams = useSearchParams();
+  const fromClient = searchParams.get("client");
+  // Opened from a session on the client's calendar: that workout first.
+  const openDayId = searchParams.get("day");
+  const maxDays = fromClient ? MAX_CALENDAR_DAYS : MAX_DAYS;
   const back =
     fromClient && UUID.test(fromClient)
       ? { href: `/coach/clients/${fromClient}/plan`, label: t("backToClient") }
@@ -455,7 +456,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
         );
         draftRef.current = initial;
         setDraft(initial);
-        setActiveDayId(initial.days[0]?.clientId ?? null);
+        setActiveDayId(
+          (initial.days.find((d) => d.serverId === openDayId) ?? initial.days[0])?.clientId ?? null,
+        );
         setLoadState("ready");
 
         if (useLocal) {
@@ -473,7 +476,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
       active = false;
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [flushSave, loadState, planId]);
+  }, [flushSave, loadState, planId, openDayId]);
 
   function retryLoad() {
     setLoadState("loading");
@@ -568,7 +571,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
     activeDay?.exercises.find((e) => e.id === mobileSetsExerciseId) ?? null;
 
   function addDay() {
-    if (!draft || draft.days.length >= MAX_DAYS) return;
+    if (!draft || draft.days.length >= maxDays) return;
     const newDay: PlanDayDraft = {
       clientId: uuidv7(),
       title: t("defaultDayTitle", { number: draft.days.length + 1 }),
@@ -580,7 +583,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   }
 
   function duplicateDay(index: number) {
-    if (!draft || draft.days.length >= MAX_DAYS) return;
+    if (!draft || draft.days.length >= maxDays) return;
     const source = draft.days[index];
     if (!source) return;
     const copy = duplicateDayDraft(source, t("copyTitle", { title: source.title }).slice(0, 120));
@@ -906,27 +909,30 @@ export function PlanBuilder({ planId }: { planId: string }) {
               {t("retrySave")}
             </Button>
           )}
-          <Button
-            type="button"
-            variant={isTemplate ? "default" : "outline"}
-            className="h-11 gap-1.5 rounded-xl lg:h-10"
-            focusableWhenDisabled
-            disabled={copyState.kind === "copying"}
-            onClick={() => void copyPlan(!isTemplate)}
-          >
-            {isTemplate ? (
-              <CopyPlus className="size-4" aria-hidden="true" />
-            ) : (
-              <LayoutTemplate className="size-4" aria-hidden="true" />
-            )}
-            {copyState.kind === "copying"
-              ? isTemplate
-                ? t("creatingFromTemplate")
-                : t("savingAsTemplate")
-              : isTemplate
-                ? t("createFromTemplate")
-                : t("saveAsTemplate")}
-          </Button>
+          {/* A client's calendar isn't a library plan: it isn't saved as a template. */}
+          {!fromClient && (
+            <Button
+              type="button"
+              variant={isTemplate ? "default" : "outline"}
+              className="h-11 gap-1.5 rounded-xl lg:h-10"
+              focusableWhenDisabled
+              disabled={copyState.kind === "copying"}
+              onClick={() => void copyPlan(!isTemplate)}
+            >
+              {isTemplate ? (
+                <CopyPlus className="size-4" aria-hidden="true" />
+              ) : (
+                <LayoutTemplate className="size-4" aria-hidden="true" />
+              )}
+              {copyState.kind === "copying"
+                ? isTemplate
+                  ? t("creatingFromTemplate")
+                  : t("savingAsTemplate")
+                : isTemplate
+                  ? t("createFromTemplate")
+                  : t("saveAsTemplate")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -968,82 +974,69 @@ export function PlanBuilder({ planId }: { planId: string }) {
           <div className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
             <Repeat className="text-primary size-5 shrink-0" aria-hidden="true" />
             <h2 id="rotation-heading" className="text-base font-bold">
-              {t("rotationHeading")}
+              {t(fromClient ? "calendarHeading" : "rotationHeading")}
             </h2>
-            <p className="text-muted-foreground hidden text-sm sm:block">{t("rotationHint")}</p>
+            <p className="text-muted-foreground hidden text-sm sm:block">
+              {t(fromClient ? "calendarHint" : "rotationHint")}
+            </p>
           </div>
-          <div className="bg-card flex max-w-full overflow-hidden rounded-full border">
-            <ScrollShadow
-              orientation="horizontal"
-              size={24}
-              className="flex min-w-0 items-center gap-1 p-1"
-            >
-              <span
-                id="weekly-target-label"
-                className="text-muted-foreground shrink-0 pr-1 pl-2.5 text-sm"
+          {/* A calendar's weeks count the workouts on it, not a weekly target (PRD §8.3). */}
+          {!fromClient && (
+            <div className="bg-card flex max-w-full overflow-hidden rounded-full border">
+              <ScrollShadow
+                orientation="horizontal"
+                size={24}
+                className="flex min-w-0 items-center gap-1 p-1"
               >
-                {t("weeklyTargetAim")}
-              </span>
-              <ToggleGroup
-                aria-labelledby="weekly-target-label"
-                value={[draft.weeklyTarget === null ? "off" : String(draft.weeklyTarget)]}
-                onValueChange={(value: string[]) => {
-                  const next = value[0];
-                  if (next === undefined) return;
-                  mutateDraft((prev) => {
-                    const weeklyTarget = next === "off" ? null : Number(next);
-                    return {
-                      ...prev,
-                      weeklyTarget,
-                      block: fitBlockSettings(prev.block, weeklyTarget),
-                    };
-                  });
-                }}
-                spacing={1}
-                className="flex"
-              >
-                <ToggleGroupItem value="off" className={TARGET_PILL}>
-                  {t("weeklyTargetOff")}
-                </ToggleGroupItem>
-                {WEEKLY_TARGETS.map((count) => (
-                  <ToggleGroupItem
-                    key={count}
-                    value={String(count)}
-                    aria-label={t("weeklyTargetOption", { count })}
-                    className={TARGET_PILL}
-                  >
-                    {count}
+                <span
+                  id="weekly-target-label"
+                  className="text-muted-foreground shrink-0 pr-1 pl-2.5 text-sm"
+                >
+                  {t("weeklyTargetAim")}
+                </span>
+                <ToggleGroup
+                  aria-labelledby="weekly-target-label"
+                  value={[draft.weeklyTarget === null ? "off" : String(draft.weeklyTarget)]}
+                  onValueChange={(value: string[]) => {
+                    const next = value[0];
+                    if (next === undefined) return;
+                    mutateDraft((prev) => {
+                      const weeklyTarget = next === "off" ? null : Number(next);
+                      return {
+                        ...prev,
+                        weeklyTarget,
+                        block: fitBlockSettings(prev.block, weeklyTarget),
+                      };
+                    });
+                  }}
+                  spacing={1}
+                  className="flex"
+                >
+                  <ToggleGroupItem value="off" className={TARGET_PILL}>
+                    {t("weeklyTargetOff")}
                   </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-              <span className="text-muted-foreground shrink-0 pr-2.5 pl-1 text-sm">
-                {t("weeklyTargetPerWeek")}
-              </span>
-            </ScrollShadow>
-          </div>
-        </div>
-        {draft.weeklyTarget !== null && (
-          <details className="group">
-            <summary className="text-primary focus-visible:ring-ring inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-sm text-sm font-semibold outline-none focus-visible:ring-3 lg:min-h-8">
-              <ChevronDown
-                className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
-                aria-hidden="true"
-              />
-              {t("blockHeading")}
-            </summary>
-            <div className="pt-2">
-              <BlockSettings
-                weeklyTarget={draft.weeklyTarget}
-                value={draft.block ?? DEFAULT_BLOCK_SETTINGS}
-                onChange={(block) => mutateDraft((prev) => ({ ...prev, block }))}
-              />
+                  {WEEKLY_TARGETS.map((count) => (
+                    <ToggleGroupItem
+                      key={count}
+                      value={String(count)}
+                      aria-label={t("weeklyTargetOption", { count })}
+                      className={TARGET_PILL}
+                    >
+                      {count}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+                <span className="text-muted-foreground shrink-0 pr-2.5 pl-1 text-sm">
+                  {t("weeklyTargetPerWeek")}
+                </span>
+              </ScrollShadow>
             </div>
-          </details>
-        )}
+          )}
+        </div>
         <DayStrip
           days={draft.days}
           activeId={activeDay?.clientId ?? null}
-          canAdd={draft.days.length < MAX_DAYS}
+          canAdd={draft.days.length < maxDays}
           onSelect={(id) => {
             setActiveDayId(id);
             setOpenExerciseId(null);
@@ -1155,7 +1148,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
                   variant="ghost"
                   size="icon"
                   className="size-11 lg:size-9"
-                  disabled={draft.days.length >= MAX_DAYS}
+                  disabled={draft.days.length >= maxDays}
                   aria-label={t("duplicateDay", { title: activeDay.title })}
                   onClick={() => duplicateDay(activeDayIndex)}
                 >

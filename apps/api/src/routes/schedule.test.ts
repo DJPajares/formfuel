@@ -293,16 +293,18 @@ describe("calendar schedule (PRD §8.3)", () => {
   it("moves, removes and restores a workout by its id", async () => {
     const { plan } = await s.calendarPlan();
     const fri = entry(plan.days[0]!.id, FRI);
-    await s.add(COACH_A, [fri]);
+    // The workout is on another date too, so removing Friday's keeps the workout to undo with.
+    const mon = entry(plan.days[0]!.id, "2026-12-14");
+    await s.add(COACH_A, [fri, mon]);
     const path = `${s.schedulePath()}/${fri.id}`;
     expect((await s.call("PATCH", path, COACH_A, { localDate: "2026-12-12" })).status).toBe(204);
     expect((await s.read()).entries[0]!.localDate).toBe("2026-12-12");
     expect((await s.call("DELETE", path, COACH_A)).status).toBe(204);
-    expect((await s.read()).entries).toEqual([]);
+    expect((await s.read()).entries.map((e) => e.id)).toEqual([mon.id]);
     expect((await s.call("DELETE", path, COACH_A)).status).toBe(404);
     // Undo puts it back with the same id.
     await s.add(COACH_A, [{ ...fri, localDate: "2026-12-12" }]);
-    expect((await s.read()).entries.map((e) => e.id)).toEqual([fri.id]);
+    expect((await s.read()).entries.map((e) => e.id)).toEqual([fri.id, mon.id]);
   });
 
   it("replaces what isn't done from the start of a quick fill, keeping earlier and done ones", async () => {

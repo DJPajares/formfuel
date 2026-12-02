@@ -237,7 +237,7 @@ No feature is phone-only or desktop-only.
 | CoachClient      | coachId, clientId, status (invited, active, ended)                                                                              | A client has at most one active coach                             |
 | Invite           | token, coachId, expiresAt, acceptedByUserId                                                                                     | Single use, expires in 14 days                                    |
 | Exercise         | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?                       | `ownerCoachId` null = global library                              |
-| Plan             | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]      | Every assignment copies the plan (§8.5)                           |
+| Plan             | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]      | A client's calendar is a plan copy (§8.3)                         |
 | PlanDay          | planId, position, title, description, muscleTagsOverride?, isOneOff                                                             | A one-off day is never in rotation or quick fill (§8.5)           |
 | PlanExercise     | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[]                                                            | Same `supersetGroup` within a day = superset                      |
 | PlanSet          | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir?                              |                                                                   |
@@ -254,8 +254,9 @@ No feature is phone-only or desktop-only.
 
 - Editing or deleting a plan never changes logged history: a LoggedSet keeps its own exercise,
   set type, reps, load and a copy of the prescribed targets.
-- Assigning any plan (template or not) creates a copy owned by the coach for that client; editing the
-  copy does not change the source or any other client's copy, and vice versa.
+- Adding a plan's workouts to a client's calendar (§8.3) copies them into the client's calendar,
+  owned by the coach; editing the copy does not change the source or any other client's
+  calendar, and vice versa.
 - Warm-up sets never count toward PRs or volume (§11).
 - Loads are stored in kilograms; display converts to the user's unit.
 - Client-generated ids (UUIDv7) make every offline write idempotent: replaying a sync never
@@ -268,7 +269,8 @@ No feature is phone-only or desktop-only.
 
 ## 6.1 Behavior
 
-- A plan has a title, description, block settings and an ordered list of days.
+- A plan has a title, description, block settings and an ordered list of days. Block settings
+  are on hold with §8.5 and hidden in the builder; only the suggested weekdays are used (§8.3).
 - **Block settings:** days per week and frequency. **Strict** means exactly that many sessions a
   week (1 to 7). **Flexible** means a range (for example 3 to 5). The plan also keeps suggested
   training weekdays for calendar mode, pre-filled from the days per week (2: Tue, Fri; 3: Tue, Thu,
@@ -332,41 +334,51 @@ No feature is phone-only or desktop-only.
 
 ## 8.3 Calendar Mode
 
-- When assigning a plan (from Plans or the client's detail), the coach picks **Rotation**
-  (default, §8.1) or **Calendar**. A solo user picks the same way. The mode can be switched later.
-- **Quick fill:** the coach picks a start date, training weekdays (for example Mon, Wed, Fri) and a
-  number of weeks (default 4). The plan's days fill those dates in plan order, wrapping back to
-  day 1. When a block (§8.5) starts in calendar mode, quick fill runs for the block's dates on the
-  plan's suggested weekdays, which the coach can change first.
-- The coach then edits single dates: move, remove, or add any day of the plan. A date can hold more
-  than one workout, shown in order. Tablet and desktop show a month grid; phone shows a
-  week-by-week list. Every action has a non-drag alternative. Only the coach (or a solo user)
-  changes the schedule; the calendar places existing plan days only, so a new workout is added to
-  the plan first.
+Planning is calendar-only for now: the simple model below. Rotation (§8.1) still works for clients
+who were already on it, until their coach adds workouts to their calendar.
+
+- Each client has one **calendar**. The coach (or a solo user) plans by putting workouts on dates.
+- A **plan** (a block) is a reusable set of workouts the coach builds in the library (§6).
+  **Adding a plan** to a client's calendar is a one-time spread: the coach picks the plan, a start
+  date (today or later), training weekdays (pre-filled from the plan's suggested weekdays) and a
+  number of weeks (default 4). The plan's workouts fill those dates in order, wrapping back to the
+  first. Workouts already on those weeks that aren't done are replaced. The plan is not kept as
+  part of the client's calendar afterwards.
+- **Single sessions:** on any date from today on, the coach can add a new, empty session, a
+  workout already on the client's calendar, or one workout from any of their plans.
+- Workouts on a client's calendar are the client's own copies. The coach can edit a session's
+  exercises (and add exercises on the fly) from the calendar; this never changes the library plan.
+  A workout used on several dates is one copy, so editing it changes each of those dates.
+- The coach edits single dates: move, remove, or edit exercises. A date can hold more than one
+  workout, shown in order. Tablet and desktop show a month grid; phone shows a week-by-week list.
+  Every action has a non-drag alternative. Only the coach (or a solo user) changes the calendar.
+- A copied workout is tidied away once every date it's on is done; logged history keeps its title.
+  A missed workout keeps its copy, so it can still be done late. Deleting a workout from the
+  client's calendar in the builder removes its future dates; past ones stay as history.
+- From the Plans list, "Add to calendar" opens the chosen client's calendar with that plan picked.
 - Dates are the client's own calendar dates; no time zone is stored (§5).
 - **Client Today:** Next up is today's scheduled workout. With nothing scheduled today, Today shows
-  a rest day and the next scheduled date. The client can still start any plan day on any day.
+  a rest day and the next scheduled date. The client can still start any workout on their calendar.
 - A scheduled workout counts as done when a session started from it is completed, on any date. A
   past scheduled workout with no completed session shows as **Missed** to the client and the
   coach; it is never moved automatically. The client can still do it late from the week view.
-- **This week's progress** in calendar mode is completed out of scheduled for Monday to Sunday
-  ("2 of 3 done"). The block's weekly target and pace (§8.5) apply only to rotation.
-- Switching a calendar assignment to rotation removes its future scheduled workouts (with undo).
-  Past ones and all sessions stay.
+- **This week's progress** is completed out of scheduled for Monday to Sunday ("2 of 3 done").
 - Today works offline: the client's schedule for this week and next is cached on the device.
-- Deleting a plan day removes its future scheduled workouts; past ones stay as history.
-- Week-to-week progression (heavier weeks, then a deload) is not part of calendar mode.
+- Week-to-week progression (heavier weeks, then a deload) is not part of the calendar.
 
 ## 8.4 Calendar Acceptance
 
-- Quick fill of a 3-day plan on Mon, Wed, Fri for 4 weeks creates 12 scheduled workouts: days 1,
+- Adding a 3-workout plan on Mon, Wed, Fri for 4 weeks creates 12 scheduled workouts: workouts 1,
   2 and 3 each week.
+- Editing a workout on a client's calendar leaves the library plan unchanged.
+- A new session added on a date starts empty and can be filled from the calendar.
 - Completing Wednesday's workout on Thursday marks it done, with the session dated Thursday.
 - A scheduled date that passes without a completed session shows as Missed and is not moved.
-- Switching to rotation removes only future scheduled workouts.
-- Rotation assignments behave exactly as in §8.2.
 
 ## 8.5 Programs and Blocks
+
+**On hold (2026-12-02):** replaced by the simple calendar (§8.3). The data model stays, so this can
+come back later. Nothing below is in the app now.
 
 - A client's **program** is a timeline of **blocks**. A block is one assignment: the client's own
   copy of a plan, with a start date, a length and a schedule mode (rotation or calendar). One block
@@ -406,6 +418,8 @@ No feature is phone-only or desktop-only.
   progression inside a block are future features (§17).
 
 ## 8.6 Programs and Blocks Acceptance
+
+On hold with §8.5.
 
 - Assigning the same library plan to two clients gives each a separate copy; editing one never
   changes the other or the library plan.
@@ -570,7 +584,7 @@ readiness trend and food-logging days. (Email delivery is a future feature.)
 
 ## 19.1 Behavior
 
-A user without a coach can act as their own coach: build or copy a plan, assign it to themselves,
+A user without a coach can act as their own coach: build or copy a plan, add it to their own calendar,
 set their own nutrition targets. Same data model (the user is both coach and client).
 
 ## 19.2 Acceptance
@@ -654,7 +668,8 @@ adherence digest (§18), solo mode (§19), programs and blocks (§8.5).
 | 2026-11-29 | TypeScript 7, with oxlint instead of ESLint                                                      | approved              | User request; typescript-eslint has no TS 7 support; matches the user's other projects | 3.4, 3.5                     |
 | 2026-11-29 | No stored time zone: dates are the client's device calendar dates; time logs in UTC              | approved              | User decision; the coach reads the client's own dates, devices convert times           | 5, 8                         |
 | 2026-12-02 | Schedule mode per assignment: rotation (default) or calendar                                     | approved              | User choice; coaches with fixed days and timed programs need dates                     | 1.1, 2, 5, 8, 12, 13, 18, 25 |
-| 2026-12-02 | Program of blocks per client; every assignment copies the plan; strict or flexible days per week | approved              | User choice; coaches plan in phases, switch styles and tailor plans per client         | 1.3, 5, 6, 8, 13, 17, 21     |
+| 2026-12-02 | Program of blocks per client; every assignment copies the plan; strict or flexible days per week | on hold 2026-12-02    | User choice; coaches plan in phases, switch styles and tailor plans per client         | 1.3, 5, 6, 8, 13, 17, 21     |
+| 2026-12-02 | Simple calendar-only planning: plans spread onto a client's calendar once; single sessions       | approved              | User choice: blocks were too complex; start simple, add complexity later               | 6.1, 8.3, 8.4, 8.5, 8.6      |
 
 # 23. Delivery Phases and Dependency Guidance
 

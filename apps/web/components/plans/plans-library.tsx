@@ -1,6 +1,5 @@
 "use client";
 
-import { type ScheduleMode, toLocalDateString } from "@formfuel/shared";
 import { Plus, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -8,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { isSolo, useMe } from "@/components/me-provider";
-import { AssignSheet, type AssignCandidate } from "@/components/plans/assign-sheet";
+import { AssignSheet, type AssignCandidate, calendarHref } from "@/components/plans/assign-sheet";
 import { NewPlanOptions } from "@/components/plans/new-plan-options";
 import { PlanAvatar } from "@/components/plans/plan-avatar";
 import { PlanCard } from "@/components/plans/plan-card";
@@ -37,6 +36,8 @@ type Filter = (typeof FILTERS)[number];
 interface Client {
   id: string;
   displayName: string;
+  /** Trains on one of this coach's plans now, even one no library plan is the source of. */
+  hasPlan: boolean;
 }
 
 type Load =
@@ -138,7 +139,7 @@ export function PlansLibrary() {
     idle: regular.filter((p) => p.assignees.length === 0).length,
     templates: templates.length,
   };
-  const clientsWithoutPlan = clients.filter((c) => !planOfPerson.has(c.id));
+  const clientsWithoutPlan = clients.filter((c) => !c.hasPlan && !planOfPerson.has(c.id));
   const clientsTraining = clients.length - clientsWithoutPlan.length;
 
   const needle = query.trim().toLocaleLowerCase();
@@ -259,47 +260,6 @@ export function PlansLibrary() {
       },
     });
     pendingDeletes.current.set(plan.id, { timer, toastId });
-  }
-
-  async function assign(plan: PlanSummary, ids: string[], scheduleMode: ScheduleMode) {
-    const localDate = toLocalDateString();
-    const results = await Promise.all(
-      ids.map(async (clientId) => {
-        try {
-          const res = await api.clients[":clientId"].assignment.$put({
-            param: { clientId },
-            json: { planId: plan.id, localDate, scheduleMode },
-          });
-          return res.ok;
-        } catch {
-          return false;
-        }
-      }),
-    );
-    const names = new Map(candidates.map((c) => [c.id, c.name]));
-    const nameFor = (id: string) => names.get(id) ?? t("unnamed");
-    const done = ids.filter((_, i) => results[i]);
-    const failed = ids.filter((_, i) => !results[i]);
-    await refresh();
-    if (done.length > 0) {
-      toast(
-        t(scheduleMode === "calendar" ? "toastAssignedCalendar" : "toastAssigned", {
-          title: plan.title,
-          names: format.list(done.map(nameFor), { type: "conjunction" }),
-        }),
-      );
-    }
-    if (failed.length > 0) {
-      toast.error(
-        t("assignFailed", {
-          title: plan.title,
-          names: format.list(failed.map(nameFor), { type: "conjunction" }),
-        }),
-      );
-      return;
-    }
-    setAssigning(null);
-    setPickFor(null);
   }
 
   const heading = (
@@ -486,7 +446,10 @@ export function PlansLibrary() {
                   nameOf={nameOf}
                   pickForName={pickForName}
                   busy={busyId === plan.id}
-                  onAssign={() => setAssigning(plan)}
+                  onAssign={() =>
+                    // Picking a plan for a client without one: straight to their calendar.
+                    pickFor ? router.push(calendarHref(pickFor, plan.id)) : setAssigning(plan)
+                  }
                   onUseTemplate={() => void createFromTemplate(plan.id)}
                   onSaveTemplate={() => void saveAsTemplate(plan)}
                   onDelete={() => deletePlan(plan)}
@@ -509,13 +472,7 @@ export function PlansLibrary() {
         firstPlanCard
       )}
 
-      <AssignSheet
-        plan={assigning}
-        candidates={candidates}
-        initialPicked={pickFor ? [pickFor] : []}
-        onClose={() => setAssigning(null)}
-        onAssign={(ids, mode) => (assigning ? assign(assigning, ids, mode) : Promise.resolve())}
-      />
+      <AssignSheet plan={assigning} candidates={candidates} onClose={() => setAssigning(null)} />
 
       <Sheet open={newOpen} onOpenChange={setNewOpen}>
         <SheetContent

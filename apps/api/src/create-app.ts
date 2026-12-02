@@ -51,6 +51,7 @@ import {
   getScheduleRoute,
   moveScheduledRoute,
   removeScheduledRoute,
+  addToCalendarRoute,
 } from "./routes/schedule";
 import {
   createExerciseRoute,
@@ -491,6 +492,9 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
       if (result.kind === "invalidExercise") {
         return c.json(errorBody("validation_error", "One or more exercises are not valid."), 422);
+      }
+      if (result.kind === "tooManyDays") {
+        return c.json(errorBody("validation_error", "A plan has up to 14 days."), 422);
       }
       return c.json(result.plan, 200);
     })
@@ -962,6 +966,50 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         return c.json(errorBody("scheduled_done", "A done workout stays as history."), 409);
       }
       return c.body(null, 204);
+    })
+    .openapi(addToCalendarRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      // The client's coach, or the user themselves in solo mode: the calendar's owner.
+      const user = c.get("user");
+      await requirePlanAuthority(store, user, clientId);
+      const { entries, replace, calendarTitle, localDate, planId } = c.req.valid("json");
+      // Workouts go on today or later: a past date would be missed from the start.
+      if (entries.some((e) => e.localDate < localDate) || (replace && replace.from < localDate)) {
+        return c.json(errorBody("validation_error", "Workouts go on today or later."), 422);
+      }
+      const result = await store.addToCalendar(
+        user.id,
+        clientId,
+        {
+          entries: entries.map(({ id, localDate: date, dayId, title }) => ({
+            id,
+            localDate: date,
+            ...(dayId !== undefined && { sourceDayId: dayId }),
+            ...(title !== undefined && { title }),
+          })),
+          replace: replace ?? null,
+          calendarTitle,
+          planId: planId ?? null,
+        },
+        now(),
+        localDate,
+      );
+      if (result.kind === "notFound") {
+        return c.json(errorBody("not_found", "That workout isn't in your plans."), 404);
+      }
+      if (result.kind === "full") {
+        return c.json(
+          errorBody("calendar_full", "The calendar is full. Remove some workouts first."),
+          422,
+        );
+      }
+      if (result.kind === "conflict") {
+        return c.json(
+          errorBody("assignment_conflict", "The plan changed at the same time. Try again."),
+          409,
+        );
+      }
+      return c.json({ planId: result.planId }, 201);
     });
 }
 
