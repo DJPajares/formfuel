@@ -111,7 +111,7 @@ export function WeeklyDigestDetail({
 
   if (!week) {
     return (
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+      <div className="flex w-full flex-col gap-5">
         <LoadingState rows={3} />
       </div>
     );
@@ -126,7 +126,7 @@ export function WeeklyDigestDetail({
 
   if (digest === undefined || meState.kind === "loading") {
     return (
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+      <div className="flex w-full flex-col gap-5">
         <SubPageHeader title={t("heading")} subtitle={range} backHref={backHref} />
         <LoadingState rows={3} />
       </div>
@@ -135,7 +135,7 @@ export function WeeklyDigestDetail({
 
   if (digest === null) {
     return (
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+      <div className="flex w-full flex-col gap-5">
         <SubPageHeader title={t("heading")} subtitle={range} backHref={backHref} />
         <ErrorState
           title={t("loadFailedTitle")}
@@ -148,7 +148,7 @@ export function WeeklyDigestDetail({
 
   return (
     <ClientNameContext value={clientName}>
-      <div className="digest-fade-in mx-auto flex w-full max-w-4xl flex-col gap-5">
+      <div className="digest-fade-in flex w-full flex-col gap-5">
         {section === "workouts" && (
           <WorkoutsDetail
             clientId={clientId}
