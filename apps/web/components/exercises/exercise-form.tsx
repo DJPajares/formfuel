@@ -14,6 +14,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { type RefObject, useId, useRef, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
+import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -227,8 +228,10 @@ export function ExerciseForm({
           </SheetHeader>
 
           {/* Live Preview Strip */}
-          <div className="bg-surface flex items-center justify-between gap-3 rounded-xl border p-3.5">
-            <div className="min-w-0">
+          <div className="bg-surface flex items-center justify-between gap-3 rounded-xl border p-2.5">
+            {/* Fills in as muscles are picked */}
+            <ExerciseThumb primary={primary} secondary={secondary} className="h-12 w-16" />
+            <div className="min-w-0 flex-1">
               <div className="truncate text-base font-semibold md:text-sm">
                 {name.trim() || t("livePreviewPlaceholder")}
               </div>

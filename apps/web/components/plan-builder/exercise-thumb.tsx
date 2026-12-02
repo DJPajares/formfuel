@@ -2,7 +2,7 @@ import { isMuscle, muscleMapFigures } from "@formfuel/shared";
 import { cn } from "@/lib/utils";
 
 /**
- * An exercise's visual in the plan builder: the front and back muscle map with its primary and
+ * An exercise's visual: the front and back muscle map with its primary and
  * secondary muscles filled (PRD §7). Drawn from `packages/shared`, so it needs no network.
  * Decorative: the exercise name and muscles are always written beside it.
  */
