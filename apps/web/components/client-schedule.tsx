@@ -130,10 +130,15 @@ export function ClientSchedule({
     });
 
   async function remove(entry: ScheduledEntry) {
-    const res = await api.clients[":clientId"].schedule[":scheduledId"].$delete({
-      param: { clientId, scheduledId: entry.id },
-    });
-    if (!res.ok) {
+    try {
+      const res = await api.clients[":clientId"].schedule[":scheduledId"].$delete({
+        param: { clientId, scheduledId: entry.id },
+      });
+      if (!res.ok) {
+        toast.error(t("removeFailed"));
+        return;
+      }
+    } catch {
       toast.error(t("removeFailed"));
       return;
     }
@@ -146,11 +151,17 @@ export function ClientSchedule({
           // The same id puts it back as it was.
           void (async () => {
             if (!entry.dayId) return;
-            const back = await api.clients[":clientId"].schedule.$post({
-              param: { clientId },
-              json: { entries: [{ id: entry.id, dayId: entry.dayId, localDate: entry.localDate }] },
-            });
-            if (!back.ok) toast.error(t("undoFailed"));
+            try {
+              const back = await api.clients[":clientId"].schedule.$post({
+                param: { clientId },
+                json: {
+                  entries: [{ id: entry.id, dayId: entry.dayId, localDate: entry.localDate }],
+                },
+              });
+              if (!back.ok) toast.error(t("undoFailed"));
+            } catch {
+              toast.error(t("undoFailed"));
+            }
             await changed();
           })();
         },
@@ -159,11 +170,15 @@ export function ClientSchedule({
   }
 
   async function move(entry: ScheduledEntry, localDate: string): Promise<boolean> {
-    const res = await api.clients[":clientId"].schedule[":scheduledId"].$patch({
-      param: { clientId, scheduledId: entry.id },
-      json: { localDate },
-    });
-    if (!res.ok) return false;
+    try {
+      const res = await api.clients[":clientId"].schedule[":scheduledId"].$patch({
+        param: { clientId, scheduledId: entry.id },
+        json: { localDate },
+      });
+      if (!res.ok) return false;
+    } catch {
+      return false;
+    }
     setEditing(null);
     await changed();
     toast(t("moved", { title: entry.title, date: shortDate(localDate) }));
@@ -171,11 +186,15 @@ export function ClientSchedule({
   }
 
   async function add(day: ScheduleDay, localDate: string): Promise<boolean> {
-    const res = await api.clients[":clientId"].schedule.$post({
-      param: { clientId },
-      json: { entries: [{ id: uuidv7(), dayId: day.dayId, localDate }] },
-    });
-    if (!res.ok) return false;
+    try {
+      const res = await api.clients[":clientId"].schedule.$post({
+        param: { clientId },
+        json: { entries: [{ id: uuidv7(), dayId: day.dayId, localDate }] },
+      });
+      if (!res.ok) return false;
+    } catch {
+      return false;
+    }
     setAddingOn(null);
     await changed();
     return true;
@@ -498,15 +517,18 @@ function EntryBody({
         )}
       </div>
       <SheetFooter className="flex-col-reverse gap-2 border-t px-5 pt-4 md:flex-row md:justify-between">
-        <Button
-          type="button"
-          variant="ghost"
-          className="text-destructive hover:text-destructive h-12 gap-2 rounded-xl md:h-10"
-          onClick={() => void onRemove(entry)}
-        >
-          <Trash2 className="size-4" aria-hidden="true" />
-          {t("remove")}
-        </Button>
+        {/* A done workout is history that past weeks count: it can't be removed. */}
+        {!done && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="text-destructive hover:text-destructive h-12 gap-2 rounded-xl md:h-10"
+            onClick={() => void onRemove(entry)}
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+            {t("remove")}
+          </Button>
+        )}
         <Button
           type="button"
           variant="outline"
@@ -604,7 +626,8 @@ function QuickFill({
   const [weekdays, setWeekdays] = useState<IsoWeekday[]>(() => defaultWeekdays(days.length));
   const [weeks, setWeeks] = useState(QUICK_FILL_DEFAULT_WEEKS);
   const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
-  const validStart = /^\d{4}-\d{2}-\d{2}$/.test(start);
+  // From today on: a past start would replace missed workouts (history) with already-missed ones.
+  const validStart = /^\d{4}-\d{2}-\d{2}$/.test(start) && start >= today;
   const fill = validStart ? quickFill({ start, weekdays, weeks, days }) : [];
 
   async function submit() {
@@ -647,6 +670,7 @@ function QuickFill({
         <Input
           id="fill-start"
           type="date"
+          min={today}
           value={start}
           onChange={(event) => setStart(event.target.value)}
           className="h-11 md:max-w-xs lg:h-9"
@@ -720,23 +744,25 @@ function QuickFill({
         </fieldset>
       </div>
       <p className="text-sm leading-relaxed" aria-live="polite">
-        {fill.length === 0
-          ? t("fillNothing")
-          : t("fillPreview", {
-              count: fill.length,
-              from: format.dateTime(utcDate(fill[0]!.localDate), {
-                weekday: "short",
-                day: "numeric",
-                month: "short",
-                timeZone: "UTC",
-              }),
-              to: format.dateTime(utcDate(fill.at(-1)!.localDate), {
-                weekday: "short",
-                day: "numeric",
-                month: "short",
-                timeZone: "UTC",
-              }),
-            })}
+        {!validStart
+          ? t("fillStartPast")
+          : fill.length === 0
+            ? t("fillNothing")
+            : t("fillPreview", {
+                count: fill.length,
+                from: format.dateTime(utcDate(fill[0]!.localDate), {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                  timeZone: "UTC",
+                }),
+                to: format.dateTime(utcDate(fill.at(-1)!.localDate), {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                  timeZone: "UTC",
+                }),
+              })}
       </p>
       <p className="text-muted-foreground text-sm">{t("fillReplaces")}</p>
       {state === "failed" && <ErrorNotice>{t("fillFailed")}</ErrorNotice>}

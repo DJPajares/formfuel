@@ -1,5 +1,6 @@
 // Test helpers: a local signing key standing in for Supabase's, and an in-memory store.
 import {
+  addDays,
   type DayType,
   E1RM_MAX_REPS,
   type FavoriteMealRecord,
@@ -342,7 +343,7 @@ export function memoryStore(
           a.endedAt === null &&
           plans.get(a.planId)?.ownerId === coachId
         ) {
-          clearFuture(a.id, targetChangeDate(undefined, now));
+          clearFuture(a.id, addDays(targetChangeDate(undefined, now), 1));
           a.endedAt = now;
           recordTarget(clientId, null, targetChangeDate(undefined, now));
         }
@@ -501,6 +502,14 @@ export function memoryStore(
           }
         }
       }
+      // As the Prisma store: a deleted day's scheduled workouts from `localDate` on go, unless done.
+      const keptIds = new Set(detail.days.map((d) => d.id));
+      for (let i = scheduled.length - 1; i >= 0; i--) {
+        const row = scheduled[i]!;
+        if (!existingDayIds.has(row.planDayId) || keptIds.has(row.planDayId)) continue;
+        if (row.localDate < localDate || readScheduled(row).doneDate !== null) continue;
+        scheduled.splice(i, 1);
+      }
       plans.set(planId, { ownerId: coachId, isTemplate: entry.isTemplate ?? false, detail });
       return { kind: "saved", plan: structuredClone(detail) };
     },
@@ -609,10 +618,11 @@ export function memoryStore(
     },
     async removeScheduled(clientId, assignmentId, id) {
       const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
-      if (!row) return false;
+      if (!row) return "notFound";
+      if (readScheduled(row).doneDate !== null) return "done";
       for (const x of sessions) if (x.scheduledWorkoutId === id) x.scheduledWorkoutId = null;
       scheduled.splice(scheduled.indexOf(row), 1);
-      return true;
+      return "removed";
     },
     async findActiveAssignment(clientId) {
       const assignment = assignments.find((a) => a.clientId === clientId && a.endedAt === null);

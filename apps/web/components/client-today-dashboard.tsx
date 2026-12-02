@@ -14,6 +14,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import {
   ArrowRight,
   CalendarDays,
+  Check,
   Clock,
   Flame,
   Moon,
@@ -233,6 +234,11 @@ export function ClientTodayDashboard() {
   const resume = open?.planDayId ? { ...open, planDayId: open.planDayId } : null;
   const targetMet = week.target !== null && week.completed >= week.target;
   const nextScheduled = calendar && !nextUp ? nextScheduledAfter(overview, today) : null;
+  // Calendar mode with nothing left today: done if something was scheduled, else a rest day.
+  const doneToday =
+    calendar &&
+    !nextUp &&
+    (overview.calendar?.entries ?? []).some((e) => e.localDate === today && e.doneDate !== null);
 
   const firstName = displayName?.trim().split(/\s+/)[0] || null;
   const formattedToday = format.dateTime(utcDate(today), {
@@ -253,7 +259,12 @@ export function ClientTodayDashboard() {
         const { dayType } = resolveDayType({
           localDate: today,
           sessionDates,
-          scheduledDates: targetsData.scheduled === true ? [today] : [],
+          // Offline on a new day the cached targets can't tell; the cached schedule can.
+          scheduledDates:
+            targetsData.scheduled === true ||
+            (overview.calendar?.entries ?? []).some((e) => e.localDate === today)
+              ? [today]
+              : [],
           override,
         });
         return dayType === "training" ? targetsData.training : targetsData.rest;
@@ -416,12 +427,16 @@ export function ClientTodayDashboard() {
         ) : !nextUp ? (
           <>
             <span className="bg-surface-raised text-muted-foreground inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold">
-              <Moon className="size-4" aria-hidden="true" />
-              {tSchedule("restBadge")}
+              {doneToday ? (
+                <Check className="size-4" aria-hidden="true" />
+              ) : (
+                <Moon className="size-4" aria-hidden="true" />
+              )}
+              {tSchedule(doneToday ? "doneTodayBadge" : "restBadge")}
             </span>
             <div>
               <h2 id="today-hero-title" className="text-2xl font-bold tracking-tight">
-                {tSchedule("restHeadline")}
+                {tSchedule(doneToday ? "doneToday" : "restHeadline")}
               </h2>
               <p className="text-muted-foreground mt-1 text-base leading-relaxed md:text-sm">
                 {nextScheduled

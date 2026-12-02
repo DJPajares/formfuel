@@ -36,6 +36,7 @@ interface Overview {
   days: { dayId: string; title: string }[];
   nextUp: { title: string; estimatedMinutes: number } | null;
   week: { completed: number; target: number | null };
+  calendar: { entries: { localDate: string; doneDate: string | null }[] } | null;
 }
 
 type Removed = { id: string; dayId: string; localDate: string }[];
@@ -209,7 +210,11 @@ export function ClientPlanAssignment({
                   })
                 : assignment.dayCount === 0
                   ? t("noDays")
-                  : t("restToday")}
+                  : assignment.calendar?.entries.some(
+                        (e) => e.localDate === toLocalDateString() && e.doneDate !== null,
+                      )
+                    ? t("doneToday")
+                    : t("restToday")}
             </p>
             <p className="text-muted-foreground text-base tabular-nums md:text-sm">
               {assignment.scheduleMode === "calendar"
@@ -291,6 +296,11 @@ export function ClientPlanAssignment({
             {assignment && !samePlan && (
               <p className="text-muted-foreground text-sm">
                 {t(self ? "replaceHintSelf" : "replaceHint")}
+              </p>
+            )}
+            {assignment && selected !== null && !samePlan && currentMode === "calendar" && (
+              <p className="text-muted-foreground text-sm">
+                {t(self ? "calendarReplaceHintSelf" : "calendarReplaceHint")}
               </p>
             )}
           </div>

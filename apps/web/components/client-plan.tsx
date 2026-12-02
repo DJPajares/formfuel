@@ -71,6 +71,14 @@ function readCachedOverview(clientId: string): Overview | null | undefined {
   }
 }
 
+/** Whether the schedule cached on this device has a workout on `localDate` (offline nutrition). */
+export function cachedScheduledOn(clientId: string, localDate: string): boolean {
+  const cached = readCachedOverview(clientId);
+  return (cached?.calendar?.entries ?? []).some(
+    (e) => e.localDate === localDate && (e.dayId !== null || e.doneDate !== null),
+  );
+}
+
 function cacheOverview(clientId: string, overview: Overview | null): void {
   try {
     localStorage.setItem(`${OVERVIEW_CACHE_PREFIX}${clientId}`, JSON.stringify(overview));

@@ -385,7 +385,10 @@
     "templatesGroup": "Templates",
     "templateCopyHint": "They get their own copy of this template, so you can tailor it for them.",
     "templateCopyHintSelf": "You get your own copy of this template, so you can change it without touching the template.",
-    "editPlan": "Edit plan"
+    "editPlan": "Edit plan",
+    "doneToday": "Today's workout is done.",
+    "calendarReplaceHint": "Their upcoming calendar workouts are removed. Past and done ones stay.",
+    "calendarReplaceHintSelf": "Your upcoming calendar workouts are removed. Past and done ones stay."
   },
   "CoachNutrition": {
     "heading": "Nutrition targets",
@@ -1268,6 +1271,9 @@
     "weekLeft": "{count, plural, one {# workout left} other {# workouts left}}",
     "weekAllDone": "All done",
     "weekNothing": "Nothing scheduled",
-    "weekDone": "{completed} of {target} scheduled done this week"
+    "weekDone": "{completed} of {target} scheduled done this week",
+    "fillStartPast": "Pick a start date from today on.",
+    "doneToday": "Today's workout is done",
+    "doneTodayBadge": "Done today"
   }
 }

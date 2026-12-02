@@ -278,11 +278,6 @@ model Assignment {
   @@schema("formfuel")
 }
 
-/// The client's weekly session target from `effectiveFrom` on: their active plan's, recorded when a
-/// plan is assigned, when the assigned plan's target changes, and (as null) when the coach's plan
-/// ends. A week counts against the row with the latest effectiveFrom on or before its Sunday, so
-/// later plan edits never change a past week's digest (PRD §18). `effectiveFrom` is the coach's
-/// local date; one row per day, the last change that day wins.
 /// A plan day placed on one of the client's calendar dates, in calendar mode (PRD §8.3). The id
 /// comes from the device that placed it (UUIDv7), so a repeated write never duplicates it. Its
 /// day's title is copied in: when the day is deleted, past ones stay as history.
@@ -303,6 +298,11 @@ model ScheduledWorkout {
   @@schema("formfuel")
 }
 
+/// The client's weekly session target from `effectiveFrom` on: their active plan's, recorded when a
+/// plan is assigned, when the assigned plan's target changes, and (as null) when the coach's plan
+/// ends. A week counts against the row with the latest effectiveFrom on or before its Sunday, so
+/// later plan edits never change a past week's digest (PRD §18). `effectiveFrom` is the coach's
+/// local date; one row per day, the last change that day wins.
 model WeeklyTargetChange {
   id            String   @id @default(uuid(7)) @db.Uuid
   clientId      String   @db.Uuid

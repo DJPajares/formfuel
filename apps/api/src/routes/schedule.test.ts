@@ -276,6 +276,8 @@ describe("calendar schedule (PRD §8.3)", () => {
     // A done workout stays on its date.
     const move = `${s.schedulePath()}/${wed.id}`;
     expect((await s.call("PATCH", move, COACH_A, { localDate: FRI })).status).toBe(409);
+    // And it can't be removed: past weeks count it.
+    expect((await s.call("DELETE", move, COACH_A)).status).toBe(409);
   });
 
   it("is idempotent: the same ids written twice add nothing", async () => {
@@ -367,6 +369,10 @@ describe("calendar schedule (PRD §8.3)", () => {
     expect(view.calendar?.entries.map((e) => e.localDate)).toEqual([MON, WED]);
     expect((await s.read()).entries[0]).toMatchObject({ dayId: null, title: "Day B" });
     expect(view.week.target).toBe(2);
+    // Days later, Friday's never comes back as missed, for the coach or the client.
+    expect((await s.read(MON, "2026-12-20")).entries.map((e) => e.localDate)).toEqual([MON, WED]);
+    const later = await s.overview("2026-12-12");
+    expect(later.calendar?.entries.map((e) => e.localDate)).toEqual([MON, WED]);
   });
 
   it("only links a session to a scheduled workout of the client's own assignment", async () => {
@@ -415,6 +421,21 @@ describe("calendar schedule (PRD §8.3)", () => {
       client: { week: { completed: number; target: number | null } };
     };
     expect(stats.client.week).toEqual({ completed: 1, target: 3 });
+  });
+
+  it("counts this week by sessions once the plan switched to rotation mid-week", async () => {
+    const { plan } = await s.calendarPlan();
+    // Monday's workout was missed, then the coach switched to rotation.
+    await s.add(COACH_A, [entry(plan.days[0]!.id, MON)]);
+    await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
+      planId: plan.id,
+      localDate: TODAY,
+    });
+    const digest = (await (
+      await s.call("GET", `/clients/${CLIENT_1}/digest?week=${TODAY}&date=${TODAY}`, COACH_A)
+    ).json()) as { completed: number; target: number | null; missed: unknown[] };
+    expect(digest.missed).toEqual([]);
+    expect(digest.target).not.toBe(1);
   });
 
   it("lets a solo user schedule their own plan", async () => {

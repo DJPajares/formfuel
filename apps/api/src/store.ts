@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@formfuel/db";
 import {
+  addDays,
   countSupersets,
   type DayType,
   type DurationExercise,
@@ -272,6 +273,7 @@ export interface ScheduledWorkoutInput {
 
 export type AddScheduledResult = "added" | "badDay";
 export type MoveScheduledResult = "moved" | "notFound" | "done";
+export type RemoveScheduledResult = "removed" | "notFound" | "done";
 
 export type AssignPlanResult =
   | {
@@ -519,8 +521,13 @@ export interface Store {
     id: string,
     localDate: string,
   ): Promise<MoveScheduledResult>;
-  /** Removes one of the assignment's scheduled workouts. Sessions started from it keep their data. */
-  removeScheduled(clientId: string, assignmentId: string, id: string): Promise<boolean>;
+  /** Removes one of the assignment's scheduled workouts, unless it is done: a done one is history
+   *  that past weeks count. */
+  removeScheduled(
+    clientId: string,
+    assignmentId: string,
+    id: string,
+  ): Promise<RemoveScheduledResult>;
   /** The client's active assignment with its plan days, or null. */
   findActiveAssignment(clientId: string): Promise<ActiveAssignmentRecord | null>;
   /** For each plan day, the latest completion of a non-deleted session under this assignment. */
@@ -1028,6 +1035,15 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         }
 
         if (deletedDayIds.length > 0) {
+          // Their scheduled workouts from the coach's today on go too; past and done ones stay
+          // as history, keeping their title (PRD §8.3).
+          await tx.scheduledWorkout.deleteMany({
+            where: {
+              planDayId: { in: deletedDayIds },
+              localDate: { gte: toUtcDate(localDate) },
+              sessions: { none: doneSessionWhere },
+            },
+          });
           await tx.planDay.deleteMany({ where: { id: { in: deletedDayIds }, planId } });
         }
 
@@ -1359,8 +1375,11 @@ export function prismaRelationshipStore(
           where: { clientId, endedAt: null, plan: { ownerId: coachId } },
           select: { id: true },
         });
-        // Its calendar ends too: what wasn't done yet is no longer planned (PRD §8.3).
-        if (ending) await clearFutureSchedule(tx, ending.id, targetChangeDate(undefined, now));
+        // Its calendar ends too: what wasn't done yet is no longer planned (PRD §8.3). The server
+        // has no client date, so it clears from tomorrow in UTC: no time zone loses its history.
+        if (ending) {
+          await clearFutureSchedule(tx, ending.id, addDays(targetChangeDate(undefined, now), 1));
+        }
         const plan = await tx.assignment.updateMany({
           where: { clientId, endedAt: null, plan: { ownerId: coachId } },
           data: { endedAt: now },
@@ -1764,10 +1783,13 @@ export function prismaAssignmentStore(
     },
 
     async removeScheduled(clientId, assignmentId, id) {
-      const { count } = await getDb().scheduledWorkout.deleteMany({
-        where: { id, assignment: { id: assignmentId, clientId } },
+      const db = getDb();
+      const where = { id, assignment: { id: assignmentId, clientId } };
+      const { count } = await db.scheduledWorkout.deleteMany({
+        where: { ...where, sessions: { none: doneSessionWhere } },
       });
-      return count > 0;
+      if (count > 0) return "removed";
+      return (await db.scheduledWorkout.count({ where })) > 0 ? "done" : "notFound";
     },
 
     async latestCompletionsByDay(assignmentId) {

@@ -641,14 +641,21 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       // Without the viewer's today, the week is read as if it were over.
       const today = query.date ?? addDays(end, 1);
       const previousStart = addDays(start, -7);
-      const [weeklyTarget, all, food, scheduledRows] = await Promise.all([
+      // This week follows the plan's mode now, so a switch to rotation mid-week counts sessions;
+      // a past week with scheduled workouts counts those (PRD §8.3).
+      const thisWeek = today <= end;
+      const [weeklyTarget, all, food, scheduledRows, active] = await Promise.all([
         store.weeklyTargetFor(clientId, end),
         store.listDigestSessions(clientId, previousStart, end),
         store.listFoodEntries(clientId, start, end),
         store.listScheduled(clientId, start, end, null),
+        thisWeek ? store.findActiveAssignment(clientId) : null,
       ]);
-      // A week with scheduled workouts counts those done against those scheduled (PRD §8.3).
-      const scheduled = scheduledRows.filter((row) => isScheduledLive(scheduledRef(row), today));
+      const scheduled = scheduledRows.filter(
+        (row) =>
+          isScheduledLive(scheduledRef(row), today) &&
+          (!thisWeek || (active?.scheduleMode === "calendar" && row.assignmentId === active.id)),
+      );
       const calendarWeek =
         scheduled.length > 0
           ? {
@@ -835,8 +842,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       await requirePlanAuthority(store, c.get("user"), clientId);
       const calendar = await calendarAssignment(clientId);
       if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
-      if (!(await store.removeScheduled(clientId, calendar.id, scheduledId))) {
+      const result = await store.removeScheduled(clientId, calendar.id, scheduledId);
+      if (result === "notFound") {
         return c.json(errorBody("not_found", "Scheduled workout not found."), 404);
+      }
+      if (result === "done") {
+        return c.json(errorBody("scheduled_done", "A done workout stays as history."), 409);
       }
       return c.body(null, 204);
     });

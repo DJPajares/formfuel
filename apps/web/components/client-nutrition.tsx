@@ -12,6 +12,7 @@ import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { FoodLog, RemainingSummary } from "@/components/food-log";
+import { cachedScheduledOn } from "@/components/client-plan";
 import { useMe } from "@/components/me-provider";
 import { SoloSetupLink, useIsSolo } from "@/components/solo-setup-link";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -119,7 +120,12 @@ export function ClientNutrition() {
       setData(
         cached.date === localDate
           ? cached
-          : { ...cached, date: localDate, hasWorkout: false, scheduled: false },
+          : {
+              ...cached,
+              date: localDate,
+              hasWorkout: false,
+              scheduled: cachedScheduledOn(clientId, localDate),
+            },
       );
       setFromCache(true);
       setLoadedFor(localDate);

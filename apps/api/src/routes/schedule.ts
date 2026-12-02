@@ -50,7 +50,7 @@ const writeErrors = {
   401: error("Not signed in"),
   403: error("Not this coach's active client, and not yourself in solo mode"),
   404: error("No active plan, or no such scheduled workout or plan day"),
-  409: error("The plan isn't scheduled on the calendar"),
+  409: error("The plan isn't scheduled on the calendar, or the workout is done (move, remove)"),
   422: error("The request is not valid"),
 };
 
