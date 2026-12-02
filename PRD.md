@@ -30,7 +30,9 @@ back trustworthy adherence data.
 - Speed in the gym beats completeness. Every in-workout action is one tap, reachable with one thumb.
 - Never lose a logged set. Logging works offline and syncs later, silently.
 - Glanceable first, detail on demand: static images before video, summaries before tables.
-- Rotation, not the calendar. A missed day moves the plan along; it never breaks the week.
+- Rotation by default, the calendar when the coach wants it. In rotation, a missed day moves the
+  plan along and never breaks the week. In calendar mode the coach sets the dates, and a missed day
+  shows as missed.
 - Keep the user in control: suggestions and pre-fills never silently change logged data.
 - Dark-mode first, zero clutter. If a screen element doesn't help the next action, it goes.
 - Every screen works on phone, tablet and desktop for every role. Device size never limits what a
@@ -103,7 +105,6 @@ produces adherence data a coach can trust.
 - Wearables, progress photos, body measurements.
 - Gyms, teams of coaches, group programming.
 - AI-generated plans or AI plan import (Future Features Register, §17).
-- Calendar-date scheduling of workouts.
 
 # 3. Technical Direction
 
@@ -229,23 +230,24 @@ No feature is phone-only or desktop-only.
 
 # 5. Core Concepts and Data Model
 
-| Entity          | Key fields                                                                                                          | Notes                                                    |
-| --------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| User            | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach                                      | One account; capabilities, not separate accounts         |
-| CoachClient     | coachId, clientId, status (invited, active, ended)                                                                  | A client has at most one active coach                    |
-| Invite          | token, coachId, expiresAt, acceptedByUserId                                                                         | Single use, expires in 14 days                           |
-| Exercise        | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?           | `ownerCoachId` null = global library                     |
-| Plan            | ownerId, title, description, isTemplate, weeklyTarget                                                               | A template is copied, not shared, on assignment          |
-| PlanDay         | planId, position, title, description, muscleTagsOverride?                                                           | Muscle tags derive from exercises unless overridden      |
-| PlanExercise    | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[]                                                | Same `supersetGroup` within a day = superset             |
-| PlanSet         | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir?                  |                                                          |
-| Assignment      | planId, clientId, startedAt, endedAt?                                                                               | One active assignment per client                         |
-| WorkoutSession  | id (client-generated), clientId, assignmentId?, planDayId?, localDate, startedAt, completedAt?, readiness?          |                                                          |
-| LoggedSet       | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt  | Records what was done, with prescribed targets copied in |
-| Note            | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body |                                                          |
-| NutritionTarget | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom                            |                                                          |
-| FoodEntry       | id (client-generated), clientId, localDate, name, kcal, proteinG, carbsG, fatG                                      |                                                          |
-| FavoriteMeal    | clientId, name, kcal, proteinG, carbsG, fatG                                                                        |                                                          |
+| Entity           | Key fields                                                                                                                      | Notes                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| User             | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach                                                  | One account; capabilities, not separate accounts                  |
+| CoachClient      | coachId, clientId, status (invited, active, ended)                                                                              | A client has at most one active coach                             |
+| Invite           | token, coachId, expiresAt, acceptedByUserId                                                                                     | Single use, expires in 14 days                                    |
+| Exercise         | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?                       | `ownerCoachId` null = global library                              |
+| Plan             | ownerId, title, description, isTemplate, weeklyTarget                                                                           | A template is copied, not shared, on assignment                   |
+| PlanDay          | planId, position, title, description, muscleTagsOverride?                                                                       | Muscle tags derive from exercises unless overridden               |
+| PlanExercise     | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[]                                                            | Same `supersetGroup` within a day = superset                      |
+| PlanSet          | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir?                              |                                                                   |
+| Assignment       | planId, clientId, scheduleMode (rotation, calendar), startedAt, endedAt?                                                        | One active assignment per client                                  |
+| ScheduledWorkout | id (client-generated), assignmentId, planDayId, localDate                                                                       | Calendar mode only (§8.3); a date can hold more than one          |
+| WorkoutSession   | id (client-generated), clientId, assignmentId?, planDayId?, scheduledWorkoutId?, localDate, startedAt, completedAt?, readiness? | `scheduledWorkoutId` is set when started from a scheduled workout |
+| LoggedSet        | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt              | Records what was done, with prescribed targets copied in          |
+| Note             | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body             |                                                                   |
+| NutritionTarget  | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom                                        |                                                                   |
+| FoodEntry        | id (client-generated), clientId, localDate, name, kcal, proteinG, carbsG, fatG                                                  |                                                                   |
+| FavoriteMeal     | clientId, name, kcal, proteinG, carbsG, fatG                                                                                    |                                                                   |
 
 **Invariants**
 
@@ -258,6 +260,8 @@ No feature is phone-only or desktop-only.
 - Client-generated ids (UUIDv7) make every offline write idempotent: replaying a sync never
   duplicates a set, session or food entry.
 - Ending a coach relationship never deletes the client's logs; the coach loses access.
+- Moving or removing a scheduled workout never changes logged sessions. A session whose scheduled
+  workout is removed keeps its data and loses only the link.
 
 # 6. Coach Plan Builder
 
@@ -321,6 +325,41 @@ No feature is phone-only or desktop-only.
 - Starting day 4 out of order, then completing it, makes Next up day 1.
 - Estimated duration matches the formula in unit tests for plans with supersets and warm-ups.
 
+## 8.3 Calendar Mode
+
+- When assigning a plan (from Plans or the client's detail), the coach picks **Rotation**
+  (default, §8.1) or **Calendar**. A solo user picks the same way. The mode can be switched later.
+- **Quick fill:** the coach picks a start date, training weekdays (for example Mon, Wed, Fri) and a
+  number of weeks (default 4). The plan's days fill those dates in plan order, wrapping back to
+  day 1.
+- The coach then edits single dates: move, remove, or add any day of the plan. A date can hold more
+  than one workout, shown in order. Tablet and desktop show a month grid; phone shows a
+  week-by-week list. Every action has a non-drag alternative. Only the coach (or a solo user)
+  changes the schedule; the calendar places existing plan days only, so a new workout is added to
+  the plan first.
+- Dates are the client's own calendar dates; no time zone is stored (§5).
+- **Client Today:** Next up is today's scheduled workout. With nothing scheduled today, Today shows
+  a rest day and the next scheduled date. The client can still start any plan day on any day.
+- A scheduled workout counts as done when a session started from it is completed, on any date. A
+  past scheduled workout with no completed session shows as **Missed** to the client and the
+  coach; it is never moved automatically. The client can still do it late from the week view.
+- **This week's progress** in calendar mode is completed out of scheduled for Monday to Sunday
+  ("2 of 3 done"). The plan's weekly target applies only to rotation.
+- Switching a calendar assignment to rotation removes its future scheduled workouts (with undo).
+  Past ones and all sessions stay.
+- Today works offline: the client's schedule for this week and next is cached on the device.
+- Deleting a plan day removes its future scheduled workouts; past ones stay as history.
+- Week-to-week progression (heavier weeks, then a deload) is not part of calendar mode.
+
+## 8.4 Calendar Acceptance
+
+- Quick fill of a 3-day plan on Mon, Wed, Fri for 4 weeks creates 12 scheduled workouts: days 1,
+  2 and 3 each week.
+- Completing Wednesday's workout on Thursday marks it done, with the session dated Thursday.
+- A scheduled date that passes without a completed session shows as Missed and is not moved.
+- Switching to rotation removes only future scheduled workouts.
+- Rotation assignments behave exactly as in §8.2.
+
 # 9. Active Workout Execution (Live Mode)
 
 ## 9.1 Behavior
@@ -375,7 +414,8 @@ label and color, and can be changed in live mode before or after completion.
 
 - The coach (or a solo user) sets two targets: training day and rest day (kcal, protein, carbs, fat).
 - A day is a **training day** if the client completed or started a workout that local date;
-  otherwise a rest day. The client can override the day type for that date.
+  otherwise a rest day. In calendar mode (§8.3), a date with a scheduled workout is also a
+  training day. The client can override the day type for that date.
 - Logging: **quick-add** (name optional, kcal and macros), **favorites** (save any entry or a set of
   entries as a meal, add with one tap) and **copy yesterday** (copies all of yesterday's entries).
 - Today shows remaining kcal and macros as simple bars. Entries can be edited or deleted.
@@ -395,6 +435,9 @@ label and color, and can be changed in live mode before or after completion.
 - Client detail: assigned plan, session history with logged sets vs prescribed, PRs, notes and pain
   flags, readiness history, nutrition totals by day.
 - From the client detail the coach can edit the client's plan copy.
+- For a calendar-mode client (§8.3), "sessions this week vs target" reads done vs scheduled, and
+  missed workouts are listed. The client detail shows the calendar with done, missed and upcoming
+  workouts, and the coach edits the schedule there.
 
 ## 13.2 Acceptance
 
@@ -452,7 +495,7 @@ one tap, skippable. Stored on the session and charted for the coach.
 
 ## 18.1 Behavior
 
-In the coach workspace, a weekly view per client: sessions done vs target, PRs, pain flags,
+In the coach workspace, a weekly view per client: sessions done vs target (done vs scheduled in calendar mode, with missed workouts), PRs, pain flags,
 readiness trend and food-logging days. (Email delivery is a future feature.)
 
 ## 18.2 Acceptance
@@ -524,28 +567,29 @@ adherence digest (§18), solo mode (§19).
 
 # 22. Decision Log
 
-| Date       | Decision                                                                             | Status   | Why                                                                                    | Sections affected       |
-| ---------- | ------------------------------------------------------------------------------------ | -------- | -------------------------------------------------------------------------------------- | ----------------------- |
-| 2026-11-29 | PWA first; native only if the iPhone spike fails                                     | approved | User choice; one codebase                                                              | 3.1, 1.5                |
-| 2026-11-29 | Audience: coaches and clients together; solo mode as should-have                     | approved | User choice                                                                            | 1.2, 19                 |
-| 2026-11-29 | Rotation scheduling, no calendar dates                                               | approved | User choice; solves "missed day breaks the week"                                       | 8                       |
-| 2026-11-29 | Monorepo (pnpm + Turborepo) with a separate API                                      | approved | User choice                                                                            | 3.2, 3.5                |
-| 2026-11-29 | API framework: Hono                                                                  | approved | Chosen by agent at user's request; see ADR 0001                                        | 3.2                     |
-| 2026-11-29 | GitHub Issues and GitHub Projects as tracker                                         | approved | User choice                                                                            | AGENTS.md               |
-| 2026-11-29 | AI tools: Claude Code and Antigravity                                                | approved | User choice                                                                            | AGENTS.md               |
-| 2026-11-29 | Hosting in Singapore; PDPA and PH DPA apply                                          | approved | First users in SG and PH                                                               | 3.3, 20.3               |
-| 2026-11-29 | Wedge: independent online coaches with 5 to 30 strength clients                      | assumed  | Idea Brief suggestion                                                                  | 1.2                     |
-| 2026-11-29 | Weekly adherence digest                                                              | assumed  | Idea Brief suggestion                                                                  | 18                      |
-| 2026-11-29 | Invite links as growth loop                                                          | assumed  | Idea Brief suggestion                                                                  | 14                      |
-| 2026-11-29 | Freemium per active client (billing later)                                           | assumed  | Idea Brief suggestion                                                                  | 17                      |
-| 2026-11-29 | English only at launch, i18n-ready                                                   | assumed  | Default                                                                                | 20.2                    |
-| 2026-11-29 | Sign-in by magic link and Google                                                     | assumed  | Default                                                                                | 3.6                     |
-| 2026-11-29 | kg default, lb per user                                                              | assumed  | SG and PH use metric                                                                   | 5                       |
-| 2026-11-29 | Drop sets count toward volume but not PRs                                            | assumed  | Matches "warm-ups don't skew PRs or volume"                                            | 11                      |
-| 2026-11-29 | Solo builder, no fixed MVP date                                                      | assumed  | Interview                                                                              | 23                      |
-| 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client) | approved | User request                                                                           | 1.1, 1.2, 3.1, 4.3, 4.4 |
-| 2026-11-29 | TypeScript 7, with oxlint instead of ESLint                                          | approved | User request; typescript-eslint has no TS 7 support; matches the user's other projects | 3.4, 3.5                |
-| 2026-11-29 | No stored time zone: dates are the client's device calendar dates; time logs in UTC  | approved | User decision; the coach reads the client's own dates, devices convert times           | 5, 8                    |
+| Date       | Decision                                                                             | Status                | Why                                                                                    | Sections affected            |
+| ---------- | ------------------------------------------------------------------------------------ | --------------------- | -------------------------------------------------------------------------------------- | ---------------------------- |
+| 2026-11-29 | PWA first; native only if the iPhone spike fails                                     | approved              | User choice; one codebase                                                              | 3.1, 1.5                     |
+| 2026-11-29 | Audience: coaches and clients together; solo mode as should-have                     | approved              | User choice                                                                            | 1.2, 19                      |
+| 2026-11-29 | Rotation scheduling, no calendar dates                                               | superseded 2026-12-02 | User choice; solves "missed day breaks the week"                                       | 8                            |
+| 2026-11-29 | Monorepo (pnpm + Turborepo) with a separate API                                      | approved              | User choice                                                                            | 3.2, 3.5                     |
+| 2026-11-29 | API framework: Hono                                                                  | approved              | Chosen by agent at user's request; see ADR 0001                                        | 3.2                          |
+| 2026-11-29 | GitHub Issues and GitHub Projects as tracker                                         | approved              | User choice                                                                            | AGENTS.md                    |
+| 2026-11-29 | AI tools: Claude Code and Antigravity                                                | approved              | User choice                                                                            | AGENTS.md                    |
+| 2026-11-29 | Hosting in Singapore; PDPA and PH DPA apply                                          | approved              | First users in SG and PH                                                               | 3.3, 20.3                    |
+| 2026-11-29 | Wedge: independent online coaches with 5 to 30 strength clients                      | assumed               | Idea Brief suggestion                                                                  | 1.2                          |
+| 2026-11-29 | Weekly adherence digest                                                              | assumed               | Idea Brief suggestion                                                                  | 18                           |
+| 2026-11-29 | Invite links as growth loop                                                          | assumed               | Idea Brief suggestion                                                                  | 14                           |
+| 2026-11-29 | Freemium per active client (billing later)                                           | assumed               | Idea Brief suggestion                                                                  | 17                           |
+| 2026-11-29 | English only at launch, i18n-ready                                                   | assumed               | Default                                                                                | 20.2                         |
+| 2026-11-29 | Sign-in by magic link and Google                                                     | assumed               | Default                                                                                | 3.6                          |
+| 2026-11-29 | kg default, lb per user                                                              | assumed               | SG and PH use metric                                                                   | 5                            |
+| 2026-11-29 | Drop sets count toward volume but not PRs                                            | assumed               | Matches "warm-ups don't skew PRs or volume"                                            | 11                           |
+| 2026-11-29 | Solo builder, no fixed MVP date                                                      | assumed               | Interview                                                                              | 23                           |
+| 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client) | approved              | User request                                                                           | 1.1, 1.2, 3.1, 4.3, 4.4      |
+| 2026-11-29 | TypeScript 7, with oxlint instead of ESLint                                          | approved              | User request; typescript-eslint has no TS 7 support; matches the user's other projects | 3.4, 3.5                     |
+| 2026-11-29 | No stored time zone: dates are the client's device calendar dates; time logs in UTC  | approved              | User decision; the coach reads the client's own dates, devices convert times           | 5, 8                         |
+| 2026-12-02 | Schedule mode per assignment: rotation (default) or calendar                         | approved              | User choice; coaches with fixed days and timed programs need dates                     | 1.1, 2, 5, 8, 12, 13, 18, 25 |
 
 # 23. Delivery Phases and Dependency Guidance
 
@@ -577,9 +621,9 @@ UI, including a narrow mobile viewport and airplane mode. E2E tests only when ex
 
 # 25. Success Criteria
 
-| Metric                                                               | Target                     | How measured                                  |
-| -------------------------------------------------------------------- | -------------------------- | --------------------------------------------- |
-| Completed workouts per active client per week vs target (north star) | 80% of target in the pilot | Sessions completed / weekly target            |
-| Median time to log a set                                             | Under 2 s                  | Time between rest end and next set completion |
-| Clients still logging in week 2                                      | 70%                        | Clients with at least 1 session in week 2     |
-| Food-logging days per week                                           | 5 of 7                     | Distinct local dates with an entry            |
+| Metric                                                               | Target                     | How measured                                                                      |
+| -------------------------------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------- |
+| Completed workouts per active client per week vs target (north star) | 80% of target in the pilot | Sessions completed / weekly target (calendar mode: the week's scheduled workouts) |
+| Median time to log a set                                             | Under 2 s                  | Time between rest end and next set completion                                     |
+| Clients still logging in week 2                                      | 70%                        | Clients with at least 1 session in week 2                                         |
+| Food-logging days per week                                           | 5 of 7                     | Distinct local dates with an entry                                                |

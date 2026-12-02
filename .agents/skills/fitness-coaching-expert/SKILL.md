@@ -15,6 +15,7 @@ Source of truth is `PRD.md`; this skill links to it rather than copying it.
 - **RIR:** reps in reserve (0 = failure). Optional target per set.
 - **Superset:** exercises sharing a `supersetGroup` within a day, done back to back; rest after the round.
 - **Rotation / Next up:** PRD §8. **Weekly target:** sessions per Monday-Sunday week of the client's local calendar dates (no time zone stored).
+- **Schedule mode:** per assignment, rotation (default) or calendar (PRD §8.3). Calendar places plan days on the client's local dates as ScheduledWorkouts; progress is done vs scheduled, and a missed one shows as missed and is never moved.
 - **Volume:** sum of load x reps over working and drop sets (PRD §11).
 - **e1RM:** Epley, load x (1 + reps / 30), only for 1-12 reps.
 - **Training day / rest day:** PRD §12; decides which nutrition target applies.
