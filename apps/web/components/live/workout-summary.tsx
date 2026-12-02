@@ -70,7 +70,7 @@ export function WorkoutSummary({
     session.planDayId !== day.dayId
   ) {
     return (
-      <main id="main" className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
+      <main id="main" className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 p-4">
         <EmptyState
           icon={Trophy}
           title={t("summaryMissingTitle")}
@@ -177,7 +177,7 @@ export function WorkoutSummary({
       />
       <main
         id="main"
-        className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 pt-[calc(1.5rem+env(safe-area-inset-top))] md:px-6 md:pb-6"
+        className="relative z-10 mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-6 p-4 pt-[calc(1.5rem+env(safe-area-inset-top))] md:px-6 md:pb-6"
       >
         <header className="flex flex-col items-start gap-2">
           <span className="bg-surface border-success/50 text-success inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold">
@@ -305,7 +305,7 @@ export function WorkoutSummary({
 
       {/* Thumb zone, like live mode. */}
       <div className="bg-background/90 sticky bottom-0 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-3xl px-4 py-3 md:justify-end md:px-6">
+        <div className="mx-auto flex w-full max-w-[1200px] px-4 py-3 md:justify-end md:px-6">
           <Link
             href={todayHref}
             replace

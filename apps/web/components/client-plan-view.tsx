@@ -78,7 +78,7 @@ export function ClientPlanView() {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 380, damping: 32 }}
-      className="flex max-w-5xl flex-col gap-5"
+      className="flex w-full flex-col gap-5"
     >
       {/* Resume open workout banner if a session is active on this device */}
       {resume && (
@@ -353,7 +353,13 @@ function ExercisePreviewSheet({
 
   return (
     <Sheet open={target !== null} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("previewClose")}>
+      <SheetContent
+        side="bottom"
+        desktop="right"
+        scrollable
+        className={FOOD_SHEET_CLASS}
+        closeLabel={t("previewClose")}
+      >
         {target && (
           <div className="flex flex-col gap-4 px-4 pt-4">
             <SheetHeader className="p-0 pr-12 text-left">

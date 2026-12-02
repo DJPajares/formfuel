@@ -54,12 +54,15 @@ export function ExerciseForm({
   open,
   onOpenChange,
   exercise,
+  initialName,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The exercise to edit, or null to create one. */
   exercise: LibraryExercise | null;
+  /** Prefills the name when creating, for example from the plan builder's add bar. */
+  initialName?: string;
   onSaved: (exercise: LibraryExercise) => void;
 }) {
   const t = useTranslations("Exercises");
@@ -68,7 +71,7 @@ export function ExerciseForm({
   const id = useId();
 
   const [step, setStep] = useState<1 | 2>(1);
-  const [name, setName] = useState(exercise?.name ?? "");
+  const [name, setName] = useState(exercise?.name ?? initialName ?? "");
   const [primary, setPrimary] = useState<string[]>(exercise?.primaryMuscles ?? []);
   const [secondary, setSecondary] = useState<string[]>(exercise?.secondaryMuscles ?? []);
   const [showSecondary, setShowSecondary] = useState((exercise?.secondaryMuscles.length ?? 0) > 0);
@@ -173,7 +176,12 @@ export function ExerciseForm({
         if (!next && !saving) onOpenChange(false);
       }}
     >
-      <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("formClose")}>
+      <SheetContent
+        side="bottom"
+        scrollable
+        className={FOOD_SHEET_CLASS}
+        closeLabel={t("formClose")}
+      >
         <form
           noValidate
           onSubmit={(event) => {

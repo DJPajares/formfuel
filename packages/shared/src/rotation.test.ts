@@ -6,6 +6,7 @@ import {
   estimateDayMinutes,
   estimateDaySeconds,
   nextUpIndex,
+  typicalSessionMinutes,
   weekOf,
   weeklyProgress,
 } from "./rotation";
@@ -178,5 +179,22 @@ describe("dayMuscleTags", () => {
     ];
     expect(dayMuscleTags([], exercises)).toEqual(["sideDelts", "frontDelts", "rearDelts"]);
     expect(dayMuscleTags(["traps"], exercises)).toEqual(["traps"]);
+  });
+});
+
+describe("typicalSessionMinutes", () => {
+  it("averages the days that have exercises and rounds to 5 minutes", () => {
+    expect(
+      typicalSessionMinutes([
+        { exerciseCount: 5, estimatedMinutes: 60 },
+        { exerciseCount: 4, estimatedMinutes: 45 },
+        { exerciseCount: 0, estimatedMinutes: 0 },
+      ]),
+    ).toBe(55);
+  });
+  it("is at least 5 minutes, and null with no exercises", () => {
+    expect(typicalSessionMinutes([{ exerciseCount: 1, estimatedMinutes: 0 }])).toBe(5);
+    expect(typicalSessionMinutes([{ exerciseCount: 0, estimatedMinutes: 0 }])).toBeNull();
+    expect(typicalSessionMinutes([])).toBeNull();
   });
 });

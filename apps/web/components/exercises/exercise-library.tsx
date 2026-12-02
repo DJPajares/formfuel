@@ -12,6 +12,7 @@ import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import {
   Select,
   SelectContent,
@@ -290,28 +291,30 @@ export function ExerciseLibrary() {
             </div>
 
             {/* Horizontal Muscle Pills */}
-            <fieldset className="flex items-center gap-1.5 overflow-x-auto border-0 p-0 pb-1">
-              <legend className="sr-only">{t("muscleFilterLabel")}</legend>
-              {[ALL, ...MUSCLES].map((item) => {
-                const active = muscle === item;
-                return (
-                  <Button
-                    key={item}
-                    type="button"
-                    variant={active ? "secondary" : "outline"}
-                    aria-pressed={active}
-                    className={
-                      active
-                        ? "bg-primary/15 text-primary border-primary/40 h-11 shrink-0 rounded-full px-3.5 text-sm font-semibold lg:h-9"
-                        : "bg-surface text-muted-foreground h-11 shrink-0 rounded-full px-3.5 text-sm font-medium lg:h-9"
-                    }
-                    onClick={() => setMuscle(item)}
-                  >
-                    {item === ALL ? t("allMuscles") : muscleLabel(item)}
-                  </Button>
-                );
-              })}
-            </fieldset>
+            <ScrollShadow orientation="horizontal" size={32} className="-mx-1 max-w-full px-1 pb-1">
+              <fieldset className="flex w-max items-center gap-1.5 border-0 p-0">
+                <legend className="sr-only">{t("muscleFilterLabel")}</legend>
+                {[ALL, ...MUSCLES].map((item) => {
+                  const active = muscle === item;
+                  return (
+                    <Button
+                      key={item}
+                      type="button"
+                      variant={active ? "secondary" : "outline"}
+                      aria-pressed={active}
+                      className={
+                        active
+                          ? "bg-primary/15 text-primary border-primary/40 h-11 shrink-0 rounded-full px-3.5 text-sm font-semibold lg:h-9"
+                          : "bg-surface text-muted-foreground h-11 shrink-0 rounded-full px-3.5 text-sm font-medium lg:h-9"
+                      }
+                      onClick={() => setMuscle(item)}
+                    >
+                      {item === ALL ? t("allMuscles") : muscleLabel(item)}
+                    </Button>
+                  );
+                })}
+              </fieldset>
+            </ScrollShadow>
           </div>
 
           {/* Filtered Empty State or Visual Cards Grid */}
@@ -414,7 +417,12 @@ export function ExerciseLibrary() {
           if (!next) closePreview();
         }}
       >
-        <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("formClose")}>
+        <SheetContent
+          side="bottom"
+          scrollable
+          className={FOOD_SHEET_CLASS}
+          closeLabel={t("formClose")}
+        >
           {previewExercise && (
             <div className="flex flex-col gap-4 px-4 pt-3">
               <div className="bg-border mx-auto h-1.5 w-10 rounded-full" aria-hidden="true" />

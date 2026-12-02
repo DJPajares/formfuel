@@ -218,7 +218,7 @@ function Frame({ children }: { children: React.ReactNode }) {
     <main
       id="main"
       tabIndex={-1}
-      className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pt-[calc(1rem+env(safe-area-inset-top))] outline-none"
+      className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 p-4 pt-[calc(1rem+env(safe-area-inset-top))] outline-none md:px-6 lg:px-10"
     >
       {children}
     </main>
@@ -590,7 +590,7 @@ function Session({
       />
 
       <header className="bg-background/90 sticky top-0 z-20 border-b pt-[env(safe-area-inset-top)] backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-3 py-2 md:px-6">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-2 px-3 py-2 md:px-6">
           <div className="flex items-center gap-2">
             <Button
               type="button"
@@ -654,7 +654,7 @@ function Session({
         id="main"
         tabIndex={-1}
         className={cn(
-          "relative z-10 mx-auto w-full max-w-5xl flex-1 px-4 pt-4 outline-none md:px-6",
+          "relative z-10 mx-auto w-full max-w-[1200px] flex-1 px-4 pt-4 outline-none md:px-6",
           session.rest
             ? "pb-[calc(17rem+env(safe-area-inset-bottom))] sm:pb-[calc(13.5rem+env(safe-area-inset-bottom))]"
             : "pb-[calc(7rem+env(safe-area-inset-bottom))]",
@@ -853,7 +853,7 @@ function Session({
 
       {/* One-thumb Action Dock: radial rest timer (when active) + Hero Complete CTA & exercise nav. */}
       <div className="bg-background/90 fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-3 md:px-6">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-2 px-4 py-3 md:px-6">
           {/* Read out when rest starts or is extended; the bar itself announces the end. */}
           <p className="sr-only" aria-live="polite">
             {session.rest ? t("restStarted", { time: restClock(session.rest.seconds) }) : ""}

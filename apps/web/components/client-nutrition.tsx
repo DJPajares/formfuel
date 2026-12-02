@@ -144,7 +144,7 @@ export function ClientNutrition() {
   // The food log never waits on the targets: it reads and writes the device's store, so it
   // works while targets load, offline, or when they fail to load (PRD §20.1).
   const layout = (top: ReactNode, bottom: ReactNode) => (
-    <div className="grid max-w-6xl gap-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start">
+    <div className="grid w-full gap-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start">
       <div className="flex flex-col gap-6 md:col-start-1 md:row-start-1">{top}</div>
       <div className="md:col-start-2 md:row-span-2 md:row-start-1">
         <FoodLog clientId={clientId} localDate={today} />

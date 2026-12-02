@@ -1,53 +1,67 @@
 "use client";
 
 import {
+  createSetBatch,
+  estimateDayMinutes,
   isLinkedToNext,
+  isMuscle,
   type LoadUnit,
   MAX_WEEKLY_TARGET,
   MIN_WEEKLY_TARGET,
+  hardSetCount,
+  lightestMuscleGroup,
+  MUSCLE_GROUP_OF,
   moveExerciseTo,
   moveItem,
   normalizeSupersetGroups,
+  type QuickAddInput,
   setSupersetLink,
   stepExercise,
   toLocalDateString,
   uuidv7,
+  weeklySetsByMuscleGroup,
 } from "@formfuel/shared";
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   CopyPlus,
-  GripVertical,
   LayoutTemplate,
   Link2,
   Plus,
   RefreshCw,
+  Repeat,
   Trash2,
   Unlink2,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorNotice } from "@/components/error-notice";
+import { ExerciseForm } from "@/components/exercises/exercise-form";
 import { useMe } from "@/components/me-provider";
 import { ExerciseCard } from "@/components/plan-builder/exercise-card";
-import { ExercisePicker } from "@/components/plan-builder/exercise-picker";
-import { SetEditor } from "@/components/plan-builder/set-editor";
+import { ExerciseDetails } from "@/components/plan-builder/exercise-details";
+import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
+import { DayStrip } from "@/components/plan-builder/day-strip";
+import { QuickAdd } from "@/components/plan-builder/quick-add";
+import {
+  type WeekSuggestion,
+  WeekOverview,
+  WeekStrip,
+} from "@/components/plan-builder/week-overview";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import {
   type ApiPlanDetail,
@@ -64,6 +78,28 @@ import {
   writeLocalDraft,
 } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
+
+/** A day's estimated length in minutes (PRD §8.1). */
+function durationOf(day: PlanDayDraft): number {
+  return estimateDayMinutes(
+    day.exercises.map((e) => ({
+      restSeconds: e.restSeconds,
+      supersetGroup: e.supersetGroup,
+      sets: e.sets,
+    })),
+  );
+}
+
+/** Undo toasts stay longer; hovering them, or Alt+T to reach them by keyboard, pauses them. */
+const UNDO_TOAST_MS = 10_000;
+
+/** Weekly target pills: off, then 1 to 7 sessions. */
+const TARGET_PILL =
+  "h-11 min-w-11 rounded-full px-3 text-sm font-semibold text-muted-foreground hover:text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground lg:h-8 lg:min-w-9";
+
+/** Title fields edited in place: they look like text until hovered or focused. */
+const GHOST_INPUT =
+  "-ml-2 border-transparent bg-transparent px-2 shadow-none hover:bg-surface-raised focus-visible:bg-surface-raised dark:bg-transparent dark:hover:bg-surface-raised";
 
 type SaveState = "saved" | "saving" | "needsTitle" | "error";
 type CopyState =
@@ -100,32 +136,69 @@ function supersetLetter(ordinal: number): string {
 }
 
 const MAX_DAYS = 14;
+/** Tablet and desktop open exercise cards inline; phone opens a sheet. */
+const WIDE_QUERY = "(min-width: 768px)";
+
+function subscribeWide(onChange: () => void) {
+  const query = window.matchMedia(WIDE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** Whether the screen is tablet width or wider. */
+function useWide(): boolean {
+  return useSyncExternalStore(
+    subscribeWide,
+    () => window.matchMedia(WIDE_QUERY).matches,
+    () => true,
+  );
+}
+
+/** Focuses the first match once React has rendered the change that removed the focused button. */
+function focusSoon(selector: string) {
+  requestAnimationFrame(() => {
+    document.querySelector<HTMLElement>(selector)?.focus();
+  });
+}
 const MAX_EXERCISES = 40;
 const WEEKLY_TARGETS = Array.from(
   { length: MAX_WEEKLY_TARGET - MIN_WEEKLY_TARGET + 1 },
   (_, i) => MIN_WEEKLY_TARGET + i,
 );
 
-/** Phone bottom sheet for editing sets. Tablet and desktop edit sets inline instead. */
+/** Phone bottom sheet for one exercise. Tablet and desktop open the card inline instead. */
 function MobileSetsSheet({
   open,
   exercise,
+  index,
+  total,
   unit,
+  restMode,
+  nextName,
   onChange,
+  onMove,
+  onRemove,
   onClose,
 }: {
   open: boolean;
   exercise: PlanExerciseDraft | null;
+  index: number;
+  total: number;
   unit: LoadUnit;
+  restMode: "set" | "round" | "none";
+  nextName: string | null;
   onChange: (next: PlanExerciseDraft) => void;
+  onMove: (direction: -1 | 1) => void;
+  onRemove: () => void;
   onClose: () => void;
 }) {
   const t = useTranslations("PlanBuilder");
+  const tMuscle = useTranslations("Muscles");
 
-  // Close automatically when rotating or resizing to tablet/desktop where inline SetEditor renders.
+  // Close automatically when rotating or resizing to tablet/desktop, where the card opens inline.
   useEffect(() => {
     if (!open) return;
-    const mq = window.matchMedia("(min-width: 768px)");
+    const mq = window.matchMedia(WIDE_QUERY);
     if (mq.matches) {
       onClose();
       return;
@@ -142,19 +215,75 @@ function MobileSetsSheet({
       <SheetContent
         side="bottom"
         closeLabel={t("closeSetsSheet")}
-        className="bg-surface max-h-[85dvh] gap-4 rounded-t-2xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:hidden"
+        className="bg-surface max-h-[88dvh] gap-4 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:hidden"
       >
         {exercise && (
           <>
-            <SheetTitle className="truncate pr-12 text-lg font-semibold">
-              {exercise.exercise.name}
-            </SheetTitle>
-            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-              <SetEditor
-                sets={exercise.sets}
-                unit={unit}
-                onChange={(nextSets) => onChange({ ...exercise, sets: nextSets })}
+            <div className="flex items-center gap-3 pr-12">
+              <ExerciseThumb
+                primary={exercise.exercise.primaryMuscles}
+                secondary={exercise.exercise.secondaryMuscles}
+                className="h-16 w-21"
               />
+              <div className="flex min-w-0 flex-col">
+                <SheetTitle className="text-lg leading-tight font-bold">
+                  {exercise.exercise.name}
+                </SheetTitle>
+                <p className="text-muted-foreground truncate text-sm">
+                  {exercise.exercise.primaryMuscles
+                    .map((m) => (isMuscle(m) ? tMuscle(m) : m))
+                    .join(", ")}
+                </p>
+              </div>
+            </div>
+            <ScrollShadow className="-mx-1 min-h-0 flex-1 px-1">
+              <ExerciseDetails
+                key={exercise.id}
+                item={exercise}
+                unit={unit}
+                restMode={restMode}
+                nextName={nextName}
+                onChange={onChange}
+              />
+            </ScrollShadow>
+            <div className="flex items-center gap-2 border-t pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="size-12"
+                focusableWhenDisabled
+                disabled={index <= 0}
+                aria-label={t("moveExerciseUp", { name: exercise.exercise.name })}
+                onClick={() => onMove(-1)}
+              >
+                <ArrowUp className="size-5" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="size-12"
+                focusableWhenDisabled
+                disabled={index >= total - 1}
+                aria-label={t("moveExerciseDown", { name: exercise.exercise.name })}
+                onClick={() => onMove(1)}
+              >
+                <ArrowDown className="size-5" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="text-danger size-12"
+                aria-label={t("removeExercise", { name: exercise.exercise.name })}
+                onClick={onRemove}
+              >
+                <Trash2 className="size-5" aria-hidden="true" />
+              </Button>
+              <Button type="button" className="h-12 flex-1 text-base" onClick={onClose}>
+                {t("doneButton")}
+              </Button>
             </div>
           </>
         )}
@@ -163,11 +292,11 @@ function MobileSetsSheet({
   );
 }
 
-/** Responsive coach plan builder with serialized autosave, keyboard + drag reorder, and phone sets sheet. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function PlanBuilder({ planId }: { planId: string }) {
   const t = useTranslations("PlanBuilder");
+  const format = useFormatter();
   const router = useRouter();
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
@@ -189,18 +318,19 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const [saveState, setSaveState] = useState<SaveState>("saved");
   /** Polite screen-reader message for changes that aren't visible where focus is. */
   const [announcement, setAnnouncement] = useState("");
-  const [pickerOpen, setPickerOpen] = useState(false);
+  /** The exercise open inline (tablet and desktop). */
+  const [openExerciseId, setOpenExerciseId] = useState<string | null>(null);
+  const wide = useWide();
   const [mobileSetsExerciseId, setMobileSetsExerciseId] = useState<string | null>(null);
   const [mobileSetsOpen, setMobileSetsOpen] = useState(false);
-  const weeklyTargetItems: { value: number | null; label: string }[] = [
-    { value: null, label: t("weeklyTargetNone") },
-    ...WEEKLY_TARGETS.map((count) => ({ value: count, label: t("weeklyTargetOption", { count }) })),
-  ];
+  const [weekSheetOpen, setWeekSheetOpen] = useState(false);
+  /** The custom exercise form, opened from the add bar with the typed name. */
+  const [create, setCreate] = useState<{ name: string; scheme: QuickAddInput; key: number } | null>(
+    null,
+  );
   const closeMobileSets = useCallback(() => setMobileSetsOpen(false), []);
 
-  const dragDayIndex = useRef<number | null>(null);
   const dragExerciseIndex = useRef<number | null>(null);
-  const [dragOverDayIndex, setDragOverDayIndex] = useState<number | null>(null);
 
   const draftRef = useRef<PlanDraft | null>(null);
   const dayServerIds = useRef<Map<string, string>>(new Map());
@@ -462,12 +592,33 @@ export function PlanBuilder({ planId }: { planId: string }) {
 
   function removeDay(index: number) {
     const removed = draft?.days[index];
-    if (!removed) return;
-    mutateDraft((prev) => ({ ...prev, days: prev.days.filter((_, idx) => idx !== index) }));
+    if (!removed || !draft) return;
+    mutateDraft((prev) => ({
+      ...prev,
+      days: prev.days.filter((d) => d.clientId !== removed.clientId),
+    }));
     if (activeDay?.clientId === removed.clientId) {
-      const fallback = draft?.days[index - 1] ?? draft?.days[index + 1] ?? null;
+      const fallback = draft.days[index - 1] ?? draft.days[index + 1] ?? null;
       setActiveDayId(fallback?.clientId ?? null);
     }
+    // The delete button is gone: move focus to the day now shown, or the add-day button.
+    focusSoon('[data-day-strip] [aria-current="true"], [data-day-strip] [data-add-day]');
+    toast(t("toastDayDeleted", { title: removed.title || t("untitledDay") }), {
+      duration: UNDO_TOAST_MS,
+      action: {
+        label: t("undo"),
+        // Put back only the removed day, so edits made since are kept.
+        onClick: () => {
+          mutateDraft((prev) => {
+            if (prev.days.some((d) => d.clientId === removed.clientId)) return prev;
+            const nextDays = [...prev.days];
+            nextDays.splice(Math.min(index, nextDays.length), 0, removed);
+            return { ...prev, days: nextDays };
+          });
+          setActiveDayId(removed.clientId);
+        },
+      },
+    });
   }
 
   function updateActiveDay(updater: (day: PlanDayDraft) => PlanDayDraft) {
@@ -479,10 +630,30 @@ export function PlanBuilder({ planId }: { planId: string }) {
     }));
   }
 
-  function addExercise(option: ExerciseOption) {
+  /** Adds an exercise to the open day, with the sets typed in the add bar when there are any. */
+  function addExercise(option: ExerciseOption, scheme?: QuickAddInput) {
     if (!activeDay || activeDay.exercises.length >= MAX_EXERCISES) return;
-    const entry = createExerciseDraft(option);
+    const base = createExerciseDraft(option);
+    const entry: PlanExerciseDraft =
+      scheme && (scheme.sets !== null || scheme.rir !== null)
+        ? {
+            ...base,
+            sets: createSetBatch(
+              {
+                setType: "working" as const,
+                repMin: scheme.repMin ?? 8,
+                repMax: scheme.repMax ?? 12,
+                targetLoadKg: null,
+                targetRir: scheme.rir,
+              },
+              scheme.sets ?? base.sets.length,
+              uuidv7,
+            ),
+          }
+        : base;
     updateActiveDay((day) => ({ ...day, exercises: [...day.exercises, entry] }));
+    if (wide) setOpenExerciseId(entry.id);
+    toast(t("toastAdded", { name: option.name }));
   }
 
   function updateExercise(exerciseId: string, next: PlanExerciseDraft) {
@@ -532,38 +703,181 @@ export function PlanBuilder({ planId }: { planId: string }) {
   }
 
   function removeExercise(exerciseId: string) {
+    if (!activeDay) return;
+    const dayId = activeDay.clientId;
+    const index = activeDay.exercises.findIndex((ex) => ex.id === exerciseId);
+    const removed = activeDay.exercises[index];
+    if (!removed) return;
+    const neighbour = activeDay.exercises[index + 1] ?? activeDay.exercises[index - 1];
     updateActiveDay((day) => ({
       ...day,
       exercises: normalizeSupersetGroups(day.exercises.filter((ex) => ex.id !== exerciseId)),
     }));
     if (mobileSetsExerciseId === exerciseId) setMobileSetsOpen(false);
+    // The remove button is gone: move focus to the next card, or the add bar.
+    focusSoon(
+      neighbour
+        ? `[data-exercise-header="${neighbour.id}"]`
+        : '[data-slot="input-group-control"][role="combobox"]',
+    );
+    toast(t("toastRemoved", { name: removed.exercise.name }), {
+      duration: UNDO_TOAST_MS,
+      action: {
+        label: t("undo"),
+        // Put back only the removed exercise, so edits made since are kept.
+        onClick: () => {
+          mutateDraft((prev) => ({
+            ...prev,
+            days: prev.days.map((day) => {
+              if (day.clientId !== dayId || day.exercises.some((ex) => ex.id === removed.id)) {
+                return day;
+              }
+              const exercisesNext = [...day.exercises];
+              exercisesNext.splice(Math.min(index, exercisesNext.length), 0, removed);
+              return { ...day, exercises: normalizeSupersetGroups(exercisesNext) };
+            }),
+          }));
+          setActiveDayId(dayId);
+        },
+      },
+    });
+  }
+
+  /** Phone opens the sets sheet; tablet and desktop open the card inline. */
+  function toggleExercise(exerciseId: string) {
+    if (wide) {
+      setOpenExerciseId((current) => (current === exerciseId ? null : exerciseId));
+    } else {
+      setMobileSetsExerciseId(exerciseId);
+      setMobileSetsOpen(true);
+    }
   }
 
   const supersetSlots = activeDay ? supersetSlotsOf(activeDay.exercises) : [];
   const planTitleMissing = draft.title.trim().length === 0;
   const activeDayTitleMissing = activeDay !== null && activeDay.title.trim().length === 0;
 
+  const restModeAt = (index: number): "set" | "round" | "none" => {
+    if (!activeDay || supersetSlots[index] == null) return "set";
+    return isLinkedToNext(activeDay.exercises, index) ? "none" : "round";
+  };
+  const nextNameAt = (index: number) =>
+    activeDay && isLinkedToNext(activeDay.exercises, index)
+      ? (activeDay.exercises[index + 1]?.exercise.name ?? null)
+      : null;
+
+  const weekSets = weeklySetsByMuscleGroup(
+    draft.days.map((day) => ({
+      exercises: day.exercises.map((e) => ({
+        primaryMuscles: e.exercise.primaryMuscles,
+        secondaryMuscles: e.exercise.secondaryMuscles,
+        sets: e.sets,
+      })),
+    })),
+    draft.weeklyTarget,
+  );
+  const sessions = draft.days.map((d) => ({
+    id: d.clientId,
+    title: d.title,
+    minutes: durationOf(d),
+  }));
+
+  // One suggestion for the lightest group: a library exercise for it that the open day lacks.
+  let suggestion: WeekSuggestion | null = null;
+  const planHasExercises = draft.days.some((d) => d.exercises.length > 0);
+  const lightest = lightestMuscleGroup(weekSets);
+  if (lightest && activeDay && planHasExercises) {
+    const inDay = new Set(activeDay.exercises.map((e) => e.exerciseId));
+    const pick = exercises.find(
+      (ex) =>
+        !ex.isCustom &&
+        !inDay.has(ex.id) &&
+        ex.primaryMuscles.some((m) => isMuscle(m) && MUSCLE_GROUP_OF[m] === lightest),
+    );
+    if (pick) {
+      suggestion = {
+        group: lightest,
+        exerciseName: pick.name,
+        dayTitle: activeDay.title || t("untitledDay"),
+        onAdd: () => addExercise(pick),
+      };
+    }
+  }
+
+  const mobileSetsIndex = activeDay
+    ? activeDay.exercises.findIndex((e) => e.id === mobileSetsExerciseId)
+    : -1;
+  const hardSets = activeDay ? hardSetCount(activeDay.exercises) : 0;
+
+  const weekOverview = (
+    <WeekOverview
+      sets={weekSets}
+      weeklyTarget={draft.weeklyTarget}
+      sessions={sessions}
+      suggestion={suggestion}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-6">
-      {/* Top bar: back link + autosave status */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Plan title, autosave status and template action */}
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
         <Link
           href={back.href}
-          className={buttonVariants({ variant: "ghost", className: "h-11 gap-2 px-2" })}
+          aria-label={back.label}
+          className={buttonVariants({ variant: "ghost", size: "icon", className: "mt-1 size-11" })}
         >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          {back.label}
+          <ArrowLeft className="size-5" aria-hidden="true" />
         </Link>
+        <div className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
+          <Label htmlFor="plan-title" className="sr-only">
+            {t("planTitleLabel")}
+          </Label>
+          <Input
+            id="plan-title"
+            type="text"
+            maxLength={120}
+            required
+            aria-invalid={planTitleMissing || undefined}
+            placeholder={t("planTitlePlaceholder")}
+            className={cn(GHOST_INPUT, "h-12 text-2xl font-bold tracking-tight md:text-3xl")}
+            value={draft.title}
+            onChange={(event) => mutateDraft((prev) => ({ ...prev, title: event.target.value }))}
+          />
+          <Label htmlFor="plan-description" className="sr-only">
+            {t("planDescriptionLabel")}
+          </Label>
+          <Input
+            id="plan-description"
+            type="text"
+            maxLength={500}
+            placeholder={t("planDescriptionPlaceholder")}
+            className={cn(GHOST_INPUT, "text-muted-foreground h-9 text-base md:text-sm")}
+            value={draft.description}
+            onChange={(event) =>
+              mutateDraft((prev) => ({ ...prev, description: event.target.value }))
+            }
+          />
+        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 md:mt-1.5">
           <output
             className={cn(
-              "text-sm",
+              "flex items-center gap-2 px-1 text-sm",
               saveState === "needsTitle" || saveState === "error"
                 ? "text-danger font-medium"
                 : "text-muted-foreground",
             )}
           >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "size-2 rounded-full",
+                saveState === "saving" && "bg-primary motion-safe:animate-pulse",
+                saveState === "saved" && "bg-success",
+                (saveState === "needsTitle" || saveState === "error") && "bg-danger",
+              )}
+            />
             {saveState === "saving"
               ? t("statusSaving")
               : saveState === "needsTitle"
@@ -589,7 +903,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
           <Button
             type="button"
             variant={isTemplate ? "default" : "outline"}
-            className="h-11 gap-1.5 lg:h-9"
+            className="h-11 gap-1.5 rounded-xl lg:h-10"
             focusableWhenDisabled
             disabled={copyState.kind === "copying"}
             onClick={() => void copyPlan(!isTemplate)}
@@ -611,355 +925,309 @@ export function PlanBuilder({ planId }: { planId: string }) {
       </div>
 
       {/* Template status and copy result */}
-      <div>
-        {(isTemplate || copyState.kind !== "idle") && copyState.kind !== "copying" && (
-          <div className="bg-card flex flex-col gap-1.5 rounded-xl border p-4 md:flex-row md:flex-wrap md:items-center md:gap-3">
-            {isTemplate && (
-              <span className="border-primary/40 bg-primary/10 text-primary inline-flex items-center gap-1.5 self-start rounded-md border px-2 py-0.5 text-sm font-medium md:self-auto">
-                <LayoutTemplate className="size-4" aria-hidden="true" />
-                {t("templateBadge")}
-              </span>
-            )}
-            {copyState.kind === "failed" || copyState.kind === "needsTitle" ? (
-              <ErrorNotice>
-                {copyState.kind === "failed" ? t("copyFailed") : t("copyNeedsTitle")}
-              </ErrorNotice>
-            ) : (
-              <output className="text-muted-foreground text-sm">
-                {copyState.kind === "savedTemplate" ? t("savedAsTemplate") : t("templateHint")}
-              </output>
-            )}
-            {copyState.kind === "savedTemplate" && (
-              <Link
-                href={`/coach/plans/${copyState.templateId}`}
-                className={buttonVariants({
-                  variant: "outline",
-                  className: "h-11 self-start md:self-auto lg:h-9",
-                })}
-              >
-                {t("openTemplate")}
-              </Link>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Plan metadata */}
-      <section
-        aria-label={t("planDetailsSection")}
-        className="bg-card grid gap-4 rounded-xl border p-4 md:grid-cols-2 lg:grid-cols-[1fr_1fr_11rem]"
-      >
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="plan-title">{t("planTitleLabel")}</Label>
-          <Input
-            id="plan-title"
-            type="text"
-            maxLength={120}
-            required
-            aria-invalid={planTitleMissing || undefined}
-            placeholder={t("planTitlePlaceholder")}
-            className="h-11 text-base font-medium lg:h-10"
-            value={draft.title}
-            onChange={(event) => mutateDraft((prev) => ({ ...prev, title: event.target.value }))}
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="plan-description">{t("planDescriptionLabel")}</Label>
-          <Input
-            id="plan-description"
-            type="text"
-            maxLength={500}
-            placeholder={t("planDescriptionPlaceholder")}
-            className="h-11 text-base lg:h-10 lg:text-sm"
-            value={draft.description}
-            onChange={(event) =>
-              mutateDraft((prev) => ({ ...prev, description: event.target.value }))
-            }
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5 md:col-span-2 lg:col-span-1">
-          <Label htmlFor="plan-weekly-target">{t("weeklyTargetLabel")}</Label>
-          <Select
-            items={weeklyTargetItems}
-            value={draft.weeklyTarget}
-            onValueChange={(weeklyTarget) => mutateDraft((prev) => ({ ...prev, weeklyTarget }))}
-          >
-            <SelectTrigger
-              id="plan-weekly-target"
-              className="data-placeholder:text-foreground w-full lg:h-10"
+      {(isTemplate || copyState.kind !== "idle") && copyState.kind !== "copying" && (
+        <div className="bg-card flex flex-col gap-1.5 rounded-2xl border p-4 md:flex-row md:flex-wrap md:items-center md:gap-3">
+          {isTemplate && (
+            <span className="border-primary/40 bg-primary/10 text-primary inline-flex items-center gap-1.5 self-start rounded-md border px-2 py-0.5 text-sm font-medium md:self-auto">
+              <LayoutTemplate className="size-4" aria-hidden="true" />
+              {t("templateBadge")}
+            </span>
+          )}
+          {copyState.kind === "failed" || copyState.kind === "needsTitle" ? (
+            <ErrorNotice>
+              {copyState.kind === "failed" ? t("copyFailed") : t("copyNeedsTitle")}
+            </ErrorNotice>
+          ) : (
+            <output className="text-muted-foreground text-sm">
+              {copyState.kind === "savedTemplate" ? t("savedAsTemplate") : t("templateHint")}
+            </output>
+          )}
+          {copyState.kind === "savedTemplate" && (
+            <Link
+              href={`/coach/plans/${copyState.templateId}`}
+              className={buttonVariants({
+                variant: "outline",
+                className: "h-11 self-start md:self-auto lg:h-9",
+              })}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {weeklyTargetItems.map((item) => (
-                <SelectItem key={item.value ?? "none"} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              {t("openTemplate")}
+            </Link>
+          )}
         </div>
+      )}
+
+      {/* The rotation: weekly target and the days in order */}
+      <section aria-labelledby="rotation-heading" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
+            <Repeat className="text-primary size-5 shrink-0" aria-hidden="true" />
+            <h2 id="rotation-heading" className="text-base font-bold">
+              {t("rotationHeading")}
+            </h2>
+            <p className="text-muted-foreground hidden text-sm sm:block">{t("rotationHint")}</p>
+          </div>
+          <div className="bg-card flex max-w-full overflow-hidden rounded-full border">
+            <ScrollShadow
+              orientation="horizontal"
+              size={24}
+              className="flex min-w-0 items-center gap-1 p-1"
+            >
+              <span
+                id="weekly-target-label"
+                className="text-muted-foreground shrink-0 pr-1 pl-2.5 text-sm"
+              >
+                {t("weeklyTargetAim")}
+              </span>
+              <ToggleGroup
+                aria-labelledby="weekly-target-label"
+                value={[draft.weeklyTarget === null ? "off" : String(draft.weeklyTarget)]}
+                onValueChange={(value: string[]) => {
+                  const next = value[0];
+                  if (next === undefined) return;
+                  mutateDraft((prev) => ({
+                    ...prev,
+                    weeklyTarget: next === "off" ? null : Number(next),
+                  }));
+                }}
+                spacing={1}
+                className="flex"
+              >
+                <ToggleGroupItem value="off" className={TARGET_PILL}>
+                  {t("weeklyTargetOff")}
+                </ToggleGroupItem>
+                {WEEKLY_TARGETS.map((count) => (
+                  <ToggleGroupItem
+                    key={count}
+                    value={String(count)}
+                    aria-label={t("weeklyTargetOption", { count })}
+                    className={TARGET_PILL}
+                  >
+                    {count}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              <span className="text-muted-foreground shrink-0 pr-2.5 pl-1 text-sm">
+                {t("weeklyTargetPerWeek")}
+              </span>
+            </ScrollShadow>
+          </div>
+        </div>
+        <DayStrip
+          days={draft.days}
+          activeId={activeDay?.clientId ?? null}
+          canAdd={draft.days.length < MAX_DAYS}
+          onSelect={(id) => {
+            setActiveDayId(id);
+            setOpenExerciseId(null);
+          }}
+          onAdd={addDay}
+          onMove={moveDay}
+        />
       </section>
 
-      {/* Main workspace: days rail + active day editor */}
-      <div className="grid gap-6 md:grid-cols-[14rem_1fr] lg:grid-cols-[17rem_1fr]">
-        {/* Days list */}
-        <aside aria-label={t("daysSection")} className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">{t("daysHeading")}</h2>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 gap-1.5 lg:h-9"
-              disabled={draft.days.length >= MAX_DAYS}
-              onClick={addDay}
-            >
+      {!activeDay ? (
+        <div className="bg-card flex flex-col items-start gap-3 rounded-3xl border p-6">
+          <h2 className="text-lg font-semibold">{t("emptyDayTitle")}</h2>
+          <p className="text-muted-foreground text-sm">{t("emptyDayBody")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" className="h-11 gap-1.5" onClick={addDay}>
               <Plus className="size-4" aria-hidden="true" />
-              {t("addDay")}
+              {t("addFirstDay")}
             </Button>
+            <Link
+              href="/coach/plans"
+              className={buttonVariants({ variant: "outline", className: "h-11" })}
+            >
+              {t("startFromTemplate")}
+            </Link>
           </div>
-
-          {draft.days.length === 0 ? (
-            <div className="bg-card rounded-xl border p-4 text-sm">
-              <p className="text-muted-foreground">{t("noDays")}</p>
-            </div>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {draft.days.map((day, index) => {
-                const selected = activeDay?.clientId === day.clientId;
-                return (
-                  <li key={day.clientId}>
-                    <div
-                      onDragOver={(event) => {
-                        event.preventDefault();
-                        setDragOverDayIndex(index);
-                      }}
-                      onDragLeave={() => setDragOverDayIndex(null)}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        setDragOverDayIndex(null);
-                        if (dragDayIndex.current !== null && dragDayIndex.current !== index) {
-                          moveDay(dragDayIndex.current, index);
-                        }
-                        dragDayIndex.current = null;
-                      }}
-                      className={cn(
-                        "bg-card flex flex-col gap-2 rounded-xl border p-2.5 transition-colors",
-                        selected && "border-primary bg-surface-raised/60",
-                        dragOverDayIndex === index && "border-primary",
-                      )}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          draggable
-                          onDragStart={() => {
-                            dragDayIndex.current = index;
-                          }}
-                          onDragEnd={() => {
-                            dragDayIndex.current = null;
-                            setDragOverDayIndex(null);
-                          }}
-                          className="text-muted-foreground hidden cursor-grab md:inline-flex"
-                          aria-hidden="true"
-                        >
-                          <GripVertical className="size-4" />
-                        </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          aria-current={selected ? "true" : undefined}
-                          onClick={() => setActiveDayId(day.clientId)}
-                          className="h-auto min-h-11 min-w-0 flex-1 flex-col items-start justify-center gap-0 rounded-md px-1.5 text-left font-normal whitespace-normal lg:min-h-9"
-                        >
-                          <span className="w-full truncate text-sm font-medium">
-                            {day.title || t("untitledDay")}
-                          </span>
-                          <span className="text-muted-foreground text-sm">
-                            {t("exerciseCount", { count: day.exercises.length })}
-                          </span>
-                        </Button>
-                      </div>
-
-                      <div className="flex items-center justify-end gap-1 border-t pt-1.5">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-11 lg:size-8"
-                          focusableWhenDisabled
-                          disabled={index === 0}
-                          aria-label={t("moveDayUp", { title: day.title })}
-                          onClick={() => moveDay(index, index - 1)}
-                        >
-                          <ArrowUp className="size-4" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-11 lg:size-8"
-                          focusableWhenDisabled
-                          disabled={index === draft.days.length - 1}
-                          aria-label={t("moveDayDown", { title: day.title })}
-                          onClick={() => moveDay(index, index + 1)}
-                        >
-                          <ArrowDown className="size-4" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-11 lg:size-8"
-                          disabled={draft.days.length >= MAX_DAYS}
-                          aria-label={t("duplicateDay", { title: day.title })}
-                          onClick={() => duplicateDay(index)}
-                        >
-                          <Copy className="size-4" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-11 lg:size-8"
-                          aria-label={t("deleteDay", { title: day.title })}
-                          onClick={() => removeDay(index)}
-                        >
-                          <Trash2 className="size-4" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </aside>
-
-        {/* Active day editor */}
-        <section aria-label={t("dayEditorSection")} className="flex min-w-0 flex-col gap-4">
-          {!activeDay ? (
-            <div className="bg-card flex flex-col items-start gap-3 rounded-xl border p-6">
-              <h2 className="text-lg font-semibold">{t("emptyDayTitle")}</h2>
-              <p className="text-muted-foreground text-sm">{t("emptyDayBody")}</p>
-              <Button type="button" className="h-11 gap-1.5" onClick={addDay}>
-                <Plus className="size-4" aria-hidden="true" />
-                {t("addFirstDay")}
-              </Button>
-            </div>
-          ) : (
-            <>
-              <div className="bg-card grid gap-4 rounded-xl border p-4 lg:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`day-title-${activeDay.clientId}`}>{t("dayTitleLabel")}</Label>
-                  <Input
-                    id={`day-title-${activeDay.clientId}`}
-                    type="text"
-                    maxLength={120}
-                    required
-                    aria-invalid={activeDayTitleMissing || undefined}
-                    placeholder={t("dayTitlePlaceholder")}
-                    className="h-11 text-base font-medium lg:h-10"
-                    value={activeDay.title}
-                    onChange={(event) =>
-                      updateActiveDay((day) => ({ ...day, title: event.target.value }))
-                    }
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`day-desc-${activeDay.clientId}`}>
-                    {t("dayDescriptionLabel")}
-                  </Label>
-                  <Input
-                    id={`day-desc-${activeDay.clientId}`}
-                    type="text"
-                    maxLength={500}
-                    placeholder={t("dayDescriptionPlaceholder")}
-                    className="h-11 text-base lg:h-10 lg:text-sm"
-                    value={activeDay.description}
-                    onChange={(event) =>
-                      updateActiveDay((day) => ({ ...day, description: event.target.value }))
-                    }
-                  />
-                </div>
+        </div>
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <section
+            aria-label={t("dayEditorSection")}
+            className="flex min-w-0 flex-col gap-4 md:bg-card/50 md:rounded-3xl md:border md:p-5"
+          >
+            {/* Day header */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span
+                aria-hidden="true"
+                className="text-primary text-4xl leading-none font-semibold tracking-tighter tabular-nums md:text-5xl"
+              >
+                {t("dayNumber", {
+                  number: format.number(activeDayIndex + 1, { minimumIntegerDigits: 2 }),
+                })}
+              </span>
+              <div className="flex min-w-0 flex-1 basis-56 flex-col">
+                <Label htmlFor={`day-title-${activeDay.clientId}`} className="sr-only">
+                  {t("dayTitleLabel")}
+                </Label>
+                <Input
+                  id={`day-title-${activeDay.clientId}`}
+                  type="text"
+                  maxLength={120}
+                  required
+                  aria-invalid={activeDayTitleMissing || undefined}
+                  placeholder={t("dayTitlePlaceholder")}
+                  className={cn(GHOST_INPUT, "h-10 text-xl font-bold md:text-2xl")}
+                  value={activeDay.title}
+                  onChange={(event) =>
+                    updateActiveDay((day) => ({ ...day, title: event.target.value }))
+                  }
+                />
+                <Label htmlFor={`day-desc-${activeDay.clientId}`} className="sr-only">
+                  {t("dayDescriptionLabel")}
+                </Label>
+                <Input
+                  id={`day-desc-${activeDay.clientId}`}
+                  type="text"
+                  maxLength={500}
+                  placeholder={t("dayDescriptionPlaceholder")}
+                  className={cn(GHOST_INPUT, "text-muted-foreground h-8 text-base md:text-sm")}
+                  value={activeDay.description}
+                  onChange={(event) =>
+                    updateActiveDay((day) => ({ ...day, description: event.target.value }))
+                  }
+                />
+                <p className="text-muted-foreground text-sm">
+                  {t("dayStats", {
+                    exercises: activeDay.exercises.length,
+                    sets: hardSets,
+                    minutes: durationOf(activeDay),
+                  })}
+                </p>
               </div>
+              <div className="flex items-center">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 lg:size-9"
+                  focusableWhenDisabled
+                  disabled={activeDayIndex <= 0}
+                  aria-label={t("moveDayUp", { title: activeDay.title })}
+                  onClick={() => moveDay(activeDayIndex, activeDayIndex - 1)}
+                >
+                  <ChevronLeft className="size-4" aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 lg:size-9"
+                  focusableWhenDisabled
+                  disabled={activeDayIndex >= draft.days.length - 1}
+                  aria-label={t("moveDayDown", { title: activeDay.title })}
+                  onClick={() => moveDay(activeDayIndex, activeDayIndex + 1)}
+                >
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 lg:size-9"
+                  disabled={draft.days.length >= MAX_DAYS}
+                  aria-label={t("duplicateDay", { title: activeDay.title })}
+                  onClick={() => duplicateDay(activeDayIndex)}
+                >
+                  <Copy className="size-4" aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="hover:text-danger size-11 lg:size-9"
+                  aria-label={t("deleteDay", { title: activeDay.title })}
+                  onClick={() => removeDay(activeDayIndex)}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
 
-              {activeDay.exercises.length === 0 ? (
-                <div className="bg-card flex flex-col items-start gap-3 rounded-xl border p-6">
-                  <p className="text-muted-foreground text-sm">{t("noExercises")}</p>
-                  <Button
-                    type="button"
-                    className="h-11 gap-1.5"
-                    onClick={() => setPickerOpen(true)}
-                  >
-                    <Plus className="size-4" aria-hidden="true" />
-                    {t("addExercise")}
-                  </Button>
-                </div>
-              ) : (
-                <div className="flex flex-col">
-                  {activeDay.exercises.map((item, idx) => {
-                    const exercisesInDay = activeDay.exercises;
-                    const next = exercisesInDay[idx + 1];
-                    const linked = isLinkedToNext(exercisesInDay, idx);
-                    const slot = supersetSlots[idx] ?? null;
-                    // One flat list keyed by exercise, so reordering and linking keep focus.
-                    return (
-                      <div
-                        key={item.id}
-                        className={cn(
-                          "flex flex-col gap-2",
-                          slot && "border-primary border-l-4 pl-2 md:pl-3",
-                          slot?.first && "rounded-tl-xl",
-                          slot && !linked && "rounded-bl-xl",
-                          // Members of one superset touch, so the border reads as one bracket.
-                          linked ? "pb-3" : "mb-3",
-                        )}
-                      >
-                        {slot?.first && (
-                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1">
-                            <p className="text-primary text-sm font-semibold">
-                              {t("supersetLabel", { letter: slot.letter })}
-                            </p>
-                            <p className="text-muted-foreground text-sm">{t("supersetHint")}</p>
-                          </div>
-                        )}
-                        <ExerciseCard
-                          item={item}
-                          supersetTag={slot?.tag ?? null}
-                          index={idx}
-                          total={exercisesInDay.length}
-                          unit={unit}
-                          restMode={slot === null ? "set" : linked ? "none" : "round"}
-                          onChange={(nextItem) => updateExercise(item.id, nextItem)}
-                          onMove={(from, to) => stepActiveExercise(from, to > from ? 1 : -1)}
-                          onRemove={() => removeExercise(item.id)}
-                          onOpenMobileSets={() => {
-                            setMobileSetsExerciseId(item.id);
-                            setMobileSetsOpen(true);
-                          }}
-                          onDragStart={(from) => {
-                            dragExerciseIndex.current = from;
-                          }}
-                          onDragEnd={() => {
-                            dragExerciseIndex.current = null;
-                          }}
-                          onDropOn={(to) => {
-                            if (
-                              dragExerciseIndex.current !== null &&
-                              dragExerciseIndex.current !== to
-                            ) {
-                              dropExercise(dragExerciseIndex.current, to);
-                            }
-                            dragExerciseIndex.current = null;
-                          }}
-                        />
-                        {next && (
+            <div className="lg:hidden">
+              <WeekStrip
+                sets={weekSets}
+                empty={!planHasExercises}
+                onOpen={() => setWeekSheetOpen(true)}
+              />
+            </div>
+
+            {/* Exercises */}
+            {activeDay.exercises.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+                <h3 className="text-lg font-semibold">{t("emptyExercisesTitle")}</h3>
+                <p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
+                  {t("emptyExercisesBody")}
+                </p>
+              </div>
+            ) : (
+              <ol className="flex flex-col">
+                {activeDay.exercises.map((item, idx) => {
+                  const exercisesInDay = activeDay.exercises;
+                  const next = exercisesInDay[idx + 1];
+                  const linked = isLinkedToNext(exercisesInDay, idx);
+                  const slot = supersetSlots[idx] ?? null;
+                  // One flat list keyed by exercise, so reordering and linking keep focus.
+                  return (
+                    <li key={item.id} className="flex flex-col">
+                      {slot?.first && (
+                        <div className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1.5">
+                          <p className="text-primary text-xs font-bold tracking-wider uppercase">
+                            {t("supersetLabel", { letter: slot.letter })}
+                          </p>
+                          <p className="text-muted-foreground text-xs">{t("supersetHint")}</p>
+                        </div>
+                      )}
+                      <ExerciseCard
+                        item={item}
+                        supersetTag={slot?.tag ?? null}
+                        index={idx}
+                        total={exercisesInDay.length}
+                        unit={unit}
+                        open={openExerciseId === item.id}
+                        wide={wide}
+                        restMode={restModeAt(idx)}
+                        nextName={nextNameAt(idx)}
+                        onToggle={() => toggleExercise(item.id)}
+                        onChange={(nextItem) => updateExercise(item.id, nextItem)}
+                        onMove={(from, to) => stepActiveExercise(from, to > from ? 1 : -1)}
+                        onRemove={() => removeExercise(item.id)}
+                        onDragStart={(from) => {
+                          dragExerciseIndex.current = from;
+                        }}
+                        onDragEnd={() => {
+                          dragExerciseIndex.current = null;
+                        }}
+                        onDropOn={(to) => {
+                          if (
+                            dragExerciseIndex.current !== null &&
+                            dragExerciseIndex.current !== to
+                          ) {
+                            dropExercise(dragExerciseIndex.current, to);
+                          }
+                          dragExerciseIndex.current = null;
+                        }}
+                      />
+                      {next ? (
+                        <div className="relative flex h-11 items-center justify-center">
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2",
+                              linked ? "bg-primary" : "bg-border",
+                            )}
+                          />
                           <Button
                             type="button"
-                            variant="ghost"
-                            className="text-muted-foreground h-11 gap-1.5 self-center lg:h-9"
+                            variant="outline"
+                            className={cn(
+                              "bg-background dark:bg-background hover:bg-surface-raised dark:hover:bg-surface-raised relative h-9 gap-1.5 rounded-full px-3 text-xs font-semibold",
+                              linked
+                                ? "border-primary text-primary hover:text-primary"
+                                : "text-muted-foreground border-dashed",
+                            )}
                             aria-label={
                               linked
                                 ? t("unlinkSupersetLabel", {
@@ -974,60 +1242,99 @@ export function PlanBuilder({ planId }: { planId: string }) {
                             onClick={() => linkExercise(idx, !linked)}
                           >
                             {linked ? (
-                              <Unlink2 className="size-4" aria-hidden="true" />
+                              <Unlink2 className="size-3.5" aria-hidden="true" />
                             ) : (
-                              <Link2 className="size-4" aria-hidden="true" />
+                              <Link2 className="size-3.5" aria-hidden="true" />
                             )}
                             {linked ? t("unlinkSuperset") : t("linkSuperset")}
                           </Button>
-                        )}
-                      </div>
-                    );
-                  })}
-                  <div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-11 w-full gap-1.5 md:w-auto"
-                      disabled={activeDay.exercises.length >= MAX_EXERCISES}
-                      onClick={() => setPickerOpen(true)}
-                    >
-                      <Plus className="size-4" aria-hidden="true" />
-                      {t("addExercise")}
-                    </Button>
-                  </div>
-                </div>
-              )}
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
 
-              {activeDayIndex >= 0 && (
-                <p className="sr-only" aria-live="polite">
-                  {t("editingDayStatus", { title: activeDay.title })}
-                </p>
-              )}
+            {/* Add bar: above the phone's bottom navigation, at the bottom of the day elsewhere */}
+            <div
+              data-page-sticky-bottom
+              className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 md:bottom-4"
+            >
+              <QuickAdd
+                exercises={exercises}
+                disabled={activeDay.exercises.length >= MAX_EXERCISES}
+                disabledHint={t("quickAddFull", { max: MAX_EXERCISES })}
+                onAdd={(exercise, scheme) => addExercise(exercise, scheme)}
+                onCreate={(name, scheme) => setCreate({ name, scheme, key: Date.now() })}
+              />
+            </div>
+
+            {activeDayIndex >= 0 && (
               <p className="sr-only" aria-live="polite">
-                {announcement}
+                {t("editingDayStatus", { title: activeDay.title })}
               </p>
-            </>
-          )}
-        </section>
-      </div>
+            )}
+            <p className="sr-only" aria-live="polite">
+              {announcement}
+            </p>
+          </section>
 
-      {/* Exercise picker dialog */}
-      <ExercisePicker
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-        exercises={exercises}
-        onSelect={addExercise}
-      />
+          <aside aria-label={t("weekHeading")} className="sticky top-(--page-fade) hidden lg:block">
+            {weekOverview}
+          </aside>
+        </div>
+      )}
 
-      {/* Phone sets bottom sheet */}
+      {/* Phone and tablet: week overview sheet */}
+      <Sheet open={weekSheetOpen} onOpenChange={setWeekSheetOpen}>
+        <SheetContent
+          side="bottom"
+          desktop="right"
+          closeLabel={t("closeWeekSheet")}
+          scrollable
+          className="bg-surface max-h-[88dvh] gap-4 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:rounded-none md:pb-6 lg:hidden"
+        >
+          <SheetTitle className="sr-only">{t("weekHeading")}</SheetTitle>
+          {weekOverview}
+        </SheetContent>
+      </Sheet>
+
+      {/* Phone: one exercise in a bottom sheet */}
       <MobileSetsSheet
         open={mobileSetsOpen}
         exercise={mobileSetsExercise}
+        index={mobileSetsIndex}
+        total={activeDay?.exercises.length ?? 0}
         unit={unit}
+        restMode={restModeAt(mobileSetsIndex)}
+        nextName={nextNameAt(mobileSetsIndex)}
         onChange={(next) => updateExercise(next.id, next)}
+        onMove={(direction) => stepActiveExercise(mobileSetsIndex, direction)}
+        onRemove={() => {
+          if (mobileSetsExerciseId) removeExercise(mobileSetsExerciseId);
+        }}
         onClose={closeMobileSets}
       />
+
+      {/* A custom exercise named in the add bar, then added to the day */}
+      {create && (
+        <ExerciseForm
+          key={create.key}
+          open
+          onOpenChange={(open) => {
+            if (!open) setCreate(null);
+          }}
+          exercise={null}
+          initialName={create.name}
+          onSaved={(saved) => {
+            const option: ExerciseOption = { ...saved, isCustom: true };
+            setExercises((prev) => [...prev, option]);
+            addExercise(option, create.scheme);
+            setCreate(null);
+          }}
+        />
+      )}
     </div>
   );
 }

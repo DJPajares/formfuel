@@ -47,7 +47,7 @@ import {
 } from "./routes/food";
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
-import { getMeRoute, updateMeRoute } from "./routes/me";
+import { getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
 import {
   acknowledgePainFlagRoute,
   getWorkoutDayRoute,
@@ -196,6 +196,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   const signedIn = requireAuth(auth);
   app.use("/me", signedIn);
   app.use("/me/coach", signedIn);
+  app.use("/me/stats", signedIn);
   app.use("/invites", signedIn);
   app.use("/invites/accept", signedIn);
   app.use("/coach/clients/*", signedIn);
@@ -230,6 +231,41 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         ...(input.selfCoached && { isCoach: true as const }),
       });
       return c.json(await meBody(user), 200);
+    })
+    .openapi(getMeStatsRoute, async (c) => {
+      // Only the caller's own counts: no ids in the request, so nobody else's data can be asked for.
+      const user = c.get("user");
+      const today = c.req.valid("query").date;
+      const hasCoach = await store.hasActiveCoach(user.id);
+      const { start, end } = weekOf(today);
+      const clientStats = async () => {
+        const [workouts, thisMonth, weekSessions, assignment] = await Promise.all([
+          store.countFinishedSessions(user.id),
+          store.countFinishedSessions(user.id, `${today.slice(0, 8)}01`),
+          store.listSessionsBetween(user.id, start, end),
+          store.findActiveAssignment(user.id),
+        ]);
+        // Counted with or without a plan; the target needs one, as on Today (PRD §8).
+        const week = weeklyProgress({
+          today,
+          weeklyTarget: assignment?.weeklyTarget ?? null,
+          sessions: weekSessions,
+        });
+        return { workouts, thisMonth, week: { completed: week.completed, target: week.target } };
+      };
+      const coachStats = async () => {
+        const counts = await store.coachCounts(user.id, start, end);
+        return {
+          activeClients: counts.activeClients,
+          plans: counts.plans,
+          clientWorkoutsThisWeek: counts.clientWorkouts,
+        };
+      };
+      const [client, coach] = await Promise.all([
+        hasCoach || user.selfCoached ? clientStats() : null,
+        user.isCoach ? coachStats() : null,
+      ]);
+      return c.json({ client, coach }, 200);
     })
     .openapi(createInviteRoute, async (c) => {
       const user = c.get("user");

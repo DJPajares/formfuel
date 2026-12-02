@@ -49,6 +49,10 @@
 }
 
 :root {
+  /* App shell chrome: the phone's sticky header and fixed bottom nav (none from md up). */
+  --shell-top: calc(3.5rem + env(safe-area-inset-top));
+  --shell-bottom: calc(4rem + 1px + env(safe-area-inset-bottom));
+  --page-fade: 3rem;
   color-scheme: dark;
   --radius: 0.75rem;
   --background: oklch(0.18 0.032 266.6); /* #0B1120 */
@@ -97,6 +101,19 @@
   }
 }
 
+@media (width >= 48rem) {
+  :root {
+    --shell-top: 0px;
+    --shell-bottom: 0px;
+  }
+}
+
+/* A page with its own sticky bottom bar (the plan builder's add bar) drops the bottom page fade,
+   so the bar is never washed out. */
+body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
+  display: none;
+}
+
 /* Movement becomes an instant state change (PRD §4.5, brand "Motion"). */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -118,6 +135,63 @@
   }
   html {
     @apply font-sans;
+    /* Page scroll fades (PageScrollShadow): focused controls and scrollIntoView stop clear of the
+       app shell's header, bottom nav and the fades beside them. */
+    scroll-padding-top: calc(var(--shell-top) + var(--page-fade));
+    scroll-padding-bottom: calc(var(--shell-bottom) + var(--page-fade));
+  }
+}
+
+/* Hidden scrollbar that keeps the element scrollable (touch, wheel, trackpad, keyboard). */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ScrollShadow (components/ui/scroll-shadow.tsx): an alpha mask fades whichever edge still has
+   content to scroll to. Registered lengths let the fade ease in and out instead of popping. */
+@property --scroll-shadow-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-shadow-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@layer components {
+  [data-slot="scroll-shadow"] {
+    --scroll-shadow-direction: to bottom;
+    /* Focus and scrollIntoView stop clear of the fade, so a focused control is never half hidden. */
+    scroll-padding-block: var(--scroll-shadow-size);
+    mask-image: linear-gradient(
+      var(--scroll-shadow-direction),
+      transparent 0,
+      black var(--scroll-shadow-start),
+      black calc(100% - var(--scroll-shadow-end)),
+      transparent 100%
+    );
+    transition:
+      --scroll-shadow-start 150ms ease-out,
+      --scroll-shadow-end 150ms ease-out;
+  }
+  [data-slot="scroll-shadow"][data-orientation="horizontal"] {
+    --scroll-shadow-direction: to right;
+    scroll-padding-block: 0;
+    scroll-padding-inline: var(--scroll-shadow-size);
+  }
+  [data-slot="scroll-shadow"][data-orientation="horizontal"]:dir(rtl) {
+    --scroll-shadow-direction: to left;
+  }
+  [data-slot="scroll-shadow"][data-scroll-start] {
+    --scroll-shadow-start: var(--scroll-shadow-size);
+  }
+  [data-slot="scroll-shadow"][data-scroll-end] {
+    --scroll-shadow-end: var(--scroll-shadow-size);
   }
 }
 

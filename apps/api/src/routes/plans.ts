@@ -50,6 +50,29 @@ export const PlanSummarySchema = z
     weeklyTarget: z.int().min(MIN_WEEKLY_TARGET).max(MAX_WEEKLY_TARGET).nullable(),
     isTemplate: z.boolean(),
     dayCount: z.int().min(0),
+    days: z.array(
+      z
+        .object({
+          title: z.string(),
+          exerciseCount: z.int().min(0),
+          estimatedMinutes: z.int().min(0),
+        })
+        .openapi("PlanSummaryDay"),
+    ),
+    supersetCount: z.int().min(0),
+    assignees: z
+      .array(
+        z
+          .object({
+            id: z.uuid(),
+            displayName: z.string(),
+            isSelf: z.boolean().openapi({ description: "The coach, in solo mode." }),
+          })
+          .openapi("PlanAssignee"),
+      )
+      .openapi({
+        description: "Who trains on the plan now: the coach's active clients, or the coach.",
+      }),
     updatedAt: z.iso.datetime(),
   })
   .openapi("PlanSummary");

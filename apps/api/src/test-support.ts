@@ -26,7 +26,9 @@ import {
   type ExerciseRecord,
   type NutritionTargetRecord,
   type PlanDetailRecord,
+  sortAssignees,
   type Store,
+  summarizePlanDays,
   type SyncStatus,
   type UserRecord,
 } from "./store";
@@ -335,7 +337,30 @@ export function memoryStore(
           description: detail.description,
           weeklyTarget: detail.weeklyTarget,
           isTemplate: isTemplate ?? false,
-          dayCount: detail.days.length,
+          ...summarizePlanDays(detail.days),
+          assignees: sortAssignees(
+            assignments
+              .filter(
+                (a) =>
+                  a.planId === detail.id &&
+                  a.endedAt === null &&
+                  (a.clientId === coachId ||
+                    links.some(
+                      (l) =>
+                        l.coachId === coachId && l.clientId === a.clientId && l.status === "active",
+                    )),
+              )
+              .map((a) => ({
+                id: a.clientId,
+                displayName:
+                  users.get(a.clientId)?.displayName ||
+                  invites.findLast(
+                    (i) => i.coachId === coachId && i.acceptedByUserId === a.clientId,
+                  )?.clientName ||
+                  "",
+                isSelf: a.clientId === coachId,
+              })),
+          ),
           updatedAt: detail.updatedAt,
         }));
     },
@@ -656,13 +681,47 @@ export function memoryStore(
         )
         .map((s) => ({ localDate: s.localDate, completed: Boolean(s.completedAt) }));
     },
+    async countFinishedSessions(clientId, from) {
+      return sessions.filter(
+        (s) =>
+          s.clientId === clientId &&
+          !s.deletedAt &&
+          s.completedAt &&
+          (from === undefined || s.localDate >= from),
+      ).length;
+    },
+    async coachCounts(coachId, from, to) {
+      const activeIds = new Set(
+        links.filter((l) => l.coachId === coachId && l.status === "active").map((l) => l.clientId),
+      );
+      return {
+        activeClients: activeIds.size,
+        plans: [...plans.values()].filter((p) => p.ownerId === coachId).length,
+        clientWorkouts: sessions.filter(
+          (s) =>
+            activeIds.has(s.clientId) &&
+            !s.deletedAt &&
+            s.completedAt &&
+            s.localDate >= from &&
+            s.localDate <= to,
+        ).length,
+      };
+    },
     async listActiveClients(coachId) {
       return links
         .filter((l) => l.coachId === coachId && l.status === "active")
         .map((l) => users.get(l.clientId))
         .filter((u): u is UserRecord => u !== undefined)
         .toSorted((a, b) => a.displayName.localeCompare(b.displayName))
-        .map(({ id, displayName, unitPreference }) => ({ id, displayName, unitPreference }));
+        .map(({ id, displayName, unitPreference }) => ({
+          id,
+          displayName:
+            displayName ||
+            invites.findLast((i) => i.coachId === coachId && i.acceptedByUserId === id)
+              ?.clientName ||
+            "",
+          unitPreference,
+        }));
     },
     async getNutritionTargets(clientId, localDate) {
       const clientTargets = nutritionTargets.get(clientId) ?? [];

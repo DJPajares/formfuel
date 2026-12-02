@@ -37,6 +37,8 @@ interface MeContextValue {
   state: MeState;
   /** Loads the account again, for example after first run changes the user's roles. */
   reload: () => Promise<void>;
+  /** Shows an account the API just returned (from `PATCH /me`), without loading it again. */
+  setMe: (me: Me) => void;
 }
 
 const MeContext = createContext<MeContextValue | null>(null);
@@ -111,6 +113,13 @@ export function MeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const setMe = useCallback((me: Me) => {
+    // Newer than any load still in flight, so a slower older response can't overwrite it.
+    latest.current++;
+    cacheMe(me);
+    setState({ kind: "ready", me });
+  }, []);
+
   useEffect(() => {
     if (!isAuthConfigured) return;
     // INITIAL_SESSION fires on subscribe, so this also does the first load. Supabase calls made
@@ -132,7 +141,7 @@ export function MeProvider({ children }: { children: ReactNode }) {
   const userId = state.kind === "ready" ? state.me.id : null;
   useEffect(() => startSync(userId), [userId]);
 
-  const value = useMemo(() => ({ state, reload }), [state, reload]);
+  const value = useMemo(() => ({ state, reload, setMe }), [state, reload, setMe]);
   return <MeContext value={value}>{children}</MeContext>;
 }
 

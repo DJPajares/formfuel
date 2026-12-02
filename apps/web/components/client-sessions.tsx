@@ -277,7 +277,7 @@ function SessionCard({
         />
       </Button>
       {/* Always rendered, so the toggle's aria-controls names a real element. */}
-      <div id={setsId} hidden={!open} className="flex max-w-xl flex-col gap-4">
+      <div id={setsId} hidden={!open} className="flex w-full flex-col gap-4">
         {open && (
           <>
             {session.prs.length > 0 && (

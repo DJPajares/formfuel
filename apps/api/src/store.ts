@@ -1,6 +1,9 @@
 import { Prisma, type PrismaClient } from "@formfuel/db";
 import {
+  countSupersets,
   type DayType,
+  type DurationExercise,
+  estimateDayMinutes,
   E1RM_MAX_REPS,
   type FavoriteMealRecord,
   type FoodEntryRecord,
@@ -31,6 +34,7 @@ export interface UserRecord {
 }
 
 export interface UserUpdate {
+  displayName?: string | undefined;
   unitPreference?: "kg" | "lb" | undefined;
   isCoach?: true | undefined;
   selfCoached?: boolean | undefined;
@@ -118,6 +122,20 @@ export interface PlanDayRecord {
   exercises: PlanExerciseRecord[];
 }
 
+/** A day in the plans list: enough to draw the rotation strip on a plan card. */
+export interface PlanSummaryDayRecord {
+  title: string;
+  exerciseCount: number;
+  estimatedMinutes: number;
+}
+
+/** Someone training on the plan now: an active client of its coach, or the coach in solo mode. */
+export interface PlanAssigneeRecord {
+  id: string;
+  displayName: string;
+  isSelf: boolean;
+}
+
 export interface PlanSummaryRecord {
   id: string;
   title: string;
@@ -125,7 +143,32 @@ export interface PlanSummaryRecord {
   weeklyTarget: number | null;
   isTemplate: boolean;
   dayCount: number;
+  days: PlanSummaryDayRecord[];
+  supersetCount: number;
+  assignees: PlanAssigneeRecord[];
   updatedAt: string;
+}
+
+/** The plans-list fields worked out from a plan's days (PRD §6, §8.1). */
+export function summarizePlanDays(
+  days: readonly { title: string; exercises: readonly DurationExercise[] }[],
+): Pick<PlanSummaryRecord, "dayCount" | "days" | "supersetCount"> {
+  return {
+    dayCount: days.length,
+    days: days.map((day) => ({
+      title: day.title,
+      exerciseCount: day.exercises.length,
+      estimatedMinutes: estimateDayMinutes(day.exercises),
+    })),
+    supersetCount: days.reduce((sum, day) => sum + countSupersets(day.exercises), 0),
+  };
+}
+
+/** Assignees in a stable order: the coach first, then clients by name. */
+export function sortAssignees(list: PlanAssigneeRecord[]): PlanAssigneeRecord[] {
+  return list.toSorted(
+    (a, b) => Number(b.isSelf) - Number(a.isSelf) || a.displayName.localeCompare(b.displayName),
+  );
 }
 
 export interface PlanDetailRecord {
@@ -412,6 +455,16 @@ export interface Store {
     from: string,
     to: string,
   ): Promise<{ localDate: string; completed: boolean }[]>;
+  /** How many of the client's non-deleted sessions are finished, only those dated on or after
+   * `from` when it is given. */
+  countFinishedSessions(clientId: string, from?: string): Promise<number>;
+  /** For the coach's profile: their active clients, their plans, and the workouts those clients
+   * finished with a date between `from` and `to`, inclusive. Counts only. */
+  coachCounts(
+    coachId: string,
+    from: string,
+    to: string,
+  ): Promise<{ activeClients: number; plans: number; clientWorkouts: number }>;
   /** Lists active clients of `coachId`. */
   listActiveClients(coachId: string): Promise<ClientSummaryRecord[]>;
   /** Returns effective training/rest targets and workout-based day type for `localDate`. */
@@ -766,7 +819,43 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           weeklyTarget: true,
           isTemplate: true,
           updatedAt: true,
-          _count: { select: { days: true } },
+          days: {
+            orderBy: { position: "asc" },
+            select: {
+              title: true,
+              exercises: {
+                orderBy: { position: "asc" },
+                select: {
+                  supersetGroup: true,
+                  restSeconds: true,
+                  sets: { select: { setType: true } },
+                },
+              },
+            },
+          },
+          // Only people the coach may see: their active clients, or themselves in solo mode.
+          assignments: {
+            where: {
+              endedAt: null,
+              client: {
+                OR: [{ id: coachId }, { clientLinks: { some: { coachId, status: "active" } } }],
+              },
+            },
+            select: {
+              client: {
+                select: {
+                  id: true,
+                  displayName: true,
+                  invitesAccepted: {
+                    where: { coachId },
+                    orderBy: { acceptedAt: "desc" },
+                    take: 1,
+                    select: { clientName: true },
+                  },
+                },
+              },
+            },
+          },
         },
       });
       return plans.map((p) => ({
@@ -775,7 +864,15 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         description: p.description,
         weeklyTarget: p.weeklyTarget,
         isTemplate: p.isTemplate,
-        dayCount: p._count.days,
+        ...summarizePlanDays(p.days),
+        // Same name as the coach's client list: the client's own, else the coach's invite label.
+        assignees: sortAssignees(
+          p.assignments.map(({ client }) => ({
+            id: client.id,
+            displayName: client.displayName || client.invitesAccepted[0]?.clientName || "",
+            isSelf: client.id === coachId,
+          })),
+        ),
         updatedAt: p.updatedAt.toISOString(),
       }));
     },
@@ -952,11 +1049,25 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         orderBy: { client: { displayName: "asc" } },
         select: {
           client: {
-            select: { id: true, displayName: true, unitPreference: true },
+            select: {
+              id: true,
+              displayName: true,
+              unitPreference: true,
+              invitesAccepted: {
+                where: { coachId },
+                orderBy: { acceptedAt: "desc" },
+                take: 1,
+                select: { clientName: true },
+              },
+            },
           },
         },
       });
-      return links.map((link) => link.client);
+      // Same name as the coach's client list: the client's own, else the coach's invite label.
+      return links.map(({ client: { invitesAccepted, ...client } }) => ({
+        ...client,
+        displayName: client.displayName || invitesAccepted[0]?.clientName || "",
+      }));
     },
 
     async getNutritionTargets(clientId, localDate) {
@@ -1275,6 +1386,8 @@ export function prismaAssignmentStore(
   | "findActiveAssignment"
   | "latestCompletionsByDay"
   | "listSessionsBetween"
+  | "countFinishedSessions"
+  | "coachCounts"
   | "clientActivity"
   | "weeklyTargetFor"
   | "listDigestSessions"
@@ -1410,6 +1523,34 @@ export function prismaAssignmentStore(
         localDate: fromUtcDate(s.localDate),
         completed: s.completedAt !== null,
       }));
+    },
+
+    async countFinishedSessions(clientId, from) {
+      return getDb().workoutSession.count({
+        where: {
+          clientId,
+          deletedAt: null,
+          completedAt: { not: null },
+          ...(from !== undefined && { localDate: { gte: toUtcDate(from) } }),
+        },
+      });
+    },
+
+    async coachCounts(coachId, from, to) {
+      const db = getDb();
+      const [activeClients, plans, clientWorkouts] = await Promise.all([
+        db.coachClient.count({ where: { coachId, status: "active" } }),
+        db.plan.count({ where: { ownerId: coachId } }),
+        db.workoutSession.count({
+          where: {
+            client: { clientLinks: { some: { coachId, status: "active" } } },
+            deletedAt: null,
+            completedAt: { not: null },
+            localDate: { gte: toUtcDate(from), lte: toUtcDate(to) },
+          },
+        }),
+      ]);
+      return { activeClients, plans, clientWorkouts };
     },
 
     async clientActivity(coachId, from, to) {

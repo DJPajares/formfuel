@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { PROFILE_LIMITS } from "@formfuel/shared";
 
 export const MeSchema = z
   .object({
@@ -14,6 +15,16 @@ export const MeSchema = z
 
 export const MeUpdateSchema = z
   .object({
+    // The one name shown to the user's coach and clients. Required once set: it can change, not
+    // go blank.
+    // No control or invisible format characters (newlines, zero-width spaces) in coach lists.
+    displayName: z
+      .string()
+      .trim()
+      .min(1)
+      .max(PROFILE_LIMITS.displayNameMax)
+      .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+      .optional(),
     unitPreference: z.enum(["kg", "lb"]).optional(),
     // First-run "I'm a coach". Coach capability is only ever added here, never removed.
     isCoach: z.literal(true).optional(),
@@ -52,13 +63,60 @@ export const updateMeRoute = createRoute({
   method: "patch",
   path: "/me",
   tags: ["Account"],
-  summary: "Update units, become a coach, or turn solo mode on or off",
+  summary: "Update name or units, become a coach, or turn solo mode on or off",
   security: [{ bearerAuth: [] }],
   request: {
     body: { required: true, content: { "application/json": { schema: MeUpdateSchema } } },
   },
   responses: {
     200: { description: "The updated user", content: { "application/json": { schema: MeSchema } } },
+    401: errorResponse,
+    422: { ...errorResponse, description: "The request is not valid" },
+  },
+});
+
+const CountSchema = z.int().min(0);
+
+export const MeStatsSchema = z
+  .object({
+    /** Set while the client view is open: with an active coach, or in solo mode. */
+    client: z
+      .object({
+        /** Finished workouts, all time. */
+        workouts: CountSchema,
+        /** Finished workouts dated in the month that contains `date`. */
+        thisMonth: CountSchema,
+        /** This week's finished workouts, against the active plan's target (null without one). */
+        week: z.object({ completed: CountSchema, target: CountSchema.nullable() }),
+      })
+      .nullable(),
+    /** Set for coaches. */
+    coach: z
+      .object({
+        activeClients: CountSchema,
+        plans: CountSchema,
+        /** Workouts the coach's active clients finished in the week that contains `date`. */
+        clientWorkoutsThisWeek: CountSchema,
+      })
+      .nullable(),
+  })
+  .openapi("MeStats");
+
+export const getMeStatsRoute = createRoute({
+  method: "get",
+  path: "/me/stats",
+  tags: ["Account"],
+  summary: "The signed-in user's own counts for their profile",
+  description:
+    "`date` is today's calendar date on the caller's device; the week is the Monday to Sunday " +
+    "that contains it.",
+  security: [{ bearerAuth: [] }],
+  request: { query: z.object({ date: z.iso.date() }) },
+  responses: {
+    200: {
+      description: "The user's counts",
+      content: { "application/json": { schema: MeStatsSchema } },
+    },
     401: errorResponse,
     422: { ...errorResponse, description: "The request is not valid" },
   },
