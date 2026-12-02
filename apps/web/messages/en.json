@@ -1167,13 +1167,23 @@
     "saving": "Saving…",
     "saveFailed": "We couldn't change your units. Check your connection and try again."
   },
+  "Calendar": {
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "nav": "Change month",
+    "day": "{date}{today, select, yes {, today} other {}}{selected, select, yes {, selected} other {}}"
+  },
   "Schedule": {
     "heading": "Training calendar",
     "viewLabel": "Calendar view",
     "viewMonth": "Month",
     "viewWeek": "Week",
     "goToday": "Today",
-    "dayLabel": "{date}, {count, plural, =0 {nothing planned} one {# workout} other {# workouts}}",
+    "dayLabel": "{date}{today, select, yes {, today} other {}}: {summary}",
+    "dayPlanned": "{count} planned",
+    "dayDone": "{count} done",
+    "dayMissed": "{count} missed",
+    "dayNothing": "nothing planned",
     "moreCount": "+{count} more",
     "dayRest": "Nothing planned yet.",
     "dayNothingPast": "Nothing was planned on this day.",

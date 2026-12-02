@@ -88,16 +88,18 @@ const PlanDaysContext = createContext<{ byDate: Map<string, ScheduledEntry[]>; t
   today: "",
 });
 
+// Missed is a hollow ring, not only another color: it reads without color too.
 const STATUS_DOT = {
   done: "bg-success",
-  missed: "bg-warning",
+  missed: "border-warning border-[1.5px] bg-transparent",
   today: "bg-primary",
   upcoming: "bg-primary",
 } as const;
 
 /**
  * A month calendar day: a dot per workout on phones, their names from tablets up, where the
- * cells have room. Status shows as color: planned (primary), done (success), missed (warning).
+ * cells have room. Status shows as color: planned (primary), done (success), and missed as a
+ * hollow ring (warning). The day's label says the same in words.
  */
 function PlanDayButton({ day, modifiers, className, ...props }: ComponentProps<typeof DayButton>) {
   const t = useTranslations("Schedule");
@@ -109,7 +111,7 @@ function PlanDayButton({ day, modifiers, className, ...props }: ComponentProps<t
       day={day}
       modifiers={modifiers}
       className={cn(
-        "aspect-auto h-12 gap-1 md:h-24 md:items-stretch md:justify-start md:p-1.5 lg:h-28",
+        "aspect-auto h-12 min-w-0 gap-1 md:h-24 md:items-stretch md:justify-start md:p-1.5 lg:h-28",
         "md:data-[selected-single=true]:bg-surface-raised md:data-[selected-single=true]:text-foreground md:data-[selected-single=true]:ring-primary md:data-[selected-single=true]:ring-2",
         modifiers.outside && "md:opacity-60",
         className,
@@ -133,7 +135,9 @@ function PlanDayButton({ day, modifiers, className, ...props }: ComponentProps<t
             key={entry.id}
             className={cn(
               "size-1.5 rounded-full",
-              selected ? "bg-primary-foreground" : STATUS_DOT[entryStatus(entry, today)],
+              STATUS_DOT[entryStatus(entry, today)],
+              selected && "border-primary-foreground bg-primary-foreground",
+              selected && entryStatus(entry, today) === "missed" && "bg-transparent",
             )}
           />
         ))}
@@ -186,11 +190,14 @@ function DayPanel({
   const t = useTranslations("Schedule");
   return (
     <section
-      aria-live="polite"
       aria-labelledby="schedule-day"
       className="bg-surface flex flex-col gap-2.5 rounded-2xl border p-3 md:p-4"
     >
-      <h3 id="schedule-day" className="flex items-baseline gap-2 text-lg font-bold">
+      <h3
+        id="schedule-day"
+        aria-live="polite"
+        className="flex items-baseline gap-2 text-lg font-bold"
+      >
         {shortDate(date)}
         {date === today && (
           <span className="text-primary text-sm font-semibold">{t("status_today")}</span>
@@ -249,26 +256,32 @@ function DatePickerField({
 }) {
   const format = useFormatter();
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+      <Label id={`${id}-label`}>{label}</Label>
       <Button
         id={id}
+        ref={trigger}
         type="button"
         variant="outline"
+        // The label and the chosen date both name it, as a date input's value would.
+        aria-labelledby={`${id}-label ${id}-value`}
         aria-expanded={open}
         aria-controls={`${id}-calendar`}
         className="h-11 justify-start gap-2 rounded-xl text-base md:max-w-xs md:text-sm lg:h-9"
         onClick={() => setOpen((was) => !was)}
       >
         <CalendarDays className="size-4" aria-hidden="true" />
-        {format.dateTime(utcDate(value), {
-          weekday: "short",
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-          timeZone: "UTC",
-        })}
+        <span id={`${id}-value`}>
+          {format.dateTime(utcDate(value), {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+            timeZone: "UTC",
+          })}
+        </span>
       </Button>
       {open && (
         <Calendar
@@ -278,12 +291,15 @@ function DatePickerField({
           weekStartsOn={1}
           selected={pickerDate(value)}
           defaultMonth={pickerDate(value)}
+          startMonth={pickerDate(min)}
           disabled={{ before: pickerDate(min) }}
           onSelect={(date) => {
             onChange(isoDate(date));
             setOpen(false);
+            // Back to the field: the picked day's button is gone with the calendar.
+            trigger.current?.focus();
           }}
-          className="bg-surface w-fit rounded-xl border"
+          className="bg-surface w-fit rounded-xl border p-2 [--cell-size:--spacing(10)]"
         />
       )}
     </div>
@@ -707,14 +723,14 @@ export function ClientSchedule({
         )}
       </div>
 
-      {entriesLoad.kind === "failed" ? (
+      {view === "week" && entriesLoad.kind === "failed" ? (
         <ErrorState
           title={t("loadFailedTitle")}
           description={t("loadFailedBody")}
           onRetry={() => setEntriesResult(null)}
         />
       ) : view === "month" ? (
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
           <PlanDaysContext value={{ byDate, today }}>
             <Calendar
               mode="single"
@@ -723,23 +739,56 @@ export function ClientSchedule({
               selected={pickerDate(selected)}
               onSelect={(date) => pickDay(isoDate(date))}
               month={pickerDate(month)}
-              onMonthChange={(date) => setMonth(isoDate(date))}
+              onMonthChange={(date) => {
+                // The chosen day follows the month, so the panel never shows a day out of view.
+                const first = isoDate(date);
+                pickDay(firstOfMonth(today) === first ? today : first);
+              }}
               labels={{
-                labelDayButton: (date) => {
-                  const count = byDate.get(isoDate(date))?.length ?? 0;
-                  return t("dayLabel", { date: shortDate(isoDate(date)), count });
+                labelDayButton: (date, modifiers) => {
+                  const list = byDate.get(isoDate(date)) ?? [];
+                  const count = (status: "planned" | "done" | "missed") =>
+                    list.filter((entry) => {
+                      const s = entryStatus(entry, today);
+                      return status === "planned"
+                        ? s === "today" || s === "upcoming"
+                        : s === status;
+                    }).length;
+                  const parts = (["planned", "done", "missed"] as const).flatMap((status) =>
+                    count(status) > 0
+                      ? [
+                          t(
+                            status === "planned"
+                              ? "dayPlanned"
+                              : status === "done"
+                                ? "dayDone"
+                                : "dayMissed",
+                            { count: count(status) },
+                          ),
+                        ]
+                      : [],
+                  );
+                  return t("dayLabel", {
+                    date: shortDate(isoDate(date)),
+                    today: modifiers.today ? "yes" : "no",
+                    summary: parts.length > 0 ? parts.join(", ") : t("dayNothing"),
+                  });
                 },
               }}
-              className="bg-surface w-full rounded-2xl border p-2 md:p-3 lg:min-w-0 lg:flex-1"
+              aria-busy={entriesLoad.kind === "loading"}
+              className={cn(
+                "bg-surface w-full rounded-2xl border p-2 transition-opacity md:p-3 xl:min-w-0 xl:flex-1",
+                entriesLoad.kind === "loading" && "opacity-70",
+              )}
               classNames={{
                 root: "w-full",
-                day: "relative w-full p-0.5 text-center select-none",
+                day: "relative w-full p-0 text-center select-none md:p-0.5",
                 today: "",
               }}
               components={{ DayButton: PlanDayButton }}
             />
           </PlanDaysContext>
-          <div className="lg:sticky lg:top-4 lg:w-80 lg:shrink-0">{dayPanel}</div>
+          <div className="xl:sticky xl:top-4 xl:w-80 xl:shrink-0">{dayPanel}</div>
         </div>
       ) : (
         <div className="flex flex-col gap-2">

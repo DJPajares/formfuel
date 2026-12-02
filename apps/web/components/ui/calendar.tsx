@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { type DateTimeFormatOptions, useFormatter, useTranslations } from "next-intl";
 import * as React from "react";
 import { type DayButton, DayPicker, getDefaultClassNames } from "react-day-picker";
 
@@ -16,11 +17,20 @@ function Calendar({
   buttonVariant = "ghost",
   formatters,
   components,
+  labels,
   ...props
 }: React.ComponentProps<typeof DayPicker> & {
   buttonVariant?: React.ComponentProps<typeof Button>["variant"];
 }) {
   const defaultClassNames = getDefaultClassNames();
+  const t = useTranslations("Calendar");
+  const format = useFormatter();
+  // The picker's dates are local midnights: read them as calendar dates, never shifted.
+  const on = (date: Date, options: DateTimeFormatOptions) =>
+    format.dateTime(new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())), {
+      ...options,
+      timeZone: "UTC",
+    });
 
   return (
     <DayPicker
@@ -31,8 +41,24 @@ function Calendar({
       )}
       captionLayout={captionLayout}
       formatters={{
-        formatMonthDropdown: (date) => date.toLocaleString("default", { month: "short" }),
+        formatCaption: (date) => on(date, { month: "long", year: "numeric" }),
+        formatMonthDropdown: (date) => on(date, { month: "short" }),
+        formatWeekdayName: (date) => on(date, { weekday: "short" }),
         ...formatters,
+      }}
+      labels={{
+        labelPrevious: () => t("previousMonth"),
+        labelNext: () => t("nextMonth"),
+        labelNav: () => t("nav"),
+        labelGrid: (date) => on(date, { month: "long", year: "numeric" }),
+        labelWeekday: (date) => on(date, { weekday: "long" }),
+        labelDayButton: (date, modifiers) =>
+          t("day", {
+            date: on(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+            today: modifiers.today ? "yes" : "no",
+            selected: modifiers.selected ? "yes" : "no",
+          }),
+        ...labels,
       }}
       classNames={{
         root: cn("w-fit", defaultClassNames.root),
@@ -72,7 +98,7 @@ function Calendar({
             : "flex h-8 items-center gap-1 rounded-md pr-1 pl-2 text-sm [&>svg]:size-3.5",
           defaultClassNames.caption_label,
         ),
-        table: "w-full border-collapse",
+        month_grid: "w-full border-collapse",
         weekdays: cn("flex", defaultClassNames.weekdays),
         weekday: cn(
           "text-muted-foreground flex-1 rounded-md text-[0.8rem] font-medium select-none",
