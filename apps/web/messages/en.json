@@ -11,16 +11,14 @@
   },
   "Account": {
     "notConfigured": "Sign-in isn't set up in this environment yet.",
-    "signedInAs": "Signed in as {name}",
-    "unnamed": "Signed in",
     "signOut": "Sign out",
     "signingOut": "Signing out…",
     "roleCoach": "Coach",
     "roleClient": "Client",
     "roleSolo": "Self-coached",
-    "units": "Units: {unit, select, lb {pounds} other {kilograms}}",
-    "summary": "{roles} · {units}",
-    "signOutFailed": "We couldn't sign you out. Try again."
+    "signOutFailed": "We couldn't sign you out. Try again.",
+    "heading": "Account",
+    "signInMethod": "{provider, select, google {Signed in with Google} other {Signed in with email}}"
   },
   "DisplayName": {
     "label": "Name",
@@ -32,7 +30,8 @@
     "saveFailed": "We couldn't save your name. Check your connection and try again.",
     "promptTitle": "Add your name",
     "offline": "You're offline. Connect to save your name.",
-    "promptSaved": "Thanks, {name}. Your coach and clients now see this name."
+    "promptSaved": "Thanks, {name}. Your coach and clients now see this name.",
+    "cancel": "Cancel"
   },
   "Auth": {
     "emailLabel": "Email",
@@ -693,17 +692,17 @@
   },
   "CoachSection": {
     "title": "Your coach",
-    "since": "Training with {name} since {date}",
-    "sinceUnnamed": "Training with your coach since {date}",
-    "end": "Stop training with this coach",
-    "endConfirm": "Stop training with your coach?",
+    "endConfirm": "Stop training with {name}?",
     "endExplain": "They lose access to your plan, logs and notes straight away. Your history stays yours.",
-    "endConfirmButton": "Yes, stop",
+    "endConfirmButton": "Yes, stop training",
     "ending": "Stopping…",
-    "cancel": "Cancel",
     "endFailed": "We couldn't do that. Check your connection and try again.",
     "loadFailed": "We couldn't load your coach. Check your connection and try again.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "together": "{weeks, plural, =0 {Started {date}} one {Together for # week · since {date}} other {Together for # weeks · since {date}}}",
+    "unnamed": "Your coach",
+    "options": "Stop training with {name}",
+    "keep": "Keep training"
   },
   "PlanDay": {
     "minutes": "About {minutes} min",
@@ -885,16 +884,15 @@
     "forExercise": ": {name}"
   },
   "Solo": {
-    "title": "Solo training",
+    "title": "Coach yourself",
     "status_off": "Plan and log your own training, alongside coaching others.",
     "status_on": "On. You set your own plan and nutrition targets, and log in Client view. Stopping keeps your plan and logs.",
     "status_paused": "Paused while you train with a coach. It comes back if you stop.",
     "setUp": "Set up my plan and targets",
     "openPlans": "Open my plans",
-    "turnOn": "Coach myself",
-    "turnOff": "Stop coaching myself",
     "saving": "Saving…",
-    "saveFailed": "We couldn't save that. Check your connection and try again."
+    "saveFailed": "We couldn't save that. Check your connection and try again.",
+    "paused": "Paused"
   },
   "ClientSessions": {
     "heading": "Workouts",
@@ -1090,5 +1088,28 @@
     "glutesShort": "Glutes",
     "calvesShort": "Calves",
     "coreShort": "Core"
+  },
+  "ProfileCard": {
+    "editName": "Edit your name",
+    "noNameTitle": "What should we call you?",
+    "stats": "Your numbers",
+    "workouts": "{count, plural, one {workout} other {workouts}}",
+    "thisMonth": "this month",
+    "thisWeek": "this week",
+    "weekValue": "{completed}/{target}",
+    "weekSr": "{completed} of {target}",
+    "activeClients": "{count, plural, one {active client} other {active clients}}",
+    "plans": "{count, plural, one {plan} other {plans}}",
+    "clientWorkouts": "client workouts this week"
+  },
+  "UnitPreference": {
+    "title": "Weight units",
+    "kg": "Kilograms",
+    "lb": "Pounds",
+    "example": "Bench {value, number} {unit, select, lb {lb} other {kg}}",
+    "hint": "Every weight, PR and volume total switches. Your logs stay the same.",
+    "offline": "You're offline. Connect to change units.",
+    "saving": "Saving…",
+    "saveFailed": "We couldn't change your units. Check your connection and try again."
   }
 }

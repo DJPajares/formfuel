@@ -74,3 +74,50 @@ export const updateMeRoute = createRoute({
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });
+
+const CountSchema = z.int().min(0);
+
+export const MeStatsSchema = z
+  .object({
+    /** Set while the client view is open: with an active coach, or in solo mode. */
+    client: z
+      .object({
+        /** Finished workouts, all time. */
+        workouts: CountSchema,
+        /** Finished workouts dated in the month that contains `date`. */
+        thisMonth: CountSchema,
+        /** This week's finished workouts, against the active plan's target (null without one). */
+        week: z.object({ completed: CountSchema, target: CountSchema.nullable() }),
+      })
+      .nullable(),
+    /** Set for coaches. */
+    coach: z
+      .object({
+        activeClients: CountSchema,
+        plans: CountSchema,
+        /** Workouts the coach's active clients finished in the week that contains `date`. */
+        clientWorkoutsThisWeek: CountSchema,
+      })
+      .nullable(),
+  })
+  .openapi("MeStats");
+
+export const getMeStatsRoute = createRoute({
+  method: "get",
+  path: "/me/stats",
+  tags: ["Account"],
+  summary: "The signed-in user's own counts for their profile",
+  description:
+    "`date` is today's calendar date on the caller's device; the week is the Monday to Sunday " +
+    "that contains it.",
+  security: [{ bearerAuth: [] }],
+  request: { query: z.object({ date: z.iso.date() }) },
+  responses: {
+    200: {
+      description: "The user's counts",
+      content: { "application/json": { schema: MeStatsSchema } },
+    },
+    401: errorResponse,
+    422: { ...errorResponse, description: "The request is not valid" },
+  },
+});

@@ -10,17 +10,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+/** Moves focus into the field when it opens for an in-place edit. */
+const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
 /** Sets the user's display name: the one name their coach, clients and invites show. */
 export function DisplayNameForm({
   initial,
   showHint = true,
   onSaved,
+  onCancel,
 }: {
   initial: string;
   showHint?: boolean;
   /** After a save, with the saved name. Called before the account updates. */
   onSaved?: (name: string) => void;
+  /** Edits in place: the field takes focus, and Cancel and Save sit under it. */
+  onCancel?: () => void;
 }) {
   const t = useTranslations("DisplayName");
   const { setMe } = useMe();
@@ -51,37 +58,61 @@ export function DisplayNameForm({
     }
   }
 
+  const saveButton = (
+    <Button
+      type="submit"
+      className="h-11 shrink-0 px-4 md:px-6"
+      focusableWhenDisabled
+      disabled={saving || !online || !trimmed || trimmed === initial}
+    >
+      {saving ? t("saving") : t("save")}
+    </Button>
+  );
+
   return (
     <form className="flex flex-col gap-3" onSubmit={save}>
       {step === "failed" && <ErrorNotice>{t("saveFailed")}</ErrorNotice>}
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-name`}>{t("label")}</Label>
+        <Label htmlFor={`${id}-name`} className={cn(onCancel && "sr-only")}>
+          {t("label")}
+        </Label>
         <div className="flex items-start gap-3">
           <Input
             id={`${id}-name`}
             name="displayName"
             autoComplete="name"
+            ref={onCancel ? focusOnMount : undefined}
+            onKeyDown={(event) => {
+              if (onCancel && event.key === "Escape" && !saving) onCancel();
+            }}
             required
             maxLength={PROFILE_LIMITS.displayNameMax}
             disabled={saving}
             aria-describedby={showHint || !online ? hintId : undefined}
             placeholder={t("placeholder")}
-            className="h-11 min-w-0 flex-1 text-base md:max-w-sm md:text-base"
+            className={cn("h-11 min-w-0 flex-1 text-base md:text-base", !onCancel && "md:max-w-sm")}
             value={name}
             onChange={(event) => {
               setName(event.target.value);
               if (step !== "saving") setStep("idle");
             }}
           />
-          <Button
-            type="submit"
-            className="h-11 shrink-0 px-4 md:px-6"
-            focusableWhenDisabled
-            disabled={saving || !online || !trimmed || trimmed === initial}
-          >
-            {saving ? t("saving") : t("save")}
-          </Button>
+          {!onCancel && saveButton}
         </div>
+        {onCancel && (
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              disabled={saving}
+              onClick={onCancel}
+            >
+              {t("cancel")}
+            </Button>
+            {saveButton}
+          </div>
+        )}
         {(showHint || !online) && (
           <p id={hintId} className="text-muted-foreground text-base md:text-sm">
             {online ? t("hint") : t("offline")}

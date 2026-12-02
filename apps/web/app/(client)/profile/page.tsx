@@ -3,6 +3,9 @@ import { getTranslations } from "next-intl/server";
 import { AccountSection } from "@/components/account-section";
 import { PageHeader } from "@/components/app-shell";
 import { CoachSection } from "@/components/coach-section";
+import { ProfileCard } from "@/components/profile-card";
+import { ProfileLayout } from "@/components/profile-layout";
+import { UnitsSection } from "@/components/units-section";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Profile");
@@ -14,8 +17,11 @@ export default async function Page() {
   return (
     <>
       <PageHeader title={t("title")} />
-      <AccountSection />
-      <CoachSection />
+      <ProfileLayout card={<ProfileCard view="client" />}>
+        <CoachSection />
+        <UnitsSection />
+        <AccountSection />
+      </ProfileLayout>
     </>
   );
 }

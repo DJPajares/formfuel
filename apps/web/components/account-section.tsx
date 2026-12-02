@@ -1,49 +1,71 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
-import { DisplayNameForm } from "@/components/display-name-form";
-import { isSolo, useMe } from "@/components/me-provider";
+import { Mail } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
+import { useMe } from "@/components/me-provider";
+import { SectionHeading } from "@/components/section-heading";
 import { SignOutButton } from "@/components/sign-out-button";
+import { getSupabase } from "@/lib/supabase/client";
 
-/** Who is signed in, their name, roles and units, and Sign out. On Profile (client) and Settings (coach). */
+interface SignIn {
+  email: string;
+  provider: string;
+}
+
+/** How the user signs in, and Sign out. On Profile (client) and Settings (coach). */
 export function AccountSection() {
   const t = useTranslations("Account");
-  const format = useFormatter();
   const { state } = useMe();
+  const [signIn, setSignIn] = useState<SignIn | null>(null);
+
+  useEffect(() => {
+    if (state.kind !== "ready") return;
+    let live = true;
+    // The session on this device; it works offline too.
+    void getSupabase()
+      .auth.getSession()
+      .then(({ data }) => {
+        const user = data.session?.user;
+        if (live && user?.email) {
+          setSignIn({ email: user.email, provider: user.app_metadata.provider ?? "email" });
+        }
+      })
+      // Without a session there is nothing to show; the shell handles signing in again.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [state.kind]);
 
   if (state.kind === "notConfigured") {
     return <p className="text-muted-foreground text-base md:text-sm">{t("notConfigured")}</p>;
   }
   if (state.kind !== "ready") return null;
 
-  const { me } = state;
-  const roles = [
-    me.isCoach && t("roleCoach"),
-    me.hasActiveCoach && t("roleClient"),
-    isSolo(me) && t("roleSolo"),
-  ].filter((role): role is string => Boolean(role));
-
   return (
-    <section
-      aria-labelledby="account-heading"
-      className="bg-surface flex flex-col gap-4 rounded-lg border p-4"
-    >
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-col gap-1">
-          <h2 id="account-heading" className="font-medium">
-            {me.displayName ? t("signedInAs", { name: me.displayName }) : t("unnamed")}
-          </h2>
-          <p className="text-muted-foreground text-base md:text-sm">
-            {t("summary", {
-              roles: format.list(roles, { type: "conjunction" }),
-              units: t("units", { unit: me.unitPreference }),
-            })}
-          </p>
+    <section aria-labelledby="account-heading" className="flex flex-col gap-2.5">
+      <SectionHeading id="account-heading">{t("heading")}</SectionHeading>
+      {signIn && (
+        <div className="bg-card flex min-h-16 items-center gap-3.5 rounded-2xl border px-4 py-3">
+          <span
+            aria-hidden="true"
+            className="bg-surface-raised text-primary flex size-10 shrink-0 items-center justify-center rounded-xl"
+          >
+            <Mail className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-medium break-all">{signIn.email}</p>
+            <p className="text-muted-foreground text-base md:text-sm">
+              {t("signInMethod", { provider: signIn.provider })}
+            </p>
+          </div>
         </div>
-        {/* Signing out flips the account state, and the shell then sends the user to sign in. */}
+      )}
+      {/* Signing out flips the account state, and the shell then sends the user to sign in. */}
+      <div className="md:self-start">
         <SignOutButton onSignedOut={() => undefined} />
       </div>
-      <DisplayNameForm initial={me.displayName} />
     </section>
   );
 }
