@@ -96,16 +96,18 @@ async function setup() {
 
   /** Assigns a new plan to client 1 in calendar mode and returns it with its assignment id. */
   async function calendarPlan() {
-    const plan = await createPlan();
+    const library = await createPlan();
     const res = await call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
-      planId: plan.id,
+      planId: library.id,
       localDate: TODAY,
       scheduleMode: "calendar",
     });
     expect(res.status).toBe(200);
-    const assignment = (await res.json()) as { id: string; scheduleMode: string };
+    const assignment = (await res.json()) as { id: string; planId: string; scheduleMode: string };
     expect(assignment.scheduleMode).toBe("calendar");
-    return { plan, assignmentId: assignment.id };
+    // The client follows their own copy of the plan (PRD §8.5).
+    const copy = await call("GET", `/plans/${assignment.planId}`, COACH_A);
+    return { plan: (await copy.json()) as typeof library, assignmentId: assignment.id };
   }
 
   const add = (as: string, entries: unknown[], extra: object = {}, clientId = CLIENT_1) =>
@@ -446,6 +448,8 @@ describe("calendar schedule (PRD §8.3)", () => {
       scheduleMode: "calendar",
     });
     expect(res.status).toBe(200);
-    expect((await s.add(CLIENT_2, [entry(plan.days[0]!.id, FRI)], {}, CLIENT_2)).status).toBe(204);
+    const { planId } = (await res.json()) as { planId: string };
+    const copy = (await (await s.call("GET", `/plans/${planId}`, CLIENT_2)).json()) as typeof plan;
+    expect((await s.add(CLIENT_2, [entry(copy.days[0]!.id, FRI)], {}, CLIENT_2)).status).toBe(204);
   });
 });

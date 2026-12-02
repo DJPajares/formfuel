@@ -81,6 +81,15 @@ enum ScheduleMode {
   @@schema("formfuel")
 }
 
+/// A block's days per week (PRD §6, §8.5): exactly `weeklyTarget` (strict), or from
+/// `weeklyTarget` to `weeklyTargetMax` (flexible).
+enum PlanFrequency {
+  strict
+  flexible
+
+  @@schema("formfuel")
+}
+
 /// One account per person. `id` is the Supabase Auth user id; identity (email, provider) stays
 /// in Supabase and is not copied here. No time zone: dates are the client's own calendar dates,
 /// recorded by their device (PRD §8).
@@ -93,6 +102,8 @@ model User {
   /// Solo mode (PRD §19): plans and nutrition targets for themselves. Paused while they have an
   /// active coach, who then assigns plans and sets targets.
   selfCoached    Boolean        @default(false)
+  /// Days a week the person can train (1 to 7), for the block fit check (PRD §8.5). Null: no check.
+  trainingDaysPerWeek Int?     @db.SmallInt
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
 
@@ -102,6 +113,7 @@ model User {
   invitesAccepted    Invite[]             @relation("InvitesAccepted")
   exercises          Exercise[]
   plans              Plan[]
+  planCopies         Plan[]               @relation("ClientCopies")
   assignments        Assignment[]
   sessions           WorkoutSession[]
   notes              Note[]
@@ -179,22 +191,33 @@ model Exercise {
   @@schema("formfuel")
 }
 
-/// A template is copied, not shared, on assignment: the copy is a separate Plan.
+/// Every assignment copies the plan (PRD §8.5): the copy is a separate Plan with `forClientId`
+/// set and `sourcePlanId` pointing at the plan it came from. Copies stay out of the coach's library.
+/// `suggestedWeekdays` are ISO weekdays (1 = Monday ... 7 = Sunday), for calendar quick fill.
 model Plan {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  ownerId      String   @db.Uuid
-  title        String
-  description  String?
-  isTemplate   Boolean  @default(false)
-  weeklyTarget Int?     @db.SmallInt
-  createdAt    DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  id                String        @id @default(uuid(7)) @db.Uuid
+  ownerId           String        @db.Uuid
+  title             String
+  description       String?
+  isTemplate        Boolean       @default(false)
+  frequency         PlanFrequency @default(strict)
+  weeklyTarget      Int?          @db.SmallInt
+  weeklyTargetMax   Int?          @db.SmallInt
+  suggestedWeekdays Int[]         @db.SmallInt
+  forClientId       String?       @db.Uuid
+  sourcePlanId      String?       @db.Uuid
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
 
   owner       User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  forClient   User?        @relation("ClientCopies", fields: [forClientId], references: [id], onDelete: Cascade)
+  source      Plan?        @relation("PlanCopies", fields: [sourcePlanId], references: [id], onDelete: SetNull)
+  copies      Plan[]       @relation("PlanCopies")
   days        PlanDay[]
   assignments Assignment[]
 
   @@index([ownerId, isTemplate])
+  @@index([sourcePlanId])
   @@schema("formfuel")
 }
 
@@ -258,21 +281,33 @@ model PlanSet {
   @@schema("formfuel")
 }
 
-/// One active assignment per client (endedAt null).
+/// A block of the client's program (PRD §8.5). One current per client (not queued, endedAt null);
+/// queued blocks wait in `position` order. `startsOn` is the client's local date the block became
+/// current and `endedOn` the last local date it was current (both null for older rows and queued
+/// blocks). The block ends after `lengthWeeks` (on the Sunday of its last week) or
+/// `lengthSessions` completed sessions; with neither it runs on. `weekdays` (ISO, 1 = Monday) are
+/// the calendar days quick fill uses when a calendar block starts.
 model Assignment {
-  id           String       @id @default(uuid(7)) @db.Uuid
-  planId       String       @db.Uuid
-  clientId     String       @db.Uuid
-  scheduleMode ScheduleMode @default(rotation)
-  startedAt    DateTime     @default(now()) @db.Timestamptz(3)
-  endedAt      DateTime?    @db.Timestamptz(3)
+  id             String       @id @default(uuid(7)) @db.Uuid
+  planId         String       @db.Uuid
+  clientId       String       @db.Uuid
+  scheduleMode   ScheduleMode @default(rotation)
+  queued         Boolean      @default(false)
+  position       Int          @default(0) @db.SmallInt
+  startsOn       DateTime?    @db.Date
+  endedOn        DateTime?    @db.Date
+  lengthWeeks    Int?         @db.SmallInt
+  lengthSessions Int?         @db.SmallInt
+  weekdays       Int[]        @db.SmallInt
+  startedAt      DateTime     @default(now()) @db.Timestamptz(3)
+  endedAt        DateTime?    @db.Timestamptz(3)
 
   plan      Plan               @relation(fields: [planId], references: [id], onDelete: Cascade)
   client    User               @relation(fields: [clientId], references: [id], onDelete: Cascade)
   sessions  WorkoutSession[]
   scheduled ScheduledWorkout[]
 
-  @@unique([clientId], where: raw("\"endedAt\" IS NULL"), map: "Assignment_one_active_per_client")
+  @@unique([clientId], where: raw("\"endedAt\" IS NULL AND NOT \"queued\""), map: "Assignment_one_active_per_client")
   @@index([clientId])
   @@index([planId])
   @@schema("formfuel")

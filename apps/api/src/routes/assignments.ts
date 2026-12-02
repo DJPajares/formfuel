@@ -70,6 +70,21 @@ export const AssignmentOverviewSchema = z
       nextUp: PlanDaySummarySchema.nullable(),
       days: z.array(PlanDaySummarySchema),
       week: WeeklyProgressSchema,
+      /** Rotation only (PRD §8.5): sessions left this week, days left, and whether it's behind. */
+      pace: z
+        .object({ left: z.int().min(0), daysLeft: z.int().min(1).max(7), behind: z.boolean() })
+        .nullable(),
+      /** The current block of the program (PRD §8.5). */
+      block: z.object({
+        startsOn: z.iso.date().nullable(),
+        lengthWeeks: z.int().min(1).nullable(),
+        lengthSessions: z.int().min(1).nullable(),
+        weekNumber: z.int().nullable(),
+        end: z.iso.date().nullable(),
+        completedSessions: z.int().min(0),
+        /** The next queued block, for "Coming up". */
+        next: z.object({ title: z.string() }).nullable(),
+      }),
       /**
        * Calendar mode only (PRD §8.3): this week's and next week's scheduled workouts, so Today
        * opens offline, and the first one after them that isn't done.
