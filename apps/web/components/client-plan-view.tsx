@@ -78,7 +78,7 @@ export function ClientPlanView() {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 380, damping: 32 }}
-      className="flex max-w-5xl flex-col gap-5"
+      className="flex w-full flex-col gap-5"
     >
       {/* Resume open workout banner if a session is active on this device */}
       {resume && (

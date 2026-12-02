@@ -195,7 +195,7 @@ export function CoachClients() {
   if (selectedId) {
     if (selectedId === selfId) {
       return (
-        <div className="mx-auto w-full max-w-4xl">
+        <div className="w-full">
           <SelfDetail clientId={selfId} unit={unit} onAssigned={refreshActivity} />
         </div>
       );
@@ -203,7 +203,7 @@ export function CoachClients() {
 
     if (load.kind === "loading") {
       return (
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+        <div className="flex w-full flex-col gap-5">
           <WorkspaceBackHeader title={t("title")} />
           <LoadingState rows={3} />
         </div>
@@ -212,7 +212,7 @@ export function CoachClients() {
 
     if (load.kind === "failed") {
       return (
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+        <div className="flex w-full flex-col gap-5">
           <WorkspaceBackHeader title={t("unnamed")} />
           <ErrorState
             title={t("loadFailedTitle")}
@@ -226,7 +226,7 @@ export function CoachClients() {
     const selected = load.clients.find((client) => client.clientId === selectedId) ?? null;
     if (!selected) {
       return (
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+        <div className="flex w-full flex-col gap-5">
           <WorkspaceBackHeader title={t("unnamed")} />
           <p className="text-muted-foreground text-base md:text-sm">{t("notFound")}</p>
         </div>
@@ -234,7 +234,7 @@ export function CoachClients() {
     }
 
     return (
-      <div className="mx-auto w-full max-w-4xl">
+      <div className="w-full">
         <ClientDetail
           key={selected.clientId}
           name={nameOf(selected)}
@@ -293,7 +293,7 @@ export function CoachClients() {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 380, damping: 32 }}
-      className="flex max-w-5xl flex-col gap-5"
+      className="flex w-full flex-col gap-5"
     >
       {/* Roster Pulse Hero */}
       <section

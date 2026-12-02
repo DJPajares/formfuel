@@ -306,7 +306,7 @@ export function ClientTodayDashboard() {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 380, damping: 32 }}
-      className="flex max-w-3xl flex-col gap-4"
+      className="flex w-full flex-col gap-4"
     >
       {/* Calm Greeting Header + Sync Status Pill */}
       <header className="flex flex-wrap items-center justify-between gap-3">
