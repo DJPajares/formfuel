@@ -22,6 +22,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import type { PlanSummary } from "@/lib/plan-types";
@@ -434,36 +435,38 @@ export function PlansLibrary() {
             </div>
           )}
 
-          <ToggleGroup
-            aria-label={t("filterLabel")}
-            value={[filter]}
-            onValueChange={(value) => {
-              const next = value[0] as Filter | undefined;
-              if (next) setFilter(next);
-            }}
-            className="-mx-1 w-auto max-w-full flex-nowrap overflow-x-auto px-1 pb-1"
-          >
-            {FILTERS.map((id) => (
-              <ToggleGroupItem
-                key={id}
-                value={id}
-                variant="outline"
-                className="text-muted-foreground aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:border-foreground h-10 shrink-0 gap-2 rounded-full px-4 font-semibold"
-              >
-                {t(`filter_${id}`)}
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-px font-mono text-xs",
-                    filter === id
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-surface-raised text-foreground",
-                  )}
+          <ScrollShadow orientation="horizontal" size={32} className="-mx-1 max-w-full px-1 pb-1">
+            <ToggleGroup
+              aria-label={t("filterLabel")}
+              value={[filter]}
+              onValueChange={(value) => {
+                const next = value[0] as Filter | undefined;
+                if (next) setFilter(next);
+              }}
+              className="w-max flex-nowrap"
+            >
+              {FILTERS.map((id) => (
+                <ToggleGroupItem
+                  key={id}
+                  value={id}
+                  variant="outline"
+                  className="text-muted-foreground aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:border-foreground h-10 shrink-0 gap-2 rounded-full px-4 font-semibold"
                 >
-                  {format.number(counts[id])}
-                </span>
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+                  {t(`filter_${id}`)}
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-px font-mono text-xs",
+                      filter === id
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-surface-raised text-foreground",
+                    )}
+                  >
+                    {format.number(counts[id])}
+                  </span>
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </ScrollShadow>
 
           {showFirstPlan ? (
             firstPlanCard
@@ -511,7 +514,8 @@ export function PlansLibrary() {
       <Sheet open={newOpen} onOpenChange={setNewOpen}>
         <SheetContent
           side="bottom"
-          className="max-h-[90dvh] gap-0 overflow-y-auto rounded-t-3xl pb-[max(1.25rem,env(safe-area-inset-bottom))] md:max-w-3xl md:rounded-2xl md:pb-6"
+          scrollable
+          className="max-h-[90dvh] gap-0 rounded-t-3xl pb-[max(1.25rem,env(safe-area-inset-bottom))] md:max-w-3xl md:rounded-2xl md:pb-6"
           closeLabel={t("close")}
         >
           <SheetHeader className="gap-1.5 px-5 pt-6 pr-14 pb-4">

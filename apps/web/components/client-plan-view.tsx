@@ -356,6 +356,7 @@ function ExercisePreviewSheet({
       <SheetContent
         side="bottom"
         desktop="right"
+        scrollable
         className={FOOD_SHEET_CLASS}
         closeLabel={t("previewClose")}
       >

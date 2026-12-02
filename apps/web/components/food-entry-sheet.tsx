@@ -20,7 +20,7 @@ import type { FoodInput } from "@/lib/offline/food";
 
 /** Bottom sheet on phones; centered modal from tablet up (via SheetContent). */
 export const FOOD_SHEET_CLASS =
-  "max-h-[90dvh] overflow-y-auto rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
+  "max-h-[90dvh] rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
 
 type Fields = Record<"name" | "kcal" | "proteinG" | "carbsG" | "fatG", string>;
 
@@ -98,7 +98,7 @@ export function FoodEntrySheet({
   const t = useTranslations("Nutrition");
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
+      <SheetContent side="bottom" scrollable className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
         {/* Keyed so each opening starts from the entry's current values. */}
         {open && (
           <EntryForm

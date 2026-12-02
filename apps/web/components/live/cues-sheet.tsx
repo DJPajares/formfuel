@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/sheet";
 
 const SHEET_CLASS =
-  "max-h-[85dvh] overflow-y-auto rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
+  "max-h-[85dvh] rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
 
 /** Peekable form cues and on-tap demo video for phone live mode (PRD §7, §9.1). */
 export function CuesSheet({
@@ -39,6 +39,7 @@ export function CuesSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
+        scrollable
         className={SHEET_CLASS}
         closeLabel={t("swapClose")}
         closeClassName="size-12 lg:size-12"

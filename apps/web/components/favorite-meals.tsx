@@ -58,7 +58,7 @@ export function FavoritesSheet({
   const tUnits = useTranslations("Units");
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
+      <SheetContent side="bottom" scrollable className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
         <SheetHeader>
           <SheetTitle>{t("favoritesTitle")}</SheetTitle>
           <SheetDescription>
@@ -123,7 +123,7 @@ export function SaveFavoriteSheet({
   const t = useTranslations("Nutrition");
   return (
     <Sheet open={source !== null} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
+      <SheetContent side="bottom" scrollable className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
         {source && <SaveFavoriteForm source={source} onSave={onSave} />}
       </SheetContent>
     </Sheet>

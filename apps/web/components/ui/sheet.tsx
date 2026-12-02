@@ -5,6 +5,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { XIcon } from "lucide-react";
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
@@ -43,6 +44,7 @@ function SheetContent({
   desktop = "modal",
   closeLabel,
   closeClassName,
+  scrollable = false,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left";
@@ -52,6 +54,11 @@ function SheetContent({
   closeLabel?: string;
   /** Extra classes for the close button, for example a 48 px target in live mode. */
   closeClassName?: string;
+  /**
+   * Scroll the content inside the sheet, with edge fades (ScrollShadow), instead of scrolling the
+   * whole panel. The close button stays put. Pair it with a `max-h-*` on the sheet.
+   */
+  scrollable?: boolean;
 }) {
   return (
     <SheetPortal>
@@ -87,7 +94,12 @@ function SheetContent({
             render={
               <Button
                 variant="ghost"
-                className={cn("absolute top-3 right-3 size-11 lg:size-9", closeClassName)}
+                className={cn(
+                  "absolute top-3 right-3 z-10 size-11 lg:size-9",
+                  // Content scrolls under the fixed button, so give it a surface.
+                  scrollable && "bg-popover/80 backdrop-blur-sm",
+                  closeClassName,
+                )}
                 size="icon"
               />
             }
@@ -96,7 +108,14 @@ function SheetContent({
             <span className="sr-only">{closeLabel}</span>
           </SheetPrimitive.Close>
         )}
-        {children}
+        {scrollable ? (
+          // pb-2 / -mb-2 keep the last control's focus ring inside the scroller instead of clipped.
+          <ScrollShadow className="-mb-2 flex min-h-0 flex-col gap-[inherit] pb-2">
+            {children}
+          </ScrollShadow>
+        ) : (
+          children
+        )}
       </SheetPrimitive.Popup>
     </SheetPortal>
   );

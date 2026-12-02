@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import type { LibraryExercise } from "./types";
@@ -152,7 +153,7 @@ export function ExerciseForm({
             </DialogDescription>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4 md:px-5">
+          <ScrollShadow className="flex min-h-0 flex-1 flex-col gap-6 px-4 pb-4 md:px-5">
             <div className="flex flex-col gap-2">
               <Label htmlFor={`${id}-name`}>{t("nameLabel")}</Label>
               <Input
@@ -355,7 +356,7 @@ export function ExerciseForm({
                     : t("saveFailed")}
               </ErrorNotice>
             )}
-          </div>
+          </ScrollShadow>
 
           <div className="flex flex-col-reverse gap-2 border-t p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:flex-row md:justify-end md:p-5">
             <Button

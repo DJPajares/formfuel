@@ -5,6 +5,7 @@ import { Plus, Repeat } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import type { PlanDayDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
@@ -33,9 +34,10 @@ export function DayStrip({ days, activeId, canAdd, onSelect, onAdd, onMove }: Da
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
   return (
-    <div
+    <ScrollShadow
+      orientation="horizontal"
       data-day-strip
-      className="-mx-4 flex items-stretch gap-3 overflow-x-auto px-4 pt-1 pb-3 [scrollbar-width:thin] md:mx-0 md:px-0.5"
+      className="-mx-4 flex items-stretch gap-3 px-4 pt-1 pb-3 md:mx-0 md:px-0.5"
     >
       <ol aria-label={t("daysSection")} className="flex shrink-0 items-stretch gap-3">
         {days.map((day, index) => {
@@ -133,6 +135,6 @@ export function DayStrip({ days, activeId, canAdd, onSelect, onAdd, onMove }: Da
         <Repeat className="size-5" aria-hidden="true" />
         {t("rotationLoop")}
       </p>
-    </div>
+    </ScrollShadow>
   );
 }

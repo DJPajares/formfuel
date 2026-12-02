@@ -95,6 +95,10 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 - Native pickers are the one allowed exception, where they are clearly better on a phone: dates
   and times use `<Input type="date">` (or `time`) so the phone's own wheel or calendar opens.
   Say why in a comment beside it.
+- Scrolling areas use `ScrollShadow` (`components/ui/scroll-shadow.tsx`), never a raw
+  `overflow-*-auto`: edges fade only where there is more to scroll to. Horizontal rows hide their
+  scrollbar (a mouse wheel still scrolls them). A sheet whose content can outgrow the screen takes
+  `scrollable` on `SheetContent`.
 
 ## Motion
 
