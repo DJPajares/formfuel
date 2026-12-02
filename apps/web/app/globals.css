@@ -49,6 +49,10 @@
 }
 
 :root {
+  /* App shell chrome: the phone's sticky header and fixed bottom nav (none from md up). */
+  --shell-top: calc(3.5rem + env(safe-area-inset-top));
+  --shell-bottom: calc(4rem + 1px + env(safe-area-inset-bottom));
+  --page-fade: 3rem;
   color-scheme: dark;
   --radius: 0.75rem;
   --background: oklch(0.18 0.032 266.6); /* #0B1120 */
@@ -97,6 +101,19 @@
   }
 }
 
+@media (width >= 48rem) {
+  :root {
+    --shell-top: 0px;
+    --shell-bottom: 0px;
+  }
+}
+
+/* A page with its own sticky bottom bar (the plan builder's add bar) drops the bottom page fade,
+   so the bar is never washed out. */
+body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
+  display: none;
+}
+
 /* Movement becomes an instant state change (PRD §4.5, brand "Motion"). */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -118,6 +135,10 @@
   }
   html {
     @apply font-sans;
+    /* Page scroll fades (PageScrollShadow): focused controls and scrollIntoView stop clear of the
+       app shell's header, bottom nav and the fades beside them. */
+    scroll-padding-top: calc(var(--shell-top) + var(--page-fade));
+    scroll-padding-bottom: calc(var(--shell-bottom) + var(--page-fade));
   }
 }
 

@@ -99,7 +99,10 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
   `overflow-*-auto`: edges fade only where there is more to scroll to. Horizontal rows hide their
   scrollbar (a mouse wheel still scrolls them). A sheet whose content can outgrow the screen takes
   `scrollable` on `SheetContent`. Pages inside the app shell get top and bottom fades from
-  `PageScrollShadow`, since they scroll the window.
+  `PageScrollShadow`, since they scroll the window. Those fades are `background`-colored
+  overlays, not a mask: keep them on the plain page background. A page with its own sticky bottom
+  bar marks it `data-page-sticky-bottom` to drop the bottom fade, and sticky side panels stick at
+  `top-(--page-fade)` so the top fade never covers them.
 
 ## Motion
 

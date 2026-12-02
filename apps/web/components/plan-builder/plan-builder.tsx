@@ -1257,7 +1257,10 @@ export function PlanBuilder({ planId }: { planId: string }) {
             )}
 
             {/* Add bar: above the phone's bottom navigation, at the bottom of the day elsewhere */}
-            <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 md:bottom-4">
+            <div
+              data-page-sticky-bottom
+              className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 md:bottom-4"
+            >
               <QuickAdd
                 exercises={exercises}
                 disabled={activeDay.exercises.length >= MAX_EXERCISES}
@@ -1277,7 +1280,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
             </p>
           </section>
 
-          <aside aria-label={t("weekHeading")} className="sticky top-6 hidden lg:block">
+          <aside aria-label={t("weekHeading")} className="sticky top-(--page-fade) hidden lg:block">
             {weekOverview}
           </aside>
         </div>
