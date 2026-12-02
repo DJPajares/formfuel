@@ -43,7 +43,16 @@ async function setup() {
     app.request(`/me/stats?date=${date}`, {
       headers: as ? { Authorization: `Bearer ${await keys.sign(as)}` } : {},
     });
-  return { mem, get };
+  const send = async (method: string, path: string, as: string, body: unknown) =>
+    app.request(path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${await keys.sign(as)}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  return { mem, get, send };
 }
 
 let s: Awaited<ReturnType<typeof setup>>;
@@ -64,7 +73,7 @@ describe("GET /me/stats", () => {
     const res = await s.get(CLIENT_1);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      client: { workouts: 3, thisMonth: 1, week: null },
+      client: { workouts: 3, thisMonth: 1, week: { completed: 2, target: null } },
       coach: null,
     });
   });
@@ -86,5 +95,31 @@ describe("GET /me/stats", () => {
     await s.mem.store.ensureUser("0193a8f0-0000-7000-8000-0000000000ff", { displayName: "New" });
     const body = await (await s.get("0193a8f0-0000-7000-8000-0000000000ff")).json();
     expect(body).toEqual({ client: null, coach: null });
+  });
+
+  it("counts the coach's plans and the client's week against their plan's target", async () => {
+    const created = await s.send("POST", "/plans", COACH_A, {
+      title: "Upper lower",
+      weeklyTarget: 4,
+    });
+    expect(created.status).toBe(201);
+    const { id: planId } = (await created.json()) as { id: string };
+    const assigned = await s.send("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
+      planId,
+      localDate: TODAY,
+    });
+    expect(assigned.status).toBe(200);
+
+    const client = (await (await s.get(CLIENT_1)).json()) as { client: unknown };
+    expect(client.client).toEqual({
+      workouts: 3,
+      thisMonth: 1,
+      week: { completed: 2, target: 4 },
+    });
+    const coach = (await (await s.get(COACH_A)).json()) as { coach: unknown };
+    expect(coach.coach).toEqual({ activeClients: 1, plans: 1, clientWorkoutsThisWeek: 2 });
+    // Another coach's plans never count.
+    const other = (await (await s.get(COACH_B)).json()) as { coach: { plans: number } };
+    expect(other.coach.plans).toBe(0);
   });
 });

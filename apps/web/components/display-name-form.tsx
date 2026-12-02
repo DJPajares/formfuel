@@ -82,6 +82,9 @@ export function DisplayNameForm({
             name="displayName"
             autoComplete="name"
             ref={onCancel ? focusOnMount : undefined}
+            onKeyDown={(event) => {
+              if (onCancel && event.key === "Escape" && !saving) onCancel();
+            }}
             required
             maxLength={PROFILE_LIMITS.displayNameMax}
             disabled={saving}

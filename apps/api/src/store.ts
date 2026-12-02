@@ -416,6 +416,13 @@ export interface Store {
   /** How many of the client's non-deleted sessions are finished, only those dated on or after
    * `from` when it is given. */
   countFinishedSessions(clientId: string, from?: string): Promise<number>;
+  /** For the coach's profile: their active clients, their plans, and the workouts those clients
+   * finished with a date between `from` and `to`, inclusive. Counts only. */
+  coachCounts(
+    coachId: string,
+    from: string,
+    to: string,
+  ): Promise<{ activeClients: number; plans: number; clientWorkouts: number }>;
   /** Lists active clients of `coachId`. */
   listActiveClients(coachId: string): Promise<ClientSummaryRecord[]>;
   /** Returns effective training/rest targets and workout-based day type for `localDate`. */
@@ -1294,6 +1301,7 @@ export function prismaAssignmentStore(
   | "latestCompletionsByDay"
   | "listSessionsBetween"
   | "countFinishedSessions"
+  | "coachCounts"
   | "clientActivity"
   | "weeklyTargetFor"
   | "listDigestSessions"
@@ -1440,6 +1448,23 @@ export function prismaAssignmentStore(
           ...(from !== undefined && { localDate: { gte: toUtcDate(from) } }),
         },
       });
+    },
+
+    async coachCounts(coachId, from, to) {
+      const db = getDb();
+      const [activeClients, plans, clientWorkouts] = await Promise.all([
+        db.coachClient.count({ where: { coachId, status: "active" } }),
+        db.plan.count({ where: { ownerId: coachId } }),
+        db.workoutSession.count({
+          where: {
+            client: { clientLinks: { some: { coachId, status: "active" } } },
+            deletedAt: null,
+            completedAt: { not: null },
+            localDate: { gte: toUtcDate(from), lte: toUtcDate(to) },
+          },
+        }),
+      ]);
+      return { activeClients, plans, clientWorkouts };
     },
 
     async clientActivity(coachId, from, to) {

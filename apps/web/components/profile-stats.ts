@@ -8,7 +8,7 @@ export interface MeStats {
   client: {
     workouts: number;
     thisMonth: number;
-    week: { completed: number; target: number | null } | null;
+    week: { completed: number; target: number | null };
   } | null;
   coach: { activeClients: number; plans: number; clientWorkoutsThisWeek: number } | null;
 }

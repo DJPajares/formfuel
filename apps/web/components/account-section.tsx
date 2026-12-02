@@ -30,7 +30,9 @@ export function AccountSection() {
         if (live && user?.email) {
           setSignIn({ email: user.email, provider: user.app_metadata.provider ?? "email" });
         }
-      });
+      })
+      // Without a session there is nothing to show; the shell handles signing in again.
+      .catch(() => undefined);
     return () => {
       live = false;
     };

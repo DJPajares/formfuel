@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, UserRound } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
@@ -102,7 +102,7 @@ export function CoachSection() {
           aria-hidden="true"
           className="border-set-working text-set-working bg-surface-raised flex size-13 shrink-0 items-center justify-center rounded-full border-2 text-lg font-bold"
         >
-          {initialsOf(coach.name) || "?"}
+          {initialsOf(coach.name) || <UserRound className="size-6" />}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-semibold">{name}</p>
@@ -111,6 +111,8 @@ export function CoachSection() {
         <Sheet
           open={open}
           onOpenChange={(next) => {
+            // Stays open while stopping, so a failure is never hidden.
+            if (!next && step === "ending") return;
             setOpen(next);
             if (next) setStep("idle");
           }}
@@ -133,7 +135,7 @@ export function CoachSection() {
                 aria-hidden="true"
                 className="border-set-working text-set-working bg-surface-raised flex size-13 shrink-0 items-center justify-center rounded-full border-2 text-lg font-bold"
               >
-                {initialsOf(coach.name) || "?"}
+                {initialsOf(coach.name) || <UserRound className="size-6" />}
               </div>
               <SheetTitle className="text-xl font-bold">{t("endConfirm", { name })}</SheetTitle>
             </div>

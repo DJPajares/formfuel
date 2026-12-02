@@ -665,6 +665,23 @@ export function memoryStore(
           (from === undefined || s.localDate >= from),
       ).length;
     },
+    async coachCounts(coachId, from, to) {
+      const activeIds = new Set(
+        links.filter((l) => l.coachId === coachId && l.status === "active").map((l) => l.clientId),
+      );
+      return {
+        activeClients: activeIds.size,
+        plans: [...plans.values()].filter((p) => p.ownerId === coachId).length,
+        clientWorkouts: sessions.filter(
+          (s) =>
+            activeIds.has(s.clientId) &&
+            !s.deletedAt &&
+            s.completedAt &&
+            s.localDate >= from &&
+            s.localDate <= to,
+        ).length,
+      };
+    },
     async listActiveClients(coachId) {
       return links
         .filter((l) => l.coachId === coachId && l.status === "active")

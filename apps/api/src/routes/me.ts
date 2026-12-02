@@ -86,8 +86,8 @@ export const MeStatsSchema = z
         workouts: CountSchema,
         /** Finished workouts dated in the month that contains `date`. */
         thisMonth: CountSchema,
-        /** This week's finished workouts against the active plan's target; null without a plan. */
-        week: z.object({ completed: CountSchema, target: CountSchema.nullable() }).nullable(),
+        /** This week's finished workouts, against the active plan's target (null without one). */
+        week: z.object({ completed: CountSchema, target: CountSchema.nullable() }),
       })
       .nullable(),
     /** Set for coaches. */

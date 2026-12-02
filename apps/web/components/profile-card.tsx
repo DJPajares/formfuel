@@ -128,10 +128,10 @@ export function ProfileCard({ view }: { view: View }) {
           </div>
         ) : (
           <div className="flex flex-col items-center gap-1">
-            <div className="flex items-center gap-1 pl-11">
+            <div className="flex max-w-full min-w-0 items-center gap-1 pl-11">
               <h2
                 id="profile-name"
-                className="text-3xl leading-tight font-bold tracking-tight break-words"
+                className="min-w-0 text-3xl leading-tight font-bold tracking-tight wrap-anywhere"
               >
                 {me.displayName}
               </h2>
@@ -183,7 +183,8 @@ function RoleChips({ me }: { me: Me }) {
 /** Three numbers under the card. Hidden offline, since they come from the server. */
 function Numbers({ view, stats }: { view: View; stats: MeStats | null | undefined }) {
   const t = useTranslations("ProfileCard");
-  if (stats === null) return <div className="h-6" />;
+  // Offline, or the server no longer agrees this view applies: show no numbers.
+  if (stats === null || (stats && stats[view] === null)) return <div className="h-6" />;
 
   let tiles: {
     key: string;
@@ -204,11 +205,11 @@ function Numbers({ view, stats }: { view: View; stats: MeStats | null | undefine
       { key: "month", value: client?.thisMonth, label: t("thisMonth") },
       {
         key: "week",
-        value: week
-          ? week.target
+        value:
+          week &&
+          (week.target
             ? t("weekValue", { completed: week.completed, target: week.target })
-            : week.completed
-          : client && 0,
+            : week.completed),
         label: t("thisWeek"),
         ...(week?.target && {
           sr: t("weekSr", { completed: week.completed, target: week.target }),
@@ -245,9 +246,7 @@ function Numbers({ view, stats }: { view: View; stats: MeStats | null | undefine
           key={tile.key}
           className="flex flex-col-reverse items-center justify-end gap-0.5 px-2 py-4"
         >
-          <dt className="text-muted-foreground text-center text-sm leading-tight">
-            {tile.sr ? <span aria-hidden="true">{tile.label}</span> : tile.label}
-          </dt>
+          <dt className="text-muted-foreground text-center text-sm leading-tight">{tile.label}</dt>
           <dd className={cn("text-2xl font-bold tabular-nums", tile.tone)}>
             {tile.value === undefined ? (
               <span className="bg-surface-raised inline-block h-7 w-8 animate-pulse rounded-md motion-reduce:animate-none" />

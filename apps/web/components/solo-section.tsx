@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { soloSetupHref, useMe } from "@/components/me-provider";
+import { useOnline } from "@/components/sync-status";
 import { buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 export function SoloSection() {
   const t = useTranslations("Solo");
   const { state, reload } = useMe();
+  const online = useOnline();
   const [step, setStep] = useState<"idle" | "saving" | "failed">("idle");
 
   if (state.kind !== "ready") return null;
@@ -66,7 +68,11 @@ export function SoloSection() {
               </span>
             )}
           </div>
-          <p className="text-muted-foreground mt-1 text-base md:text-sm" aria-live="polite">
+          <p
+            id="solo-status"
+            className="text-muted-foreground mt-1 text-base md:text-sm"
+            aria-live="polite"
+          >
             {t(`status_${status}`)}
           </p>
         </div>
@@ -75,8 +81,9 @@ export function SoloSection() {
           size="lg"
           className="mt-2"
           aria-labelledby="solo-heading"
+          aria-describedby="solo-status"
           checked={me.selfCoached}
-          disabled={step === "saving"}
+          disabled={step === "saving" || !online}
           onCheckedChange={(checked) => void set(checked)}
         />
       </div>

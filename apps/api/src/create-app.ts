@@ -237,31 +237,28 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const user = c.get("user");
       const today = c.req.valid("query").date;
       const hasCoach = await store.hasActiveCoach(user.id);
+      const { start, end } = weekOf(today);
       const clientStats = async () => {
-        const [workouts, thisMonth, overview] = await Promise.all([
+        const [workouts, thisMonth, weekSessions, assignment] = await Promise.all([
           store.countFinishedSessions(user.id),
           store.countFinishedSessions(user.id, `${today.slice(0, 8)}01`),
-          assignmentOverview(store, user.id, today),
+          store.listSessionsBetween(user.id, start, end),
+          store.findActiveAssignment(user.id),
         ]);
-        const week = overview && {
-          completed: overview.week.completed,
-          target: overview.week.target,
-        };
-        return { workouts, thisMonth, week };
+        // Counted with or without a plan; the target needs one, as on Today (PRD §8).
+        const week = weeklyProgress({
+          today,
+          weeklyTarget: assignment?.weeklyTarget ?? null,
+          sessions: weekSessions,
+        });
+        return { workouts, thisMonth, week: { completed: week.completed, target: week.target } };
       };
       const coachStats = async () => {
-        const { start, end } = weekOf(today);
-        const [clients, plans] = await Promise.all([
-          store.clientActivity(user.id, start, end),
-          store.listPlans(user.id),
-        ]);
+        const counts = await store.coachCounts(user.id, start, end);
         return {
-          activeClients: clients.length,
-          plans: plans.length,
-          clientWorkoutsThisWeek: clients.reduce(
-            (sum, client) => sum + client.sessions.filter((s) => s.completed).length,
-            0,
-          ),
+          activeClients: counts.activeClients,
+          plans: counts.plans,
+          clientWorkoutsThisWeek: counts.clientWorkouts,
         };
       };
       const [client, coach] = await Promise.all([

@@ -1097,7 +1097,7 @@
     "thisMonth": "this month",
     "thisWeek": "this week",
     "weekValue": "{completed}/{target}",
-    "weekSr": "{completed} of {target} workouts done this week",
+    "weekSr": "{completed} of {target}",
     "activeClients": "{count, plural, one {active client} other {active clients}}",
     "plans": "{count, plural, one {plan} other {plans}}",
     "clientWorkouts": "client workouts this week"
