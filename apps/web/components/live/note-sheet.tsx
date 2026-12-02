@@ -20,7 +20,7 @@ import type { LocalWorkoutNote } from "@/lib/offline/db";
 import { addNote, deleteNote, restoreNote, sessionNotes } from "@/lib/offline/notes";
 
 const SHEET_CLASS =
-  "max-h-[85dvh] overflow-y-auto rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
+  "max-h-[85dvh] rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
 
 /**
  * Notes and pain flags on one exercise of a workout, or on the whole workout (PRD §15). Saved on
@@ -74,6 +74,7 @@ export function NoteSheet({
     >
       <SheetContent
         side="bottom"
+        scrollable
         className={SHEET_CLASS}
         closeLabel={t("noteClose")}
         closeClassName="size-12 lg:size-12"

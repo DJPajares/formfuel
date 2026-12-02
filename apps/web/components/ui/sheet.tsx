@@ -5,6 +5,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { XIcon } from "lucide-react";
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
@@ -43,6 +44,7 @@ function SheetContent({
   desktop = "modal",
   closeLabel,
   closeClassName,
+  scrollable = false,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left";
@@ -52,6 +54,11 @@ function SheetContent({
   closeLabel?: string;
   /** Extra classes for the close button, for example a 48 px target in live mode. */
   closeClassName?: string;
+  /**
+   * Scroll the content inside the sheet, with edge fades (ScrollShadow), instead of scrolling the
+   * whole panel. The close button stays put. Pair it with a `max-h-*` on the sheet.
+   */
+  scrollable?: boolean;
 }) {
   return (
     <SheetPortal>
@@ -87,7 +94,7 @@ function SheetContent({
             render={
               <Button
                 variant="ghost"
-                className={cn("absolute top-3 right-3 size-11 lg:size-9", closeClassName)}
+                className={cn("absolute top-3 right-3 z-10 size-11 lg:size-9", closeClassName)}
                 size="icon"
               />
             }
@@ -96,7 +103,11 @@ function SheetContent({
             <span className="sr-only">{closeLabel}</span>
           </SheetPrimitive.Close>
         )}
-        {children}
+        {scrollable ? (
+          <ScrollShadow className="flex min-h-0 flex-col gap-[inherit]">{children}</ScrollShadow>
+        ) : (
+          children
+        )}
       </SheetPrimitive.Popup>
     </SheetPortal>
   );

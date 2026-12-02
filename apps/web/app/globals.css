@@ -121,6 +121,55 @@
   }
 }
 
+/* Hidden scrollbar that keeps the element scrollable (touch, wheel, trackpad, keyboard). */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ScrollShadow (components/ui/scroll-shadow.tsx): an alpha mask fades whichever edge still has
+   content to scroll to. Registered lengths let the fade ease in and out instead of popping. */
+@property --scroll-shadow-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-shadow-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@layer components {
+  [data-slot="scroll-shadow"] {
+    --scroll-shadow-direction: to bottom;
+    mask-image: linear-gradient(
+      var(--scroll-shadow-direction),
+      transparent 0,
+      black var(--scroll-shadow-start),
+      black calc(100% - var(--scroll-shadow-end)),
+      transparent 100%
+    );
+    transition:
+      --scroll-shadow-start 150ms ease-out,
+      --scroll-shadow-end 150ms ease-out;
+  }
+  [data-slot="scroll-shadow"][data-orientation="horizontal"] {
+    --scroll-shadow-direction: to right;
+  }
+  [data-slot="scroll-shadow"][data-orientation="horizontal"]:dir(rtl) {
+    --scroll-shadow-direction: to left;
+  }
+  [data-slot="scroll-shadow"][data-scroll-start] {
+    --scroll-shadow-start: var(--scroll-shadow-size);
+  }
+  [data-slot="scroll-shadow"][data-scroll-end] {
+    --scroll-shadow-end: var(--scroll-shadow-size);
+  }
+}
+
 /* Weekly Pulse ambient gradients & subtle tactile animations (respects prefers-reduced-motion above). */
 @keyframes digest-fade-up {
   from {

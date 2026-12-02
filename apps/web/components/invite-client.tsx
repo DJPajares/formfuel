@@ -96,7 +96,7 @@ export function InviteClient({ className }: { className?: string }) {
           if (!open && !(step.kind === "form" && step.status === "creating")) close();
         }}
       >
-        <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
+        <SheetContent side="bottom" scrollable className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
           {step.kind === "form" && (
             <form
               className="flex flex-col gap-4 px-4 pt-4"

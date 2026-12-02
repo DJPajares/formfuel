@@ -46,6 +46,7 @@ export function AssignSheet({
     <Sheet open={plan !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         side="bottom"
+        scrollable
         className={cn(FOOD_SHEET_CLASS, "gap-0 rounded-t-3xl p-0 md:rounded-2xl md:pb-0")}
       >
         {plan && (

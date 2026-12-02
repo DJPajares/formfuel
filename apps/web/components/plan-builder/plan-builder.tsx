@@ -59,6 +59,7 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
@@ -235,7 +236,7 @@ function MobileSetsSheet({
                 </p>
               </div>
             </div>
-            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+            <ScrollShadow className="-mx-1 min-h-0 flex-1 px-1">
               <ExerciseDetails
                 key={exercise.id}
                 item={exercise}
@@ -244,7 +245,7 @@ function MobileSetsSheet({
                 nextName={nextName}
                 onChange={onChange}
               />
-            </div>
+            </ScrollShadow>
             <div className="flex items-center gap-2 border-t pt-3">
               <Button
                 type="button"
@@ -965,44 +966,50 @@ export function PlanBuilder({ planId }: { planId: string }) {
             </h2>
             <p className="text-muted-foreground hidden text-sm sm:block">{t("rotationHint")}</p>
           </div>
-          <div className="bg-card flex max-w-full items-center gap-1 overflow-x-auto rounded-full border p-1">
-            <span
-              id="weekly-target-label"
-              className="text-muted-foreground shrink-0 pr-1 pl-2.5 text-sm"
+          <div className="bg-card flex max-w-full overflow-hidden rounded-full border p-1">
+            <ScrollShadow
+              orientation="horizontal"
+              size={24}
+              className="flex min-w-0 items-center gap-1"
             >
-              {t("weeklyTargetAim")}
-            </span>
-            <ToggleGroup
-              aria-labelledby="weekly-target-label"
-              value={[draft.weeklyTarget === null ? "off" : String(draft.weeklyTarget)]}
-              onValueChange={(value: string[]) => {
-                const next = value[0];
-                if (next === undefined) return;
-                mutateDraft((prev) => ({
-                  ...prev,
-                  weeklyTarget: next === "off" ? null : Number(next),
-                }));
-              }}
-              spacing={1}
-              className="flex"
-            >
-              <ToggleGroupItem value="off" className={TARGET_PILL}>
-                {t("weeklyTargetOff")}
-              </ToggleGroupItem>
-              {WEEKLY_TARGETS.map((count) => (
-                <ToggleGroupItem
-                  key={count}
-                  value={String(count)}
-                  aria-label={t("weeklyTargetOption", { count })}
-                  className={TARGET_PILL}
-                >
-                  {count}
+              <span
+                id="weekly-target-label"
+                className="text-muted-foreground shrink-0 pr-1 pl-2.5 text-sm"
+              >
+                {t("weeklyTargetAim")}
+              </span>
+              <ToggleGroup
+                aria-labelledby="weekly-target-label"
+                value={[draft.weeklyTarget === null ? "off" : String(draft.weeklyTarget)]}
+                onValueChange={(value: string[]) => {
+                  const next = value[0];
+                  if (next === undefined) return;
+                  mutateDraft((prev) => ({
+                    ...prev,
+                    weeklyTarget: next === "off" ? null : Number(next),
+                  }));
+                }}
+                spacing={1}
+                className="flex"
+              >
+                <ToggleGroupItem value="off" className={TARGET_PILL}>
+                  {t("weeklyTargetOff")}
                 </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <span className="text-muted-foreground shrink-0 pr-2.5 pl-1 text-sm">
-              {t("weeklyTargetPerWeek")}
-            </span>
+                {WEEKLY_TARGETS.map((count) => (
+                  <ToggleGroupItem
+                    key={count}
+                    value={String(count)}
+                    aria-label={t("weeklyTargetOption", { count })}
+                    className={TARGET_PILL}
+                  >
+                    {count}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              <span className="text-muted-foreground shrink-0 pr-2.5 pl-1 text-sm">
+                {t("weeklyTargetPerWeek")}
+              </span>
+            </ScrollShadow>
           </div>
         </div>
         <DayStrip
@@ -1282,7 +1289,8 @@ export function PlanBuilder({ planId }: { planId: string }) {
           side="bottom"
           desktop="right"
           closeLabel={t("closeWeekSheet")}
-          className="bg-surface max-h-[88dvh] gap-4 overflow-y-auto rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:rounded-none md:pb-6 lg:hidden"
+          scrollable
+          className="bg-surface max-h-[88dvh] gap-4 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:rounded-none md:pb-6 lg:hidden"
         >
           <SheetTitle className="sr-only">{t("weekHeading")}</SheetTitle>
           {weekOverview}
