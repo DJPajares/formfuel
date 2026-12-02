@@ -1,7 +1,7 @@
 "use client";
 
 import { EQUIPMENT, isEquipment, isMuscle, MUSCLES } from "@formfuel/shared";
-import { Dumbbell, Library, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
+import { Library, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
 import * as m from "motion/react-m";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { ExerciseDemo } from "@/components/exercise-demo";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
+import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -359,13 +360,12 @@ export function ExerciseLibrary() {
                 <li key={ex.id}>
                   <article className="bg-surface digest-tile has-[:focus-visible]:ring-ring relative flex h-full flex-col justify-between gap-3.5 rounded-2xl border p-4 has-[:focus-visible]:ring-2">
                     {/* Visual Header Strip */}
-                    <div className="bg-surface-raised flex items-center justify-between gap-2 rounded-xl p-3">
-                      <span
-                        aria-hidden="true"
-                        className="bg-primary/15 text-primary flex size-10 items-center justify-center rounded-xl"
-                      >
-                        <Dumbbell className="size-5" />
-                      </span>
+                    <div className="bg-surface-raised flex items-center justify-between gap-2 rounded-xl p-2">
+                      <ExerciseThumb
+                        primary={ex.primaryMuscles}
+                        secondary={ex.secondaryMuscles}
+                        className="h-14 w-19"
+                      />
                       <div className="flex flex-wrap items-center gap-1.5">
                         {ex.isCustom && (
                           <span className="bg-primary/15 text-foreground rounded-full px-2.5 py-0.5 text-sm font-semibold">
@@ -477,23 +477,36 @@ export function ExerciseLibrary() {
                 <ExerciseDemo name={previewExercise.name} videoUrl={previewExercise.videoUrl} />
               )}
 
-              <div className="flex flex-wrap gap-1.5">
-                {previewExercise.primaryMuscles.map((tag) => (
-                  <span
-                    key={tag}
-                    className="bg-primary/15 text-primary rounded-full px-2.5 py-0.5 text-sm font-semibold"
-                  >
-                    {muscleLabel(tag)}
-                  </span>
-                ))}
-                {previewExercise.secondaryMuscles.map((tag) => (
-                  <span
-                    key={tag}
-                    className="bg-surface text-muted-foreground rounded-full border px-2.5 py-0.5 text-sm"
-                  >
-                    {muscleLabel(tag)}
-                  </span>
-                ))}
+              {/* Muscle map: the pills' dots tie each name to its fill on the figure */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <ExerciseThumb
+                  primary={previewExercise.primaryMuscles}
+                  secondary={previewExercise.secondaryMuscles}
+                  className="h-40 w-full sm:h-32 sm:w-44"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {previewExercise.primaryMuscles.map((tag) => (
+                    <span
+                      key={tag}
+                      className="bg-primary/15 text-primary inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-semibold"
+                    >
+                      <span className="bg-muscle-primary size-2 rounded-full" aria-hidden="true" />
+                      {muscleLabel(tag)}
+                    </span>
+                  ))}
+                  {previewExercise.secondaryMuscles.map((tag) => (
+                    <span
+                      key={tag}
+                      className="bg-surface text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm"
+                    >
+                      <span
+                        className="bg-muscle-secondary size-2 rounded-full"
+                        aria-hidden="true"
+                      />
+                      {muscleLabel(tag)}
+                    </span>
+                  ))}
+                </div>
               </div>
 
               <div className="flex flex-col gap-2">
