@@ -4,6 +4,7 @@ import {
   blockDayCounts,
   blockEndDate,
   blockFits,
+  blockWeekNumber,
   isBlockOver,
   nextBlockStart,
   programTimeline,
@@ -63,6 +64,12 @@ describe("block length (PRD §8.6)", () => {
     expect(
       isBlockOver({ startsOn: null, lengthWeeks: null, lengthSessions: null }, "2030-01-01", 99),
     ).toBe(false);
+  });
+
+  it("numbers a block's weeks from its start, Monday to Sunday", () => {
+    expect(blockWeekNumber("2026-12-02", "2026-12-06")).toBe(1);
+    expect(blockWeekNumber("2026-12-02", "2026-12-07")).toBe(2);
+    expect(blockWeekNumber("2026-11-16", "2027-01-11")).toBe(9);
   });
 
   it("finds the weeks that end a block this Sunday", () => {
@@ -202,6 +209,17 @@ describe("block calendar (PRD §8.5)", () => {
       "2026-12-11",
       "2026-12-14",
     ]);
+  });
+
+  it("schedules every session of a long sessions block", () => {
+    const entries = blockCalendar({
+      startsOn: "2026-12-07",
+      weekdays: [1, 3, 5],
+      lengthWeeks: null,
+      lengthSessions: 120,
+      days: ["A"],
+    });
+    expect(entries).toHaveLength(120);
   });
 
   it("is empty without weekdays", () => {

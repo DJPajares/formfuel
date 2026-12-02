@@ -1,6 +1,7 @@
 import {
   addDays,
   blockEndDate,
+  blockWeekNumber,
   dayMuscleTags,
   estimateDayMinutes,
   isScheduledLive,
@@ -108,16 +109,12 @@ export async function assignmentOverview(store: Store, clientId: string, today: 
       lengthWeeks: assignment.lengthWeeks,
       lengthSessions: assignment.lengthSessions,
       /** The week of the block today falls in (1-based), when it has a start. */
-      weekNumber:
-        assignment.startsOn === null
-          ? null
-          : Math.floor(
-              (Date.parse(weekOf(today).start) - Date.parse(weekOf(assignment.startsOn).start)) /
-                (7 * 86_400_000),
-            ) + 1,
+      weekNumber: assignment.startsOn === null ? null : blockWeekNumber(assignment.startsOn, today),
       end: blockEnd,
       completedSessions: current?.completedSessions ?? 0,
       next: queued ? { title: queued.planTitle } : null,
+      /** Quick fill's starting weekdays (PRD §8.3). */
+      weekdays: assignment.weekdays,
     },
     calendar: calendar
       ? { entries: live.map(toScheduledDto), next: next && toScheduledDto(next) }

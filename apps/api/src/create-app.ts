@@ -858,7 +858,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const { clientId, blockId } = c.req.valid("param");
       requireCoach(user);
       await requirePlanAuthority(store, user, clientId);
-      const result = await store.updateBlock(user.id, clientId, blockId, c.req.valid("json"));
+      const { localDate, ...update } = c.req.valid("json");
+      const result = await store.updateBlock(user.id, clientId, blockId, update, localDate);
       if (result === "notFound") return c.json(errorBody("not_found", "Block not found."), 404);
       return c.body(null, 204);
     })

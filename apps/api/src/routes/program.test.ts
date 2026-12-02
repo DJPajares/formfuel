@@ -179,7 +179,13 @@ describe("program access (PRD §3.6)", () => {
     const blockPath = `${s.blocksPath()}/${queued.blockId}`;
     for (const as of [CLIENT_1, COACH_B]) {
       expect(
-        (await s.call("PATCH", blockPath, as, { lengthWeeks: 3, lengthSessions: null })).status,
+        (
+          await s.call("PATCH", blockPath, as, {
+            lengthWeeks: 3,
+            lengthSessions: null,
+            localDate: TODAY,
+          })
+        ).status,
       ).toBe(403);
       expect((await s.call("DELETE", blockPath, as)).status).toBe(403);
     }
@@ -311,7 +317,7 @@ describe("program of blocks (PRD §8.5, §8.6)", () => {
     const current = (await (await s.addBlock(strength.id)).json()) as { blockId: string };
     const queued = (await (await s.addBlock(deload.id)).json()) as { blockId: string };
 
-    const extend = { lengthWeeks: 4, lengthSessions: null };
+    const extend = { lengthWeeks: 4, lengthSessions: null, localDate: TODAY };
     expect(
       (await s.call("PATCH", `${s.blocksPath()}/${current.blockId}`, COACH_A, extend)).status,
     ).toBe(204);
@@ -324,6 +330,66 @@ describe("program of blocks (PRD §8.5, §8.6)", () => {
       204,
     );
     expect((await s.program()).blocks.map((b) => b.planTitle)).toEqual(["Strength"]);
+  });
+
+  it("fills or clears a current calendar block's dates when its length changes", async () => {
+    const plan = await s.createPlan("Strength");
+    const { blockId } = (await (
+      await s.addBlock(plan.id, { lengthWeeks: 1, scheduleMode: "calendar", weekdays: [1, 3, 5] })
+    ).json()) as { blockId: string };
+    const dates = async () => {
+      const res = await s.call(
+        "GET",
+        `/clients/${CLIENT_1}/schedule?from=${TODAY}&to=2026-12-31`,
+        CLIENT_1,
+      );
+      const body = (await res.json()) as { entries: { localDate: string }[] };
+      return body.entries.map((e) => e.localDate);
+    };
+    expect(await dates()).toEqual(["2026-12-02", "2026-12-04"]);
+    const path = `${blocksPath()}/${blockId}`;
+    const length = (lengthWeeks: number) =>
+      s.call("PATCH", path, COACH_A, { lengthWeeks, lengthSessions: null, localDate: TODAY });
+    expect((await length(2)).status).toBe(204);
+    expect(await dates()).toEqual([
+      "2026-12-02",
+      "2026-12-04",
+      "2026-12-07",
+      "2026-12-09",
+      "2026-12-11",
+    ]);
+    expect((await length(1)).status).toBe(204);
+    expect(await dates()).toEqual(["2026-12-02", "2026-12-04"]);
+  });
+
+  it("starts a new block today when the current one is already over", async () => {
+    const strength = await s.createPlan("Strength");
+    const next = await s.createPlan("Hypertrophy");
+    await s.addBlock(strength.id, { lengthWeeks: 1 });
+    // Three weeks later the 1-week block has run past its end with nothing queued.
+    const later = await s.addBlock(next.id, { localDate: "2026-12-23" });
+    expect(await later.json()).toMatchObject({ status: "current" });
+    const { blocks } = await s.program("2026-12-23");
+    expect(blocks.map((b) => [b.planTitle, b.status, b.start, b.end])).toEqual([
+      ["Strength", "ended", "2026-12-02", "2026-12-22"],
+      ["Hypertrophy", "current", "2026-12-23", "2027-01-03"],
+    ]);
+  });
+
+  it("ends the current block and drops queued ones when coaching ends", async () => {
+    const strength = await s.createPlan("Strength");
+    const next = await s.createPlan("Hypertrophy");
+    await s.addBlock(strength.id);
+    await s.addBlock(next.id);
+    expect((await s.call("DELETE", `/coach/clients/${CLIENT_1}`, COACH_A)).status).toBe(204);
+    const { blocks } = await s.program(TODAY, CLIENT_1);
+    // The server has no device date: the block's last day is tomorrow in UTC, so no time zone
+    // loses a session logged today.
+    expect(blocks.map((b) => [b.planTitle, b.status, b.end])).toEqual([
+      ["Strength", "ended", "2026-12-03"],
+    ]);
+    // The queued block's plan copy goes with it.
+    expect([...s.mem.plans.values()].filter((p) => p.forClientId === CLIENT_1)).toHaveLength(1);
   });
 
   it("warns in rotation when the week falls behind its target", async () => {

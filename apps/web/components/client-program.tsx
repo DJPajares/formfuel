@@ -222,6 +222,11 @@ export function ClientProgram({
               clientId={clientId}
               block={block}
               trainingDays={trainingDays}
+              queueWaits={
+                block.status === "current" &&
+                block.end === null &&
+                blocks.some((b) => b.status === "queued")
+              }
               onChanged={async () => {
                 await refresh();
                 onChanged();
@@ -297,7 +302,11 @@ function TrainingDays({
         onValueChange={(next) => void save(next === "none" || next === null ? null : Number(next))}
         disabled={saving}
       >
-        <SelectTrigger aria-labelledby={labelId} className="h-11 w-full md:max-w-xs lg:h-9">
+        <SelectTrigger
+          aria-labelledby={labelId}
+          aria-describedby={`${labelId}-hint`}
+          className="h-11 w-full md:max-w-xs lg:h-9"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -308,7 +317,9 @@ function TrainingDays({
           ))}
         </SelectContent>
       </Select>
-      <p className="text-muted-foreground text-sm">{t("trainingDaysHint")}</p>
+      <p id={`${labelId}-hint`} className="text-muted-foreground text-sm">
+        {t("trainingDaysHint")}
+      </p>
     </div>
   );
 }
@@ -327,17 +338,21 @@ function BlockCard({
   clientId,
   block,
   trainingDays,
+  queueWaits,
   onChanged,
 }: {
   clientId: string;
   block: Block;
   trainingDays: number | null;
+  /** The current block has no end while blocks are queued after it. */
+  queueWaits: boolean;
   onChanged: () => Promise<void>;
 }) {
   const t = useTranslations("ClientProgram");
   const format = useFormatter();
   const daysAWeek = useDaysAWeek();
   const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const short = (date: string) =>
     format.dateTime(utcDate(date), { day: "numeric", month: "short", timeZone: "UTC" });
@@ -379,8 +394,11 @@ function BlockCard({
     <li
       className={cn(
         "flex flex-col gap-3 rounded-2xl border p-4",
-        block.status === "current" ? "border-primary bg-primary/5" : "bg-surface",
-        block.status === "ended" && "opacity-75",
+        block.status === "current"
+          ? "border-primary bg-primary/5"
+          : block.status === "ended"
+            ? "border-dashed bg-transparent"
+            : "bg-surface",
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -413,6 +431,7 @@ function BlockCard({
           {t("sessionsDone", { done: block.completedSessions, count: block.lengthSessions })}
         </p>
       )}
+      {queueWaits && <p className="text-warning text-sm">{t("queueWaits")}</p>}
       {block.status !== "ended" && !fits && (
         <p className="text-warning text-sm">{t("noLongerFits", { count: trainingDays ?? 0 })}</p>
       )}
@@ -437,17 +456,39 @@ function BlockCard({
             >
               {t("changeLength")}
             </Button>
-            {block.status === "queued" && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-destructive h-11 rounded-xl lg:h-9"
-                onClick={() => void remove()}
-                disabled={busy}
-              >
-                {t("remove")}
-              </Button>
-            )}
+            {block.status === "queued" &&
+              (confirming ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    className="h-11 rounded-xl lg:h-9"
+                    onClick={() => void remove()}
+                    disabled={busy}
+                  >
+                    {t("removeConfirm")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-11 rounded-xl lg:h-9"
+                    onClick={() => setConfirming(false)}
+                    disabled={busy}
+                  >
+                    {t("cancel")}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-destructive h-11 rounded-xl lg:h-9"
+                  onClick={() => setConfirming(true)}
+                  disabled={busy}
+                >
+                  {t("remove")}
+                </Button>
+              ))}
           </div>
         ))}
     </li>
@@ -563,6 +604,7 @@ function LengthEditor({
         json: {
           lengthWeeks: unit === "weeks" ? count : null,
           lengthSessions: unit === "sessions" ? count : null,
+          localDate: toLocalDateString(),
         },
       });
       if (!res.ok) return setState("failed");
@@ -736,7 +778,13 @@ function AddBlockBody({
             onValueChange={(next) => {
               setPlanId(next);
               const picked = plans.find((p) => p.id === next);
-              if (picked) setWeekdays(startingWeekdays(picked));
+              if (picked) {
+                setWeekdays(startingWeekdays(picked));
+                // Strict blocks are planned in weeks, flexible ones in sessions (PRD §8.5).
+                const flexible = picked.frequency === "flexible";
+                setUnit(flexible ? "sessions" : "weeks");
+                setCount(flexible ? DEFAULT_BLOCK_SESSIONS : DEFAULT_BLOCK_WEEKS);
+              }
               setState("idle");
             }}
           >

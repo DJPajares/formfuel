@@ -303,7 +303,7 @@ describe("ending a relationship in the database", () => {
       "assignment.findFirst",
       "scheduledWorkout.deleteMany",
       "assignment.updateMany",
-      "assignment.deleteMany",
+      "assignment.findMany",
       "weeklyTargetChange.deleteMany",
       "weeklyTargetChange.upsert",
     ]);

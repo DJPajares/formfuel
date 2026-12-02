@@ -39,6 +39,7 @@ interface Overview {
   nextUp: { title: string; estimatedMinutes: number } | null;
   week: { completed: number; target: number | null };
   calendar: { entries: { localDate: string; doneDate: string | null }[] } | null;
+  block?: { weekdays: number[] };
 }
 
 type Removed = { id: string; dayId: string; localDate: string }[];
@@ -347,6 +348,7 @@ export function ClientPlanAssignment({
         <ClientSchedule
           clientId={clientId}
           days={assignment.days}
+          weekdays={assignment.block?.weekdays ?? []}
           self={self}
           onChanged={() => void refresh()}
         />

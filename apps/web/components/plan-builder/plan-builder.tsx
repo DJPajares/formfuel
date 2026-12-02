@@ -49,7 +49,11 @@ import { useMe } from "@/components/me-provider";
 import { ExerciseCard } from "@/components/plan-builder/exercise-card";
 import { ExerciseDetails } from "@/components/plan-builder/exercise-details";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
-import { BlockSettings, DEFAULT_BLOCK_SETTINGS } from "@/components/plan-builder/block-settings";
+import {
+  BlockSettings,
+  DEFAULT_BLOCK_SETTINGS,
+  fitBlockSettings,
+} from "@/components/plan-builder/block-settings";
 import { DayStrip } from "@/components/plan-builder/day-strip";
 import { QuickAdd } from "@/components/plan-builder/quick-add";
 import {
@@ -986,10 +990,14 @@ export function PlanBuilder({ planId }: { planId: string }) {
                 onValueChange={(value: string[]) => {
                   const next = value[0];
                   if (next === undefined) return;
-                  mutateDraft((prev) => ({
-                    ...prev,
-                    weeklyTarget: next === "off" ? null : Number(next),
-                  }));
+                  mutateDraft((prev) => {
+                    const weeklyTarget = next === "off" ? null : Number(next);
+                    return {
+                      ...prev,
+                      weeklyTarget,
+                      block: fitBlockSettings(prev.block, weeklyTarget),
+                    };
+                  });
                 }}
                 spacing={1}
                 className="flex"

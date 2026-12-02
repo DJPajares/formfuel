@@ -17,6 +17,22 @@ export const DEFAULT_BLOCK_SETTINGS: BlockSettingsDraft = {
 };
 
 /**
+ * Keeps block settings valid for new days a week: flexible needs room above the lowest count, so
+ * it turns strict at 7 or with no days set, and its most days stays above the lowest.
+ */
+export function fitBlockSettings(
+  block: BlockSettingsDraft | undefined,
+  weeklyTarget: number | null,
+): BlockSettingsDraft | undefined {
+  if (!block || block.frequency !== "flexible") return block;
+  if (weeklyTarget === null || weeklyTarget >= MAX_WEEKLY_TARGET) {
+    return { ...block, frequency: "strict", weeklyTargetMax: null };
+  }
+  const max = block.weeklyTargetMax ?? weeklyTarget + 1;
+  return { ...block, weeklyTargetMax: max > weeklyTarget ? max : weeklyTarget + 1 };
+}
+
+/**
  * A plan's block settings (PRD §6.1): strict or flexible days a week, and the weekdays calendar
  * blocks suggest. Shown once the plan has days a week.
  */

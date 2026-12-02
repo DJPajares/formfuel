@@ -2,6 +2,7 @@
 
 import {
   addDays,
+  blockWeekNumber,
   type DayType,
   type LoadUnit,
   resolveDayType,
@@ -285,20 +286,17 @@ export function ClientTodayDashboard() {
     ? null
     : weeklyPace({ today, target: week.target, completed: week.completed });
   const block = overview.block;
+  const blockWeek =
+    block && block.lengthWeeks !== null && block.startsOn !== null
+      ? blockWeekNumber(block.startsOn, today)
+      : null;
   const blockLine = block
     ? block.lengthSessions !== null
       ? t("blockSessions", { done: block.completedSessions, count: block.lengthSessions })
-      : block.lengthWeeks !== null && block.startsOn !== null
-        ? t("blockWeek", {
-            week: Math.min(
-              block.lengthWeeks,
-              Math.round(
-                (Date.parse(weekOf(today).start) - Date.parse(weekOf(block.startsOn).start)) /
-                  (7 * 86_400_000),
-              ) + 1,
-            ),
-            count: block.lengthWeeks,
-          })
+      : blockWeek !== null && block.lengthWeeks !== null
+        ? blockWeek > block.lengthWeeks
+          ? t("blockWeeksDone", { count: block.lengthWeeks })
+          : t("blockWeek", { week: blockWeek, count: block.lengthWeeks })
         : null
     : null;
 

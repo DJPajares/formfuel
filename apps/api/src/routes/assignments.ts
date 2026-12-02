@@ -86,6 +86,8 @@ export const AssignmentOverviewSchema = z
         completedSessions: z.int().min(0),
         /** The next queued block, for "Coming up". */
         next: z.object({ title: z.string() }).nullable(),
+        /** ISO weekdays quick fill starts with: the block's, else the plan's suggestion. */
+        weekdays: z.array(z.int().min(1).max(7)),
       }),
       /**
        * Calendar mode only (PRD §8.3): this week's and next week's scheduled workouts, so Today

@@ -78,11 +78,14 @@ async function fetchEntries(clientId: string, from: string, to: string): Promise
 export function ClientSchedule({
   clientId,
   days,
+  weekdays = [],
   self = false,
   onChanged,
 }: {
   clientId: string;
   days: ScheduleDay[];
+  /** Quick fill's starting weekdays: the block's or the plan's (PRD §6.1). */
+  weekdays?: readonly number[];
   self?: boolean;
   /** Called after a change, so the plan summary's week can refresh. */
   onChanged?: () => void;
@@ -228,6 +231,7 @@ export function ClientSchedule({
         <QuickFill
           clientId={clientId}
           days={days}
+          initialWeekdays={weekdays}
           today={today}
           self={self}
           onDone={async (start) => {
@@ -609,12 +613,14 @@ function AddSheet({
 function QuickFill({
   clientId,
   days,
+  initialWeekdays,
   today,
   self,
   onDone,
 }: {
   clientId: string;
   days: ScheduleDay[];
+  initialWeekdays: readonly number[];
   today: string;
   self: boolean;
   onDone: (start: string) => Promise<void>;
@@ -622,7 +628,10 @@ function QuickFill({
   const t = useTranslations("Schedule");
   const format = useFormatter();
   const [start, setStart] = useState(today);
-  const [weekdays, setWeekdays] = useState<IsoWeekday[]>(() => suggestedWeekdays(days.length));
+  const [weekdays, setWeekdays] = useState<IsoWeekday[]>(() => {
+    const own = initialWeekdays.filter((d): d is IsoWeekday => d >= 1 && d <= 7);
+    return own.length > 0 ? own : suggestedWeekdays(days.length);
+  });
   const [weeks, setWeeks] = useState(QUICK_FILL_DEFAULT_WEEKS);
   const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
   // From today on: a past start would replace missed workouts (history) with already-missed ones.

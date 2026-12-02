@@ -74,7 +74,11 @@ export const AddBlockSchema = z
   .openapi("AddBlock");
 
 export const UpdateBlockSchema = z
-  .object(LengthFields)
+  .object({
+    ...LengthFields,
+    /** The coach's today: a current calendar block's dates change from here on. */
+    localDate: z.iso.date(),
+  })
   .strict()
   .refine(oneLength, { error: "Give the block a length in weeks or in sessions." })
   .openapi("UpdateBlock");

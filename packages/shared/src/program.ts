@@ -115,6 +115,14 @@ export function weeksToEndThisWeek(startsOn: string, today: string): number {
   return Math.max(1, Math.round((to - from) / (7 * 86_400_000)) + 1);
 }
 
+/**
+ * The week of a block that `today` falls in, from 1: weeks run Monday to Sunday, and a mid-week
+ * start is the first week. Past the block's planned end it keeps counting.
+ */
+export function blockWeekNumber(startsOn: string, today: string): number {
+  return weeksToEndThisWeek(startsOn, today);
+}
+
 /** Weekly pace in rotation (PRD §8.5). */
 export interface WeeklyPace {
   /** Sessions still needed this week to reach the target. */
@@ -213,7 +221,8 @@ export function blockCalendar<T>(input: {
   let entries = quickFill({
     start: input.startsOn,
     weekdays,
-    weeks: Math.min(weeks, MAX_BLOCK_WEEKS + 1),
+    // A sessions block on one weekday a week can run up to MAX_BLOCK_SESSIONS weeks.
+    weeks: Math.min(weeks, Math.max(MAX_BLOCK_WEEKS, MAX_BLOCK_SESSIONS) + 1),
     days: input.days,
   });
   if (end !== null) entries = entries.filter((e) => e.localDate <= end);

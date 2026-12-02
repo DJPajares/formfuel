@@ -187,11 +187,12 @@
     "viewPlan": "Open full plan",
     "viewNutrition": "Open nutrition log",
     "dashboardSummaryLabel": "Today overview",
-    "paceBehind": "Behind: {left, plural, one {# session} other {# sessions}} left and {days, plural, one {# day} other {# days}} to do them. Talk to your coach if this week won't work.",
+    "paceBehind": "Behind: {left, plural, one {# session} other {# sessions}} left and {days, plural, one {# day} other {# days}} to do them.",
     "paceTight": "Train every day left to hit your target: {days, plural, one {# day} other {# days}} to go.",
     "blockWeek": "Week {week} of {count}",
     "blockSessions": "{done} of {count} sessions",
-    "blockNext": "Next: {title}"
+    "blockNext": "Next: {title}",
+    "blockWeeksDone": "All {count} weeks done"
   },
   "PlanPage": {
     "title": "Plan",
@@ -432,6 +433,8 @@
     "noLongerFits": "Needs more days than the {count} a week set now.",
     "changeLength": "Change length",
     "remove": "Remove",
+    "removeConfirm": "Remove block",
+    "queueWaits": "Queued blocks wait until this one has a length. Change its length, or start the next block next Monday.",
     "removed": "{title} removed from the program.",
     "changeFailed": "We couldn't change the program. Check your connection and try again.",
     "lengthLabel": "Length",
