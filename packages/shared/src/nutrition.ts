@@ -19,7 +19,7 @@ export interface NutritionTargetRuleInput extends NutritionMacros {
   effectiveFrom: string;
 }
 
-export type DayTypeSource = "override" | "workout" | "default";
+export type DayTypeSource = "override" | "workout" | "scheduled" | "default";
 
 /** Formats a Date as the device's local calendar date ("YYYY-MM-DD"), never shifting to UTC. */
 export function toLocalDateString(date: Date = new Date()): string {
@@ -33,11 +33,13 @@ export function toLocalDateString(date: Date = new Date()): string {
  * Decides whether `localDate` is a training day or rest day (PRD §12.1):
  * - A client override wins when set.
  * - Otherwise, any workout started or completed on `localDate` makes it a training day.
+ * - Otherwise, in calendar mode, a workout scheduled on `localDate` makes it one (PRD §8.3).
  * - Otherwise, it is a rest day.
  */
 export function resolveDayType(input: {
   localDate: string;
   sessionDates: readonly string[];
+  scheduledDates?: readonly string[] | undefined;
   override?: DayType | null | undefined;
 }): { dayType: DayType; source: DayTypeSource } {
   if (input.override === "training" || input.override === "rest") {
@@ -45,6 +47,9 @@ export function resolveDayType(input: {
   }
   if (input.sessionDates.includes(input.localDate)) {
     return { dayType: "training", source: "workout" };
+  }
+  if (input.scheduledDates?.includes(input.localDate)) {
+    return { dayType: "training", source: "scheduled" };
   }
   return { dayType: "rest", source: "default" };
 }
@@ -73,6 +78,7 @@ export function selectEffectiveTarget<T extends NutritionTargetRuleInput>(
 export function resolveNutritionDay<T extends NutritionTargetRuleInput>(input: {
   localDate: string;
   sessionDates: readonly string[];
+  scheduledDates?: readonly string[] | undefined;
   targets: readonly T[];
   override?: DayType | null | undefined;
 }): {
@@ -86,6 +92,7 @@ export function resolveNutritionDay<T extends NutritionTargetRuleInput>(input: {
   const { dayType, source } = resolveDayType({
     localDate: input.localDate,
     sessionDates: input.sessionDates,
+    scheduledDates: input.scheduledDates,
     override: input.override,
   });
   const trainingTarget = selectEffectiveTarget(input.targets, "training", input.localDate);

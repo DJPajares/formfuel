@@ -1,11 +1,18 @@
 "use client";
 
-import { DAY_TYPES, type DayType, resolveDayType, toLocalDateString } from "@formfuel/shared";
+import {
+  DAY_TYPES,
+  type DayType,
+  type DayTypeSource,
+  resolveDayType,
+  toLocalDateString,
+} from "@formfuel/shared";
 import { Apple, Dumbbell, Moon, RotateCcw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { FoodLog, RemainingSummary } from "@/components/food-log";
+import { cachedScheduledOn } from "@/components/client-plan";
 import { useMe } from "@/components/me-provider";
 import { SoloSetupLink, useIsSolo } from "@/components/solo-setup-link";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -29,6 +36,8 @@ interface NutritionTargetDto {
 interface NutritionTargetsDayDto {
   date: string;
   hasWorkout: boolean;
+  /** A calendar-mode workout is scheduled on this date (PRD §8.3, §12). */
+  scheduled: boolean;
   dayType: DayType;
   training: NutritionTargetDto | null;
   rest: NutritionTargetDto | null;
@@ -109,7 +118,14 @@ export function ClientNutrition() {
       if (!cached) return setLoadState("failed");
       // Saved for another day: the targets still hold, but that day's workout doesn't.
       setData(
-        cached.date === localDate ? cached : { ...cached, date: localDate, hasWorkout: false },
+        cached.date === localDate
+          ? cached
+          : {
+              ...cached,
+              date: localDate,
+              hasWorkout: false,
+              scheduled: cachedScheduledOn(clientId, localDate),
+            },
       );
       setFromCache(true);
       setLoadedFor(localDate);
@@ -173,11 +189,14 @@ export function ClientNutrition() {
     );
   }
 
-  const autoDayType: DayType = data.hasWorkout ? "training" : "rest";
+  // A cache from before calendar mode has no `scheduled`: treat it as not scheduled.
+  const scheduled = data.scheduled === true;
+  const autoDayType: DayType = data.hasWorkout || scheduled ? "training" : "rest";
   const effectiveOverride = override !== null && override !== autoDayType ? override : null;
   const resolved = resolveDayType({
     localDate: loadedFor,
     sessionDates: data.hasWorkout ? [loadedFor] : [],
+    scheduledDates: scheduled ? [loadedFor] : [],
     override: effectiveOverride,
   });
   const activeTarget = resolved.dayType === "training" ? data.training : data.rest;
@@ -274,7 +293,7 @@ function DayTypeSection({
   onReset,
 }: {
   resolvedDayType: DayType;
-  source: "override" | "workout" | "default";
+  source: DayTypeSource;
   showReset: boolean;
   onSelect: (next: DayType) => void;
   onReset: () => void;
@@ -293,7 +312,9 @@ function DayTypeSection({
               ? t("sourceOverride")
               : source === "workout"
                 ? t("sourceWorkout")
-                : t("sourceRest")}
+                : source === "scheduled"
+                  ? t("sourceScheduled")
+                  : t("sourceRest")}
           </p>
         </div>
         {showReset && (

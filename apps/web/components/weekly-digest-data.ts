@@ -1,4 +1,4 @@
-import { weekOf } from "@formfuel/shared";
+import { toLocalDateString, weekOf } from "@formfuel/shared";
 import { api } from "@/lib/api";
 
 export interface DigestReadiness {
@@ -35,6 +35,8 @@ export interface Digest {
   weekEnd: string;
   completed: number;
   target: number | null;
+  /** Calendar mode (PRD §8.3): the week's scheduled workouts that were missed. */
+  missed: { id: string; localDate: string; title: string }[];
   workouts: DigestWorkout[];
   prs: DigestPr[];
   painFlags: { total: number; open: number };
@@ -80,7 +82,8 @@ export async function fetchDigest(clientId: string, week: string): Promise<Diges
   try {
     const res = await api.clients[":clientId"].digest.$get({
       param: { clientId },
-      query: { week },
+      // The viewer's today, so a workout still ahead this week isn't counted as missed.
+      query: { week, date: toLocalDateString() },
     });
     if (!res.ok) return null;
     return await res.json();

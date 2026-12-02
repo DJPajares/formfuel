@@ -1,5 +1,6 @@
 // Test helpers: a local signing key standing in for Supabase's, and an in-memory store.
 import {
+  addDays,
   type DayType,
   E1RM_MAX_REPS,
   type FavoriteMealRecord,
@@ -9,6 +10,7 @@ import {
   type NutritionMacros,
   resolveNutritionDay,
   roundGrams,
+  type ScheduleMode,
   swapSuggestions,
   CLIENT_NOTE_SUBJECTS,
   targetChangeDate,
@@ -26,6 +28,8 @@ import {
   type ExerciseRecord,
   type NutritionTargetRecord,
   type PlanDetailRecord,
+  type ScheduledWorkoutInput,
+  type ScheduledWorkoutRecord,
   sortAssignees,
   type Store,
   summarizePlanDays,
@@ -96,6 +100,7 @@ export interface MemorySession {
   deletedAt?: string | null | undefined;
   assignmentId?: string | null;
   planDayId?: string | null;
+  scheduledWorkoutId?: string | null;
   completedAt?: string | null;
 }
 
@@ -103,8 +108,17 @@ export interface MemoryAssignment {
   id: string;
   planId: string;
   clientId: string;
+  scheduleMode?: ScheduleMode;
   startedAt: Date;
   endedAt: Date | null;
+}
+
+export interface MemoryScheduled {
+  id: string;
+  assignmentId: string;
+  planDayId: string;
+  dayTitle: string;
+  localDate: string;
 }
 
 /** The same last-write-wins rule as the Prisma store. */
@@ -144,6 +158,52 @@ export function memoryStore(
   const sessions: MemorySession[] = [...initialSessions];
   const nutritionTargets = new Map<string, NutritionTargetRecord[]>();
   const assignments: MemoryAssignment[] = [];
+  const scheduled: MemoryScheduled[] = [];
+  /** A scheduled workout as the Prisma store reads it: a deleted day reads as null (PRD §8.3). */
+  const readScheduled = (row: MemoryScheduled): ScheduledWorkoutRecord => {
+    const assignment = assignments.find((a) => a.id === row.assignmentId);
+    const day = plans
+      .get(assignment?.planId ?? "")
+      ?.detail.days.find((d) => d.id === row.planDayId);
+    const done = sessions
+      .filter((x) => x.scheduledWorkoutId === row.id && x.completedAt && !x.deletedAt)
+      .toSorted((a, b) => a.completedAt!.localeCompare(b.completedAt!))[0];
+    return {
+      id: row.id,
+      assignmentId: row.assignmentId,
+      planDayId: day ? day.id : null,
+      title: day?.title ?? row.dayTitle,
+      localDate: row.localDate,
+      doneDate: done ? done.localDate : null,
+    };
+  };
+  const scheduledOf = (clientId: string, assignmentId: string | null) =>
+    scheduled.filter((row) =>
+      assignments.some(
+        (a) =>
+          a.id === row.assignmentId &&
+          a.clientId === clientId &&
+          (assignmentId === null || a.id === assignmentId),
+      ),
+    );
+  /** As clearFutureSchedule: removes the assignment's not-done workouts dated on or after `from`. */
+  const clearFuture = (assignmentId: string, from: string): ScheduledWorkoutInput[] => {
+    const removed: ScheduledWorkoutInput[] = [];
+    for (let i = scheduled.length - 1; i >= 0; i--) {
+      const row = scheduled[i]!;
+      if (row.assignmentId !== assignmentId || row.localDate < from) continue;
+      const read = readScheduled(row);
+      if (read.doneDate !== null) continue;
+      for (const x of sessions) if (x.scheduledWorkoutId === row.id) x.scheduledWorkoutId = null;
+      scheduled.splice(i, 1);
+      if (read.planDayId !== null) {
+        removed.push({ id: row.id, planDayId: read.planDayId, localDate: row.localDate });
+      }
+    }
+    return removed.toSorted(
+      (a, b) => a.localDate.localeCompare(b.localDate) || a.id.localeCompare(b.id),
+    );
+  };
   const foodEntries = new Map<string, FoodEntryRecord & { clientId: string }>();
   const favoriteMeals = new Map<string, FavoriteMealRecord & { clientId: string }>();
   const loggedSets = new Map<string, LoggedSetRecord>();
@@ -283,6 +343,7 @@ export function memoryStore(
           a.endedAt === null &&
           plans.get(a.planId)?.ownerId === coachId
         ) {
+          clearFuture(a.id, addDays(targetChangeDate(undefined, now), 1));
           a.endedAt = now;
           recordTarget(clientId, null, targetChangeDate(undefined, now));
         }
@@ -441,6 +502,14 @@ export function memoryStore(
           }
         }
       }
+      // As the Prisma store: a deleted day's scheduled workouts from `localDate` on go, unless done.
+      const keptIds = new Set(detail.days.map((d) => d.id));
+      for (let i = scheduled.length - 1; i >= 0; i--) {
+        const row = scheduled[i]!;
+        if (!existingDayIds.has(row.planDayId) || keptIds.has(row.planDayId)) continue;
+        if (row.localDate < localDate || readScheduled(row).doneDate !== null) continue;
+        scheduled.splice(i, 1);
+      }
       plans.set(planId, { ownerId: coachId, isTemplate: entry.isTemplate ?? false, detail });
       return { kind: "saved", plan: structuredClone(detail) };
     },
@@ -460,24 +529,37 @@ export function memoryStore(
       }
       return true;
     },
-    async assignPlan(coachId, clientId, planId, now, localDate) {
+    async assignPlan(coachId, clientId, planId, now, localDate, scheduleMode) {
       const source = plans.get(planId);
       if (!source || source.ownerId !== coachId) return { kind: "notFound" };
       const current = assignments.find((a) => a.clientId === clientId && a.endedAt === null);
       const planTitle = source.detail.title;
       if (current && current.planId === planId && !source.isTemplate) {
+        let removed: ScheduledWorkoutInput[] = [];
+        if ((current.scheduleMode ?? "rotation") !== scheduleMode) {
+          if (scheduleMode === "rotation") removed = clearFuture(current.id, localDate);
+          current.scheduleMode = scheduleMode;
+        }
         const { id, startedAt } = current;
-        return { kind: "assigned", assignment: { id, planId, planTitle, startedAt } };
+        return {
+          kind: "assigned",
+          assignment: { id, planId, planTitle, scheduleMode, startedAt },
+          removed,
+        };
       }
       let assignedPlanId = planId;
       if (source.isTemplate) {
         assignedPlanId = copyStored(coachId, source, false).id;
       }
-      if (current) current.endedAt = now;
+      if (current) {
+        clearFuture(current.id, localDate);
+        current.endedAt = now;
+      }
       const created = {
         id: uuidv7(),
         planId: assignedPlanId,
         clientId,
+        scheduleMode,
         startedAt: now,
         endedAt: null,
       };
@@ -485,8 +567,62 @@ export function memoryStore(
       recordTarget(clientId, source.detail.weeklyTarget, localDate);
       return {
         kind: "assigned",
-        assignment: { id: created.id, planId: assignedPlanId, planTitle, startedAt: now },
+        assignment: {
+          id: created.id,
+          planId: assignedPlanId,
+          planTitle,
+          scheduleMode,
+          startedAt: now,
+        },
+        removed: [],
       };
+    },
+    async listScheduled(clientId, from, to, assignmentId) {
+      return scheduledOf(clientId, assignmentId)
+        .filter((row) => row.localDate >= from && row.localDate <= to)
+        .map(readScheduled)
+        .toSorted((a, b) => a.localDate.localeCompare(b.localDate) || a.id.localeCompare(b.id));
+    },
+    async nextScheduled(clientId, assignmentId, after) {
+      return (
+        scheduledOf(clientId, assignmentId)
+          .filter((row) => row.localDate > after)
+          .map(readScheduled)
+          .filter((row) => row.planDayId !== null && row.doneDate === null)
+          .toSorted(
+            (a, b) => a.localDate.localeCompare(b.localDate) || a.id.localeCompare(b.id),
+          )[0] ?? null
+      );
+    },
+    async addScheduled(clientId, assignmentId, entries, replaceFrom) {
+      const assignment = assignments.find((a) => a.id === assignmentId && a.clientId === clientId);
+      const days = plans.get(assignment?.planId ?? "")?.detail.days ?? [];
+      if (!entries.every((e) => days.some((d) => d.id === e.planDayId))) return "badDay";
+      if (replaceFrom !== null) clearFuture(assignmentId, replaceFrom);
+      for (const entry of entries) {
+        if (scheduled.some((row) => row.id === entry.id)) continue;
+        scheduled.push({
+          ...entry,
+          assignmentId,
+          dayTitle: days.find((d) => d.id === entry.planDayId)!.title,
+        });
+      }
+      return "added";
+    },
+    async moveScheduled(clientId, assignmentId, id, localDate) {
+      const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
+      if (!row) return "notFound";
+      if (readScheduled(row).doneDate !== null) return "done";
+      row.localDate = localDate;
+      return "moved";
+    },
+    async removeScheduled(clientId, assignmentId, id) {
+      const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
+      if (!row) return "notFound";
+      if (readScheduled(row).doneDate !== null) return "done";
+      for (const x of sessions) if (x.scheduledWorkoutId === id) x.scheduledWorkoutId = null;
+      scheduled.splice(scheduled.indexOf(row), 1);
+      return "removed";
     },
     async findActiveAssignment(clientId) {
       const assignment = assignments.find((a) => a.clientId === clientId && a.endedAt === null);
@@ -496,6 +632,7 @@ export function memoryStore(
         id: assignment.id,
         planId: assignment.planId,
         planTitle: plan.detail.title,
+        scheduleMode: assignment.scheduleMode ?? "rotation",
         startedAt: assignment.startedAt,
         weeklyTarget: plan.detail.weeklyTarget,
         days: plan.detail.days.map((day) => ({
@@ -547,6 +684,13 @@ export function memoryStore(
           return {
             clientId,
             weeklyTarget: (assignment && plans.get(assignment.planId)?.detail.weeklyTarget) ?? null,
+            scheduleMode: assignment?.scheduleMode ?? "rotation",
+            scheduled:
+              assignment?.scheduleMode === "calendar"
+                ? scheduledOf(clientId, assignment.id)
+                    .filter((row) => row.localDate >= from && row.localDate <= to)
+                    .map(readScheduled)
+                : [],
             sessions: mine
               .filter((x) => x.localDate >= from && x.localDate <= to)
               .map((x) => ({ localDate: x.localDate, completed: Boolean(x.completedAt) })),
@@ -728,14 +872,24 @@ export function memoryStore(
       const hasWorkout = sessions.some(
         (s) => s.clientId === clientId && s.localDate === localDate && !s.deletedAt,
       );
+      const calendar = assignments.find(
+        (a) => a.clientId === clientId && !a.endedAt && a.scheduleMode === "calendar",
+      );
+      const isScheduled =
+        calendar !== undefined &&
+        scheduledOf(clientId, calendar.id)
+          .map(readScheduled)
+          .some((row) => row.localDate === localDate && row.planDayId !== null);
       const resolved = resolveNutritionDay({
         localDate,
         sessionDates: hasWorkout ? [localDate] : [],
+        scheduledDates: isScheduled ? [localDate] : [],
         targets: clientTargets,
       });
       return {
         date: localDate,
         hasWorkout,
+        scheduled: isScheduled,
         dayType: resolved.dayType,
         training: resolved.trainingTarget,
         rest: resolved.restTarget,
@@ -879,10 +1033,22 @@ export function memoryStore(
       const planDayOk =
         assignment &&
         plans.get(assignment.planId)?.detail.days.some((d) => d.id === record.planDayId);
+      const scheduledOk =
+        assignment &&
+        scheduled.some(
+          (r) => r.id === record.scheduledWorkoutId && r.assignmentId === assignment.id,
+        );
       const stored = {
         ...record,
         assignmentId: assignment ? assignment.id : null,
         planDayId: planDayOk ? record.planDayId : null,
+        // Undefined from older builds leaves the stored link as it is.
+        scheduledWorkoutId:
+          record.scheduledWorkoutId === undefined
+            ? (existing?.scheduledWorkoutId ?? null)
+            : scheduledOk
+              ? record.scheduledWorkoutId
+              : null,
         // A device on a build from before the pulse leaves the stored readiness as it is.
         readinessEnergy:
           record.readinessEnergy === undefined
@@ -901,6 +1067,7 @@ export function memoryStore(
         deletedAt: record.deletedAt,
         assignmentId: stored.assignmentId,
         planDayId: stored.planDayId,
+        scheduledWorkoutId: stored.scheduledWorkoutId,
         completedAt: record.completedAt,
       };
       if (existing) Object.assign(existing, row);
@@ -986,6 +1153,7 @@ export function memoryStore(
     sessions,
     nutritionTargets,
     assignments,
+    scheduled,
     foodEntries,
     favoriteMeals,
     loggedSets,

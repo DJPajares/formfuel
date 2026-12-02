@@ -11,12 +11,24 @@ import {
   weekOf,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowRight, Clock, Flame, Play, Plus, Sparkles, Trophy } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarDays,
+  Check,
+  Clock,
+  Flame,
+  Moon,
+  Play,
+  Plus,
+  Sparkles,
+  Trophy,
+} from "lucide-react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
+import { ClientWeekSchedule, nextScheduledAfter } from "@/components/client-week-schedule";
 import { FoodEntrySheet } from "@/components/food-entry-sheet";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram, MuscleTags } from "@/components/muscle-indicator";
@@ -48,6 +60,8 @@ interface NutritionTargetDto {
 interface NutritionTargetsDayDto {
   date: string;
   hasWorkout: boolean;
+  /** A calendar-mode workout is scheduled on this date (PRD §8.3, §12). */
+  scheduled: boolean;
   dayType: DayType;
   training: NutritionTargetDto | null;
   rest: NutritionTargetDto | null;
@@ -91,6 +105,7 @@ export function ClientTodayDashboard() {
   const tDigest = useTranslations("Digest");
   const tLive = useTranslations("Live");
   const tUnits = useTranslations("Units");
+  const tSchedule = useTranslations("Schedule");
   const format = useFormatter();
 
   const { state: meState } = useMe();
@@ -165,7 +180,9 @@ export function ClientTodayDashboard() {
       if (!cached) return setTargetState({ key: targetKey, data: null });
       // Saved for another day: keep the targets, but don't carry over yesterday's workout flag.
       const normalized =
-        cached.date === today ? cached : { ...cached, date: today, hasWorkout: false };
+        cached.date === today
+          ? cached
+          : { ...cached, date: today, hasWorkout: false, scheduled: false };
       setTargetState({ key: targetKey, data: normalized });
     };
     void api.clients[":clientId"].nutrition.targets
@@ -207,11 +224,21 @@ export function ClientTodayDashboard() {
   if (!today) return <LoadingState rows={3} />;
 
   const states = <OverviewStates load={load} retry={retry} namespace="Today" />;
-  if (load.kind !== "ready" || !load.assignment?.nextUp) return states;
+  if (load.kind !== "ready" || !load.assignment || load.assignment.days.length === 0) return states;
+  // Calendar mode (PRD §8.3) has no Next up on a rest day; rotation always has one.
+  const calendar = load.assignment.calendar !== null;
+  if (!calendar && !load.assignment.nextUp) return states;
 
-  const { nextUp, dayCount, week, planTitle } = load.assignment;
+  const overview = load.assignment;
+  const { nextUp, nextUpScheduledId, dayCount, week, planTitle } = overview;
   const resume = open?.planDayId ? { ...open, planDayId: open.planDayId } : null;
   const targetMet = week.target !== null && week.completed >= week.target;
+  const nextScheduled = calendar && !nextUp ? nextScheduledAfter(overview, today) : null;
+  // Calendar mode with nothing left today: done if something was scheduled, else a rest day.
+  const doneToday =
+    calendar &&
+    !nextUp &&
+    (overview.calendar?.entries ?? []).some((e) => e.localDate === today && e.doneDate !== null);
 
   const firstName = displayName?.trim().split(/\s+/)[0] || null;
   const formattedToday = format.dateTime(utcDate(today), {
@@ -229,7 +256,17 @@ export function ClientTodayDashboard() {
           ...(targetsData.hasWorkout ? [today] : []),
           ...(unsyncedWorkoutDates ?? []),
         ];
-        const { dayType } = resolveDayType({ localDate: today, sessionDates, override });
+        const { dayType } = resolveDayType({
+          localDate: today,
+          sessionDates,
+          // Offline on a new day the cached targets can't tell; the cached schedule can.
+          scheduledDates:
+            targetsData.scheduled === true ||
+            (overview.calendar?.entries ?? []).some((e) => e.localDate === today)
+              ? [today]
+              : [],
+          override,
+        });
         return dayType === "training" ? targetsData.training : targetsData.rest;
       })()
     : null;
@@ -360,7 +397,7 @@ export function ClientTodayDashboard() {
               {tLive("resume")}
             </Link>
           </>
-        ) : targetMet && week.target !== null ? (
+        ) : !calendar && nextUp && targetMet && week.target !== null ? (
           <>
             <span className="bg-success/15 text-success inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold">
               <Sparkles className="size-4" aria-hidden="true" />
@@ -387,12 +424,59 @@ export function ClientTodayDashboard() {
               {t("startNextRotation", { title: nextUp.title })}
             </Link>
           </>
+        ) : !nextUp ? (
+          <>
+            <span className="bg-surface-raised text-muted-foreground inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold">
+              {doneToday ? (
+                <Check className="size-4" aria-hidden="true" />
+              ) : (
+                <Moon className="size-4" aria-hidden="true" />
+              )}
+              {tSchedule(doneToday ? "doneTodayBadge" : "restBadge")}
+            </span>
+            <div>
+              <h2 id="today-hero-title" className="text-2xl font-bold tracking-tight">
+                {tSchedule(doneToday ? "doneToday" : "restHeadline")}
+              </h2>
+              <p className="text-muted-foreground mt-1 text-base leading-relaxed md:text-sm">
+                {nextScheduled
+                  ? tSchedule("restNext", {
+                      title: nextScheduled.title,
+                      date: format.dateTime(utcDate(nextScheduled.localDate), {
+                        weekday: "long",
+                        month: "short",
+                        day: "numeric",
+                        timeZone: "UTC",
+                      }),
+                    })
+                  : tSchedule("restNothingNext")}
+              </p>
+            </div>
+            <Link
+              href="/plan"
+              className={buttonVariants({
+                variant: "outline",
+                size: "lg",
+                className:
+                  "bg-surface-raised h-12 w-full gap-2 rounded-full text-base font-semibold motion-safe:active:scale-[0.99] md:w-auto md:self-start md:px-6",
+              })}
+            >
+              <Play className="size-5" aria-hidden="true" />
+              {tSchedule("trainAnyway")}
+            </Link>
+          </>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="bg-primary/15 text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold">
-                <Sparkles className="size-4" aria-hidden="true" />
-                {tDay("nextUpDay", { position: nextUp.position + 1, count: dayCount })}
+                {calendar ? (
+                  <CalendarDays className="size-4" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="size-4" aria-hidden="true" />
+                )}
+                {calendar
+                  ? tSchedule("scheduledToday")
+                  : tDay("nextUpDay", { position: nextUp.position + 1, count: dayCount })}
               </span>
               <span className="text-muted-foreground inline-flex items-center gap-1.5 text-sm font-medium tabular-nums">
                 <Clock className="size-4" aria-hidden="true" />
@@ -417,7 +501,7 @@ export function ClientTodayDashboard() {
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
-                href={startHref(nextUp.dayId)}
+                href={startHref(nextUp.dayId, nextUpScheduledId)}
                 className={buttonVariants({
                   size: "lg",
                   className:
@@ -438,6 +522,8 @@ export function ClientTodayDashboard() {
         )}
       </section>
 
+      {calendar && <ClientWeekSchedule overview={overview} today={today} />}
+
       {/* Calm Bento Grid */}
       <section
         aria-label={t("dashboardSummaryLabel")}
@@ -456,11 +542,17 @@ export function ClientTodayDashboard() {
               <ArrowRight className="text-muted-foreground size-4" aria-hidden="true" />
             </div>
             <div className="text-base font-semibold">
-              {week.target === null
-                ? t("sessionsDoneNoTarget", { count: week.completed })
-                : targetMet
-                  ? t("targetHitShort")
-                  : t("sessionsLeft", { count: Math.max(0, week.target - week.completed) })}
+              {calendar
+                ? week.target === null
+                  ? tSchedule("weekNothing")
+                  : targetMet
+                    ? tSchedule("weekAllDone")
+                    : tSchedule("weekLeft", { count: Math.max(0, week.target - week.completed) })
+                : week.target === null
+                  ? t("sessionsDoneNoTarget", { count: week.completed })
+                  : targetMet
+                    ? t("targetHitShort")
+                    : t("sessionsLeft", { count: Math.max(0, week.target - week.completed) })}
             </div>
             {digest ? (
               <div className="flex items-center gap-1.5" aria-hidden="true">

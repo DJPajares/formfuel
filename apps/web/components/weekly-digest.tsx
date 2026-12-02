@@ -408,6 +408,11 @@ function DigestPulseBody({
                   })
                 : t("noWorkoutsYet")}
             </p>
+            {digest.missed.length > 0 && (
+              <p className="text-warning mt-0.5 text-sm font-medium">
+                {t("missedCount", { count: digest.missed.length })}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 pt-1" aria-hidden="true">

@@ -27,6 +27,8 @@ export const NutritionTargetsDaySchema = z
   .object({
     date: z.iso.date(),
     hasWorkout: z.boolean(),
+    /** A workout is scheduled on the date, in calendar mode (PRD §8.3). */
+    scheduled: z.boolean(),
     dayType: DayTypeSchema,
     training: NutritionTargetSchema.nullable(),
     rest: NutritionTargetSchema.nullable(),

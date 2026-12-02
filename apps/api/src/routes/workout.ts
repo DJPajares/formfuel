@@ -36,6 +36,9 @@ export const WorkoutSessionSchema = z
     assignmentId: z.uuid().nullable(),
     planDayId: z.uuid().nullable(),
     planDayTitle: z.string().max(120).nullable(),
+    /** The scheduled workout it was started from, in calendar mode (PRD §8.3). Left out by
+     *  devices on a build from before calendar mode: then the stored link stays. */
+    scheduledWorkoutId: z.uuid().nullable().optional(),
     startedAt: z.iso.datetime({ offset: true }),
     completedAt: z.iso.datetime({ offset: true }).nullable(),
     /** The readiness pulse (PRD §16). Sessions queued before it existed have none. */
@@ -272,9 +275,14 @@ export const WeeklyDigestSchema = z
   .object({
     weekStart: z.iso.date(),
     weekEnd: z.iso.date(),
-    /** Finished workouts this week, against the target the week had (PRD §18). */
+    /**
+     * Finished workouts this week, against the target the week had (PRD §18). A week with
+     * scheduled workouts (calendar mode, §8.3) counts those done against those scheduled.
+     */
     completed: z.int().min(0),
     target: z.int().min(1).nullable(),
+    /** The week's scheduled workouts that were missed, by date. Empty without a calendar. */
+    missed: z.array(z.object({ id: z.uuid(), localDate: z.iso.date(), title: z.string() })),
     workouts: z.array(
       z.object({
         id: z.uuid(),
@@ -317,6 +325,8 @@ export const getWeeklyDigestRoute = createRoute({
     query: z.object({
       /** Any date in the week, on the viewer's calendar. */
       week: z.iso.date(),
+      /** The viewer's today, so a scheduled workout still ahead isn't counted as missed. */
+      date: z.iso.date().optional(),
     }),
   },
   responses: {

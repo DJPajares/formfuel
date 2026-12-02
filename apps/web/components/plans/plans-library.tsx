@@ -1,6 +1,6 @@
 "use client";
 
-import { toLocalDateString } from "@formfuel/shared";
+import { type ScheduleMode, toLocalDateString } from "@formfuel/shared";
 import { Plus, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -255,14 +255,14 @@ export function PlansLibrary() {
     pendingDeletes.current.set(plan.id, { timer, toastId });
   }
 
-  async function assign(plan: PlanSummary, ids: string[]) {
+  async function assign(plan: PlanSummary, ids: string[], scheduleMode: ScheduleMode) {
     const localDate = toLocalDateString();
     const results = await Promise.all(
       ids.map(async (clientId) => {
         try {
           const res = await api.clients[":clientId"].assignment.$put({
             param: { clientId },
-            json: { planId: plan.id, localDate },
+            json: { planId: plan.id, localDate, scheduleMode },
           });
           return res.ok;
         } catch {
@@ -277,7 +277,7 @@ export function PlansLibrary() {
     await refresh();
     if (done.length > 0) {
       toast(
-        t("toastAssigned", {
+        t(scheduleMode === "calendar" ? "toastAssignedCalendar" : "toastAssigned", {
           title: plan.title,
           names: format.list(done.map(nameFor), { type: "conjunction" }),
         }),
@@ -508,7 +508,7 @@ export function PlansLibrary() {
         candidates={candidates}
         initialPicked={pickFor ? [pickFor] : []}
         onClose={() => setAssigning(null)}
-        onAssign={(ids) => (assigning ? assign(assigning, ids) : Promise.resolve())}
+        onAssign={(ids, mode) => (assigning ? assign(assigning, ids, mode) : Promise.resolve())}
       />
 
       <Sheet open={newOpen} onOpenChange={setNewOpen}>

@@ -1,0 +1,112 @@
+/**
+ * Calendar scheduling (PRD §8.3): an assignment in calendar mode places its plan days on the
+ * client's own calendar dates. Pure rules shared by the API and the web app. Dates are
+ * "YYYY-MM-DD" calendar dates; FormFuel stores no time zone, so nothing here converts zones.
+ */
+
+import { addDays, weekOf } from "./rotation";
+
+export const SCHEDULE_MODES = ["rotation", "calendar"] as const;
+export type ScheduleMode = (typeof SCHEDULE_MODES)[number];
+
+/** Quick fill bounds (PRD §8.3): the default and the most weeks one fill lays out. */
+export const QUICK_FILL_DEFAULT_WEEKS = 4;
+export const QUICK_FILL_MAX_WEEKS = 12;
+/** The most scheduled workouts one write may add (12 weeks of 7 days, with room to spare). */
+export const SCHEDULE_WRITE_MAX = 100;
+/** The longest range one schedule read covers, in days (six weeks of a month grid, and more). */
+export const SCHEDULE_RANGE_MAX_DAYS = 62;
+
+/** ISO weekdays: 1 is Monday ... 7 is Sunday. */
+export type IsoWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+/** The ISO weekday of a calendar date (Monday 1 ... Sunday 7). */
+export function isoWeekday(localDate: string): IsoWeekday {
+  // weekOf validates the date; getUTCDay is Sunday 0 ... Saturday 6.
+  weekOf(localDate);
+  return (((new Date(`${localDate}T00:00:00Z`).getUTCDay() + 6) % 7) + 1) as IsoWeekday;
+}
+
+/**
+ * Quick fill (PRD §8.3): the dates from `start` over `weeks` weeks (7 days each, counted from
+ * `start`) that fall on the picked weekdays, with the plan's days laid on them in plan order,
+ * wrapping back to the first. Empty when there are no days, weekdays or weeks.
+ */
+export function quickFill<T>(input: {
+  start: string;
+  weekdays: readonly IsoWeekday[];
+  weeks: number;
+  days: readonly T[];
+}): { localDate: string; day: T }[] {
+  const picked = new Set(input.weekdays);
+  if (input.days.length === 0 || picked.size === 0 || input.weeks <= 0) return [];
+  const result: { localDate: string; day: T }[] = [];
+  for (let offset = 0; offset < input.weeks * 7; offset++) {
+    const localDate = addDays(input.start, offset);
+    if (!picked.has(isoWeekday(localDate))) continue;
+    result.push({ localDate, day: input.days[result.length % input.days.length]! });
+  }
+  return result;
+}
+
+/** What a scheduled workout looks like on a given day (PRD §8.3). */
+export type ScheduledStatus = "done" | "today" | "upcoming" | "missed";
+
+/** A scheduled workout as the rules need it. */
+export interface ScheduledRef {
+  localDate: string;
+  /** A completed, non-deleted session was started from it, on any date. */
+  done: boolean;
+  /** Its plan day still exists. */
+  hasDay: boolean;
+}
+
+/**
+ * Whether a scheduled workout still counts. Deleting a plan day removes its future scheduled
+ * workouts but keeps past ones as history (PRD §8.3): one whose day is gone counts only when it
+ * was done or its date has passed.
+ */
+export function isScheduledLive(entry: ScheduledRef, today: string): boolean {
+  return entry.hasDay || entry.done || entry.localDate < today;
+}
+
+/**
+ * The status of a scheduled workout on `today` (PRD §8.3). Done on any date; otherwise missed
+ * once its date has passed, never moved.
+ */
+export function scheduledStatus(entry: ScheduledRef, today: string): ScheduledStatus {
+  if (entry.done) return "done";
+  if (entry.localDate < today) return "missed";
+  return entry.localDate === today ? "today" : "upcoming";
+}
+
+/**
+ * This week's progress in calendar mode (PRD §8.3): completed out of scheduled for the Monday to
+ * Sunday week containing `today`, by each scheduled workout's own date.
+ */
+export function scheduledWeek(input: { today: string; entries: readonly ScheduledRef[] }): {
+  weekStart: string;
+  weekEnd: string;
+  completed: number;
+  target: number;
+} {
+  const { start, end } = weekOf(input.today);
+  const week = input.entries.filter(
+    (e) => e.localDate >= start && e.localDate <= end && isScheduledLive(e, input.today),
+  );
+  return {
+    weekStart: start,
+    weekEnd: end,
+    completed: week.filter((e) => e.done).length,
+    target: week.length,
+  };
+}
+
+/** Sorts scheduled workouts by date, then by the order they were added (their UUIDv7 ids). */
+export function sortScheduled<T extends { localDate: string; id: string }>(
+  entries: readonly T[],
+): T[] {
+  return entries.toSorted(
+    (a, b) => a.localDate.localeCompare(b.localDate) || a.id.localeCompare(b.id),
+  );
+}

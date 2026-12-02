@@ -17,6 +17,11 @@ export interface WorkoutSessionRecord {
   planDayId: string | null;
   /** The day's title when it started, so history reads well after the plan changes. */
   planDayTitle: string | null;
+  /**
+   * The scheduled workout it was started from, in calendar mode (PRD §8.3), or null. Undefined
+   * from devices on a build from before calendar mode, which leaves the stored link.
+   */
+  scheduledWorkoutId?: string | null | undefined;
   startedAt: string;
   completedAt: string | null;
   /**
