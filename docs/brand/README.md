@@ -98,7 +98,8 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 - Scrolling areas use `ScrollShadow` (`components/ui/scroll-shadow.tsx`), never a raw
   `overflow-*-auto`: edges fade only where there is more to scroll to. Horizontal rows hide their
   scrollbar (a mouse wheel still scrolls them). A sheet whose content can outgrow the screen takes
-  `scrollable` on `SheetContent`.
+  `scrollable` on `SheetContent`. Pages inside the app shell get top and bottom fades from
+  `PageScrollShadow`, since they scroll the window.
 
 ## Motion
 

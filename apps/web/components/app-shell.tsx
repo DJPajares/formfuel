@@ -29,6 +29,7 @@ import { NamePrompt } from "@/components/name-prompt";
 import { ErrorState, LoadingState } from "@/components/states";
 import { OfflineStatus, useOnline } from "@/components/sync-status";
 import { EmptyState } from "@/components/empty-state";
+import { PageScrollShadow } from "@/components/page-scroll-shadow";
 import { cn } from "@/lib/utils";
 
 type NavKey =
@@ -203,11 +204,13 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         tabIndex={-1}
         className="min-w-0 flex-1 px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none md:px-6 md:py-6 lg:px-10 lg:py-8"
       >
-        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">
-          {/* Profile and Settings have the name field already, in the account section. */}
-          {content === children && !ACCOUNT_PAGES.includes(pathname) && <NamePrompt />}
-          {content}
-        </div>
+        <PageScrollShadow>
+          <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">
+            {/* Profile and Settings have the name field already, in the account section. */}
+            {content === children && !ACCOUNT_PAGES.includes(pathname) && <NamePrompt />}
+            {content}
+          </div>
+        </PageScrollShadow>
       </main>
     </div>
   );
