@@ -1,0 +1,150 @@
+"use client";
+
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { useFormatter, useTranslations } from "next-intl";
+import { type ReactNode, useEffect, useState } from "react";
+import { isSolo, useMe } from "@/components/me-provider";
+import { ErrorState, LoadingState } from "@/components/states";
+import { api } from "@/lib/api";
+
+export const CLIENTS_PATH = "/coach/clients";
+
+/** A client's dashboard: the entry point to their sub-pages. */
+export const dashboardHref = (clientId: string) => `${CLIENTS_PATH}?client=${clientId}`;
+
+/** One of a client's sub-pages (PRD §13). */
+export const clientPageHref = (
+  clientId: string,
+  page: "plan" | "nutrition" | "history" | "digest" | "coaching",
+) => `${CLIENTS_PATH}/${clientId}/${page}`;
+
+export interface ClientIdentity {
+  clientId: string;
+  name: string;
+  /** "Coaching since …", or the solo explainer for yourself. */
+  since: string;
+  /** Solo mode: the coach's own entry (PRD §19). */
+  self: boolean;
+}
+
+type IdentityLoad =
+  | { kind: "loading" }
+  | { kind: "failed" }
+  | { kind: "missing" }
+  | { kind: "ready"; who: ClientIdentity };
+
+/** Who a client page is about: one of the coach's active clients, or yourself in solo mode. */
+export function useClientIdentity(clientId: string): [IdentityLoad, () => void] {
+  const t = useTranslations("Clients");
+  const format = useFormatter();
+  const { state } = useMe();
+  const selfId = state.kind === "ready" && isSolo(state.me) ? state.me.id : null;
+  const [result, setResult] = useState<{ key: string; load: IdentityLoad } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const key = `${clientId}:${attempt}`;
+  const isSelf = selfId === clientId;
+
+  useEffect(() => {
+    if (isSelf || state.kind !== "ready") return;
+    let active = true;
+    void (async () => {
+      let load: IdentityLoad;
+      try {
+        const res = await api.coach.clients.$get();
+        if (!res.ok) {
+          load = { kind: "failed" };
+        } else {
+          const clients = await res.json();
+          const found = clients.find((c) => c.clientId === clientId);
+          load = found
+            ? {
+                kind: "ready",
+                who: {
+                  clientId,
+                  name: found.name || t("unnamed"),
+                  since: t("since", {
+                    date: format.dateTime(new Date(found.since), { dateStyle: "medium" }),
+                  }),
+                  self: false,
+                },
+              }
+            : { kind: "missing" };
+        }
+      } catch {
+        load = { kind: "failed" };
+      }
+      if (active) setResult({ key, load });
+    })();
+    return () => {
+      active = false;
+    };
+  }, [clientId, isSelf, key, state.kind, t, format]);
+
+  const retry = () => setAttempt((n) => n + 1);
+  if (isSelf) {
+    return [
+      { kind: "ready", who: { clientId, name: t("you"), since: t("youDetail"), self: true } },
+      retry,
+    ];
+  }
+  return [result?.key === key ? result.load : { kind: "loading" }, retry];
+}
+
+/** The back link every client page opens with. */
+export function BackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center gap-1.5 self-start rounded-full text-sm font-semibold outline-none focus-visible:ring-2"
+    >
+      <ArrowLeft className="size-4" aria-hidden="true" />
+      {label}
+    </Link>
+  );
+}
+
+/**
+ * A client's sub-page (plan, nutrition, history, digest, coaching): a back link to their
+ * dashboard and a title, then the page itself once it's known who the client is.
+ */
+export function ClientSubPage({
+  clientId,
+  title,
+  children,
+}: {
+  clientId: string;
+  title: string;
+  children: (who: ClientIdentity) => ReactNode;
+}) {
+  const t = useTranslations("Clients");
+  const [load, retry] = useClientIdentity(clientId);
+
+  if (load.kind === "loading") return <LoadingState rows={2} />;
+  if (load.kind === "failed") {
+    return (
+      <div className="flex flex-col gap-4">
+        <BackLink href={CLIENTS_PATH} label={t("back")} />
+        <ErrorState title={t("loadFailedTitle")} description={t("loadFailed")} onRetry={retry} />
+      </div>
+    );
+  }
+  if (load.kind === "missing") {
+    return (
+      <div className="flex flex-col gap-4">
+        <BackLink href={CLIENTS_PATH} label={t("back")} />
+        <p className="text-muted-foreground text-base md:text-sm">{t("notFound")}</p>
+      </div>
+    );
+  }
+  const { who } = load;
+  return (
+    <div className="flex w-full flex-col gap-5">
+      <div className="flex flex-col gap-1">
+        <BackLink href={dashboardHref(clientId)} label={who.name} />
+        <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
+      </div>
+      {children(who)}
+    </div>
+  );
+}

@@ -75,7 +75,7 @@ export function digestSectionHref(clientId: string, section: DigestSection, week
 }
 
 export function digestRootHref(clientId: string, week: string): string {
-  return `/coach/clients?client=${encodeURIComponent(clientId)}&week=${encodeURIComponent(week)}`;
+  return `/coach/clients/${encodeURIComponent(clientId)}/digest?week=${encodeURIComponent(week)}`;
 }
 
 export async function fetchDigest(clientId: string, week: string): Promise<Digest | null> {
