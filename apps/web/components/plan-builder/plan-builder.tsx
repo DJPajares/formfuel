@@ -1280,8 +1280,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
       <Sheet open={weekSheetOpen} onOpenChange={setWeekSheetOpen}>
         <SheetContent
           side="bottom"
+          desktop="right"
           closeLabel={t("closeWeekSheet")}
-          className="bg-surface max-h-[88dvh] gap-4 overflow-y-auto rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] lg:hidden"
+          className="bg-surface max-h-[88dvh] gap-4 overflow-y-auto rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:rounded-none md:pb-6 lg:hidden"
         >
           <SheetTitle className="sr-only">{t("weekHeading")}</SheetTitle>
           {weekOverview}

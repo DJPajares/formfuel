@@ -353,7 +353,12 @@ function ExercisePreviewSheet({
 
   return (
     <Sheet open={target !== null} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className={FOOD_SHEET_CLASS} closeLabel={t("previewClose")}>
+      <SheetContent
+        side="bottom"
+        desktop="right"
+        className={FOOD_SHEET_CLASS}
+        closeLabel={t("previewClose")}
+      >
         {target && (
           <div className="flex flex-col gap-4 px-4 pt-4">
             <SheetHeader className="p-0 pr-12 text-left">

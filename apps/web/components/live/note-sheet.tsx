@@ -20,7 +20,7 @@ import type { LocalWorkoutNote } from "@/lib/offline/db";
 import { addNote, deleteNote, restoreNote, sessionNotes } from "@/lib/offline/notes";
 
 const SHEET_CLASS =
-  "max-h-[85dvh] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))] md:mx-auto md:max-w-lg md:rounded-t-xl md:border-x";
+  "max-h-[85dvh] overflow-y-auto rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
 
 /**
  * Notes and pain flags on one exercise of a workout, or on the whole workout (PRD §15). Saved on
