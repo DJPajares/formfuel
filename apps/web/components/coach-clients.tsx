@@ -163,6 +163,8 @@ export function CoachClients() {
   }, []);
 
   useEffect(() => {
+    // A selected client's dashboard loads its own data.
+    if (selectedId) return;
     let active = true;
     void Promise.all([fetchClients(), fetchActivity()]).then(([clients, rows]) => {
       if (!active) return;
@@ -172,7 +174,7 @@ export function CoachClients() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [selectedId]);
 
   const refresh = useCallback(async () => {
     setLoad((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));

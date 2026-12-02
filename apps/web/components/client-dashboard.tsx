@@ -120,13 +120,14 @@ async function loadLastWorkout(clientId: string) {
 const cardClass =
   "bg-surface digest-tile focus-visible:ring-ring flex flex-col gap-3 rounded-2xl border p-5 outline-none focus-visible:ring-2";
 
-function CardHead({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+/** A card's heading; its id names the card's link, so the link isn't read as the whole card. */
+function CardHead({ id, icon, children }: { id: string; icon: ReactNode; children: ReactNode }) {
   return (
     <span className="text-muted-foreground flex items-center justify-between gap-2 text-sm font-semibold tracking-wider uppercase">
-      <span className="inline-flex items-center gap-2">
+      <h2 id={id} className="inline-flex items-center gap-2">
         {icon}
         {children}
-      </span>
+      </h2>
       <ArrowRight className="size-4" aria-hidden="true" />
     </span>
   );
@@ -157,8 +158,17 @@ export function ClientDashboard({ who }: { who: ClientIdentity }) {
   const history = useLoaded(clientId, () => loadLastWorkout(clientId));
 
   const assignment = overview.kind === "ready" ? overview.value.assignment : null;
+  // With the date: the next workout can be weeks away.
   const shortDay = (date: string) =>
-    format.dateTime(utcDate(date), { weekday: "long", timeZone: "UTC" });
+    format.dateTime(utcDate(date), {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    });
+  const modeLabel =
+    assignment && t(assignment.scheduleMode === "calendar" ? "modeCalendar" : "modeRotation");
+  const subtitle = self ? t("selfSubtitle") : who.since;
 
   return (
     <div className="flex w-full flex-col gap-5">
@@ -171,9 +181,7 @@ export function ClientDashboard({ who }: { who: ClientIdentity }) {
             {who.name}
           </h1>
           <p className="text-muted-foreground text-base md:text-sm">
-            {self ? t("selfSubtitle") : who.since}
-            {assignment &&
-              ` · ${t(assignment.scheduleMode === "calendar" ? "modeCalendar" : "modeRotation")}`}
+            {modeLabel ? t("subtitleWithMode", { subtitle, mode: modeLabel }) : subtitle}
           </p>
         </div>
       </header>
@@ -190,8 +198,12 @@ export function ClientDashboard({ who }: { who: ClientIdentity }) {
         />
 
         {/* Plan & schedule */}
-        <Link href={clientPageHref(clientId, "plan")} className={cardClass}>
-          <CardHead icon={<ListChecks className="size-4" aria-hidden="true" />}>
+        <Link
+          href={clientPageHref(clientId, "plan")}
+          aria-labelledby="hub-plan"
+          className={cardClass}
+        >
+          <CardHead id="hub-plan" icon={<ListChecks className="size-4" aria-hidden="true" />}>
             {t("planHeading")}
           </CardHead>
           {overview.kind === "loading" ? (
@@ -216,8 +228,12 @@ export function ClientDashboard({ who }: { who: ClientIdentity }) {
         </Link>
 
         {/* Nutrition targets */}
-        <Link href={clientPageHref(clientId, "nutrition")} className={cardClass}>
-          <CardHead icon={<Salad className="size-4" aria-hidden="true" />}>
+        <Link
+          href={clientPageHref(clientId, "nutrition")}
+          aria-labelledby="hub-nutrition"
+          className={cardClass}
+        >
+          <CardHead id="hub-nutrition" icon={<Salad className="size-4" aria-hidden="true" />}>
             {t("nutritionHeading")}
           </CardHead>
           {targets.kind === "loading" ? (
@@ -266,9 +282,10 @@ export function ClientDashboard({ who }: { who: ClientIdentity }) {
         {/* Workout history */}
         <Link
           href={clientPageHref(clientId, "history")}
+          aria-labelledby="hub-history"
           className={cn(cardClass, "md:col-span-2 lg:col-span-1")}
         >
-          <CardHead icon={<Trophy className="size-4" aria-hidden="true" />}>
+          <CardHead id="hub-history" icon={<Trophy className="size-4" aria-hidden="true" />}>
             {t("historyHeading")}
           </CardHead>
           {history.kind === "loading" ? (
@@ -340,9 +357,8 @@ function planLine(
   const upcoming =
     assignment.calendar.entries.find((e) => e.localDate > today && e.doneDate === null) ??
     assignment.calendar.next;
-  const doneToday = assignment.calendar.entries.some(
-    (e) => e.localDate === today && e.doneDate !== null,
-  );
+  // Done today, even when it was an earlier day's workout caught up on today.
+  const doneToday = assignment.calendar.entries.some((e) => e.doneDate === today);
   const lead = t(doneToday ? "doneToday" : "restToday");
   return upcoming
     ? t("thenNext", { lead, title: upcoming.title, day: day(upcoming.localDate) })
@@ -427,16 +443,20 @@ function WeekCard({
     const date = addDays(weekStart, i);
     const done = value?.workouts.some((w) => w.completed && w.localDate === date) ?? false;
     const missed = value?.missed.some((m) => m.localDate === date) ?? false;
-    const scheduled = calendar?.entries.some((e) => e.localDate === date && e.doneDate === null);
-    const mark: DayMark = done
-      ? "done"
-      : missed
-        ? "missed"
-        : scheduled && date === today
-          ? "today"
-          : scheduled && date > today
-            ? "planned"
-            : "none";
+    const onDate = calendar?.entries.filter((e) => e.localDate === date) ?? [];
+    // A calendar workout can be done on another date; its own date still counts as done.
+    const doneElsewhere = onDate.some((e) => e.doneDate !== null);
+    const scheduled = onDate.some((e) => e.doneDate === null);
+    const mark: DayMark =
+      done || doneElsewhere
+        ? "done"
+        : missed
+          ? "missed"
+          : scheduled && date === today
+            ? "today"
+            : scheduled && date > today
+              ? "planned"
+              : "none";
     return {
       date,
       mark,
@@ -453,9 +473,12 @@ function WeekCard({
   return (
     <Link
       href={clientPageHref(clientId, "digest")}
+      aria-labelledby="hub-week"
       className={cn(cardClass, "md:col-span-2 lg:col-span-3")}
     >
-      <CardHead icon={null}>{t("weekHeading")}</CardHead>
+      <CardHead id="hub-week" icon={null}>
+        {t("weekHeading")}
+      </CardHead>
       {digest.kind === "loading" ? (
         <LoadingState rows={1} />
       ) : !value ? (
@@ -491,7 +514,7 @@ function WeekCard({
                 : format.number(value.completed)}
             </span>
           </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div className="flex min-w-0 basis-full flex-col gap-3 sm:flex-1 sm:basis-0">
             <p className="text-lg font-bold">
               {value.target !== null
                 ? t("weekDone", { completed: value.completed, target: value.target })

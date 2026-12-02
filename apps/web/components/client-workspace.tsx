@@ -92,10 +92,19 @@ export function useClientIdentity(clientId: string): [IdentityLoad, () => void] 
 }
 
 /** The back link every client page opens with. */
-export function BackLink({ href, label }: { href: string; label: string }) {
+export function BackLink({
+  href,
+  label,
+  ariaLabel,
+}: {
+  href: string;
+  label: string;
+  ariaLabel?: string;
+}) {
   return (
     <Link
       href={href}
+      aria-label={ariaLabel}
       className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center gap-1.5 self-start rounded-full text-sm font-semibold outline-none focus-visible:ring-2"
     >
       <ArrowLeft className="size-4" aria-hidden="true" />
@@ -141,7 +150,11 @@ export function ClientSubPage({
   return (
     <div className="flex w-full flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <BackLink href={dashboardHref(clientId)} label={who.name} />
+        <BackLink
+          href={dashboardHref(clientId)}
+          label={who.name}
+          ariaLabel={t("backTo", { name: who.name })}
+        />
         <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
       </div>
       {children(who)}
