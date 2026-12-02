@@ -355,36 +355,19 @@ export function ExerciseLibrary() {
               }
             />
           ) : (
-            <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-3.5 lg:grid-cols-3">
               {filtered.map((ex) => (
                 <li key={ex.id}>
-                  <article className="bg-surface digest-tile has-[:focus-visible]:ring-ring relative flex h-full flex-col justify-between gap-3.5 rounded-2xl border p-4 has-[:focus-visible]:ring-2">
-                    {/* Visual Header Strip */}
-                    <div className="bg-surface-raised flex items-center justify-between gap-2 rounded-xl p-2">
-                      <ExerciseThumb
-                        primary={ex.primaryMuscles}
-                        secondary={ex.secondaryMuscles}
-                        className="h-14 w-19"
-                      />
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {ex.isCustom && (
-                          <span className="bg-primary/15 text-foreground rounded-full px-2.5 py-0.5 text-sm font-semibold">
-                            {t("yours")}
-                          </span>
-                        )}
-                        {ex.videoUrl && (
-                          <span className="bg-surface text-foreground inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-medium">
-                            <Play className="size-3.5" aria-hidden="true" />
-                            {t("demoBadge")}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                  <article className="bg-surface digest-tile has-[:focus-visible]:ring-ring relative flex h-full items-start gap-3 rounded-2xl border p-3 has-[:focus-visible]:ring-2 md:gap-4 md:p-4">
+                    <ExerciseThumb
+                      primary={ex.primaryMuscles}
+                      secondary={ex.secondaryMuscles}
+                      className="h-16 w-21 md:h-18 md:w-24"
+                    />
 
-                    {/* Movement Name & Muscle Pills */}
-                    <div className="flex flex-col gap-2">
-                      <div>
-                        <h2 className="text-base font-semibold tracking-tight">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="min-w-0 text-base font-semibold tracking-tight">
                           <Button
                             type="button"
                             variant="ghost"
@@ -394,13 +377,27 @@ export function ExerciseLibrary() {
                             {ex.name}
                           </Button>
                         </h2>
-                        <p className="text-muted-foreground mt-0.5 text-sm">
+                        {ex.isCustom && (
+                          <span className="bg-primary/15 text-foreground shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold">
+                            {t("yours")}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm">
+                        <span>
                           {t("cardMeta", {
                             equipment: equipmentLabel(ex.equipment),
                             cues: ex.defaultCues.length,
                           })}
-                        </p>
-                      </div>
+                        </span>
+                        {ex.videoUrl && (
+                          <span className="text-foreground inline-flex items-center gap-1 font-medium">
+                            <Play className="size-3.5" aria-hidden="true" />
+                            {t("demoBadge")}
+                          </span>
+                        )}
+                      </p>
 
                       <div className="flex flex-wrap gap-1.5">
                         {ex.primaryMuscles.map((tag) => (
