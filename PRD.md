@@ -237,7 +237,7 @@ No feature is phone-only or desktop-only.
 | CoachClient      | coachId, clientId, status (invited, active, ended)                                                                              | A client has at most one active coach                             |
 | Invite           | token, coachId, expiresAt, acceptedByUserId                                                                                     | Single use, expires in 14 days                                    |
 | Exercise         | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?                       | `ownerCoachId` null = global library                              |
-| Plan             | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]      | Every assignment copies the plan (§8.5)                           |
+| Plan             | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]      | A client's calendar is a plan copy (§8.3)                         |
 | PlanDay          | planId, position, title, description, muscleTagsOverride?, isOneOff                                                             | A one-off day is never in rotation or quick fill (§8.5)           |
 | PlanExercise     | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[]                                                            | Same `supersetGroup` within a day = superset                      |
 | PlanSet          | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir?                              |                                                                   |
@@ -254,8 +254,9 @@ No feature is phone-only or desktop-only.
 
 - Editing or deleting a plan never changes logged history: a LoggedSet keeps its own exercise,
   set type, reps, load and a copy of the prescribed targets.
-- Assigning any plan (template or not) creates a copy owned by the coach for that client; editing the
-  copy does not change the source or any other client's copy, and vice versa.
+- Adding a plan's workouts to a client's calendar (§8.3) copies them into the client's calendar,
+  owned by the coach; editing the copy does not change the source or any other client's
+  calendar, and vice versa.
 - Warm-up sets never count toward PRs or volume (§11).
 - Loads are stored in kilograms; display converts to the user's unit.
 - Client-generated ids (UUIDv7) make every offline write idempotent: replaying a sync never
@@ -351,7 +352,9 @@ who were already on it, until their coach adds workouts to their calendar.
 - The coach edits single dates: move, remove, or edit exercises. A date can hold more than one
   workout, shown in order. Tablet and desktop show a month grid; phone shows a week-by-week list.
   Every action has a non-drag alternative. Only the coach (or a solo user) changes the calendar.
-- Copies with nothing scheduled from today on are tidied away; logged history keeps their titles.
+- A copied workout is tidied away once every date it's on is done; logged history keeps its title.
+  A missed workout keeps its copy, so it can still be done late. Deleting a workout from the
+  client's calendar in the builder removes its future dates; past ones stay as history.
 - From the Plans list, "Add to calendar" opens the chosen client's calendar with that plan picked.
 - Dates are the client's own calendar dates; no time zone is stored (§5).
 - **Client Today:** Next up is today's scheduled workout. With nothing scheduled today, Today shows
@@ -581,7 +584,7 @@ readiness trend and food-logging days. (Email delivery is a future feature.)
 
 ## 19.1 Behavior
 
-A user without a coach can act as their own coach: build or copy a plan, assign it to themselves,
+A user without a coach can act as their own coach: build or copy a plan, add it to their own calendar,
 set their own nutrition targets. Same data model (the user is both coach and client).
 
 ## 19.2 Acceptance

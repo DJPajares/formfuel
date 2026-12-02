@@ -970,6 +970,10 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const user = c.get("user");
       await requirePlanAuthority(store, user, clientId);
       const { entries, replace, calendarTitle, localDate, planId } = c.req.valid("json");
+      // Workouts go on today or later: a past date would be missed from the start.
+      if (entries.some((e) => e.localDate < localDate) || (replace && replace.from < localDate)) {
+        return c.json(errorBody("validation_error", "Workouts go on today or later."), 422);
+      }
       const result = await store.addToCalendar(
         user.id,
         clientId,
@@ -989,6 +993,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       );
       if (result.kind === "notFound") {
         return c.json(errorBody("not_found", "That workout isn't in your plans."), 404);
+      }
+      if (result.kind === "full") {
+        return c.json(
+          errorBody("calendar_full", "The calendar is full. Remove some workouts first."),
+          422,
+        );
       }
       if (result.kind === "conflict") {
         return c.json(

@@ -325,7 +325,10 @@ export interface AddToCalendarInput {
 }
 
 export type AddToCalendarResult =
-  { kind: "added"; planId: string } | { kind: "notFound" } | { kind: "conflict" };
+  | { kind: "added"; planId: string }
+  | { kind: "notFound" }
+  | { kind: "full" }
+  | { kind: "conflict" };
 
 export type AssignPlanResult =
   | {
@@ -336,6 +339,9 @@ export type AssignPlanResult =
     }
   | { kind: "notFound" }
   | { kind: "conflict" };
+
+/** The most workouts a client's calendar holds: the plan save limit (PRD §8.3). */
+export const MAX_CALENDAR_DAYS = 100;
 
 /** One block of a client's program (PRD §8.5). */
 export interface ProgramBlockRecord extends PlanBlockSettings {
@@ -1711,6 +1717,13 @@ async function recordWeeklyTarget(
   });
 }
 
+/** The client's calendar would hold more workouts than a plan can (PRD §8.3). */
+class CalendarFull extends Error {
+  constructor() {
+    super("full");
+  }
+}
+
 class AssignAborted extends Error {
   constructor() {
     super("notFound");
@@ -1969,6 +1982,12 @@ async function ensureCalendar(
         where: { id: current.id },
         data: { scheduleMode: "calendar", lengthWeeks: null, lengthSessions: null },
       });
+      // The calendar's weeks count the workouts scheduled in them, not a weekly target.
+      await tx.plan.update({
+        where: { id: current.planId },
+        data: { weeklyTarget: null, weeklyTargetMax: null },
+      });
+      await recordWeeklyTarget(tx, clientId, null, localDate);
     }
     return { assignmentId: current.id, planId: current.planId };
   }
@@ -2570,15 +2589,19 @@ export function prismaAssignmentStore(
             localDate,
           );
           if (input.planId !== null) {
-            const spread = await tx.plan.updateMany({
-              where: { id: calendar.planId },
-              data: { sourcePlanId: input.planId },
-            });
             const library = await tx.plan.count({
               where: { id: input.planId, ownerId: coachId, forClientId: null },
             });
-            if (spread.count === 0 || library === 0) throw new AssignAborted();
+            if (library === 0) throw new AssignAborted();
           }
+          // A newer updatedAt keeps an older builder draft of the calendar from saving over it.
+          await tx.plan.update({
+            where: { id: calendar.planId },
+            data: {
+              updatedAt: now,
+              ...(input.planId !== null && { sourcePlanId: input.planId }),
+            },
+          });
 
           // A library day is copied in once; a day already on the calendar is used as it is.
           const sourceIds = [
@@ -2602,6 +2625,7 @@ export function prismaAssignmentStore(
           });
           let position = (last._max.position ?? -1) + 1;
           const dayFor = new Map<string, { id: string; title: string }>();
+          const created: string[] = [];
           for (const source of sources) {
             if (source.planId === calendar.planId) {
               dayFor.set(source.id, { id: source.id, title: source.title });
@@ -2614,17 +2638,24 @@ export function prismaAssignmentStore(
               },
               select: { id: true, title: true },
             });
+            created.push(copy.id);
             dayFor.set(source.id, copy);
           }
 
           if (input.replace) {
-            await tx.scheduledWorkout.deleteMany({
+            const replaced = await tx.scheduledWorkout.findMany({
               where: {
                 assignmentId: calendar.assignmentId,
                 localDate: { gte: toUtcDate(input.replace.from), lte: toUtcDate(input.replace.to) },
-                sessions: { none: doneSessionWhere },
+                // A workout the client started (maybe offline, not yet done) keeps its date.
+                sessions: { none: { deletedAt: null } },
               },
+              select: { id: true, planDayId: true },
             });
+            await tx.scheduledWorkout.deleteMany({
+              where: { id: { in: replaced.map((row) => row.id) } },
+            });
+            for (const row of replaced) if (row.planDayId) created.push(row.planDayId);
           }
           const data: Prisma.ScheduledWorkoutCreateManyInput[] = [];
           for (const entry of input.entries) {
@@ -2636,6 +2667,7 @@ export function prismaAssignmentStore(
                     data: { planId: calendar.planId, position: position++, title: entry.title! },
                     select: { id: true, title: true },
                   });
+            if (entry.sourceDayId === undefined) created.push(day.id);
             data.push({
               id: entry.id,
               assignmentId: calendar.assignmentId,
@@ -2647,13 +2679,23 @@ export function prismaAssignmentStore(
           // A repeated write leaves stored ids as they are; its new copies are pruned below.
           await tx.scheduledWorkout.createMany({ data, skipDuplicates: true });
 
-          // A day with nothing ahead of it on the calendar goes. Logged history keeps its title.
+          // A day goes once every workout scheduled with it is done (history keeps its title), and
+          // a day this call left unused goes: a copy it made (a retry) or one whose dates it
+          // replaced. A missed workout keeps its day, so the client can still do it late.
           await tx.planDay.deleteMany({
             where: {
               planId: calendar.planId,
-              scheduled: { none: { localDate: { gte: toUtcDate(localDate) } } },
+              OR: [
+                { scheduled: { some: {}, none: { sessions: { none: doneSessionWhere } } } },
+                { id: { in: created }, scheduled: { none: {} } },
+              ],
             },
           });
+          if (
+            (await tx.planDay.count({ where: { planId: calendar.planId } })) > MAX_CALENDAR_DAYS
+          ) {
+            throw new CalendarFull();
+          }
           // Positions stay 0, 1, 2... so "Day 2 of 3" reads right. Through negatives: they're unique.
           const left = await tx.planDay.findMany({
             where: { planId: calendar.planId },
@@ -2673,6 +2715,7 @@ export function prismaAssignmentStore(
         });
       } catch (err) {
         if (err instanceof AssignAborted) return { kind: "notFound" };
+        if (err instanceof CalendarFull) return { kind: "full" };
         if (err instanceof ProgramRaced || isUniqueViolation(err)) return { kind: "conflict" };
         throw err;
       }

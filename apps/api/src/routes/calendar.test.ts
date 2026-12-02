@@ -31,6 +31,7 @@ const EXERCISES: MemoryExercise[] = [
 // A Wednesday.
 const TODAY = "2026-12-02";
 const SOLO = "0193a8f0-0000-7000-8000-0000000000d9";
+const CLIENT_3 = "0193a8f0-0000-7000-8000-0000000000c3";
 let nextId = 1;
 const newId = () =>
   `0193a8f0-0000-7000-8000-${(0xe0000000000 + nextId++).toString(16).padStart(12, "0")}`;
@@ -48,6 +49,7 @@ async function setup() {
     [
       { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
       { coachId: COACH_A, clientId: CLIENT_2, status: "ended" },
+      { coachId: COACH_A, clientId: CLIENT_3, status: "active" },
     ],
     EXERCISES,
   );
@@ -56,6 +58,7 @@ async function setup() {
     [COACH_B, true],
     [CLIENT_1, false],
     [CLIENT_2, false],
+    [CLIENT_3, false],
   ] as const) {
     mem.users.set(id, { id, displayName: id, unitPreference: "kg", isCoach });
   }
@@ -274,6 +277,41 @@ describe("POST /clients/{clientId}/calendar", () => {
     };
     // Numbered from 0 again, so the client reads "Day 1 of 1".
     expect(detail.days.map((d) => [d.title, d.position])).toEqual([["Lower", 0]]);
+  });
+
+  it("keeps a missed workout's day, so the client can still do it late", async () => {
+    // Planned on Thursday; the coach adds another session the next week.
+    const res = await s.add([{ id: newId(), localDate: "2026-12-03", title: "Intervals" }]);
+    expect(res.status).toBe(201);
+    const later = await s.add([{ id: newId(), localDate: "2026-12-08", title: "Mobility" }], {
+      localDate: "2026-12-07",
+    });
+    expect(later.status).toBe(201);
+    const { entries } = await s.schedule();
+    const intervals = entries.find((e) => e.title === "Intervals")!;
+    expect(intervals.dayId).not.toBeNull();
+  });
+
+  it("refuses past dates and another client's workouts", async () => {
+    const past = await s.add([{ id: newId(), localDate: "2026-12-01", title: "Late" }]);
+    expect(past.status).toBe(422);
+    const pastReplace = await s.add([{ id: newId(), localDate: TODAY, title: "Today" }], {
+      replace: { from: "2026-11-30", to: "2026-12-06" },
+    });
+    expect(pastReplace.status).toBe(422);
+
+    // A workout on Coach A's other client's calendar can't be reused here.
+    const other = await s.createPlan("Other");
+    const theirs = await s.add(
+      [{ id: newId(), localDate: TODAY, dayId: other.days[0]!.id }],
+      {},
+      COACH_A,
+      CLIENT_3,
+    );
+    expect(theirs.status).toBe(201);
+    const [copy] = (await s.schedule(CLIENT_3, COACH_A)).entries;
+    const reused = await s.add([{ id: newId(), localDate: TODAY, dayId: copy!.dayId }]);
+    expect(reused.status).toBe(404);
   });
 
   it("moves a client on a rotation plan onto the calendar, and ends a block queue", async () => {

@@ -33,6 +33,7 @@ import { createTokenVerifier } from "./auth/verify-token";
 import {
   definedFields,
   endedOnFor,
+  MAX_CALENDAR_DAYS,
   type ExerciseListRecord,
   type ExerciseRecord,
   type NutritionTargetRecord,
@@ -819,6 +820,10 @@ export function memoryStore(
         calendar.scheduleMode = "calendar";
         calendar.lengthWeeks = null;
         calendar.lengthSessions = null;
+        const { detail } = plans.get(calendar.planId)!;
+        detail.weeklyTarget = null;
+        detail.weeklyTargetMax = null;
+        recordTarget(clientId, null, localDate);
       } else {
         const planId = uuidv7();
         plans.set(planId, {
@@ -854,8 +859,12 @@ export function memoryStore(
         assignments.push(calendar);
         recordTarget(clientId, null, localDate);
       }
-      if (input.planId !== null) plans.get(calendar.planId)!.sourcePlanId = input.planId;
-      const days = plans.get(calendar.planId)!.detail.days;
+      const stored = plans.get(calendar.planId)!;
+      if (input.planId !== null) stored.sourcePlanId = input.planId;
+      const before = structuredClone(stored.detail.days);
+      stored.detail.updatedAt = now.toISOString();
+      const days = stored.detail.days;
+      const created = new Set<string>();
       let position = Math.max(-1, ...days.map((d) => d.position)) + 1;
       const addDay = (day: Omit<PlanDetailRecord["days"][number], "id" | "position">) => {
         const copy = structuredClone({ ...day, id: uuidv7(), position: position++ });
@@ -864,6 +873,7 @@ export function memoryStore(
           for (const set of pe.sets) set.id = uuidv7();
         }
         days.push(copy);
+        created.add(copy.id);
         return copy;
       };
       const dayFor = new Map<string, { id: string; title: string }>();
@@ -876,9 +886,9 @@ export function memoryStore(
           if (row.assignmentId !== calendar.id || row.localDate < from || row.localDate > to) {
             continue;
           }
-          if (readScheduled(row).doneDate !== null) continue;
-          for (const x of sessions)
-            if (x.scheduledWorkoutId === row.id) x.scheduledWorkoutId = null;
+          // A workout the client started keeps its date.
+          if (sessions.some((x) => x.scheduledWorkoutId === row.id && !x.deletedAt)) continue;
+          created.add(row.planDayId);
           scheduled.splice(i, 1);
         }
       }
@@ -896,12 +906,21 @@ export function memoryStore(
           localDate: entry.localDate,
         });
       }
-      const ahead = new Set(
-        scheduled.filter((row) => row.localDate >= localDate).map((row) => row.planDayId),
-      );
-      plans.get(calendar.planId)!.detail.days = days
-        .filter((d) => ahead.has(d.id))
-        .map((d, index) => ({ ...d, position: index }));
+      // As the Prisma store: a day goes once every workout on it is done, or when it's an unused
+      // copy this call made.
+      const rows = scheduled.filter((row) => row.assignmentId === calendar.id);
+      const keepDay = (id: string) => {
+        const on = rows.filter((row) => row.planDayId === id);
+        if (on.length === 0) return !created.has(id);
+        return on.some((row) => readScheduled(row).doneDate === null);
+      };
+      const left = days.filter((d) => keepDay(d.id));
+      if (left.length > MAX_CALENDAR_DAYS) {
+        // Nothing is written: put back what this call changed.
+        stored.detail.days = before;
+        return { kind: "full" };
+      }
+      stored.detail.days = left.map((d, index) => ({ ...d, position: index }));
       return { kind: "added", planId: calendar.planId };
     },
     async listProgram(clientId) {

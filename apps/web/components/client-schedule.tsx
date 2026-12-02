@@ -23,7 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -184,6 +184,8 @@ export function ClientSchedule({
   const [library, setLibrary] = useState<Load<LibraryPlan[]>>({ kind: "loading" });
   // Opened from the plans list ("Add to a calendar"): that plan starts picked.
   const addParam = useSearchParams().get("add");
+  const router = useRouter();
+  const pathname = usePathname();
   const [planSheet, setPlanSheet] = useState<{ planId: string | null } | null>(() =>
     addParam && UUID.test(addParam) ? { planId: addParam } : null,
   );
@@ -239,6 +241,12 @@ export function ClientSchedule({
       month: "short",
       timeZone: "UTC",
     });
+
+  /** Closes "Add a plan", dropping the plans list's `?add=`, so a reload doesn't reopen it. */
+  function closePlanSheet() {
+    setPlanSheet(null);
+    if (addParam) router.replace(pathname, { scroll: false });
+  }
 
   const calendarTitle = self ? t("calendarTitleSelf") : t("calendarTitle", { name });
 
@@ -515,11 +523,11 @@ export function ClientSchedule({
         today={today}
         self={self}
         onRetryLibrary={() => setLibrary({ kind: "loading" })}
-        onClose={() => setPlanSheet(null)}
+        onClose={closePlanSheet}
         onAdd={async (body, start) => {
           const ok = await addToCalendar(body);
           if (ok) {
-            setPlanSheet(null);
+            closePlanSheet();
             setWindowStart(weekOf(start).start);
             setEntriesResult(null);
             toast(t("filled", { count: body.entries.length }));
@@ -766,11 +774,13 @@ function AddSessionBody({
   const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
   const [title, setTitle] = useState("");
   const [openPlan, setOpenPlan] = useState<string | null>(null);
+  // One id until it's added, so a retry after a lost response never adds it twice.
+  const [entryId] = useState(uuidv7);
   const [planDays, setPlanDays] = useState<Record<string, Load<Workout[]>>>({});
 
   function add(entry: Omit<NewEntry, "id" | "localDate">) {
     setState("saving");
-    void onAdd({ id: uuidv7(), localDate: date, ...entry }).then((ok) =>
+    void onAdd({ id: entryId, localDate: date, ...entry }).then((ok) =>
       setState(ok ? "idle" : "failed"),
     );
   }
@@ -1146,7 +1156,7 @@ function AddPlanBody({
         </form>
       </ScrollShadow>
       <SheetFooter className="flex-col-reverse gap-2 border-t px-5 pt-4 md:flex-row md:justify-between">
-        {initialPlanId === null && (
+        {(initialPlanId === null || days?.kind === "failed") && (
           <Button
             type="button"
             variant="ghost"
