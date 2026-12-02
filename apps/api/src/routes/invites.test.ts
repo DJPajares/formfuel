@@ -135,6 +135,18 @@ describe("POST /invites/accept", () => {
     ]);
   });
 
+  it("shows the name the client set over the coach's label, and later renames", async () => {
+    const { body } = await s.invite(COACH_A, { clientName: "Mika" });
+    await s.call("POST", "/invites/accept", CLIENT_1, { token: body.token });
+    await s.call("PATCH", "/me", CLIENT_1, { displayName: "Mikaela Santos" });
+    await s.call("PATCH", "/me", COACH_A, { displayName: "Ana Reyes" });
+
+    const clients = await s.call("GET", "/coach/clients", COACH_A);
+    expect(await clients.json()).toMatchObject([{ clientId: CLIENT_1, name: "Mikaela Santos" }]);
+    const coach = await s.call("GET", "/me/coach", CLIENT_1);
+    expect(await coach.json()).toMatchObject({ coach: { name: "Ana Reyes" } });
+  });
+
   it("works once", async () => {
     const { body } = await s.invite(COACH_A);
     await s.call("POST", "/invites/accept", CLIENT_1, { token: body.token });

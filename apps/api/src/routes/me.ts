@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { PROFILE_LIMITS } from "@formfuel/shared";
 
 export const MeSchema = z
   .object({
@@ -14,6 +15,16 @@ export const MeSchema = z
 
 export const MeUpdateSchema = z
   .object({
+    // The one name shown to the user's coach and clients. Required once set: it can change, not
+    // go blank.
+    // No control or invisible format characters (newlines, zero-width spaces) in coach lists.
+    displayName: z
+      .string()
+      .trim()
+      .min(1)
+      .max(PROFILE_LIMITS.displayNameMax)
+      .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+      .optional(),
     unitPreference: z.enum(["kg", "lb"]).optional(),
     // First-run "I'm a coach". Coach capability is only ever added here, never removed.
     isCoach: z.literal(true).optional(),
@@ -52,7 +63,7 @@ export const updateMeRoute = createRoute({
   method: "patch",
   path: "/me",
   tags: ["Account"],
-  summary: "Update units, become a coach, or turn solo mode on or off",
+  summary: "Update name or units, become a coach, or turn solo mode on or off",
   security: [{ bearerAuth: [] }],
   request: {
     body: { required: true, content: { "application/json": { schema: MeUpdateSchema } } },

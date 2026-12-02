@@ -22,6 +22,18 @@
     "summary": "{roles} · {units}",
     "signOutFailed": "We couldn't sign you out. Try again."
   },
+  "DisplayName": {
+    "label": "Name",
+    "placeholder": "Your name",
+    "hint": "Your coach and clients see you by this name.",
+    "save": "Save name",
+    "saving": "Saving…",
+    "saved": "Name saved",
+    "saveFailed": "We couldn't save your name. Check your connection and try again.",
+    "promptTitle": "Add your name",
+    "offline": "You're offline. Connect to save your name.",
+    "promptSaved": "Thanks, {name}. Your coach and clients now see this name."
+  },
   "Auth": {
     "emailLabel": "Email",
     "emailPlaceholder": "you@example.com",
@@ -66,12 +78,14 @@
   },
   "SignUp": {
     "title": "Create your account",
-    "intro": "Sign up with your email and password. We'll email you a code to confirm.",
+    "intro": "Sign up with your name, email and password. We'll email you a code to confirm.",
+    "namePlaceholder": "Ana Reyes",
     "submit": "Create account",
     "creating": "Creating account…",
     "failed": "We couldn't create your account. Check your details and try again.",
     "hasAccount": "Already have an account?",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "noName": "Enter your name. Your coach and clients see you by it."
   },
   "ForgotPassword": {
     "title": "Reset your password",

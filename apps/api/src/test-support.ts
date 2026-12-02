@@ -662,7 +662,15 @@ export function memoryStore(
         .map((l) => users.get(l.clientId))
         .filter((u): u is UserRecord => u !== undefined)
         .toSorted((a, b) => a.displayName.localeCompare(b.displayName))
-        .map(({ id, displayName, unitPreference }) => ({ id, displayName, unitPreference }));
+        .map(({ id, displayName, unitPreference }) => ({
+          id,
+          displayName:
+            displayName ||
+            invites.findLast((i) => i.coachId === coachId && i.acceptedByUserId === id)
+              ?.clientName ||
+            "",
+          unitPreference,
+        }));
     },
     async getNutritionTargets(clientId, localDate) {
       const clientTargets = nutritionTargets.get(clientId) ?? [];

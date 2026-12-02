@@ -14,3 +14,4 @@ export * from "./records";
 export * from "./notes";
 export * from "./digest";
 export * from "./plan-insights";
+export * from "./profile";

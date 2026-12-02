@@ -5,7 +5,7 @@ import { ArrowLeft, Check, Heart, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, use, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -47,6 +47,33 @@ const noopSubscribe = () => () => {};
 const getClientWeek = () => weekOf(toLocalDateString()).start;
 const getServerWeek = () => null;
 
+/** Whose week this is, shown above every sub-page title. Null until known, or if it can't load. */
+const ClientNameContext = createContext<string | null>(null);
+
+/** The client's name as the coach sees it: their own name, or the coach's invite label. A solo
+ *  user looking at their own week uses their own name. */
+function useClientName(clientId: string, me: { id: string; displayName: string } | null) {
+  const own = me?.id === clientId ? me.displayName || null : undefined;
+  const [fetched, setFetched] = useState<{ clientId: string; name: string | null } | null>(null);
+  useEffect(() => {
+    if (own !== undefined) return;
+    let active = true;
+    void api.coach.clients
+      .$get()
+      .then(async (res) => (res.ok ? await res.json() : []))
+      .catch(() => [])
+      .then((clients) => {
+        const name = clients.find((client) => client.clientId === clientId)?.name ?? null;
+        if (active) setFetched({ clientId, name });
+      });
+    return () => {
+      active = false;
+    };
+  }, [clientId, own]);
+  if (own !== undefined) return own;
+  return fetched?.clientId === clientId ? fetched.name : null;
+}
+
 export function WeeklyDigestDetail({
   clientId,
   section,
@@ -58,6 +85,7 @@ export function WeeklyDigestDetail({
   const format = useFormatter();
   const searchParams = useSearchParams();
   const { state: meState } = useMe();
+  const clientName = useClientName(clientId, meState.kind === "ready" ? meState.me : null);
 
   const unit: LoadUnit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
   // Resolve the viewer's local week on the client only so UTC SSR and UTC+8 clients never mismatch.
@@ -119,32 +147,34 @@ export function WeeklyDigestDetail({
   }
 
   return (
-    <div className="digest-fade-in mx-auto flex w-full max-w-4xl flex-col gap-5">
-      {section === "workouts" && (
-        <WorkoutsDetail
-          clientId={clientId}
-          week={week}
-          range={range}
-          backHref={backHref}
-          digest={digest}
-        />
-      )}
-      {section === "prs" && (
-        <PrsDetail range={range} backHref={backHref} digest={digest} unit={unit} />
-      )}
-      {section === "care" && (
-        <CareDetail
-          key={`${clientId}:${week}`}
-          clientId={clientId}
-          range={range}
-          backHref={backHref}
-          digest={digest}
-        />
-      )}
-      {section === "readiness" && (
-        <ReadinessDetail range={range} backHref={backHref} digest={digest} />
-      )}
-    </div>
+    <ClientNameContext value={clientName}>
+      <div className="digest-fade-in mx-auto flex w-full max-w-4xl flex-col gap-5">
+        {section === "workouts" && (
+          <WorkoutsDetail
+            clientId={clientId}
+            week={week}
+            range={range}
+            backHref={backHref}
+            digest={digest}
+          />
+        )}
+        {section === "prs" && (
+          <PrsDetail range={range} backHref={backHref} digest={digest} unit={unit} />
+        )}
+        {section === "care" && (
+          <CareDetail
+            key={`${clientId}:${week}`}
+            clientId={clientId}
+            range={range}
+            backHref={backHref}
+            digest={digest}
+          />
+        )}
+        {section === "readiness" && (
+          <ReadinessDetail range={range} backHref={backHref} digest={digest} />
+        )}
+      </div>
+    </ClientNameContext>
   );
 }
 
@@ -160,6 +190,7 @@ function SubPageHeader({
   headingRef?: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const t = useTranslations("Digest");
+  const clientName = use(ClientNameContext);
   return (
     <header className="flex flex-col items-start gap-3 border-b pb-4 md:flex-row md:items-center md:justify-between">
       <div className="flex w-full min-w-0 flex-col items-start gap-3 md:flex-row md:items-center">
@@ -171,6 +202,9 @@ function SubPageHeader({
           {t("backToPulse")}
         </Link>
         <div className="min-w-0">
+          {clientName && (
+            <p className="text-muted-foreground truncate text-sm font-medium">{clientName}</p>
+          )}
           <h1
             ref={headingRef}
             tabIndex={headingRef ? -1 : undefined}
