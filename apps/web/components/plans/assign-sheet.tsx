@@ -3,6 +3,7 @@
 import { ArrowLeftRight } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { cn } from "cn";
 import { PlanAvatar } from "@/components/plans/plan-avatar";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,6 @@ export function AssignSheet({
     <Sheet open={plan !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         side="bottom"
-        scrollable
         className={cn(FOOD_SHEET_CLASS, "gap-0 rounded-t-3xl p-0 md:rounded-2xl md:pb-0")}
       >
         {plan && (
@@ -113,7 +113,8 @@ function AssignBody({
         <SheetDescription className="text-sm leading-relaxed">{t("assignBody")}</SheetDescription>
       </SheetHeader>
 
-      <div className="flex flex-col px-3 pb-2">
+      {/* Only the roster scrolls, so the Assign button stays pinned below it. */}
+      <ScrollShadow className="flex min-h-0 flex-col px-3 pb-2">
         {candidates.length === 0 ? (
           <p className="text-muted-foreground px-2 py-6 text-center text-base md:text-sm">
             {t("assignNoClients")}
@@ -175,7 +176,7 @@ function AssignBody({
             );
           })
         )}
-      </div>
+      </ScrollShadow>
 
       <SheetFooter className="gap-2.5 border-t px-5 pt-4">
         {switching.length > 0 && (

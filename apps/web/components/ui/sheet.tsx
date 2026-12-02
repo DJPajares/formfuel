@@ -94,7 +94,12 @@ function SheetContent({
             render={
               <Button
                 variant="ghost"
-                className={cn("absolute top-3 right-3 z-10 size-11 lg:size-9", closeClassName)}
+                className={cn(
+                  "absolute top-3 right-3 z-10 size-11 lg:size-9",
+                  // Content scrolls under the fixed button, so give it a surface.
+                  scrollable && "bg-popover/80 backdrop-blur-sm",
+                  closeClassName,
+                )}
                 size="icon"
               />
             }
@@ -104,7 +109,10 @@ function SheetContent({
           </SheetPrimitive.Close>
         )}
         {scrollable ? (
-          <ScrollShadow className="flex min-h-0 flex-col gap-[inherit]">{children}</ScrollShadow>
+          // pb-2 / -mb-2 keep the last control's focus ring inside the scroller instead of clipped.
+          <ScrollShadow className="-mb-2 flex min-h-0 flex-col gap-[inherit] pb-2">
+            {children}
+          </ScrollShadow>
         ) : (
           children
         )}

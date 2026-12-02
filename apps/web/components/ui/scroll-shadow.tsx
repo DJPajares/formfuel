@@ -28,16 +28,10 @@ function ScrollShadow({
 }: ScrollShadowProps) {
   const localRef = React.useRef<HTMLDivElement | null>(null);
 
-  const setRef = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      localRef.current = node;
-      if (typeof ref === "function") return ref(node);
-      if (ref) ref.current = node;
-    },
-    [ref],
-  );
+  React.useImperativeHandle(ref, () => localRef.current as HTMLDivElement, []);
 
-  React.useEffect(() => {
+  // Layout effect, so the first painted frame already shows the right fades.
+  React.useLayoutEffect(() => {
     const el = localRef.current;
     if (!el) return;
     const horizontal = orientation === "horizontal";
@@ -64,11 +58,26 @@ function ScrollShadow({
 
     observeChildren();
     mutations.observe(el, { childList: true });
+    // Hidden horizontal scrollbars leave a plain mouse wheel no way across, so map vertical wheel
+    // movement onto the row while it can still scroll that way; otherwise the page scrolls as usual.
+    const onWheel = (event: WheelEvent) => {
+      if (!horizontal || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const max = el.scrollWidth - el.clientWidth;
+      const position = Math.abs(el.scrollLeft);
+      const forward = event.deltaY > 0;
+      if (max <= 1 || (forward ? max - position <= 1 : position <= 1)) return;
+      event.preventDefault();
+      const rtl = getComputedStyle(el).direction === "rtl";
+      el.scrollLeft += rtl ? -event.deltaY : event.deltaY;
+    };
+
     el.addEventListener("scroll", update, { passive: true });
+    el.addEventListener("wheel", onWheel, { passive: false });
     update();
 
     return () => {
       el.removeEventListener("scroll", update);
+      el.removeEventListener("wheel", onWheel);
       mutations.disconnect();
       resize.disconnect();
     };
@@ -76,7 +85,7 @@ function ScrollShadow({
 
   return (
     <div
-      ref={setRef}
+      ref={localRef}
       data-slot="scroll-shadow"
       data-orientation={orientation}
       className={cn(

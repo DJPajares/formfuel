@@ -966,11 +966,11 @@ export function PlanBuilder({ planId }: { planId: string }) {
             </h2>
             <p className="text-muted-foreground hidden text-sm sm:block">{t("rotationHint")}</p>
           </div>
-          <div className="bg-card flex max-w-full overflow-hidden rounded-full border p-1">
+          <div className="bg-card flex max-w-full overflow-hidden rounded-full border">
             <ScrollShadow
               orientation="horizontal"
               size={24}
-              className="flex min-w-0 items-center gap-1"
+              className="flex min-w-0 items-center gap-1 p-1"
             >
               <span
                 id="weekly-target-label"
