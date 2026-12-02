@@ -26,7 +26,9 @@ import {
   type ExerciseRecord,
   type NutritionTargetRecord,
   type PlanDetailRecord,
+  sortAssignees,
   type Store,
+  summarizePlanDays,
   type SyncStatus,
   type UserRecord,
 } from "./store";
@@ -335,7 +337,30 @@ export function memoryStore(
           description: detail.description,
           weeklyTarget: detail.weeklyTarget,
           isTemplate: isTemplate ?? false,
-          dayCount: detail.days.length,
+          ...summarizePlanDays(detail.days),
+          assignees: sortAssignees(
+            assignments
+              .filter(
+                (a) =>
+                  a.planId === detail.id &&
+                  a.endedAt === null &&
+                  (a.clientId === coachId ||
+                    links.some(
+                      (l) =>
+                        l.coachId === coachId && l.clientId === a.clientId && l.status === "active",
+                    )),
+              )
+              .map((a) => ({
+                id: a.clientId,
+                displayName:
+                  users.get(a.clientId)?.displayName ||
+                  invites.findLast(
+                    (i) => i.coachId === coachId && i.acceptedByUserId === a.clientId,
+                  )?.clientName ||
+                  "",
+                isSelf: a.clientId === coachId,
+              })),
+          ),
           updatedAt: detail.updatedAt,
         }));
     },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  countSupersets,
   isLinkedToNext,
   moveExerciseTo,
   normalizeSupersetGroups,
@@ -102,5 +103,18 @@ describe("moveExerciseTo", () => {
   it("leaves its superset when dropped elsewhere", () => {
     expect(spec(moveExerciseTo(items("a1 b1 c1 d- e-"), 0, 4))).toBe("b1 c1 d- e- a-");
     expect(spec(moveExerciseTo(items("a1 b1 c-"), 0, 2))).toBe("b- c- a-");
+  });
+});
+
+describe("countSupersets", () => {
+  it("counts runs of two or more adjacent exercises in a group", () => {
+    expect(countSupersets(items("a1 b1 c- d2 e2 f2"))).toBe(2);
+  });
+  it("ignores a group of one and splits non-adjacent members", () => {
+    expect(countSupersets(items("a1 b- c1"))).toBe(0);
+    expect(countSupersets(items("a1 b1 c- d1 e1"))).toBe(2);
+  });
+  it("is zero for a day without supersets", () => {
+    expect(countSupersets([])).toBe(0);
   });
 });
