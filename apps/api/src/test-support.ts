@@ -656,6 +656,15 @@ export function memoryStore(
         )
         .map((s) => ({ localDate: s.localDate, completed: Boolean(s.completedAt) }));
     },
+    async countFinishedSessions(clientId, from) {
+      return sessions.filter(
+        (s) =>
+          s.clientId === clientId &&
+          !s.deletedAt &&
+          s.completedAt &&
+          (from === undefined || s.localDate >= from),
+      ).length;
+    },
     async listActiveClients(coachId) {
       return links
         .filter((l) => l.coachId === coachId && l.status === "active")

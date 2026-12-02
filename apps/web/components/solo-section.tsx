@@ -1,12 +1,15 @@
 "use client";
 
+import { Dumbbell } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { soloSetupHref, useMe } from "@/components/me-provider";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 /** On coach Settings: solo mode on or off (PRD §19). On, the user plans and logs their own
  * training; it pauses while they have an active coach. */
@@ -30,42 +33,62 @@ export function SoloSection() {
     }
   }
 
-  const saving = step === "saving";
   const status = !me.selfCoached ? "off" : me.hasActiveCoach ? "paused" : "on";
 
   return (
     <section
       aria-labelledby="solo-heading"
-      className="bg-surface flex flex-col gap-4 rounded-lg border p-4"
+      className={cn(
+        "bg-card flex flex-col gap-4 rounded-2xl border p-4 transition-colors md:p-5",
+        status === "on" && "border-primary/45",
+      )}
     >
-      <div className="flex flex-col gap-1">
-        <h2 id="solo-heading" className="font-medium">
-          {t("title")}
-        </h2>
-        <p className="text-muted-foreground text-base md:text-sm" aria-live="polite">
-          {t(`status_${status}`)}
-        </p>
+      <div className="flex items-start gap-4">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-12 shrink-0 items-center justify-center rounded-xl",
+            status === "on" && "bg-primary/15 text-primary",
+            status === "off" && "bg-surface-raised text-muted-foreground",
+            status === "paused" && "bg-warning/15 text-warning",
+          )}
+        >
+          <Dumbbell className="size-6" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="solo-heading" className="text-lg font-bold">
+              {t("title")}
+            </h2>
+            {status === "paused" && (
+              <span className="bg-warning/15 text-warning rounded-full px-2.5 py-0.5 text-sm font-medium">
+                {t("paused")}
+              </span>
+            )}
+          </div>
+          <p className="text-muted-foreground mt-1 text-base md:text-sm" aria-live="polite">
+            {t(`status_${status}`)}
+          </p>
+        </div>
+        {/* The switch is 32 px tall; its hit area reaches 48 px (ui/switch). */}
+        <Switch
+          size="lg"
+          className="mt-2"
+          aria-labelledby="solo-heading"
+          checked={me.selfCoached}
+          disabled={step === "saving"}
+          onCheckedChange={(checked) => void set(checked)}
+        />
       </div>
       {step === "failed" && <ErrorNotice>{t("saveFailed")}</ErrorNotice>}
-      <div className="flex flex-col gap-3 md:flex-row">
-        {status === "on" && (
-          <Link
-            href={soloSetupHref(me)}
-            className={buttonVariants({ className: "h-11 w-full md:w-auto md:px-6" })}
-          >
-            {t("setUp")}
-          </Link>
-        )}
-        <Button
-          variant={me.selfCoached ? "outline" : "default"}
-          className="h-11 w-full md:w-auto"
-          focusableWhenDisabled
-          disabled={saving}
-          onClick={() => void set(!me.selfCoached)}
+      {status === "on" && (
+        <Link
+          href={soloSetupHref(me)}
+          className={buttonVariants({ className: "h-12 w-full md:w-auto md:self-start md:px-6" })}
         >
-          {saving ? t("saving") : me.selfCoached ? t("turnOff") : t("turnOn")}
-        </Button>
-      </div>
+          {t("setUp")}
+        </Link>
+      )}
     </section>
   );
 }

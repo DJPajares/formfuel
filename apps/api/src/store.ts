@@ -413,6 +413,9 @@ export interface Store {
     from: string,
     to: string,
   ): Promise<{ localDate: string; completed: boolean }[]>;
+  /** How many of the client's non-deleted sessions are finished, only those dated on or after
+   * `from` when it is given. */
+  countFinishedSessions(clientId: string, from?: string): Promise<number>;
   /** Lists active clients of `coachId`. */
   listActiveClients(coachId: string): Promise<ClientSummaryRecord[]>;
   /** Returns effective training/rest targets and workout-based day type for `localDate`. */
@@ -1290,6 +1293,7 @@ export function prismaAssignmentStore(
   | "findActiveAssignment"
   | "latestCompletionsByDay"
   | "listSessionsBetween"
+  | "countFinishedSessions"
   | "clientActivity"
   | "weeklyTargetFor"
   | "listDigestSessions"
@@ -1425,6 +1429,17 @@ export function prismaAssignmentStore(
         localDate: fromUtcDate(s.localDate),
         completed: s.completedAt !== null,
       }));
+    },
+
+    async countFinishedSessions(clientId, from) {
+      return getDb().workoutSession.count({
+        where: {
+          clientId,
+          deletedAt: null,
+          completedAt: { not: null },
+          ...(from !== undefined && { localDate: { gte: toUtcDate(from) } }),
+        },
+      });
     },
 
     async clientActivity(coachId, from, to) {
