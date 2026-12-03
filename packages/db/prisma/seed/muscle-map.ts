@@ -8,7 +8,7 @@ import { type Muscle, muscleMapFigures } from "@formfuel/shared";
 export const MUSCLE_MAP_COLORS = {
   // These match the --muscle-* tokens in apps/web/app/globals.css.
   dark: { body: "#1a2540", idle: "#27365c", primary: "#38b0f8", secondary: "#367db6" },
-  light: { body: "#e2e8f0", idle: "#c5d0de", primary: "#1d4ed8", secondary: "#5e87de" },
+  light: { body: "#e2e8f0", idle: "#c5d0de", primary: "#1d4ed8", secondary: "#5780d6" },
 } as const;
 
 export function renderMuscleMap(primary: readonly Muscle[], secondary: readonly Muscle[]): string {

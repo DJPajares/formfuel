@@ -61,7 +61,7 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 | `success`               | `#34D399` | `#047857` |
 | `danger`                | `#F87171` | `#B91C1C` |
 | `muscle-primary`        | `#38B0F8` | `#1D4ED8` |
-| `muscle-secondary`      | `#367DB6` | `#5E87DE` |
+| `muscle-secondary`      | `#367DB6` | `#5780D6` |
 | `muscle-body`           | `#1A2540` | `#E2E8F0` |
 | `muscle-idle`           | `#27365C` | `#C5D0DE` |
 | `input`                 | `#64748B` | `#7B8799` |

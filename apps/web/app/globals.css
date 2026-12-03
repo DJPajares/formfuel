@@ -96,7 +96,7 @@
     --success: oklch(0.508 0.105 165.6); /* #047857 */
     --warning: oklch(0.502 0.126 51.1); /* #9A4A0A */
     --muscle-primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
-    --muscle-secondary: oklch(0.634 0.139 263.8); /* #5E87DE */
+    --muscle-secondary: oklch(0.61 0.139 263.6); /* #5780D6 */
     --muscle-body: oklch(0.929 0.013 255.5); /* #E2E8F0 */
     --muscle-idle: oklch(0.853 0.023 254.4); /* #C5D0DE */
     --input: oklch(0.62 0.031 258.4); /* #7B8799 */

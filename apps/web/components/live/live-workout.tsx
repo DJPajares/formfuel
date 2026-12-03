@@ -1230,7 +1230,7 @@ function ExerciseThumb({
       <img
         src={imageUrl}
         alt={name}
-        className="bg-surface-raised aspect-[4/3] h-14 shrink-0 rounded-xl border object-contain"
+        className="bg-background aspect-[4/3] h-14 shrink-0 rounded-xl border object-contain"
         onError={() => setBroken(true)}
       />
     );

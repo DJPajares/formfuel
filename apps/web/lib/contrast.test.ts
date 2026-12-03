@@ -45,6 +45,11 @@ describe.each(Object.entries(themes))("%s theme", (_name, t) => {
     },
   );
 
+  /** On the body diagram the muscle fills sit on the figure, not the page. */
+  it.each(["muscle-primary", "muscle-secondary"])("%s on muscle-body is AA non-text", (fg) => {
+    expect(contrastRatio(t[fg]!, t["muscle-body"]!)).toBeGreaterThanOrEqual(3);
+  });
+
   it("primary-foreground on primary is AA text", () => {
     expect(contrastRatio(t["primary-foreground"]!, t.primary!)).toBeGreaterThanOrEqual(4.5);
   });
