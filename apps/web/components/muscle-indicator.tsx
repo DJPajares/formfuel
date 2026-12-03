@@ -44,11 +44,7 @@ export function MuscleDiagram({
       viewBox="0 0 400 300"
       aria-hidden="true"
       focusable="false"
-      className={cn(
-        "aspect-[4/3] shrink-0",
-        "[&_.b]:fill-surface-raised [&_.i]:fill-muted-foreground/25 [&_.p]:fill-muscle-primary",
-        className,
-      )}
+      className={cn("muscle-map aspect-[4/3] shrink-0", className)}
       // Static shapes from packages/shared, never user input.
       dangerouslySetInnerHTML={{ __html: front + back }}
     />

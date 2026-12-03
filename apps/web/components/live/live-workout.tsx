@@ -1230,13 +1230,13 @@ function ExerciseThumb({
       <img
         src={imageUrl}
         alt={name}
-        className="bg-surface-raised aspect-[4/3] h-14 shrink-0 rounded-xl border object-contain"
+        className="bg-background aspect-[4/3] h-14 shrink-0 rounded-xl border object-contain"
         onError={() => setBroken(true)}
       />
     );
   }
   return (
-    <div className="bg-surface-raised flex aspect-[4/3] h-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-1">
+    <div className="bg-background flex aspect-[4/3] h-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-1">
       <MuscleDiagram tags={muscles} className="h-12 w-auto" />
     </div>
   );
