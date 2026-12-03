@@ -1,0 +1,387 @@
+"use client";
+
+import {
+  EQUIPMENT,
+  type Equipment,
+  formatRepRange,
+  isEquipment,
+  isMuscle,
+  type LoadUnit,
+  MUSCLE_GROUPS,
+  type MuscleGroup,
+  parseQuickAdd,
+  type QuickAddInput,
+} from "@formfuel/shared";
+import { Plus, Search } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
+import { type RefObject, useId, useMemo, useRef, useState } from "react";
+import { ExerciseDemo } from "@/components/exercise-demo";
+import { LastTimeNote } from "@/components/plan-builder/last-time";
+import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
+import { useWide } from "@/components/plan-builder/session-editor";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { nameFromQuery, searchExercises } from "@/lib/exercise-search";
+import type { ExerciseOption } from "@/lib/plan-types";
+import { cn } from "@/lib/utils";
+
+const FILTER_CHIP =
+  "h-11 shrink-0 rounded-full border border-border px-3.5 text-sm font-semibold text-foreground hover:bg-surface-raised aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-primary lg:h-9";
+
+interface PickerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  options: readonly ExerciseOption[];
+  recentIds: readonly string[];
+  /** How many more exercises the session can hold. */
+  room: number;
+  unit: LoadUnit;
+  clientId: string | null;
+  sessionTitle: string;
+  onAdd: (chosen: ExerciseOption[], scheme: QuickAddInput) => void;
+  onCreate: (name: string, scheme: QuickAddInput) => void;
+}
+
+/**
+ * Find and add exercises: search (sets typed with it, "row 3x10", apply to each), filter by muscle
+ * group and equipment, start from Recent, and pick several at once. Desktop previews the
+ * exercise beside the list, with what the client did last time. The last row always creates a
+ * custom exercise. A bottom sheet on phone, a dialog from tablet up.
+ */
+export function ExercisePicker({ open, onOpenChange, sessionTitle, ...props }: PickerProps) {
+  const t = useTranslations("PlanBuilder");
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
+        // Straight to the search field; on touch, wait for a tap so the keyboard doesn't cover the list.
+        initialFocus={() =>
+          window.matchMedia("(pointer: coarse)").matches ? true : searchRef.current
+        }
+        closeLabel={t("pickerClose")}
+        className="bg-surface h-[94dvh] gap-0 rounded-t-3xl p-0 md:h-[min(46rem,90dvh)] md:max-w-5xl"
+      >
+        <SheetTitle className="px-4 pt-4 pr-16 pb-3 text-lg font-bold md:px-5">
+          {t("pickerTitle", { title: sessionTitle })}
+        </SheetTitle>
+        <PickerBody {...props} searchRef={searchRef} />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function PickerBody({
+  options,
+  recentIds,
+  room,
+  unit,
+  clientId,
+  onAdd,
+  onCreate,
+  searchRef,
+}: Omit<PickerProps, "open" | "onOpenChange" | "sessionTitle"> & {
+  searchRef: RefObject<HTMLInputElement | null>;
+}) {
+  const t = useTranslations("PlanBuilder");
+  const tMuscle = useTranslations("Muscles");
+  const tGroup = useTranslations("MuscleGroups");
+  const tEquipment = useTranslations("Equipment");
+  const format = useFormatter();
+  const [text, setText] = useState("");
+  const [group, setGroup] = useState<MuscleGroup | null>(null);
+  const [equipment, setEquipment] = useState<Equipment | null>(null);
+  /** Picked exercises, in the order picked: they're added in that order. */
+  const [picked, setPicked] = useState<string[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const wide = useWide();
+
+  const parsed = useMemo(() => parseQuickAdd(text), [text]);
+  const query = parsed.query.trim();
+  const browsing = !query && group === null && equipment === null;
+  const recent = useMemo(
+    () =>
+      recentIds
+        .map((id) => options.find((o) => o.id === id))
+        .filter((o): o is ExerciseOption => o !== undefined),
+    [options, recentIds],
+  );
+  const results = useMemo(
+    () =>
+      searchExercises(
+        options,
+        query,
+        {
+          muscle: (m) => (isMuscle(m) ? tMuscle(m) : m),
+          equipment: (e) => (isEquipment(e) ? tEquipment(e) : e),
+        },
+        { group, equipment },
+      ),
+    [options, query, group, equipment, tMuscle, tEquipment],
+  );
+  // Browsing: Recent first, then the whole library. Searching or filtering: the matches.
+  const sections = browsing
+    ? [
+        ...(recent.length > 0 ? [{ heading: t("pickerRecent"), items: recent }] : []),
+        { heading: t("pickerAll"), items: results },
+      ]
+    : [{ heading: t("pickerMatches", { count: results.length }), items: results }];
+  const listId = useId();
+  const active = options.find((o) => o.id === activeId) ?? sections[0]?.items[0] ?? null;
+  const pickedOptions = picked
+    .map((id) => options.find((o) => o.id === id))
+    .filter((o): o is ExerciseOption => o !== undefined);
+  const full = picked.length >= room;
+  const createName = nameFromQuery(parsed.query);
+
+  const schemeLabel = [
+    parsed.sets !== null && parsed.repMin !== null && parsed.repMax !== null
+      ? t("cardScheme", { count: parsed.sets, reps: formatRepRange(parsed.repMin, parsed.repMax) })
+      : null,
+    parsed.rir !== null ? t("cardRir", { rir: parsed.rir }) : null,
+  ].filter((p) => p !== null);
+  const scheme = schemeLabel.length > 0 ? format.list(schemeLabel, { type: "unit" }) : null;
+
+  function toggle(id: string, on: boolean) {
+    setPicked((current) =>
+      on
+        ? current.includes(id) || current.length >= room
+          ? current
+          : [...current, id]
+        : current.filter((p) => p !== id),
+    );
+    setActiveId(id);
+  }
+
+  /** Enter adds what's ticked; with nothing ticked it does nothing. */
+  function submit() {
+    if (pickedOptions.length > 0) onAdd(pickedOptions, parsed);
+  }
+
+  const meta = (option: ExerciseOption) =>
+    t("exerciseMeta", {
+      muscles: format.list(option.primaryMuscles.map((m) => (isMuscle(m) ? tMuscle(m) : m))),
+      equipment: isEquipment(option.equipment) ? tEquipment(option.equipment) : option.equipment,
+    });
+
+  const createButton = (
+    <Button
+      type="button"
+      variant="outline"
+      className="text-primary hover:text-primary h-auto min-h-12 w-full justify-start gap-3 rounded-xl border-dashed px-2.5 py-2 text-left whitespace-normal"
+      disabled={room <= 0}
+      onClick={() => onCreate(createName, parsed)}
+    >
+      <span
+        aria-hidden="true"
+        className="bg-primary/12 flex h-9 w-12 shrink-0 items-center justify-center rounded-lg"
+      >
+        <Plus className="size-4" />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate text-sm font-semibold">
+          {createName ? t("quickAddCreate", { name: createName }) : t("pickerCreate")}
+        </span>
+        <span className="text-muted-foreground text-xs font-normal">{t("quickAddCreateHint")}</span>
+      </span>
+    </Button>
+  );
+
+  return (
+    <>
+      <div className="flex flex-col gap-2.5 border-b px-4 pb-3 md:px-5">
+        <div className="bg-background focus-within:border-primary focus-within:ring-primary/30 flex h-12 items-center gap-2.5 rounded-xl border px-3 focus-within:ring-3">
+          <Search className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+          <Input
+            ref={searchRef}
+            type="search"
+            enterKeyHint="search"
+            aria-label={t("pickerSearchLabel")}
+            placeholder={t("pickerSearchPlaceholder")}
+            className="h-full min-w-0 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                submit();
+              }
+            }}
+          />
+          {scheme && (
+            <span className="bg-primary/12 text-primary shrink-0 rounded-lg px-2.5 py-1 text-sm font-medium tabular-nums">
+              {scheme}
+            </span>
+          )}
+        </div>
+        <ScrollShadow orientation="horizontal" className="-mx-4 px-4 md:mx-0 md:px-0">
+          <ToggleGroup
+            aria-label={t("pickerGroupsLabel")}
+            value={group ? [group] : []}
+            onValueChange={(value: string[]) =>
+              setGroup(
+                (MUSCLE_GROUPS as readonly string[]).includes(value[0] ?? "")
+                  ? (value[0] as MuscleGroup)
+                  : null,
+              )
+            }
+            className="flex w-max gap-1.5 md:w-auto md:flex-wrap"
+          >
+            {MUSCLE_GROUPS.map((g) => (
+              <ToggleGroupItem key={g} value={g} className={FILTER_CHIP}>
+                {tGroup(g)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </ScrollShadow>
+        <ScrollShadow orientation="horizontal" className="-mx-4 px-4 md:mx-0 md:px-0">
+          <ToggleGroup
+            aria-label={t("pickerEquipmentLabel")}
+            value={equipment ? [equipment] : []}
+            onValueChange={(value: string[]) =>
+              setEquipment(isEquipment(value[0] ?? "") ? (value[0] as Equipment) : null)
+            }
+            className="flex w-max gap-1.5 md:w-auto md:flex-wrap"
+          >
+            {EQUIPMENT.map((e) => (
+              <ToggleGroupItem
+                key={e}
+                value={e}
+                className={cn(FILTER_CHIP, "rounded-lg font-medium")}
+              >
+                {tEquipment(e)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </ScrollShadow>
+      </div>
+
+      <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(0,1fr)_19rem]">
+        <ScrollShadow className="min-h-0 px-2 py-2 md:px-3">
+          {browsing && createButton}
+          {sections.map((section, index) => (
+            <div key={section.heading} className="flex flex-col">
+              <p
+                id={`${listId}-${index}`}
+                className="text-muted-foreground px-2 pt-2 pb-1.5 text-xs font-bold tracking-wider uppercase"
+              >
+                {section.heading}
+              </p>
+              <ul aria-labelledby={`${listId}-${index}`} className="flex flex-col gap-0.5">
+                {section.items.map((option) => {
+                  const on = picked.includes(option.id);
+                  const checkboxId = `${listId}-${index}-${option.id}`;
+                  return (
+                    <li key={option.id}>
+                      <label
+                        htmlFor={checkboxId}
+                        className={cn(
+                          "hover:bg-surface-raised flex min-h-14 cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5",
+                          on && "bg-primary/10 hover:bg-primary/15",
+                          active?.id === option.id && "md:ring-border md:ring-1",
+                        )}
+                      >
+                        <Checkbox
+                          id={checkboxId}
+                          checked={on}
+                          disabled={!on && full}
+                          onCheckedChange={(checked) => toggle(option.id, checked)}
+                          onFocus={() => setActiveId(option.id)}
+                          className="size-5"
+                        />
+                        <ExerciseThumb
+                          primary={option.primaryMuscles}
+                          secondary={option.secondaryMuscles}
+                          className="h-9 w-12 shrink-0 rounded-lg"
+                        />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate text-[0.9375rem] font-semibold">
+                            {option.name}
+                          </span>
+                          <span className="text-muted-foreground truncate text-xs">
+                            {meta(option)}
+                          </span>
+                        </span>
+                        {option.isCustom && (
+                          <span className="text-muted-foreground shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold">
+                            {t("pickerYours")}
+                          </span>
+                        )}
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+          {results.length === 0 && (
+            <p className="text-muted-foreground px-2 py-3 text-sm">{t("pickerNoMatches")}</p>
+          )}
+          {!browsing && createButton}
+        </ScrollShadow>
+
+        {/* Desktop preview of the exercise last focused or picked */}
+        <aside
+          aria-label={t("pickerPreview")}
+          className="bg-card/60 hidden min-h-0 flex-col border-l md:flex"
+        >
+          <ScrollShadow className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+            {active && (
+              <>
+                <ExerciseThumb
+                  primary={active.primaryMuscles}
+                  secondary={active.secondaryMuscles}
+                  className="h-32 w-full rounded-2xl"
+                />
+                <div className="flex flex-col gap-0.5">
+                  <p className="text-base font-bold">{active.name}</p>
+                  <p className="text-muted-foreground text-sm">{meta(active)}</p>
+                  {active.secondaryMuscles.length > 0 && (
+                    <p className="text-muted-foreground text-xs">
+                      {t("pickerAlsoWorks", {
+                        muscles: format.list(
+                          active.secondaryMuscles.map((m) => (isMuscle(m) ? tMuscle(m) : m)),
+                        ),
+                      })}
+                    </p>
+                  )}
+                </div>
+                {/* Keyed, so a player opened for one exercise never loads another's video untapped. */}
+                <ExerciseDemo key={active.id} name={active.name} videoUrl={active.videoUrl} />
+                {/* Only where the preview shows, so phone taps don't ask for history nobody sees. */}
+                {wide && <LastTimeNote clientId={clientId} exerciseId={active.id} unit={unit} />}
+                {scheme && (
+                  <p className="bg-primary/10 text-primary rounded-xl px-3 py-2 text-sm font-semibold tabular-nums">
+                    {t("pickerWillAdd", { scheme })}
+                  </p>
+                )}
+              </>
+            )}
+          </ScrollShadow>
+        </aside>
+      </div>
+
+      <div className="flex items-center gap-3 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-5 md:pb-3">
+        <p className="text-muted-foreground min-w-0 flex-1 text-sm" aria-live="polite">
+          {full && room > 0
+            ? t("pickerFull", { count: room })
+            : scheme
+              ? t("pickerSchemeEach", { scheme })
+              : t("pickerHint")}
+        </p>
+        <Button
+          type="button"
+          className="h-12 shrink-0 px-5 text-base lg:h-10 lg:text-sm"
+          disabled={pickedOptions.length === 0}
+          onClick={() => onAdd(pickedOptions, parsed)}
+        >
+          {t("pickerAdd", { count: pickedOptions.length })}
+        </Button>
+      </div>
+    </>
+  );
+}

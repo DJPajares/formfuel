@@ -1,23 +1,16 @@
 "use client";
 
-import { formatRepRange, type LoadUnit, type SetType, uuidv7 } from "@formfuel/shared";
+import { formatRepRange, type LoadUnit, uuidv7 } from "@formfuel/shared";
 import { Plus, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ExerciseDemo } from "@/components/exercise-demo";
-import { SetRow } from "@/components/plan-builder/set-row";
+import { LastTimeNote } from "@/components/plan-builder/last-time";
+import { SetRow, SetStepperCard, SetTableHeader } from "@/components/plan-builder/set-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { PlanExerciseDraft, PlanSetDraft } from "@/lib/plan-types";
-import { cn } from "@/lib/utils";
-
-/** Set pill colors: the set type is also written on every pill, so color is never the only cue. */
-export const SET_PILL_STYLES: Record<SetType, string> = {
-  warmup: "bg-set-warmup/12 text-set-warmup",
-  working: "bg-set-working/14 text-set-working",
-  drop: "bg-set-drop/12 text-set-drop",
-};
 
 const REP_PRESETS = [
   [3, 5],
@@ -49,16 +42,6 @@ export function useFormatRest() {
   };
 }
 
-/** The label on a set pill: "Warm", "Drop", or the working set's number ("Set 2"). */
-export function useSetLabels(sets: readonly PlanSetDraft[]): string[] {
-  const t = useTranslations("PlanBuilder");
-  return sets.map((set, index) => {
-    if (set.setType !== "working") return t(`setPillShort_${set.setType}`);
-    const number = sets.slice(0, index + 1).filter((s) => s.setType === "working").length;
-    return t("setPillWorking", { number });
-  });
-}
-
 function every<T>(items: readonly T[], test: (item: T) => boolean): boolean {
   return items.length > 0 && items.every(test);
 }
@@ -70,49 +53,69 @@ interface ExerciseDetailsProps {
   restMode: "set" | "round" | "none";
   /** The next exercise in the superset, when this one leads straight into it. */
   nextName: string | null;
+  /** Phone: each set as a card with steppers. Otherwise a set table. */
+  variant: "table" | "phone";
+  /** The client this session is for, to show what they did last time. */
+  clientId: string | null;
   onChange: (next: PlanExerciseDraft) => void;
 }
 
+/** Focuses the first match once React has rendered the change. */
+function focusSoon(selector: string) {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
+}
+
+const HEADING = "text-muted-foreground text-xs font-bold tracking-wider uppercase";
+
 /**
- * Everything about one exercise in a day: its sets as pills (pick one to edit its type, reps, load
- * and RIR), one-tap reps, RIR and rest for all working sets, form cues and the demo link. Inline
- * on tablet and desktop, in a bottom sheet on phone.
+ * Everything about one exercise in a session: every set in view (a table on tablet and desktop,
+ * stepper cards on phone), rest, one-tap reps and RIR for all working sets, form cues and the
+ * demo. In the desktop side panel, inline on tablet, and in a bottom sheet on phone.
  */
 export function ExerciseDetails({
   item,
   unit,
   restMode,
   nextName,
+  variant,
+  clientId,
   onChange,
 }: ExerciseDetailsProps) {
   const t = useTranslations("PlanBuilder");
   const formatRest = useFormatRest();
-  const labels = useSetLabels(item.sets);
-  const [selectedId, setSelectedId] = useState<string | null>(item.sets[0]?.id ?? null);
   const [newCue, setNewCue] = useState("");
   const [restText, setRestText] = useState<string | null>(null);
 
-  const selectedIndex = item.sets.findIndex((s) => s.id === selectedId);
-  const selected = selectedIndex >= 0 ? item.sets[selectedIndex] : undefined;
   const working = item.sets.filter((s) => s.setType === "working");
   const repValue = REP_PRESETS.find(([lo, hi]) =>
     every(working, (s) => s.repMin === lo && s.repMax === hi),
   );
   const rirValue = RIR_PRESETS.find((n) => every(working, (s) => s.targetRir === n));
   const restId = `rest-${item.id}`;
+  const full = item.sets.length >= MAX_SETS;
 
   function setSets(sets: PlanSetDraft[]) {
     onChange({ ...item, sets });
+  }
+
+  function updateSet(id: string, patch: Partial<PlanSetDraft>) {
+    setSets(item.sets.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   }
 
   function updateWorking(patch: Partial<PlanSetDraft>) {
     setSets(item.sets.map((s) => (s.setType === "working" ? { ...s, ...patch } : s)));
   }
 
-  /** Adds a copy of the picked set (or the last set) right after it: N taps, N sets of one shape. */
+  function added(set: PlanSetDraft, sets: PlanSetDraft[]) {
+    setSets(sets);
+    // On phone, focus stays on the button, so the keyboard doesn't cover the sheet.
+    if (variant !== "phone") focusSoon(`[data-set-row="${set.id}"] input`);
+  }
+
+  /** Adds a copy of the last set: N taps, N more sets of the same shape. */
   function addSameSet() {
-    if (item.sets.length >= MAX_SETS) return;
-    const base = selected ?? item.sets.at(-1);
+    if (full) return;
+    const base = item.sets.at(-1);
     const copy: PlanSetDraft = {
       id: uuidv7(),
       setType: base?.setType ?? "working",
@@ -121,13 +124,11 @@ export function ExerciseDetails({
       targetLoadKg: base?.targetLoadKg ?? null,
       targetRir: base?.targetRir ?? null,
     };
-    const at = selected ? selectedIndex + 1 : item.sets.length;
-    setSets([...item.sets.slice(0, at), copy, ...item.sets.slice(at)]);
-    setSelectedId(copy.id);
+    added(copy, [...item.sets, copy]);
   }
 
   function addWarmup() {
-    if (item.sets.length >= MAX_SETS) return;
+    if (full) return;
     const first = working[0];
     const warmup: PlanSetDraft = {
       id: uuidv7(),
@@ -137,12 +138,14 @@ export function ExerciseDetails({
       targetLoadKg: null,
       targetRir: null,
     };
-    setSets([warmup, ...item.sets]);
-    setSelectedId(warmup.id);
+    // After any warm-ups already there, before the working sets.
+    const at = item.sets.findIndex((s) => s.setType !== "warmup");
+    const index = at === -1 ? item.sets.length : at;
+    added(warmup, [...item.sets.slice(0, index), warmup, ...item.sets.slice(index)]);
   }
 
   function addDrop() {
-    if (item.sets.length >= MAX_SETS) return;
+    if (full) return;
     const last = working.at(-1);
     const reps = last?.repMax ?? 12;
     const drop: PlanSetDraft = {
@@ -153,15 +156,20 @@ export function ExerciseDetails({
       targetLoadKg: null,
       targetRir: last?.targetRir ?? null,
     };
-    setSets([...item.sets, drop]);
-    setSelectedId(drop.id);
+    added(drop, [...item.sets, drop]);
   }
 
   function removeSet(id: string) {
     const index = item.sets.findIndex((s) => s.id === id);
     const next = item.sets.filter((s) => s.id !== id);
     setSets(next);
-    setSelectedId(next[Math.min(index, next.length - 1)]?.id ?? null);
+    // The remove button is gone: focus the set that took its place, or the add button.
+    const neighbour = next[Math.min(index, next.length - 1)];
+    focusSoon(
+      neighbour && variant !== "phone"
+        ? `[data-set-row="${neighbour.id}"] input`
+        : `[data-add-set="${item.id}"]`,
+    );
   }
 
   function addCue() {
@@ -173,46 +181,56 @@ export function ExerciseDetails({
 
   return (
     <div className="@container flex min-w-0 flex-col gap-5">
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {item.sets.map((set, index) => {
-            const label = labels[index] ?? "";
-            const reps = formatRepRange(set.repMin, set.repMax);
-            return (
-              <Button
+      <LastTimeNote clientId={clientId} exerciseId={item.exerciseId} unit={unit} />
+
+      <section aria-label={t("setsHeading")} className="flex flex-col gap-2">
+        {item.sets.length === 0 ? (
+          <p className="text-muted-foreground text-sm">{t("noSets")}</p>
+        ) : variant === "phone" ? (
+          <div className="flex flex-col gap-2">
+            {item.sets.map((set, index) => (
+              <SetStepperCard
                 key={set.id}
-                type="button"
-                variant="ghost"
-                aria-pressed={set.id === selectedId}
-                aria-label={t("setPillLabel", { label, reps })}
-                onClick={() => setSelectedId(set.id)}
-                className={cn(
-                  "h-13 min-w-15 flex-col gap-0 rounded-2xl px-3 motion-safe:transition-transform motion-safe:hover:-translate-y-0.5",
-                  "aria-pressed:ring-foreground aria-pressed:ring-2",
-                  SET_PILL_STYLES[set.setType],
-                )}
-              >
-                <span className="text-[0.7rem] font-bold tracking-wider uppercase">{label}</span>
-                <span className="text-base font-semibold tabular-nums">{reps}</span>
-              </Button>
-            );
-          })}
+                set={set}
+                index={index}
+                unit={unit}
+                onUpdate={(patch) => updateSet(set.id, patch)}
+                onRemove={() => removeSet(set.id)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <SetTableHeader unit={unit} />
+            {item.sets.map((set, index) => (
+              <SetRow
+                key={set.id}
+                set={set}
+                index={index}
+                unit={unit}
+                onUpdate={(patch) => updateSet(set.id, patch)}
+                onRemove={() => removeSet(set.id)}
+              />
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="outline"
-            className="h-13 min-w-13 rounded-2xl border-dashed"
-            disabled={item.sets.length >= MAX_SETS}
-            aria-label={t("addSameSetLabel")}
+            data-add-set={item.id}
+            className="text-primary hover:text-primary h-11 flex-1 basis-48 gap-1.5 rounded-xl border-dashed lg:h-10"
+            disabled={full}
             onClick={addSameSet}
           >
-            <Plus className="size-5" aria-hidden="true" />
+            <Plus className="size-4" aria-hidden="true" />
+            {item.sets.length === 0 ? t("addFirstSet") : t("addSameSet")}
           </Button>
-          <span className="flex-1" />
           <Button
             type="button"
             variant="ghost"
             className="text-muted-foreground h-11 gap-2 lg:h-9"
-            disabled={item.sets.length >= MAX_SETS}
+            disabled={full}
             onClick={addWarmup}
           >
             <span className="bg-set-warmup size-2 rounded-full" aria-hidden="true" />
@@ -222,144 +240,118 @@ export function ExerciseDetails({
             type="button"
             variant="ghost"
             className="text-muted-foreground h-11 gap-2 lg:h-9"
-            disabled={item.sets.length >= MAX_SETS}
+            disabled={full}
             onClick={addDrop}
           >
             <span className="bg-set-drop size-2 rounded-full" aria-hidden="true" />
             {t("addDrop")}
           </Button>
         </div>
+      </section>
 
-        {item.sets.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("noSets")}</p>
+      <div className="flex flex-col gap-2">
+        <p id={`rest-head-${item.id}`} className={HEADING}>
+          {restMode === "round" ? t("restRoundHeading") : t("restHeading")}
+        </p>
+        {restMode === "none" ? (
+          <p className="text-muted-foreground text-sm">
+            {t("restSkippedInto", { name: nextName ?? "" })}
+          </p>
         ) : (
-          selected && (
-            <div className="bg-surface-raised/60 rounded-2xl p-3">
-              <SetRow
-                key={selected.id}
-                set={selected}
-                index={selectedIndex}
-                unit={unit}
-                onUpdate={(patch) =>
-                  setSets(item.sets.map((s) => (s.id === selected.id ? { ...s, ...patch } : s)))
+          <div className="flex flex-wrap items-center gap-1.5">
+            <ToggleGroup
+              aria-labelledby={`rest-head-${item.id}`}
+              value={
+                (REST_PRESETS as readonly number[]).includes(item.restSeconds)
+                  ? [String(item.restSeconds)]
+                  : []
+              }
+              onValueChange={(value: string[]) => {
+                if (value[0] === undefined) return;
+                setRestText(null);
+                onChange({ ...item, restSeconds: Number(value[0]) });
+              }}
+              className="flex flex-wrap gap-1.5"
+            >
+              {REST_PRESETS.map((n) => (
+                <ToggleGroupItem key={n} value={String(n)} className={CHIP_CLASS}>
+                  {formatRest(n)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <Input
+              id={restId}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={3600}
+              step={15}
+              aria-label={t("restOtherLabel")}
+              placeholder={t("restOtherPlaceholder")}
+              className="h-11 w-24 rounded-full text-center text-base tabular-nums lg:h-9 lg:text-sm"
+              value={restText ?? String(item.restSeconds)}
+              onChange={(event) => {
+                setRestText(event.target.value);
+                const val = Number.parseInt(event.target.value, 10);
+                if (!Number.isNaN(val)) {
+                  onChange({ ...item, restSeconds: Math.min(3600, Math.max(0, val)) });
                 }
-                onRemove={() => removeSet(selected.id)}
-              />
-            </div>
-          )
+              }}
+              onBlur={() => setRestText(null)}
+            />
+          </div>
         )}
       </div>
 
-      <div className="grid gap-5 @[40rem]:grid-cols-[auto_auto] @[40rem]:justify-start @[40rem]:gap-x-8">
-        <div className="flex flex-col gap-2">
-          <p
-            id={`reps-${item.id}`}
-            className="text-muted-foreground text-xs font-bold tracking-wider uppercase"
-          >
-            {t("repsHeading")}
-          </p>
-          <ToggleGroup
-            aria-labelledby={`reps-${item.id}`}
-            value={repValue ? [repValue.join("-")] : []}
-            onValueChange={(value: string[]) => {
-              const preset = REP_PRESETS.find((p) => p.join("-") === value[0]);
-              if (preset) updateWorking({ repMin: preset[0], repMax: preset[1] });
-            }}
-            className="flex w-full flex-wrap gap-1.5"
-          >
-            {REP_PRESETS.map(([lo, hi]) => (
-              <ToggleGroupItem key={lo} value={`${lo}-${hi}`} className={CHIP_CLASS}>
-                {formatRepRange(lo, hi)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <p
-            id={`rir-${item.id}`}
-            className="text-muted-foreground text-xs font-bold tracking-wider uppercase"
-          >
-            {t("rirHeading")}
-          </p>
-          <ToggleGroup
-            aria-labelledby={`rir-${item.id}`}
-            value={rirValue === undefined ? [] : [String(rirValue)]}
-            onValueChange={(value: string[]) =>
-              updateWorking({ targetRir: value[0] === undefined ? null : Number(value[0]) })
-            }
-            className="flex flex-wrap gap-1.5"
-          >
-            {RIR_PRESETS.map((n) => (
-              <ToggleGroupItem
-                key={n}
-                value={String(n)}
-                aria-label={t("rirOptionLabel", { rir: n })}
-                className={CHIP_CLASS}
-              >
-                {n}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-
-        <div className="flex flex-col gap-2 @[40rem]:col-span-2">
-          <p
-            id={`rest-head-${item.id}`}
-            className="text-muted-foreground text-xs font-bold tracking-wider uppercase"
-          >
-            {restMode === "round" ? t("restRoundHeading") : t("restHeading")}
-          </p>
-          {restMode === "none" ? (
-            <p className="text-muted-foreground text-sm">
-              {t("restSkippedInto", { name: nextName ?? "" })}
+      {working.length > 0 && (
+        <div className="grid gap-5 @[40rem]:grid-cols-[auto_auto] @[40rem]:justify-start @[40rem]:gap-x-8">
+          <div className="flex flex-col gap-2">
+            <p id={`reps-${item.id}`} className={HEADING}>
+              {t("repsHeading")}
             </p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <ToggleGroup
-                aria-labelledby={`rest-head-${item.id}`}
-                value={
-                  (REST_PRESETS as readonly number[]).includes(item.restSeconds)
-                    ? [String(item.restSeconds)]
-                    : []
-                }
-                onValueChange={(value: string[]) => {
-                  if (value[0] === undefined) return;
-                  setRestText(null);
-                  onChange({ ...item, restSeconds: Number(value[0]) });
-                }}
-                className="flex flex-wrap gap-1.5"
-              >
-                {REST_PRESETS.map((n) => (
-                  <ToggleGroupItem key={n} value={String(n)} className={CHIP_CLASS}>
-                    {formatRest(n)}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-              <Input
-                id={restId}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={3600}
-                step={15}
-                aria-label={t("restOtherLabel")}
-                placeholder={t("restOtherPlaceholder")}
-                className="h-11 w-24 rounded-full text-center text-base tabular-nums lg:h-9 lg:text-sm"
-                value={restText ?? String(item.restSeconds)}
-                onChange={(event) => {
-                  setRestText(event.target.value);
-                  const val = Number.parseInt(event.target.value, 10);
-                  if (!Number.isNaN(val)) {
-                    onChange({ ...item, restSeconds: Math.min(3600, Math.max(0, val)) });
-                  }
-                }}
-                onBlur={() => setRestText(null)}
-              />
-            </div>
-          )}
+            <ToggleGroup
+              aria-labelledby={`reps-${item.id}`}
+              value={repValue ? [repValue.join("-")] : []}
+              onValueChange={(value: string[]) => {
+                const preset = REP_PRESETS.find((p) => p.join("-") === value[0]);
+                if (preset) updateWorking({ repMin: preset[0], repMax: preset[1] });
+              }}
+              className="flex w-full flex-wrap gap-1.5"
+            >
+              {REP_PRESETS.map(([lo, hi]) => (
+                <ToggleGroupItem key={lo} value={`${lo}-${hi}`} className={CHIP_CLASS}>
+                  {formatRepRange(lo, hi)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <p id={`rir-${item.id}`} className={HEADING}>
+              {t("rirHeading")}
+            </p>
+            <ToggleGroup
+              aria-labelledby={`rir-${item.id}`}
+              value={rirValue === undefined ? [] : [String(rirValue)]}
+              onValueChange={(value: string[]) =>
+                updateWorking({ targetRir: value[0] === undefined ? null : Number(value[0]) })
+              }
+              className="flex flex-wrap gap-1.5"
+            >
+              {RIR_PRESETS.map((n) => (
+                <ToggleGroupItem
+                  key={n}
+                  value={String(n)}
+                  aria-label={t("rirOptionLabel", { rir: n })}
+                  className={CHIP_CLASS}
+                >
+                  {n}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="flex flex-col gap-2 border-t pt-4">
         <p className="text-muted-foreground text-xs font-bold tracking-wider uppercase">

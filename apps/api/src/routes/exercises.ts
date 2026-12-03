@@ -1,5 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { EQUIPMENT, EXERCISE_LIMITS, MUSCLES, parseExerciseVideo } from "@formfuel/shared";
+import {
+  EQUIPMENT,
+  EXERCISE_LIMITS,
+  MUSCLES,
+  parseExerciseVideo,
+  SET_TYPES,
+} from "@formfuel/shared";
 import type { ExerciseInput } from "../store";
 
 export const ExerciseSummarySchema = z
@@ -82,6 +88,8 @@ export const listExercisesRoute = createRoute({
   request: {
     query: z.object({
       q: z.string().trim().max(100).optional(),
+      /** "1" to also list the caller's recently used exercises (the picker's Recent). */
+      recent: z.enum(["1"]).optional(),
     }),
   },
   responses: {
@@ -89,7 +97,11 @@ export const listExercisesRoute = createRoute({
       description: "Available exercises",
       content: {
         "application/json": {
-          schema: z.object({ exercises: z.array(ExerciseListItemSchema) }),
+          schema: z.object({
+            exercises: z.array(ExerciseListItemSchema),
+            /** With `recent=1`: exercises in the caller's plans, most recent first. Else empty. */
+            recentIds: z.array(z.uuid()),
+          }),
         },
       },
     },
@@ -158,5 +170,48 @@ export const deleteExerciseRoute = createRoute({
     404: { ...errorResponse, description: "Not one of the coach's own exercises" },
     409: { ...errorResponse, description: "A plan or logged set uses the exercise" },
     422: { ...errorResponse, description: "Invalid exercise id" },
+  },
+});
+
+export const LastLoggedExerciseSchema = z
+  .object({
+    /** Null when the client has never logged this exercise. */
+    last: z
+      .object({
+        localDate: z.iso.date(),
+        sets: z.array(
+          z.object({
+            setType: z.enum(SET_TYPES),
+            reps: z.number().int(),
+            loadKg: z.number(),
+          }),
+        ),
+      })
+      .nullable(),
+  })
+  .openapi("LastLoggedExercise");
+
+export const lastLoggedExerciseRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/exercises/{exerciseId}/last",
+  tags: ["Exercises"],
+  summary: "What the client logged for an exercise last time",
+  description:
+    "The sets of the client's last finished session that logged this exercise, so a coach " +
+    "planning a session sees where the client is. The client's active coach, or the client in " +
+    "solo mode.",
+  security: [{ bearerAuth: [] }],
+  request: { params: z.object({ clientId: z.uuid(), exerciseId: z.uuid() }) },
+  responses: {
+    200: {
+      description: "The last time, or null",
+      content: { "application/json": { schema: LastLoggedExerciseSchema } },
+    },
+    401: errorResponse,
+    403: {
+      ...errorResponse,
+      description: "Not this coach's active client, and not yourself in solo mode",
+    },
+    422: { ...errorResponse, description: "The request is not valid" },
   },
 });

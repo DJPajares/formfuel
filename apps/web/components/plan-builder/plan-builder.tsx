@@ -118,6 +118,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const [isTemplate, setIsTemplate] = useState(false);
   const [copyState, setCopyState] = useState<CopyState>({ kind: "idle" });
   const [exercises, setExercises] = useState<ExerciseOption[]>([]);
+  const [recentIds, setRecentIds] = useState<string[]>([]);
   const [activeDayId, setActiveDayId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [weekSheetOpen, setWeekSheetOpen] = useState(false);
@@ -211,7 +212,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
     let active = true;
     void Promise.all([
       api.plans[":id"].$get({ param: { id: planId } }),
-      api.exercises.$get({ query: {} }),
+      api.exercises.$get({ query: { recent: "1" } }),
     ])
       .then(async ([planRes, exRes]) => {
         if (!active) return;
@@ -224,9 +225,10 @@ export function PlanBuilder({ planId }: { planId: string }) {
           return;
         }
         const serverPlan = (await planRes.json()) as ApiPlanDetail;
-        const exData = (await exRes.json()) as { exercises: ExerciseOption[] };
+        const exData = (await exRes.json()) as { exercises: ExerciseOption[]; recentIds: string[] };
         if (!active) return;
         setExercises(exData.exercises);
+        setRecentIds(exData.recentIds);
         setIsTemplate(serverPlan.isTemplate);
 
         const local = readLocalDraft(planId);
@@ -723,7 +725,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
           </div>
         </div>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_20rem]">
           <section
             aria-label={t("dayEditorSection")}
             className="flex min-w-0 flex-col gap-4 md:bg-card/50 md:rounded-3xl md:border md:p-5"
@@ -826,7 +828,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
               </div>
             </div>
 
-            <div className="lg:hidden">
+            <div className="2xl:hidden">
               <WeekStrip
                 sets={weekSets}
                 empty={!planHasExercises}
@@ -839,7 +841,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
               sessionKey={activeDay.clientId}
               exercises={activeDay.exercises}
               options={exercises}
+              recentIds={recentIds}
               unit={unit}
+              sessionTitle={activeDay.title.trim() || t("untitledDay")}
               update={updateDayExercises}
               onExerciseCreated={(option) => setExercises((prev) => [...prev, option])}
             />
@@ -851,7 +855,10 @@ export function PlanBuilder({ planId }: { planId: string }) {
             )}
           </section>
 
-          <aside aria-label={t("weekHeading")} className="sticky top-(--page-fade) hidden lg:block">
+          <aside
+            aria-label={t("weekHeading")}
+            className="sticky top-(--page-fade) hidden 2xl:block"
+          >
             {weekOverview}
           </aside>
         </div>
@@ -864,7 +871,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
           desktop="right"
           closeLabel={t("closeWeekSheet")}
           scrollable
-          className="bg-surface max-h-[88dvh] gap-4 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:rounded-none md:pb-6 lg:hidden"
+          className="bg-surface max-h-[88dvh] gap-4 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:rounded-none md:pb-6 2xl:hidden"
         >
           <SheetTitle className="sr-only">{t("weekHeading")}</SheetTitle>
           {weekOverview}
