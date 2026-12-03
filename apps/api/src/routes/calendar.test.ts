@@ -219,6 +219,50 @@ describe("POST /clients/{clientId}/calendar", () => {
     expect(after.plans[0]!.assignees.map((a) => a.id)).toEqual([CLIENT_1]);
   });
 
+  it("adds a template straight to the calendar, with no new plan and no change to the template", async () => {
+    const plan = await s.createPlan("Split");
+    const copied = await s.call("POST", `/plans/${plan.id}/copy`, COACH_A, { asTemplate: true });
+    expect(copied.status).toBe(201);
+    const template = (await copied.json()) as { id: string; days: { id: string }[] };
+    const res = await s.add(
+      [{ id: newId(), localDate: "2026-12-02", dayId: template.days[0]!.id }],
+      { planId: template.id },
+    );
+    expect(res.status).toBe(201);
+    const { planId } = (await res.json()) as { planId: string };
+
+    // Editing the client's session changes only their copy.
+    const calendar = (await (await s.call("GET", `/plans/${planId}`, COACH_A)).json()) as {
+      days: { id: string; title: string }[];
+    };
+    const edited = await s.call("PUT", `/plans/${planId}`, COACH_A, {
+      title: "Training",
+      description: null,
+      weeklyTarget: null,
+      days: calendar.days.map((day) => ({
+        id: day.id,
+        title: "Upper (client)",
+        description: null,
+        exercises: [],
+      })),
+    });
+    expect(edited.status).toBe(200);
+    const after = (await (await s.call("GET", `/plans/${template.id}`, COACH_A)).json()) as {
+      isTemplate: boolean;
+      days: { title: string; exercises: unknown[] }[];
+    };
+    expect(after.isTemplate).toBe(true);
+    expect(after.days.map((d) => [d.title, d.exercises.length])).toEqual([
+      ["Upper", 1],
+      ["Lower", 1],
+    ]);
+    // The coach's library holds the plan and the template only: no plan made for the client.
+    const list = (await (await s.call("GET", "/plans", COACH_A)).json()) as {
+      plans: { id: string }[];
+    };
+    expect(list.plans.map((p) => p.id).toSorted()).toEqual([plan.id, template.id].toSorted());
+  });
+
   it("adds a new empty session, or reuses a workout already on the calendar", async () => {
     const blank = await s.add([{ id: newId(), localDate: "2026-12-03", title: "Mobility" }]);
     expect(blank.status).toBe(201);

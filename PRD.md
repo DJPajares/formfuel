@@ -356,6 +356,8 @@ who were already on it, until their coach adds workouts to their calendar.
   A missed workout keeps its copy, so it can still be done late. Deleting a workout from the
   client's calendar in the builder removes its future dates; past ones stay as history.
 - From the Plans list, "Add to calendar" opens the chosen client's calendar with that plan picked.
+  Templates work the same way: adding one puts copies of its workouts on the calendar and never
+  creates a separate plan for the client.
 - Dates are the client's own calendar dates; no time zone is stored (§5).
 - **Client Today:** Next up is today's scheduled workout. With nothing scheduled today, Today shows
   a rest day and the next scheduled date. The client can still start any workout on their calendar.
