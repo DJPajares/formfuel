@@ -341,7 +341,7 @@ who were already on it, until their coach adds workouts to their calendar.
 - A **plan** (a block) is a reusable set of workouts the coach builds in the library (§6).
   **Adding a plan** to a client's calendar is a one-time spread: the coach picks the plan, a start
   date (today or later), training weekdays (pre-filled from the plan's suggested weekdays) and a
-  how many times the plan repeats (default 4, up to 100 workouts at once). The plan's workouts fill
+  how many times the plan repeats (default once, up to 100 workouts at once). The plan's workouts fill
   the training days in order, each repeat after the last, so a plan lasts as long as its sessions
   take: weeks or months. Workouts already on those dates that aren't done are replaced. The plan is
   not kept as part of the client's calendar afterwards.

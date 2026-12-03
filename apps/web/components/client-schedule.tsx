@@ -111,7 +111,7 @@ function PlanDayButton({ day, modifiers, className, ...props }: ComponentProps<t
       day={day}
       modifiers={modifiers}
       className={cn(
-        "aspect-auto h-12 min-w-0 gap-1 md:h-24 md:items-stretch md:justify-start md:p-1.5 lg:h-28",
+        "relative aspect-auto h-12 min-w-0 gap-1 md:h-24 md:items-stretch md:justify-start md:p-1.5 lg:h-28",
         "md:data-[selected-single=true]:bg-surface-raised md:data-[selected-single=true]:text-foreground md:data-[selected-single=true]:ring-primary md:data-[selected-single=true]:ring-2",
         modifiers.outside && "md:opacity-60",
         className,
@@ -129,7 +129,11 @@ function PlanDayButton({ day, modifiers, className, ...props }: ComponentProps<t
       >
         {day.date.getDate()}
       </span>
-      <span className="flex h-1.5 gap-0.5 md:hidden" aria-hidden="true">
+      {/* Below the number, out of the flow, so the number stays centered in its cell. */}
+      <span
+        className="absolute bottom-1 left-1/2 flex h-1.5 -translate-x-1/2 gap-0.5 md:hidden"
+        aria-hidden="true"
+      >
         {list.slice(0, 3).map((entry) => (
           <span
             key={entry.id}

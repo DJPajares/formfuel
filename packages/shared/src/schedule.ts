@@ -50,7 +50,7 @@ export function quickFill<T>(input: {
 }
 
 /** How many times adding a plan repeats it by default (PRD §8.3). */
-export const REPEAT_FILL_DEFAULT = 4;
+export const REPEAT_FILL_DEFAULT = 1;
 
 /** The most times one fill repeats a plan of `dayCount` workouts: one write's worth of sessions. */
 export function repeatFillMax(dayCount: number): number {
