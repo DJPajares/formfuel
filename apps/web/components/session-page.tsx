@@ -121,7 +121,7 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
       api.clients[":clientId"].schedule[":scheduledId"].session.$get({
         param: { clientId, scheduledId },
       }),
-      api.exercises.$get({ query: {} }),
+      api.exercises.$get({ query: { recent: "1" } }),
     ])
       .then(async ([sessionRes, exRes]) => {
         if (!active) return;

@@ -144,8 +144,9 @@ function ExercisePanel({
   const t = useTranslations("PlanBuilder");
   const muscles = useMuscleList(exercise.exercise.primaryMuscles);
   return (
-    <aside
-      aria-labelledby={`panel-${exercise.id}`}
+    <section
+      id={`panel-${exercise.id}`}
+      aria-labelledby={`panel-title-${exercise.id}`}
       className="bg-card sticky top-(--page-fade) flex max-h-[calc(100dvh-var(--page-fade)-1.5rem)] flex-col rounded-3xl border shadow-xl shadow-black/15"
     >
       <div className="flex items-center gap-3 border-b p-4">
@@ -155,7 +156,7 @@ function ExercisePanel({
           className="h-14 w-19"
         />
         <div className="flex min-w-0 flex-col">
-          <h3 id={`panel-${exercise.id}`} className="text-lg leading-tight font-bold">
+          <h3 id={`panel-title-${exercise.id}`} className="text-lg leading-tight font-bold">
             {exercise.exercise.name}
           </h3>
           <p className="text-muted-foreground truncate text-sm">{muscles}</p>
@@ -190,7 +191,7 @@ function ExercisePanel({
           onRemove={props.onRemove}
         />
       </div>
-    </aside>
+    </section>
   );
 }
 
@@ -199,10 +200,16 @@ function MobileSetsSheet({
   open,
   exercise,
   onClose,
+  position,
+  announcement,
   ...props
 }: ExerciseActionProps & {
   open: boolean;
   exercise: PlanExerciseDraft | null;
+  /** "A1" in a superset, else "2 of 6": shows a move or link took effect. */
+  position: string;
+  /** The editor's announcements, repeated inside the sheet, which hides the rest of the page. */
+  announcement: string;
   onClose: () => void;
 }) {
   const t = useTranslations("PlanBuilder");
@@ -241,7 +248,15 @@ function MobileSetsSheet({
                 <SheetTitle className="text-lg leading-tight font-bold">
                   {exercise.exercise.name}
                 </SheetTitle>
-                <p className="text-muted-foreground truncate text-sm">{muscles}</p>
+                <p className="text-muted-foreground flex min-w-0 gap-2 text-sm">
+                  <span className="text-primary shrink-0 font-semibold tabular-nums">
+                    {position}
+                  </span>
+                  <span className="truncate">{muscles}</span>
+                </p>
+                <p className="sr-only" aria-live="polite">
+                  {announcement}
+                </p>
               </div>
               <Button type="button" className="h-11 shrink-0 px-4 text-base" onClick={onClose}>
                 {t("doneButton")}
@@ -565,7 +580,7 @@ export function SessionEditor({
       ref={rootRef}
       className={cn(
         "min-w-0",
-        mode === "panel"
+        panelExercise
           ? "grid grid-cols-[minmax(0,1fr)_30rem] items-start gap-6"
           : "flex flex-col gap-4",
       )}
@@ -602,6 +617,11 @@ export function SessionEditor({
         <MobileSetsSheet
           open={mobileSetsOpen}
           exercise={exercises[mobileSetsIndex] ?? null}
+          position={
+            supersetSlots[mobileSetsIndex]?.tag ??
+            t("sheetPosition", { position: mobileSetsIndex + 1, total: exercises.length })
+          }
+          announcement={mobileSetsOpen ? announcement : ""}
           onClose={closeMobileSets}
           {...mobileActions}
         />

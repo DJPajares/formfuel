@@ -58,6 +58,15 @@ async function ownPlan() {
 }
 
 describe("solo mode", () => {
+  it("sees their own last time for an exercise only while solo", async () => {
+    const path = `/clients/${SOLO}/exercises/0193a8f0-0000-7000-8000-000000000999/last`;
+    expect((await s.call("GET", path, SOLO)).status).toBe(403);
+    await goSolo();
+    const res = await s.call("GET", path, SOLO);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ last: null });
+  });
+
   it("turning it on adds the coach capability, and it can be turned off", async () => {
     expect(await goSolo()).toMatchObject({
       isCoach: true,

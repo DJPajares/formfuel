@@ -311,8 +311,11 @@ describe("custom exercises API", () => {
   it("lists as recent only the exercises in the caller's own plans", async () => {
     const { app, a, b } = await setup();
     const recentOf = async (headers: Record<string, string>) =>
-      ((await (await app.request("/exercises", { headers })).json()) as { recentIds: string[] })
-        .recentIds;
+      (
+        (await (await app.request("/exercises?recent=1", { headers })).json()) as {
+          recentIds: string[];
+        }
+      ).recentIds;
     expect(await recentOf(a)).toEqual([]);
 
     const plan = (await (
@@ -329,6 +332,27 @@ describe("custom exercises API", () => {
     });
     expect(await recentOf(a)).toEqual([EX_SQUAT]);
     expect(await recentOf(b)).toEqual([]);
+
+    // Coach B's own exercise in B's plan never shows in A's recent list.
+    const planB = (await (
+      await app.request("/plans", {
+        method: "POST",
+        headers: b,
+        body: JSON.stringify({ title: "B" }),
+      })
+    ).json()) as { id: string };
+    await app.request(`/plans/${planB.id}`, {
+      method: "PUT",
+      headers: b,
+      body: withExercise([EX_B_CUSTOM]),
+    });
+    expect(await recentOf(b)).toEqual([EX_B_CUSTOM]);
+    expect(await recentOf(a)).toEqual([EX_SQUAT]);
+    // Only when asked: the library and plain searches don't pay for it.
+    const plain = (await (await app.request("/exercises", { headers: a })).json()) as {
+      recentIds: string[];
+    };
+    expect(plain.recentIds).toEqual([]);
   });
 
   it("refuses to delete an exercise in logged history, performed or swapped from", async () => {

@@ -91,7 +91,6 @@ export interface ExerciseRecord {
   defaultCues: string[];
 }
 
-/** An exercise in the Exercises list; `isCustom` when it is the caller's own (PRD §7.1). */
 /** One exercise in the client's last finished session that logged it. */
 export interface LastLoggedExerciseRecord {
   /** The client's calendar date of that session. */
@@ -99,6 +98,7 @@ export interface LastLoggedExerciseRecord {
   sets: { setType: SetType; reps: number; loadKg: number }[];
 }
 
+/** An exercise in the Exercises list; `isCustom` when it is the caller's own (PRD §7.1). */
 export interface ExerciseListRecord extends ExerciseRecord {
   isCustom: boolean;
 }
@@ -576,7 +576,7 @@ export interface Store {
   /** Lists global exercises and the caller's own custom exercises. */
   listExercises(userId: string, query?: string): Promise<ExerciseListRecord[]>;
   /**
-   * The exercises in the caller's plans and client sessions, most recently saved first, each
+   * The exercises in plans the caller owns (calendar copies included), most recently saved first, each
    * once: the exercise picker's "Recent in your plans". At most `limit`.
    */
   recentExerciseIds(ownerId: string, limit: number): Promise<string[]>;
@@ -1217,7 +1217,8 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     async recentExerciseIds(ownerId, limit) {
       const rows = await getDb().planExercise.findMany({
         where: { planDay: { plan: { ownerId } } },
-        orderBy: { updatedAt: "desc" },
+        // Plans are found by their indexed owner; the most recently saved plan comes first.
+        orderBy: [{ planDay: { plan: { updatedAt: "desc" } } }, { position: "asc" }],
         select: { exerciseId: true },
         // Enough rows to find `limit` distinct exercises in practice, without reading every plan.
         take: limit * 20,

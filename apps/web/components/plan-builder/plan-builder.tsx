@@ -212,7 +212,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
     let active = true;
     void Promise.all([
       api.plans[":id"].$get({ param: { id: planId } }),
-      api.exercises.$get({ query: {} }),
+      api.exercises.$get({ query: { recent: "1" } }),
     ])
       .then(async ([planRes, exRes]) => {
         if (!active) return;

@@ -417,11 +417,11 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       return c.body(null, 204);
     })
     .openapi(listExercisesRoute, async (c) => {
-      const { q } = c.req.valid("query");
+      const { q, recent } = c.req.valid("query");
       const userId = c.get("user").id;
       const [exercises, recentIds] = await Promise.all([
         auth.store.listExercises(userId, q),
-        auth.store.recentExerciseIds(userId, RECENT_EXERCISES_MAX),
+        recent ? auth.store.recentExerciseIds(userId, RECENT_EXERCISES_MAX) : [],
       ]);
       return c.json({ exercises, recentIds }, 200);
     })

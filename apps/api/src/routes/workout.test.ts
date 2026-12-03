@@ -314,6 +314,27 @@ describe("GET /clients/{clientId}/exercises/{exerciseId}/last", () => {
     });
   });
 
+  it("ignores deleted sessions and sets, and other clients' sessions", async () => {
+    const deletedSession = "0193a8f0-5000-7000-8000-000000000004";
+    const otherClient = "0193a8f0-5000-7000-8000-000000000005";
+    const done = "2026-11-30T01:40:00.000Z";
+    const later = "2026-11-30T03:00:00.000Z";
+    await sync(CLIENT_1, [
+      session({ completedAt: done, updatedAt: done }),
+      loggedSet(1, { reps: 6 }),
+      loggedSet(2, { reps: 9, deletedAt: done }),
+      session({ id: deletedSession, startedAt: later, completedAt: later, deletedAt: later }),
+      loggedSet(1, { id: uuidv7(), sessionId: deletedSession, reps: 1, completedAt: later }),
+    ]);
+    await sync(CLIENT_2, [
+      session({ id: otherClient, startedAt: later, completedAt: later, updatedAt: later }),
+      loggedSet(1, { id: uuidv7(), sessionId: otherClient, reps: 2, completedAt: later }),
+    ]);
+    const res = await s.call("GET", lastPath(CLIENT_1), COACH_A);
+    const { last } = (await res.json()) as { last: { sets: { reps: number }[] } };
+    expect(last.sets.map((set) => set.reps)).toEqual([6]);
+  });
+
   it("is null when the client has never logged it", async () => {
     const res = await s.call("GET", lastPath(CLIENT_1), COACH_A);
     expect(await res.json()).toEqual({ last: null });

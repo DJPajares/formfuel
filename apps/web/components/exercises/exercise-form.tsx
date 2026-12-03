@@ -289,19 +289,21 @@ export function ExerciseForm({
                     {t("nameRequired")}
                   </p>
                 )}
-                {!exercise && closeMatchFound && (
-                  <p className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-sm">
-                    {t("closeMatch")}
-                    <Button
-                      type="button"
-                      variant="link"
-                      className="h-auto p-0 text-sm font-semibold"
-                      onClick={closeMatchFound.onUse}
-                    >
-                      {t("closeMatchUse", { name: closeMatchFound.name })}
-                    </Button>
-                  </p>
-                )}
+                <div aria-live="polite">
+                  {!exercise && closeMatchFound && (
+                    <p className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-sm">
+                      {t("closeMatch")}
+                      <Button
+                        type="button"
+                        variant="link"
+                        className="h-auto min-h-11 p-0 text-sm font-semibold lg:min-h-0"
+                        onClick={closeMatchFound.onUse}
+                      >
+                        {t("closeMatchUse", { name: closeMatchFound.name })}
+                      </Button>
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Equipment pill chips */}

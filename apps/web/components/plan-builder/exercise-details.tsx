@@ -42,16 +42,6 @@ export function useFormatRest() {
   };
 }
 
-/** A set's short name: "Warm", "Drop", or the working set's number ("Set 2"). */
-export function useSetLabels(sets: readonly PlanSetDraft[]): string[] {
-  const t = useTranslations("PlanBuilder");
-  return sets.map((set, index) => {
-    if (set.setType !== "working") return t(`setPillShort_${set.setType}`);
-    const number = sets.slice(0, index + 1).filter((s) => s.setType === "working").length;
-    return t("setPillWorking", { number });
-  });
-}
-
 function every<T>(items: readonly T[], test: (item: T) => boolean): boolean {
   return items.length > 0 && items.every(test);
 }
@@ -93,7 +83,6 @@ export function ExerciseDetails({
 }: ExerciseDetailsProps) {
   const t = useTranslations("PlanBuilder");
   const formatRest = useFormatRest();
-  const labels = useSetLabels(item.sets);
   const [newCue, setNewCue] = useState("");
   const [restText, setRestText] = useState<string | null>(null);
 
@@ -119,7 +108,8 @@ export function ExerciseDetails({
 
   function added(set: PlanSetDraft, sets: PlanSetDraft[]) {
     setSets(sets);
-    focusSoon(`[data-set-row="${set.id}"] input`);
+    // On phone, focus stays on the button, so the keyboard doesn't cover the sheet.
+    if (variant !== "phone") focusSoon(`[data-set-row="${set.id}"] input`);
   }
 
   /** Adds a copy of the last set: N taps, N more sets of the same shape. */
@@ -175,7 +165,11 @@ export function ExerciseDetails({
     setSets(next);
     // The remove button is gone: focus the set that took its place, or the add button.
     const neighbour = next[Math.min(index, next.length - 1)];
-    focusSoon(neighbour ? `[data-set-row="${neighbour.id}"] input` : `[data-add-set="${item.id}"]`);
+    focusSoon(
+      neighbour && variant !== "phone"
+        ? `[data-set-row="${neighbour.id}"] input`
+        : `[data-add-set="${item.id}"]`,
+    );
   }
 
   function addCue() {
@@ -199,8 +193,7 @@ export function ExerciseDetails({
                 key={set.id}
                 set={set}
                 index={index}
-                // The type is on the card already: name only working sets ("Set 2").
-                label={set.setType === "working" ? (labels[index] ?? "") : ""}
+                label={t("setPillWorking", { number: index + 1 })}
                 unit={unit}
                 onUpdate={(patch) => updateSet(set.id, patch)}
                 onRemove={() => removeSet(set.id)}
@@ -232,7 +225,7 @@ export function ExerciseDetails({
             onClick={addSameSet}
           >
             <Plus className="size-4" aria-hidden="true" />
-            {t("addSameSet")}
+            {item.sets.length === 0 ? t("addFirstSet") : t("addSameSet")}
           </Button>
           <Button
             type="button"

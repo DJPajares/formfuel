@@ -59,27 +59,36 @@ export function nameFromQuery(query: string): string {
     .trim();
 }
 
+const wordsOf = (name: string) => name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Whether every word of `inner` (two or more) is in `outer`. */
+const contains = (outer: string[], inner: string[]) =>
+  inner.length >= 2 && inner.every((word) => outer.includes(word));
+
 /**
- * An existing exercise close to a name the coach is about to create: the same name, or one name
- * inside the other ("Landmine Press" for "Landmine Press (half-kneeling)"). Null when none is.
+ * An existing exercise close to a name the coach is about to create: the same name, or one whose
+ * words (two or more) all appear in the other ("Landmine Press" for "Landmine Press
+ * (half-kneeling)"). A single shared word ("Press") isn't close. Null when none is.
  */
 export function closeMatch<T extends { name: string }>(
   name: string,
   exercises: readonly T[],
 ): T | null {
-  const typed = name.trim().toLowerCase();
-  if (typed.length < 4) return null;
-  const same = exercises.find((ex) => ex.name.toLowerCase() === typed);
+  const typed = wordsOf(name);
+  if (typed.length === 0) return null;
+  const same = exercises.find((ex) => wordsOf(ex.name).join(" ") === typed.join(" "));
   if (same) return same;
   return (
     exercises
       .filter((ex) => {
-        const other = ex.name.toLowerCase();
-        return other.length >= 4 && (typed.includes(other) || other.includes(typed));
+        const other = wordsOf(ex.name);
+        return contains(typed, other) || contains(other, typed);
       })
       // The closest in length is the likeliest duplicate.
       .toSorted(
-        (a, b) => Math.abs(a.name.length - typed.length) - Math.abs(b.name.length - typed.length),
+        (a, b) =>
+          Math.abs(wordsOf(a.name).length - typed.length) -
+          Math.abs(wordsOf(b.name).length - typed.length),
       )[0] ?? null
   );
 }

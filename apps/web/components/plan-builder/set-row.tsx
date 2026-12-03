@@ -7,6 +7,7 @@ import {
   SET_LIMITS,
   SET_TYPES,
   type SetType,
+  stepLoadKg,
   toDisplayLoad,
   toStoredKg,
 } from "@formfuel/shared";
@@ -33,8 +34,6 @@ const SET_TYPE_STYLES: Record<SetType, string> = {
 
 const REPS_MAX = 500;
 const RIR_MAX = 10;
-/** One tap of a load stepper: the smallest common plate jump in each unit. */
-const LOAD_STEP: Record<LoadUnit, number> = { kg: 2.5, lb: 5 };
 
 /**
  * The set table's columns (set, type, reps, load, RIR, remove), once its container is wide
@@ -263,7 +262,7 @@ function Stepper({
         <Button
           type="button"
           variant="ghost"
-          className="text-muted-foreground h-full w-9 shrink-0 rounded-l-xl rounded-r-none px-0"
+          className="text-muted-foreground h-full w-11 shrink-0 rounded-l-xl rounded-r-none px-0"
           aria-label={t("stepDown", { label })}
           focusableWhenDisabled
           disabled={!canDecrease}
@@ -282,7 +281,7 @@ function Stepper({
         <Button
           type="button"
           variant="ghost"
-          className="text-muted-foreground h-full w-9 shrink-0 rounded-l-none rounded-r-xl px-0"
+          className="text-muted-foreground h-full w-11 shrink-0 rounded-l-none rounded-r-xl px-0"
           aria-label={t("stepUp", { label })}
           onClick={() => onStep(1)}
         >
@@ -308,15 +307,9 @@ export function SetStepperCard({
   const t = useTranslations("PlanBuilder");
   const fields = useSetFields(set, unit, onUpdate);
   const number = index + 1;
-  const step = LOAD_STEP[unit];
-
   function stepLoad(direction: -1 | 1) {
-    const current = set.targetLoadKg === null ? 0 : toDisplayLoad(set.targetLoadKg, unit);
-    // Snap to the step, so 41 goes to 42.5 or 40 rather than 43.5 or 38.5.
-    const next = Math.max(0, (direction > 0 ? Math.floor : Math.ceil)(current / step) * step);
-    const target = next === current ? current + direction * step : next;
-    const value = Math.max(0, target);
-    onUpdate({ targetLoadKg: Math.min(SET_LIMITS.loadKgMax, toStoredKg(value, unit)) });
+    const next = stepLoadKg(set.targetLoadKg ?? 0, unit, direction);
+    onUpdate({ targetLoadKg: Math.min(SET_LIMITS.loadKgMax, next) });
   }
 
   return (
@@ -329,7 +322,7 @@ export function SetStepperCard({
           set={set}
           number={number}
           onUpdate={onUpdate}
-          className="h-9 w-auto min-w-32 rounded-full px-3 text-xs font-bold"
+          className="h-11 w-auto min-w-32 rounded-full px-3 text-sm font-bold"
         />
         <span className="text-muted-foreground flex-1 text-sm font-medium">{label}</span>
         <Button
@@ -343,24 +336,26 @@ export function SetStepperCard({
           <Trash2 className="size-4" aria-hidden="true" />
         </Button>
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
+        <div className="col-span-2">
+          <Stepper
+            heading={t("setColReps")}
+            label={t("repsLabel", { number })}
+            inputMode="text"
+            field={fields.reps}
+            canDecrease={set.repMin > 0}
+            onStep={(direction) =>
+              onUpdate(
+                normalizeRepRange(
+                  Math.max(0, set.repMin + direction),
+                  Math.min(REPS_MAX, Math.max(0, set.repMax + direction)),
+                ),
+              )
+            }
+          />
+        </div>
         <Stepper
-          heading={t("setColReps")}
-          label={t("repsLabel", { number })}
-          inputMode="text"
-          field={fields.reps}
-          canDecrease={set.repMin > 0}
-          onStep={(direction) =>
-            onUpdate(
-              normalizeRepRange(
-                Math.max(0, set.repMin + direction),
-                Math.min(REPS_MAX, Math.max(0, set.repMax + direction)),
-              ),
-            )
-          }
-        />
-        <Stepper
-          heading={unit}
+          heading={t("setColLoad", { unit })}
           label={t("loadLabel", { number, unit })}
           inputMode="decimal"
           field={fields.load}

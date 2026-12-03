@@ -88,6 +88,8 @@ export const listExercisesRoute = createRoute({
   request: {
     query: z.object({
       q: z.string().trim().max(100).optional(),
+      /** "1" to also list the caller's recently used exercises (the picker's Recent). */
+      recent: z.enum(["1"]).optional(),
     }),
   },
   responses: {
@@ -97,7 +99,7 @@ export const listExercisesRoute = createRoute({
         "application/json": {
           schema: z.object({
             exercises: z.array(ExerciseListItemSchema),
-            /** Exercises in the caller's plans, most recently saved first (the picker's Recent). */
+            /** With `recent=1`: exercises in the caller's plans, most recent first. Else empty. */
             recentIds: z.array(z.uuid()),
           }),
         },

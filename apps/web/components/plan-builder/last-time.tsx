@@ -15,6 +15,11 @@ interface LastTime {
 /** One answer per client and exercise while the page is open: history doesn't change mid-edit. */
 const cache = new Map<string, Promise<LastTime | null>>();
 
+/** Forgets every client's history kept in this tab, at sign-out. */
+export function clearLastTimeCache() {
+  cache.clear();
+}
+
 function fetchLastTime(clientId: string, exerciseId: string): Promise<LastTime | null> {
   const key = `${clientId}:${exerciseId}`;
   let pending = cache.get(key);
@@ -74,18 +79,22 @@ function useSummary(last: LastTime, unit: LoadUnit): string {
     const repsText =
       reps.length === 1
         ? t("cardScheme", { count: sets.length, reps: String(reps[0]) })
-        : sets.map((s) => s.reps).join(", ");
+        : format.list(
+            sets.map((s) => String(s.reps)),
+            { type: "unit" },
+          );
     return loads[0] === 0
       ? repsText
       : t("lastTimeAt", { reps: repsText, load: load(loads[0]!), unit });
   }
-  return sets
-    .map((s) =>
+  return format.list(
+    sets.map((s) =>
       s.loadKg === 0
         ? String(s.reps)
         : t("lastTimeAt", { reps: String(s.reps), load: load(s.loadKg), unit }),
-    )
-    .join(", ");
+    ),
+    { type: "unit" },
+  );
 }
 
 function Summary({ last, unit }: { last: LastTime; unit: LoadUnit }) {

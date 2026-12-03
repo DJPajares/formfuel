@@ -171,6 +171,7 @@ export function ExerciseActions({
           type="button"
           variant="ghost"
           className={cn(button, "hover:text-danger ml-auto gap-1.5")}
+          aria-label={t("removeExercise", { name })}
           onClick={onRemove}
         >
           <Trash2 className="size-4" aria-hidden="true" />
@@ -221,6 +222,9 @@ export function ExerciseCard({
   );
   const detailsId = `details-${item.id}`;
   const tag = supersetTag ?? String(index + 1);
+  // Beside the side panel the list is narrow: the scheme goes under the name, without the
+  // muscle map or the scheme column, so the name keeps its room.
+  const narrow = mode === "panel";
 
   return (
     <div
@@ -262,10 +266,13 @@ export function ExerciseCard({
           {...(mode === "inline"
             ? { "aria-expanded": expanded, "aria-controls": expanded ? detailsId : undefined }
             : mode === "panel"
-              ? { "aria-pressed": selected }
+              ? {
+                  "aria-current": selected ? ("true" as const) : undefined,
+                  "aria-controls": selected ? `panel-${item.id}` : undefined,
+                }
               : { "aria-haspopup": "dialog" as const })}
           onClick={onToggle}
-          className="h-auto min-h-16 min-w-0 flex-1 justify-start gap-3 rounded-2xl p-2.5 text-left font-normal whitespace-normal hover:bg-transparent aria-pressed:bg-transparent md:min-h-18 md:gap-4"
+          className="h-auto min-h-16 min-w-0 flex-1 justify-start gap-3 rounded-2xl p-2.5 text-left font-normal whitespace-normal hover:bg-transparent md:min-h-18 md:gap-4"
         >
           <span
             aria-hidden="true"
@@ -281,7 +288,7 @@ export function ExerciseCard({
           <ExerciseThumb
             primary={item.exercise.primaryMuscles}
             secondary={item.exercise.secondaryMuscles}
-            className="hidden h-12 w-16 sm:block md:h-14 md:w-19"
+            className={cn("hidden h-12 w-16 md:h-14 md:w-19", narrow ? "xl:block" : "sm:block")}
           />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex min-w-0 items-center gap-2">
@@ -294,11 +301,15 @@ export function ExerciseCard({
               )}
             </span>
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
-              <span className="font-semibold tabular-nums md:hidden">{scheme}</span>
-              <span className="text-muted-foreground truncate md:hidden">
+              <span className={cn("font-semibold tabular-nums", !narrow && "md:hidden")}>
+                {scheme}
+              </span>
+              <span className={cn("text-muted-foreground truncate", !narrow && "md:hidden")}>
                 {format.list(detail, { type: "unit" })}
               </span>
-              <span className="text-muted-foreground hidden truncate md:inline">{muscles}</span>
+              {!narrow && (
+                <span className="text-muted-foreground hidden truncate md:inline">{muscles}</span>
+              )}
             </span>
           </span>
           <span className="flex items-end gap-0.5 self-center" aria-hidden="true">
@@ -309,7 +320,9 @@ export function ExerciseCard({
               />
             ))}
           </span>
-          <span className="hidden w-36 shrink-0 flex-col items-end gap-0.5 md:flex">
+          <span
+            className={cn("hidden w-36 shrink-0 flex-col items-end gap-0.5", !narrow && "md:flex")}
+          >
             <span className="text-lg font-semibold tabular-nums">{scheme}</span>
             <span className="text-muted-foreground w-full truncate text-right text-xs">
               {format.list(detail, { type: "unit" })}

@@ -1,3 +1,4 @@
+import { clearLastTimeCache } from "@/components/plan-builder/last-time";
 import { db } from "@/lib/offline/db";
 import { flushSync } from "@/lib/offline/sync";
 import { clearPendingInvite } from "@/lib/pending-invite";
@@ -60,6 +61,7 @@ export async function signOut(): Promise<void> {
   } finally {
     clearPendingInvite();
     clearCachedOverviews();
+    clearLastTimeCache();
     await clearOfflineStore();
     if ("caches" in globalThis) {
       const names = await caches.keys();

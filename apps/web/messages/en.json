@@ -495,7 +495,7 @@
     "removeCue": "Remove cue {number}",
     "addCuePlaceholder": "Add a form cue",
     "addCueButton": "Add",
-    "noSets": "No sets yet. Add one with the plus button.",
+    "noSets": "No sets yet.",
     "setType_warmup": "Warm-up",
     "setType_working": "Working",
     "setType_drop": "Drop",
@@ -636,7 +636,9 @@
     "pickerAdd": "{count, plural, =0 {Add exercises} one {Add 1 exercise} other {Add # exercises}}",
     "lastTimeLabel": "Last time",
     "lastTimeAt": "{reps} @ {load} {unit}",
-    "lastTimeOn": "on {date}"
+    "lastTimeOn": "on {date}",
+    "addFirstSet": "Add a set",
+    "sheetPosition": "{position} of {total}"
   },
   "Exercises": {
     "title": "Exercises",
