@@ -437,7 +437,7 @@ export function ClientTodayDashboard() {
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-11 rounded-full px-4"
+                    className="h-12 rounded-full px-4"
                     disabled={resumeBusy}
                     onClick={() => setResumeAction(null)}
                   >
@@ -446,14 +446,15 @@ export function ClientTodayDashboard() {
                   <Button
                     type="button"
                     variant="destructive"
-                    className="h-11 rounded-full px-4"
+                    className="h-12 rounded-full px-4"
                     disabled={resumeBusy}
                     onClick={async () => {
                       setResumeBusy(true);
                       try {
                         if (resumeAction === "restart") {
-                          await restartSession(resume, today);
-                          router.push(startHref(resume.planDayId));
+                          const restartedId = await restartSession(resume, toLocalDateString());
+                          setResumeAction(null);
+                          if (restartedId !== null) router.push(startHref(resume.planDayId));
                         } else {
                           await discardSession(resume);
                           setResumeAction(null);

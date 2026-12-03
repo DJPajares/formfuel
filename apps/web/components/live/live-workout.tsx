@@ -271,7 +271,7 @@ function OtherSessionInProgress({ session }: { session: LocalWorkoutSession }) {
                 disabled={busy}
                 onClick={() => {
                   setBusy(true);
-                  void discardSession(session);
+                  void discardSession(session).catch(() => setBusy(false));
                 }}
               >
                 {t("cancelWorkout")}
@@ -574,8 +574,8 @@ function Session({
   async function leave() {
     if (busy.current) return;
     busy.current = true;
-    // Opened by mistake: nothing logged, so nothing is kept. Otherwise it waits to be resumed.
-    if (doneSets === 0) await discardSession(session!);
+    // Opened by mistake: nothing logged, so drop the empty session but keep any warm-up pain flags.
+    if (doneSets === 0) await discardSession(session!, { deleteNotes: false });
     router.push(TODAY_HREF);
   }
 
@@ -596,7 +596,12 @@ function Session({
   async function cancel() {
     if (busy.current) return;
     busy.current = true;
-    await discardSession(session!);
+    try {
+      await discardSession(session!);
+    } catch {
+      busy.current = false;
+      return;
+    }
     router.replace(TODAY_HREF);
   }
 
@@ -1188,6 +1193,7 @@ function Session({
         videoUrl={exercise.videoUrl}
       />
       <NoteSheet
+        key={session.id}
         open={noteOpen}
         onOpenChange={setNoteOpen}
         clientId={clientId}
