@@ -43,6 +43,15 @@ function useNow(endsAt: number): number {
   return now;
 }
 
+/** Details of the next set to perform, shown in the rest bar and fullscreen reminder. */
+export interface RestNextSet {
+  exerciseName: string;
+  setLabel: string;
+  prescription: string;
+  rir?: string | null;
+  summary: string;
+}
+
 /**
  * The rest timer in live mode (PRD §9.1): a radial countdown in the bottom dock with an "Up next"
  * preview, +15 s and skip. At zero it fills the screen, so it's seen from a bench, and plays a
@@ -50,14 +59,14 @@ function useNow(endsAt: number): number {
  */
 export function RestBar({
   rest,
-  nextUp,
+  nextSet,
   allDone = false,
   onExtend,
   onDone,
 }: {
   rest: RestTimer;
-  /** Short description of the upcoming set (e.g. "Set 3 · 80 kg × 8"), if any. */
-  nextUp?: string | null;
+  /** Upcoming exercise and set details, if any remain. */
+  nextSet?: RestNextSet | null;
   /** True when every set in the workout is already completed. */
   allDone?: boolean;
   onExtend: () => void;
@@ -85,17 +94,28 @@ export function RestBar({
 
   const progress = rest.seconds > 0 ? Math.min(1, left / rest.seconds) : 0;
   const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
-  const subtitle = nextUp
-    ? t("upNext", { summary: nextUp })
+  const subtitle = nextSet
+    ? t("upNext", { summary: nextSet.summary })
     : allDone
       ? t("allSetsDone")
       : t("upNextExercise");
+  const announce = over
+    ? nextSet
+      ? t("restOverAnnounceNext", {
+          exercise: nextSet.exerciseName,
+          set: nextSet.setLabel,
+          prescription: nextSet.prescription,
+        })
+      : allDone
+        ? t("allSetsDone")
+        : t("restOverAnnounce")
+    : "";
 
   return (
     <>
       {/* Mounted with the bar, so the end of rest is read out when it changes. */}
       <p className="sr-only" aria-live="assertive">
-        {over ? t("restOverAnnounce") : ""}
+        {announce}
       </p>
       {over ? (
         // Portalled: the bottom bar's backdrop blur would otherwise trap a fixed overlay inside it.
@@ -104,27 +124,56 @@ export function RestBar({
             ref={overlay}
             type="button"
             onClick={onDone}
-            className="bg-primary text-primary-foreground hover:bg-primary fixed inset-0 z-40 h-auto flex-col gap-4 rounded-none p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-center whitespace-normal focus-visible:ring-4 focus-visible:ring-inset"
+            className="bg-primary text-primary-foreground hover:bg-primary focus-visible:ring-primary-foreground fixed inset-0 z-40 h-auto flex-col items-center justify-start overflow-y-auto rounded-none pt-[calc(1.5rem+env(safe-area-inset-top))] pr-[calc(1.5rem+env(safe-area-inset-right))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[calc(1.5rem+env(safe-area-inset-left))] text-center whitespace-normal focus-visible:ring-4 focus-visible:ring-inset active:translate-y-0"
           >
-            <span aria-hidden="true" className="relative flex size-24 items-center justify-center">
-              {reducedMotion === false && (
-                <m.span
-                  className="bg-primary-foreground/20 absolute inset-0 rounded-full"
-                  animate={{ scale: [1, 1.28, 1], opacity: [0.35, 0.7, 0.35] }}
-                  transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-                />
+            <span className="my-auto flex w-full max-w-sm flex-col items-center gap-6">
+              <span className="flex flex-col items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="relative flex size-20 items-center justify-center"
+                >
+                  {reducedMotion === false && (
+                    <m.span
+                      className="bg-primary-foreground/20 absolute inset-0 rounded-full"
+                      animate={{ scale: [1, 1.28, 1], opacity: [0.35, 0.7, 0.35] }}
+                      transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+                    />
+                  )}
+                  <span className="bg-primary-foreground/15 relative flex size-16 items-center justify-center rounded-full">
+                    <Zap className="size-8" />
+                  </span>
+                </span>
+                <span className="text-sm font-bold tracking-widest uppercase opacity-90">
+                  {t("restOverKicker")}
+                </span>
+              </span>
+
+              {nextSet ? (
+                <span className="flex w-full flex-col items-center gap-4">
+                  <span className="max-w-full text-3xl leading-tight font-extrabold tracking-tight wrap-break-word sm:text-4xl">
+                    {nextSet.exerciseName}
+                  </span>
+                  <span className="bg-primary-foreground/12 border-primary-foreground/20 flex w-full flex-col items-center gap-1 rounded-3xl border px-6 py-4">
+                    <span className="text-sm font-semibold">
+                      {nextSet.rir
+                        ? t("restOverMeta", { set: nextSet.setLabel, rir: nextSet.rir })
+                        : nextSet.setLabel}
+                    </span>
+                    <span className="text-3xl leading-tight font-extrabold tracking-tight tabular-nums sm:text-4xl">
+                      {nextSet.prescription}
+                    </span>
+                  </span>
+                </span>
+              ) : (
+                <span className="text-4xl font-extrabold tracking-tight sm:text-5xl">
+                  {allDone ? t("allSetsDone") : t("restOverTitle")}
+                </span>
               )}
-              <span className="bg-primary-foreground/15 relative flex size-20 items-center justify-center rounded-full">
-                <Zap className="size-10" />
+
+              <span className="bg-primary-foreground/15 mt-2 rounded-full px-5 py-2.5 text-sm font-semibold">
+                {t("restOverTap")}
               </span>
             </span>
-            <span className="text-5xl font-bold tracking-tight">{t("restOverTitle")}</span>
-            {nextUp && (
-              <span className="bg-primary-foreground/15 rounded-full px-4 py-1.5 text-base font-semibold">
-                {t("upNext", { summary: nextUp })}
-              </span>
-            )}
-            <span className="text-base opacity-90">{t("restOverHint")}</span>
           </Button>,
           document.body,
         )

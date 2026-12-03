@@ -781,9 +781,12 @@
     "restExtend": "+{seconds} s",
     "restSkip": "Skip",
     "restOverTitle": "Next set",
-    "restOverHint": "Rest is over. Tap anywhere to carry on.",
+    "restOverKicker": "Rest over",
+    "restOverMeta": "{set} · {rir}",
+    "restOverTap": "Tap anywhere to continue",
     "restSkipLabel": "Skip rest",
     "restOverAnnounce": "Rest over. Time for the next set.",
+    "restOverAnnounceNext": "Rest over. Up next: {exercise}, {set}, {prescription}.",
     "restStarted": "Rest {time}",
     "cues": "Cues",
     "sets": "Sets for {name}",
@@ -902,7 +905,7 @@
     "summaryPrsUnavailable": "—",
     "loadHeading": "Load ({unit})",
     "repsHeading": "Reps",
-    "setSummary": "{name} · {load} × {reps}"
+    "setSummary": "{name} · {prescription}"
   },
   "Muscles": {
     "chest": "Chest",
