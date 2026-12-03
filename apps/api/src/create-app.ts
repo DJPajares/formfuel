@@ -52,6 +52,8 @@ import {
   moveScheduledRoute,
   removeScheduledRoute,
   addToCalendarRoute,
+  getSessionRoute,
+  saveSessionRoute,
 } from "./routes/schedule";
 import {
   createExerciseRoute,
@@ -966,6 +968,41 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         return c.json(errorBody("scheduled_done", "A done workout stays as history."), 409);
       }
       return c.body(null, 204);
+    })
+    .openapi(getSessionRoute, async (c) => {
+      const { clientId, scheduledId } = c.req.valid("param");
+      await requirePlanAuthority(store, c.get("user"), clientId);
+      const calendar = await calendarAssignment(clientId);
+      if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
+      const session = await store.getScheduledSession(clientId, calendar.id, scheduledId);
+      if (!session) return c.json(errorBody("not_found", "Session not found."), 404);
+      return c.json(session, 200);
+    })
+    .openapi(saveSessionRoute, async (c) => {
+      const { clientId, scheduledId } = c.req.valid("param");
+      const user = c.get("user");
+      await requirePlanAuthority(store, user, clientId);
+      const calendar = await calendarAssignment(clientId);
+      if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
+      const input = c.req.valid("json");
+      // Supersets are runs of adjacent exercises; renumber so stray numbers can't join far ones.
+      const exercises = normalizeSupersetGroups(
+        input.exercises.map((ex) => ({ ...ex, supersetGroup: ex.supersetGroup ?? null })),
+      );
+      const result = await store.saveScheduledSession(user.id, clientId, calendar.id, scheduledId, {
+        ...input,
+        exercises,
+      });
+      if (result === "notFound") {
+        return c.json(errorBody("not_found", "Session not found."), 404);
+      }
+      if (result === "done") {
+        return c.json(errorBody("scheduled_done", "A done session is history."), 409);
+      }
+      if (result === "invalidExercise") {
+        return c.json(errorBody("validation_error", "One or more exercises are not valid."), 422);
+      }
+      return c.json(result.session, 200);
     })
     .openapi(addToCalendarRoute, async (c) => {
       const { clientId } = c.req.valid("param");

@@ -641,8 +641,8 @@ export function ClientSchedule({
     byDate.set(entry.localDate, [...(byDate.get(entry.localDate) ?? []), entry]);
   }
   const current = calendar.kind === "ready" ? calendar.value : null;
-  const editHref = (dayId: string) =>
-    current?.planId ? `/coach/plans/${current.planId}?client=${clientId}&day=${dayId}` : null;
+  /** Each date is its own session, edited on its own page (PRD §8.3). */
+  const editHref = (entry: ScheduledEntry) => `/coach/clients/${clientId}/plan/session/${entry.id}`;
   const week = Array.from({ length: 7 }, (_d, d) => addDays(weekOf(selected).start, d));
   const onToday = selected === today && (view === "week" || month === firstOfMonth(today));
 
@@ -964,7 +964,7 @@ function EntrySheet({
 }: {
   entry: ScheduledEntry | null;
   today: string;
-  editHref: (dayId: string) => string | null;
+  editHref: (entry: ScheduledEntry) => string | null;
   onClose: () => void;
   onMove: (entry: ScheduledEntry, localDate: string) => Promise<boolean>;
   onRemove: (entry: ScheduledEntry) => Promise<void>;
@@ -978,7 +978,7 @@ function EntrySheet({
             key={entry.id}
             entry={entry}
             today={today}
-            editHref={entry.dayId ? editHref(entry.dayId) : null}
+            editHref={entry.dayId ? editHref(entry) : null}
             onClose={onClose}
             onMove={onMove}
             onRemove={onRemove}

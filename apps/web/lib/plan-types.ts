@@ -122,6 +122,66 @@ export interface ApiPlanDetail {
   }[];
 }
 
+/** A day of a plan, or one calendar session, as the editor holds it. */
+export function toDayDraft(day: ApiPlanDetail["days"][number]): PlanDayDraft {
+  return {
+    clientId: day.id,
+    serverId: day.id,
+    title: day.title,
+    description: day.description ?? "",
+    exercises: day.exercises.map((ex) => ({
+      id: ex.id,
+      exerciseId: ex.exerciseId,
+      supersetGroup: ex.supersetGroup,
+      restSeconds: ex.restSeconds,
+      cues: [...ex.cues],
+      exercise: ex.exercise,
+      sets: ex.sets.map((s) => ({
+        id: s.id,
+        setType: s.setType,
+        repMin: s.repMin,
+        repMax: s.repMax,
+        targetLoadKg: s.targetLoadKg,
+        targetRir: s.targetRir,
+      })),
+    })),
+  };
+}
+
+/** One day as the API saves it: a plan day, or a calendar session (without its id). */
+export function toDaySavePayload(day: PlanDayDraft) {
+  return {
+    ...(day.serverId ? { id: day.serverId } : {}),
+    title: day.title.trim(),
+    description: day.description.trim() || null,
+    exercises: normalizeSupersetGroups(day.exercises).map((ex) => ({
+      exerciseId: ex.exerciseId,
+      supersetGroup: ex.supersetGroup,
+      restSeconds: Math.max(0, Math.min(3600, Math.trunc(ex.restSeconds || 0))),
+      cues: ex.cues.map((c) => c.trim()).filter(Boolean),
+      sets: ex.sets.map((s) => {
+        const { repMin, repMax } = normalizeRepRange(
+          Math.min(500, s.repMin || 0),
+          Math.min(500, s.repMax || 0),
+        );
+        return {
+          setType: s.setType,
+          repMin,
+          repMax,
+          targetLoadKg:
+            s.targetLoadKg !== null && Number.isFinite(s.targetLoadKg) && s.targetLoadKg >= 0
+              ? Math.min(2000, s.targetLoadKg)
+              : null,
+          targetRir:
+            s.targetRir !== null && Number.isFinite(s.targetRir) && s.targetRir >= 0
+              ? Math.min(10, Math.trunc(s.targetRir))
+              : null,
+        };
+      }),
+    })),
+  };
+}
+
 export function toPlanDraft(plan: ApiPlanDetail): PlanDraft {
   return {
     id: plan.id,
@@ -134,28 +194,7 @@ export function toPlanDraft(plan: ApiPlanDetail): PlanDraft {
       suggestedWeekdays: [...plan.suggestedWeekdays],
     },
     updatedAt: plan.updatedAt,
-    days: plan.days.map((day) => ({
-      clientId: day.id,
-      serverId: day.id,
-      title: day.title,
-      description: day.description ?? "",
-      exercises: day.exercises.map((ex) => ({
-        id: ex.id,
-        exerciseId: ex.exerciseId,
-        supersetGroup: ex.supersetGroup,
-        restSeconds: ex.restSeconds,
-        cues: [...ex.cues],
-        exercise: ex.exercise,
-        sets: ex.sets.map((s) => ({
-          id: s.id,
-          setType: s.setType,
-          repMin: s.repMin,
-          repMax: s.repMax,
-          targetLoadKg: s.targetLoadKg,
-          targetRir: s.targetRir,
-        })),
-      })),
-    })),
+    days: plan.days.map(toDayDraft),
   };
 }
 
@@ -170,36 +209,7 @@ export function toSavePayload(draft: PlanDraft) {
       weeklyTargetMax: draft.block.frequency === "flexible" ? draft.block.weeklyTargetMax : null,
       suggestedWeekdays: draft.block.suggestedWeekdays,
     }),
-    days: draft.days.map((day) => ({
-      ...(day.serverId ? { id: day.serverId } : {}),
-      title: day.title.trim(),
-      description: day.description.trim() || null,
-      exercises: normalizeSupersetGroups(day.exercises).map((ex) => ({
-        exerciseId: ex.exerciseId,
-        supersetGroup: ex.supersetGroup,
-        restSeconds: Math.max(0, Math.min(3600, Math.trunc(ex.restSeconds || 0))),
-        cues: ex.cues.map((c) => c.trim()).filter(Boolean),
-        sets: ex.sets.map((s) => {
-          const { repMin, repMax } = normalizeRepRange(
-            Math.min(500, s.repMin || 0),
-            Math.min(500, s.repMax || 0),
-          );
-          return {
-            setType: s.setType,
-            repMin,
-            repMax,
-            targetLoadKg:
-              s.targetLoadKg !== null && Number.isFinite(s.targetLoadKg) && s.targetLoadKg >= 0
-                ? Math.min(2000, s.targetLoadKg)
-                : null,
-            targetRir:
-              s.targetRir !== null && Number.isFinite(s.targetRir) && s.targetRir >= 0
-                ? Math.min(10, Math.trunc(s.targetRir))
-                : null,
-          };
-        }),
-      })),
-    })),
+    days: draft.days.map(toDaySavePayload),
   };
 }
 

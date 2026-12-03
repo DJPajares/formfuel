@@ -1173,6 +1173,19 @@
     "nav": "Change month",
     "day": "{date}{today, select, yes {, today} other {}}{selected, select, yes {, selected} other {}}"
   },
+  "Session": {
+    "pageTitle": "Session",
+    "back": "Calendar",
+    "titleLabel": "Session title",
+    "exercisesLabel": "Exercises",
+    "onlyThisDate": "Changes apply to this date only. Other dates and your plans stay as they are.",
+    "doneBody": "This session is done, so it stays as it was trained.",
+    "statusError": "Not saved. Check your connection and retry.",
+    "loadFailedTitle": "Couldn't open this session",
+    "loadFailedBody": "Check your connection and try again.",
+    "missingTitle": "Session not found",
+    "missingBody": "It may have been removed from the calendar."
+  },
   "Schedule": {
     "heading": "Training calendar",
     "viewLabel": "Calendar view",
