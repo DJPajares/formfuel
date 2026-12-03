@@ -60,7 +60,7 @@ export function ClientWeekSchedule({
                 key={entry.id}
                 className={cn(
                   "flex min-h-14 items-center gap-3 rounded-xl px-3 py-2",
-                  status === "today" && "bg-primary/10",
+                  (status === "today" || status === "inProgress") && "bg-primary/10",
                 )}
               >
                 <span className="text-muted-foreground w-14 shrink-0 text-sm font-semibold tabular-nums">
@@ -77,16 +77,26 @@ export function ClientWeekSchedule({
                 {startable && (
                   <Link
                     href={startHref(entry.dayId!, entry.id)}
-                    aria-label={t(status === "missed" ? "doLateLabel" : "startLabelFor", {
-                      title: entry.title,
-                    })}
+                    aria-label={t(
+                      status === "inProgress"
+                        ? "resumeLabelFor"
+                        : status === "missed"
+                          ? "doLateLabel"
+                          : "startLabelFor",
+                      {
+                        title: entry.title,
+                      },
+                    )}
                     className={buttonVariants({
-                      variant: status === "today" ? "default" : "outline",
+                      variant:
+                        status === "today" || status === "inProgress" ? "default" : "outline",
                       className: "h-11 shrink-0 gap-1.5 rounded-full px-4 text-sm font-semibold",
                     })}
                   >
                     <Play className="size-4" aria-hidden="true" />
-                    {t(status === "missed" ? "doLate" : "start")}
+                    {t(
+                      status === "inProgress" ? "resume" : status === "missed" ? "doLate" : "start",
+                    )}
                   </Link>
                 )}
               </li>

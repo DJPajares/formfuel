@@ -956,8 +956,14 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       if (result === "notFound") {
         return c.json(errorBody("not_found", "Scheduled workout not found."), 404);
       }
-      if (result === "done") {
-        return c.json(errorBody("scheduled_done", "A done workout stays on its date."), 409);
+      if (result === "locked") {
+        return c.json(
+          errorBody(
+            "session_locked",
+            "The client has started this session, so it stays on its date.",
+          ),
+          409,
+        );
       }
       return c.body(null, 204);
     })
@@ -970,8 +976,14 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       if (result === "notFound") {
         return c.json(errorBody("not_found", "Scheduled workout not found."), 404);
       }
-      if (result === "done") {
-        return c.json(errorBody("scheduled_done", "A done workout stays as history."), 409);
+      if (result === "locked") {
+        return c.json(
+          errorBody(
+            "session_locked",
+            "The client has started this session, so it can't be removed.",
+          ),
+          409,
+        );
       }
       return c.body(null, 204);
     })

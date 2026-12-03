@@ -81,13 +81,15 @@ export function repeatFill<T>(input: {
 }
 
 /** What a scheduled workout looks like on a given day (PRD §8.3). */
-export type ScheduledStatus = "done" | "today" | "upcoming" | "missed";
+export type ScheduledStatus = "done" | "inProgress" | "today" | "upcoming" | "missed";
 
 /** A scheduled workout as the rules need it. */
 export interface ScheduledRef {
   localDate: string;
   /** A completed, non-deleted session was started from it, on any date. */
   done: boolean;
+  /** A non-deleted, unfinished session was started from it. */
+  inProgress?: boolean;
   /** Its plan day still exists. */
   hasDay: boolean;
 }
@@ -95,18 +97,19 @@ export interface ScheduledRef {
 /**
  * Whether a scheduled workout still counts. Deleting a plan day removes its future scheduled
  * workouts but keeps past ones as history (PRD §8.3): one whose day is gone counts only when it
- * was done or its date has passed.
+ * was started, done, or its date has passed.
  */
 export function isScheduledLive(entry: ScheduledRef, today: string): boolean {
-  return entry.hasDay || entry.done || entry.localDate < today;
+  return entry.hasDay || entry.done || Boolean(entry.inProgress) || entry.localDate < today;
 }
 
 /**
- * The status of a scheduled workout on `today` (PRD §8.3). Done on any date; otherwise missed
- * once its date has passed, never moved.
+ * The status of a scheduled workout on `today` (PRD §8.3). Done on any date; in progress once
+ * started and not yet finished; otherwise missed once its date has passed, never moved.
  */
 export function scheduledStatus(entry: ScheduledRef, today: string): ScheduledStatus {
   if (entry.done) return "done";
+  if (entry.inProgress) return "inProgress";
   if (entry.localDate < today) return "missed";
   return entry.localDate === today ? "today" : "upcoming";
 }

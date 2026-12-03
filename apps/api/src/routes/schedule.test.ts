@@ -122,6 +122,7 @@ async function setup() {
         dayId: string | null;
         title: string;
         localDate: string;
+        startedDate: string | null;
         doneDate: string | null;
       }[];
     };
@@ -129,6 +130,35 @@ async function setup() {
   const overview = async (date = TODAY) => {
     const res = await call("GET", `/clients/${CLIENT_1}/assignment?date=${date}`, CLIENT_1);
     return ((await res.json()) as { assignment: Overview }).assignment;
+  };
+  /** Client 1 starts (in-progress) a workout on `localDate`, linked to a scheduled one. */
+  const start = (
+    assignmentId: string,
+    planDayId: string,
+    scheduledWorkoutId: string | null,
+    localDate: string,
+    id = uuidv7(),
+    deletedAt: string | null = null,
+    updatedAt = `${localDate}T09:00:00.000Z`,
+  ) => {
+    const at = `${localDate}T09:00:00.000Z`;
+    return call("POST", "/sync", CLIENT_1, {
+      records: [
+        {
+          kind: "workoutSession",
+          id,
+          localDate,
+          assignmentId,
+          planDayId,
+          planDayTitle: "Day",
+          scheduledWorkoutId,
+          startedAt: at,
+          completedAt: null,
+          updatedAt,
+          deletedAt,
+        },
+      ],
+    }).then(() => id);
   };
   /** Client 1 finishes a workout on `localDate`, started from a scheduled one. */
   const finish = (
@@ -158,7 +188,7 @@ async function setup() {
     }).then(() => id);
   };
 
-  return { mem, call, createPlan, calendarPlan, add, read, overview, finish, schedulePath };
+  return { mem, call, createPlan, calendarPlan, add, read, overview, start, finish, schedulePath };
 }
 
 interface Overview {
@@ -266,15 +296,15 @@ describe("calendar schedule (PRD §8.3)", () => {
     expect((await s.overview("2026-12-12")).nextUp).toBeNull();
   });
 
-  it("marks a workout done late on the day it was done, and never moves a missed one", async () => {
+  it("keeps an unstarted missed workout on its date, then moves it to the day it is started/done", async () => {
     const { plan, assignmentId } = await s.calendarPlan();
     const wed = entry(plan.days[1]!.id, WED);
     await s.add(COACH_A, [wed]);
     let [stored] = (await s.read()).entries;
-    expect(stored).toMatchObject({ localDate: WED, doneDate: null });
+    expect(stored).toMatchObject({ localDate: WED, startedDate: null, doneDate: null });
     await s.finish(assignmentId, plan.days[1]!.id, wed.id, TODAY);
     [stored] = (await s.read()).entries;
-    expect(stored).toMatchObject({ localDate: WED, doneDate: TODAY });
+    expect(stored).toMatchObject({ localDate: TODAY, startedDate: TODAY, doneDate: TODAY });
     // A done workout stays on its date.
     const move = `${s.schedulePath()}/${wed.id}`;
     expect((await s.call("PATCH", move, COACH_A, { localDate: FRI })).status).toBe(409);
@@ -430,5 +460,98 @@ describe("calendar schedule (PRD §8.3)", () => {
     const { planId } = (await res.json()) as { planId: string };
     const copy = (await (await s.call("GET", `/plans/${planId}`, CLIENT_2)).json()) as typeof plan;
     expect((await s.add(CLIENT_2, [entry(copy.days[0]!.id, FRI)], {}, CLIENT_2)).status).toBe(204);
+  });
+
+  it("locks an in-progress session against move, remove, edit, and replace, and unlocks if discarded", async () => {
+    const { plan, assignmentId } = await s.calendarPlan();
+    const mon = entry(plan.days[0]!.id, MON);
+    await s.add(COACH_A, [mon]);
+
+    const sessionId = await s.start(assignmentId, plan.days[0]!.id, mon.id, MON);
+    const schedule = await s.read();
+    expect(schedule.entries[0]).toMatchObject({
+      id: mon.id,
+      localDate: MON,
+      startedDate: MON,
+      doneDate: null,
+    });
+
+    // Coach cannot move, remove, or edit exercises while in progress.
+    expect(
+      (await s.call("PATCH", `${schedulePath()}/${mon.id}`, COACH_A, { localDate: FRI })).status,
+    ).toBe(409);
+    expect((await s.call("DELETE", `${schedulePath()}/${mon.id}`, COACH_A)).status).toBe(409);
+    expect(
+      (
+        await s.call("PUT", `${schedulePath()}/${mon.id}/session`, COACH_A, {
+          title: "Changed",
+          description: null,
+          exercises: [],
+        })
+      ).status,
+    ).toBe(409);
+
+    // Quick-fill replace preserves the in-progress workout.
+    await s.add(COACH_A, [entry(plan.days[1]!.id, FRI)], { replaceFrom: MON });
+    expect((await s.read()).entries.map((e) => e.id)).toContain(mon.id);
+
+    // Discarding an accidental start (deletedAt set) unlocks it again.
+    await s.start(
+      assignmentId,
+      plan.days[0]!.id,
+      mon.id,
+      MON,
+      sessionId,
+      `${MON}T09:05:00.000Z`,
+      `${MON}T09:05:00.000Z`,
+    );
+    expect((await s.read()).entries.find((e) => e.id === mon.id)?.startedDate).toBeNull();
+    expect(
+      (await s.call("PATCH", `${schedulePath()}/${mon.id}`, COACH_A, { localDate: WED })).status,
+    ).toBe(204);
+  });
+
+  it("auto-moves a started session to the day it was started while keeping other workouts on that day editable", async () => {
+    const { plan, assignmentId } = await s.calendarPlan();
+    const monEntry = entry(plan.days[0]!.id, MON);
+    const todayEntry = entry(plan.days[1]!.id, TODAY);
+    await s.add(COACH_A, [monEntry, todayEntry]);
+
+    // Client starts Monday's missed workout on TODAY, which already has `todayEntry`.
+    await s.start(assignmentId, plan.days[0]!.id, monEntry.id, TODAY);
+
+    const onToday = (await s.read()).entries.filter((e) => e.localDate === TODAY);
+    expect(onToday.map((e) => e.id).toSorted()).toEqual([monEntry.id, todayEntry.id].toSorted());
+    expect(onToday.find((e) => e.id === monEntry.id)).toMatchObject({
+      localDate: TODAY,
+      startedDate: TODAY,
+      doneDate: null,
+    });
+    expect(onToday.find((e) => e.id === todayEntry.id)).toMatchObject({
+      localDate: TODAY,
+      startedDate: null,
+      doneDate: null,
+    });
+
+    // The started session is locked.
+    expect(
+      (await s.call("PATCH", `${schedulePath()}/${monEntry.id}`, COACH_A, { localDate: FRI }))
+        .status,
+    ).toBe(409);
+    expect((await s.call("DELETE", `${schedulePath()}/${monEntry.id}`, COACH_A)).status).toBe(409);
+
+    // The other unstarted session on the same day can still be moved or removed independently.
+    expect(
+      (await s.call("PATCH", `${schedulePath()}/${todayEntry.id}`, COACH_A, { localDate: FRI }))
+        .status,
+    ).toBe(204);
+    expect((await s.read()).entries.find((e) => e.id === todayEntry.id)?.localDate).toBe(FRI);
+    expect((await s.call("DELETE", `${schedulePath()}/${todayEntry.id}`, COACH_A)).status).toBe(
+      204,
+    );
+    // And the started session stays untouched on TODAY.
+    expect((await s.read()).entries.map((e) => ({ id: e.id, localDate: e.localDate }))).toEqual([
+      { id: monEntry.id, localDate: TODAY },
+    ]);
   });
 });
