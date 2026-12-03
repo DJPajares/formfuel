@@ -275,10 +275,10 @@ function DatePickerField({
           // The label and the chosen date both name it, as a date input's value would.
           aria-labelledby={`${id}-label ${id}-value`}
           aria-expanded={open}
-          aria-controls={`${id}-calendar`}
+          aria-controls={open ? `${id}-calendar` : undefined}
           className={cn(
             "bg-surface h-11 min-w-0 justify-start gap-2 rounded-xl text-base md:text-sm lg:h-10",
-            action ? "flex-1" : "md:max-w-xs",
+            action ? "flex-1" : "w-full md:max-w-xs",
           )}
           onClick={() => setOpen((was) => !was)}
         >
@@ -311,7 +311,7 @@ function DatePickerField({
             // Back to the field: the picked day's button is gone with the calendar.
             trigger.current?.focus();
           }}
-          className="bg-surface w-fit rounded-xl border p-2 [--cell-size:--spacing(10)]"
+          className="bg-surface w-fit rounded-xl border p-2 [--cell-size:--spacing(9)] sm:[--cell-size:--spacing(10)]"
         />
       )}
     </div>
@@ -990,7 +990,10 @@ function EntrySheet({
       <SheetContent
         side="bottom"
         closeLabel={t("close")}
-        className={cn(FOOD_SHEET_CLASS, "gap-0 rounded-t-3xl p-0 md:rounded-2xl md:pb-0")}
+        className={cn(
+          FOOD_SHEET_CLASS,
+          "gap-0 overflow-hidden rounded-t-3xl p-0 md:rounded-2xl md:pb-0",
+        )}
       >
         {entry && (
           <EntryBody
@@ -1069,9 +1072,9 @@ function EntryBody({
         </div>
       </SheetHeader>
 
-      <div
+      <ScrollShadow
         className={cn(
-          "flex flex-col gap-4 px-5",
+          "flex min-h-0 flex-1 flex-col gap-4 px-5",
           done ? "pb-[max(1.25rem,env(safe-area-inset-bottom))] md:pb-5" : "pb-5",
         )}
       >
@@ -1094,7 +1097,7 @@ function EntryBody({
                 href={editHref}
                 className={cn(
                   buttonVariants({ variant: "default" }),
-                  "h-13 w-full justify-between rounded-2xl px-4 text-base font-semibold md:h-12",
+                  "h-13 w-full shrink-0 justify-between rounded-2xl px-4 text-base font-semibold md:h-12",
                 )}
               >
                 <span className="flex items-center gap-2.5">
@@ -1106,7 +1109,7 @@ function EntryBody({
             )}
 
             <form
-              className="bg-surface-raised/50 flex flex-col gap-3 rounded-2xl border p-3.5"
+              className="bg-surface flex flex-col gap-3 rounded-2xl border p-3.5"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!canMove) return;
@@ -1155,7 +1158,7 @@ function EntryBody({
             </form>
           </>
         )}
-      </div>
+      </ScrollShadow>
 
       {/* A done workout is history that past weeks count: it can't be removed. */}
       {!done && (
