@@ -576,16 +576,27 @@ function Session({
   const ctaPlanned = ctaIndex >= 0 ? exercise.sets[ctaIndex] : undefined;
   const ctaValues = ctaPlanned ? valuesFor(ctaPlanned) : null;
   const firstIncompleteExerciseIndex = focusExercises.findIndex((ex) => ex.doneCount < ex.setCount);
-  const nextUpSummary =
+  const restNextSet =
     firstIncompleteIndex >= 0
       ? (() => {
           const nextSet = exercise.sets[firstIncompleteIndex]!;
           const vals = valuesFor(nextSet);
-          return t("setSummary", {
-            name: setLabel(nextSet, firstIncompleteIndex),
-            load: formatLoad(format, vals.loadKg, unit),
-            reps: vals.reps,
-          });
+          const label = setLabel(nextSet, firstIncompleteIndex);
+          const formattedLoad = formatLoad(format, vals.loadKg, unit);
+          const prescription =
+            vals.loadKg > 0
+              ? t("prSet", { load: formattedLoad, reps: vals.reps })
+              : t("prRepsValue", { reps: vals.reps });
+          return {
+            exerciseName: exercise.name,
+            setLabel: label,
+            prescription,
+            rir: nextSet.targetRir !== null ? t("targetRir", { rir: nextSet.targetRir }) : null,
+            summary: t("setSummary", {
+              name: label,
+              prescription,
+            }),
+          };
         })()
       : null;
 
@@ -878,7 +889,7 @@ function Session({
           {session.rest && !confirm && (
             <RestBar
               rest={session.rest}
-              nextUp={nextUpSummary}
+              nextSet={restNextSet}
               allDone={doneSets === totalSets}
               onExtend={() => void extendRest(session.id, session.rest!)}
               onDone={() => {
