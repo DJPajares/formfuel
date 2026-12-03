@@ -456,6 +456,7 @@ function Session({
         planned.position,
         previous.get(exercise.exerciseId),
         completedInExercise,
+        unit,
       )
     );
   };

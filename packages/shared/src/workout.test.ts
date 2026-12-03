@@ -101,6 +101,57 @@ describe("prefillSetForSession", () => {
     ]);
     expect(prefillSetForSession(planned, 3, undefined, done)).toEqual({ reps: 8, loadKg: 85 });
   });
+
+  it("ignores lb round-trip rounding noise when stepping up and back down to the same lb load", () => {
+    const pyramid = [
+      { position: 0, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+      { position: 1, setType: "working" as const, repMin: 6, targetLoadKg: 90 },
+    ];
+    // Server Decimal(7,3) 61.235 kg (135 lb) -> stepped +5 lb then -5 lb -> 61.23496995 kg (still 135 lb)
+    const prevLb = new Map([
+      [0, { reps: 8, loadKg: 61.235 }],
+      [1, { reps: 6, loadKg: 65.771 }],
+    ]);
+    const steppedBack = stepLoadKg(stepLoadKg(61.235, "lb", 1), "lb", -1);
+    expect(
+      prefillSetForSession(
+        pyramid,
+        1,
+        prevLb,
+        new Map([[0, { reps: 8, loadKg: steppedBack }]]),
+        "lb",
+      ),
+    ).toEqual({ reps: 6, loadKg: 65.771 });
+
+    // Coach kg-authored pyramid (80 kg = 176 lb -> 90 kg = 198 lb), stepped +5 lb then -5 lb
+    const kgSteppedBack = stepLoadKg(stepLoadKg(80, "lb", 1), "lb", -1);
+    expect(
+      prefillSetForSession(
+        pyramid,
+        1,
+        undefined,
+        new Map([[0, { reps: 8, loadKg: kgSteppedBack }]]),
+        "lb",
+      ),
+    ).toEqual({ reps: 6, loadKg: 90 });
+  });
+
+  it("does not carry backwards on out-of-order completion and skips interleaved set types", () => {
+    // Completing Set 2 before Set 1 does not alter Set 1.
+    expect(
+      prefillSetForSession(planned, 1, undefined, new Map([[2, { reps: 8, loadKg: 90 }]])),
+    ).toEqual({ reps: 8, loadKg: 80 });
+
+    // Interleaved working -> drop -> working carries the earlier working load to the later working set.
+    const interleaved = [
+      { position: 0, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+      { position: 1, setType: "drop" as const, repMin: 12, targetLoadKg: 60 },
+      { position: 2, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+    ];
+    expect(
+      prefillSetForSession(interleaved, 2, undefined, new Map([[0, { reps: 8, loadKg: 85 }]])),
+    ).toEqual({ reps: 8, loadKg: 85 });
+  });
 });
 
 const ex = (supersetGroup: number | null, setCount: number, doneCount: number): FocusExercise => ({

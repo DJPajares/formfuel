@@ -4,6 +4,7 @@
  */
 
 import type { SetType } from "./plans";
+import { type LoadUnit, toDisplayLoad } from "./units";
 
 /** Input limits for one logged set, shared by the steppers and the sync API. */
 export const SET_LIMITS = { repsMax: 999, loadKgMax: 2000 } as const;
@@ -173,6 +174,7 @@ export function prefillSetForSession(
   targetPosition: number,
   previousByPosition: ReadonlyMap<number, SetValues> | undefined,
   completedByPosition: ReadonlyMap<number, SetValues>,
+  unit: LoadUnit = "kg",
 ): SetValues {
   const index = sets.findIndex((s) => s.position === targetPosition);
   const target = sets[index];
@@ -185,7 +187,7 @@ export function prefillSetForSession(
     const logged = completedByPosition.get(prevPlanned.position);
     if (!logged) return base;
     const prevBase = prefillSet(prevPlanned, previousByPosition?.get(prevPlanned.position));
-    if (Math.abs(logged.loadKg - prevBase.loadKg) > 1e-6) {
+    if (toDisplayLoad(logged.loadKg, unit) !== toDisplayLoad(prevBase.loadKg, unit)) {
       return { reps: base.reps, loadKg: logged.loadKg };
     }
     return base;
