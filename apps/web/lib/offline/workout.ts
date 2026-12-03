@@ -202,10 +202,83 @@ async function sessionRecords(
   return newPersonalRecords(sets, [...server, ...local]);
 }
 
-/** Drops a session nothing was logged in (opened by mistake). Syncs as a soft delete. */
+/** Soft-deletes a session along with any live sets and notes attached to it in the current tx. */
+async function softDeleteSessionInTx(session: LocalWorkoutSession, now: string): Promise<void> {
+  const current = (await db.workoutSessions.get(session.id)) ?? session;
+  await db.workoutSessions.put({
+    ...current,
+    rest: null,
+    updatedAt: now,
+    deletedAt: now,
+  });
+  await enqueue("workoutSession", session.id, session.clientId);
+
+  const sets = (await db.loggedSets.where({ sessionId: session.id }).toArray()).filter(
+    (row) => row.clientId === session.clientId && row.deletedAt === null,
+  );
+  for (const set of sets) {
+    await db.loggedSets.put({ ...set, updatedAt: now, deletedAt: now });
+    await enqueue("loggedSet", set.id, set.clientId);
+  }
+
+  const notes = (await db.notes.where({ subjectId: session.id }).toArray()).filter(
+    (row) => row.clientId === session.clientId && row.deletedAt === null,
+  );
+  for (const note of notes) {
+    await db.notes.put({ ...note, updatedAt: now, deletedAt: now });
+    await enqueue("note", note.id, note.clientId);
+  }
+}
+
+/**
+ * Discards an unfinished session (whether empty or with logged sets/notes). Soft-deletes the
+ * session, its sets, and its notes in one transaction so they sync cleanly and never count in
+ * history or lock a scheduled workout.
+ */
 export async function discardSession(session: LocalWorkoutSession): Promise<void> {
   const now = new Date().toISOString();
-  await writeSession({ ...session, updatedAt: now, deletedAt: now });
+  await db.transaction("rw", [db.workoutSessions, db.loggedSets, db.notes, db.outbox], async () => {
+    await softDeleteSessionInTx(session, now);
+  });
+  requestSync();
+}
+
+/**
+ * Restarts an unfinished session from scratch: atomically soft-deletes the current session (with
+ * its logged sets and notes) and starts a fresh session for the same plan day and calendar link.
+ * Returns the new session's id.
+ */
+export async function restartSession(
+  session: LocalWorkoutSession,
+  localDate: string,
+): Promise<string> {
+  const nowMs = Date.now();
+  const deleteIso = new Date(nowMs).toISOString();
+  const startMs = nowMs + 1;
+  const startIso = new Date(startMs).toISOString();
+  const id = uuidv7(startMs);
+  await db.transaction("rw", [db.workoutSessions, db.loggedSets, db.notes, db.outbox], async () => {
+    await softDeleteSessionInTx(session, deleteIso);
+    await db.workoutSessions.put({
+      id,
+      clientId: session.clientId,
+      localDate,
+      assignmentId: session.assignmentId,
+      planDayId: session.planDayId,
+      planDayTitle: session.planDayTitle,
+      ...(session.scheduledWorkoutId ? { scheduledWorkoutId: session.scheduledWorkoutId } : {}),
+      startedAt: startIso,
+      completedAt: null,
+      readinessEnergy: null,
+      readinessSoreness: null,
+      updatedAt: startIso,
+      deletedAt: null,
+      focus: 0,
+    });
+    await enqueue("workoutSession", id, session.clientId);
+  });
+  requestSync();
+  return id;
 }
 
 /**

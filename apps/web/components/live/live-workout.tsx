@@ -18,6 +18,8 @@ import {
   CirclePlay,
   Dumbbell,
   MessageSquarePlus,
+  RotateCcw,
+  Trash2,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -50,6 +52,7 @@ import {
   extendRest,
   finishSession,
   localPreviousSets,
+  restartSession,
   setFocus,
   setReadiness,
   skipPulse,
@@ -237,40 +240,77 @@ function BackToToday() {
   );
 }
 
-/** A session for another day is still open: resume it, or finish it first. */
+/** A session for another day is still open: resume, finish, or cancel it first. */
 function OtherSessionInProgress({ session }: { session: LocalWorkoutSession }) {
   const t = useTranslations("Live");
-  const [finishing, setFinishing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const title = session.planDayTitle ?? t("untitled");
   return (
     <Frame>
       <EmptyState
         icon={Dumbbell}
         title={t("otherTitle")}
-        description={t("otherBody", { title: session.planDayTitle ?? t("untitled") })}
+        description={confirmCancel ? t("cancelOtherConfirm", { title }) : t("otherBody", { title })}
         action={
-          <div className="flex w-full flex-col gap-3 md:w-auto md:flex-row">
-            {session.planDayId && (
-              <Link
-                href={`/workout/${session.planDayId}`}
-                className={buttonVariants({ className: "h-12 w-full md:w-auto md:px-6" })}
+          confirmCancel ? (
+            <div className="flex w-full flex-col gap-3 md:w-auto md:flex-row">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 w-full md:w-auto"
+                disabled={busy}
+                onClick={() => setConfirmCancel(false)}
               >
-                {t("resumeOther")}
-              </Link>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              className="h-12 w-full md:w-auto"
-              disabled={finishing}
-              onClick={() => {
-                setFinishing(true);
-                // The live query then shows this day, ready to start.
-                void finishSession(session);
-              }}
-            >
-              {t("finishOther")}
-            </Button>
-          </div>
+                {t("keepGoing")}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                className="h-12 w-full md:w-auto"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  void discardSession(session);
+                }}
+              >
+                {t("cancelWorkout")}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex w-full flex-col gap-3 md:w-auto md:flex-row">
+              {session.planDayId && (
+                <Link
+                  href={`/workout/${session.planDayId}`}
+                  className={buttonVariants({ className: "h-12 w-full md:w-auto md:px-6" })}
+                >
+                  {t("resumeOther")}
+                </Link>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 w-full md:w-auto"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  // The live query then shows this day, ready to start.
+                  void finishSession(session);
+                }}
+              >
+                {t("finishOther")}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-destructive hover:text-destructive h-12 w-full md:w-auto"
+                disabled={busy}
+                onClick={() => setConfirmCancel(true)}
+              >
+                {t("cancelOther")}
+              </Button>
+            </div>
+          )
         }
       />
     </Frame>
@@ -299,8 +339,8 @@ function Session({
   const router = useRouter();
   const syncState = useSyncState(clientId);
   const [startFailed, setStartFailed] = useState(false);
-  // The bottom bar asks before finishing early, or before leaving a workout with sets logged.
-  const [confirm, setConfirm] = useState<"finish" | "leave" | null>(null);
+  // The bottom bar asks before finishing early, leaving, restarting, or cancelling a workout.
+  const [confirm, setConfirm] = useState<"finish" | "leave" | "restart" | "cancel" | null>(null);
   // Values changed on sets not done yet; done sets keep theirs in the store.
   const [drafts, setDrafts] = useState<Record<string, SetValues>>({});
   // A set the user tapped to expand/edit; null auto-spotlights the next incomplete set.
@@ -532,13 +572,35 @@ function Session({
   }
 
   async function leave() {
+    if (busy.current) return;
     busy.current = true;
     // Opened by mistake: nothing logged, so nothing is kept. Otherwise it waits to be resumed.
     if (doneSets === 0) await discardSession(session!);
     router.push(TODAY_HREF);
   }
 
-  // Leaving with sets logged is a choice: finish, keep going, or leave it open for later.
+  async function restart() {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      await restartSession(session!, toLocalDateString());
+      setDrafts({});
+      setSelectedSetKey(null);
+      setConfirm(null);
+      window.scrollTo({ top: 0 });
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  async function cancel() {
+    if (busy.current) return;
+    busy.current = true;
+    await discardSession(session!);
+    router.replace(TODAY_HREF);
+  }
+
+  // Leaving with sets logged is a choice: finish, keep going, leave open, restart, or cancel.
   const close = () => (doneSets === 0 ? void leave() : setConfirm("leave"));
 
   // Working and drop sets are numbered; warm-ups aren't.
@@ -942,36 +1004,108 @@ function Session({
             />
           )}
           {confirm ? (
-            <>
-              <p className="text-base font-medium md:text-sm" aria-live="polite">
-                {confirm === "leave"
-                  ? t("leavePrompt", { done: doneSets, total: totalSets })
-                  : t("finishEarly", { done: doneSets, total: totalSets })}
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-12 rounded-xl"
-                  onClick={() => setConfirm(null)}
-                >
-                  {t("keepGoing")}
-                </Button>
-                <Button type="button" className="h-12 rounded-xl" onClick={() => void finish()}>
-                  {t("finishAnyway")}
-                </Button>
-              </div>
-              {confirm === "leave" && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-12 rounded-xl"
-                  onClick={() => void leave()}
-                >
-                  {t("leaveForNow")}
-                </Button>
-              )}
-            </>
+            confirm === "restart" ? (
+              <>
+                <p className="text-base font-medium md:text-sm" aria-live="polite">
+                  {t("restartPrompt", { done: doneSets })}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-12 rounded-xl"
+                    onClick={() => setConfirm(null)}
+                  >
+                    {t("keepGoing")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    className="h-12 rounded-xl"
+                    onClick={() => void restart()}
+                  >
+                    {t("restartWorkout")}
+                  </Button>
+                </div>
+              </>
+            ) : confirm === "cancel" ? (
+              <>
+                <p className="text-base font-medium md:text-sm" aria-live="polite">
+                  {t("cancelPrompt", { done: doneSets })}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-12 rounded-xl"
+                    onClick={() => setConfirm(null)}
+                  >
+                    {t("keepGoing")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    className="h-12 rounded-xl"
+                    onClick={() => void cancel()}
+                  >
+                    {t("cancelWorkout")}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-base font-medium md:text-sm" aria-live="polite">
+                  {confirm === "leave"
+                    ? t("leavePrompt", { done: doneSets, total: totalSets })
+                    : t("finishEarly", { done: doneSets, total: totalSets })}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-12 rounded-xl"
+                    onClick={() => setConfirm(null)}
+                  >
+                    {t("keepGoing")}
+                  </Button>
+                  <Button type="button" className="h-12 rounded-xl" onClick={() => void finish()}>
+                    {t("finishAnyway")}
+                  </Button>
+                </div>
+                {confirm === "leave" && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-12 rounded-xl"
+                      onClick={() => void leave()}
+                    >
+                      {t("leaveForNow")}
+                    </Button>
+                    <div className="grid grid-cols-2 gap-2 border-t pt-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="h-12 gap-1.5 rounded-xl"
+                        onClick={() => setConfirm("restart")}
+                      >
+                        <RotateCcw className="size-4" aria-hidden="true" />
+                        {t("restart")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="text-destructive hover:text-destructive h-12 gap-1.5 rounded-xl"
+                        onClick={() => setConfirm("cancel")}
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                        {t("cancelWorkout")}
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </>
+            )
           ) : (
             <nav aria-label={t("exerciseNav")} className="flex items-center gap-2">
               <Button
