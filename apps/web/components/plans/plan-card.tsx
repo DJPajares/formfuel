@@ -105,26 +105,23 @@ export function PlanCard({
             <Ellipsis className="size-5" aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56 rounded-2xl p-1.5">
-            {!plan.isTemplate && (
-              <>
-                <DropdownMenuItem
-                  className="h-11 gap-3 rounded-xl px-3 text-base lg:h-10 lg:text-sm"
-                  onClick={onAssign}
-                >
-                  <UserPlus aria-hidden="true" />
-                  {t("menuAssign")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="h-11 gap-3 rounded-xl px-3 text-base lg:h-10 lg:text-sm"
-                  disabled={busy}
-                  onClick={onSaveTemplate}
-                >
-                  <LayoutTemplate aria-hidden="true" />
-                  {t("menuSaveTemplate")}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
+            <DropdownMenuItem
+              className="h-11 gap-3 rounded-xl px-3 text-base lg:h-10 lg:text-sm"
+              onClick={onAssign}
+            >
+              <UserPlus aria-hidden="true" />
+              {t("menuAssign")}
+            </DropdownMenuItem>
+            {/* A template makes a new library plan; a plan is saved as a template. */}
+            <DropdownMenuItem
+              className="h-11 gap-3 rounded-xl px-3 text-base lg:h-10 lg:text-sm"
+              disabled={busy}
+              onClick={plan.isTemplate ? onUseTemplate : onSaveTemplate}
+            >
+              <LayoutTemplate aria-hidden="true" />
+              {plan.isTemplate ? t("menuUseTemplate") : t("menuSaveTemplate")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
               className="h-11 gap-3 rounded-xl px-3 text-base lg:h-10 lg:text-sm"
@@ -225,38 +222,25 @@ export function PlanCard({
             {plan.isTemplate ? t("readyToReuse") : t("notAssigned")}
           </span>
         )}
-        {plan.isTemplate ? (
-          <Button
-            type="button"
-            variant="secondary"
-            className="bg-primary/10 text-primary hover:bg-primary/15 h-11 rounded-xl px-3.5 font-semibold lg:h-9"
-            focusableWhenDisabled
-            disabled={busy}
-            aria-label={t("useTemplateLabel", { title: plan.title })}
-            onClick={onUseTemplate}
-          >
-            {busy ? t("usingTemplate") : t("useTemplate")}
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            variant="secondary"
-            className={cn(
-              "h-11 rounded-xl px-3.5 font-semibold lg:h-9",
-              pickForName
-                ? "bg-warning/15 text-warning hover:bg-warning/20"
-                : "bg-primary/10 text-primary hover:bg-primary/15",
-            )}
-            aria-label={
-              pickForName
-                ? t("giveToLabel", { title: plan.title, name: pickForName })
-                : t("assignLabel", { title: plan.title })
-            }
-            onClick={onAssign}
-          >
-            {pickForName ? t("giveTo", { name: pickForName }) : t("assign")}
-          </Button>
-        )}
+        {/* Templates too: adding one copies its workouts onto the calendar (PRD §8.3). */}
+        <Button
+          type="button"
+          variant="secondary"
+          className={cn(
+            "h-11 rounded-xl px-3.5 font-semibold lg:h-9",
+            pickForName
+              ? "bg-warning/15 text-warning hover:bg-warning/20"
+              : "bg-primary/10 text-primary hover:bg-primary/15",
+          )}
+          aria-label={
+            pickForName
+              ? t("giveToLabel", { title: plan.title, name: pickForName })
+              : t("assignLabel", { title: plan.title })
+          }
+          onClick={onAssign}
+        >
+          {pickForName ? t("giveTo", { name: pickForName }) : t("assign")}
+        </Button>
       </div>
     </li>
   );
