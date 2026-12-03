@@ -14,6 +14,7 @@ import {
 } from "@formfuel/shared";
 import {
   CalendarDays,
+  Check,
   ChevronLeft,
   ChevronRight,
   Dumbbell,
@@ -251,42 +252,53 @@ function DatePickerField({
   value,
   min,
   onChange,
+  action,
 }: {
   id: string;
   label: string;
   value: string;
   min: string;
   onChange: (date: string) => void;
+  /** Optional button rendered inline beside the date trigger (e.g. Move). */
+  action?: React.ReactNode;
 }) {
   const format = useFormatter();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label id={`${id}-label`}>{label}</Label>
-      <Button
-        id={id}
-        ref={trigger}
-        type="button"
-        variant="outline"
-        // The label and the chosen date both name it, as a date input's value would.
-        aria-labelledby={`${id}-label ${id}-value`}
-        aria-expanded={open}
-        aria-controls={`${id}-calendar`}
-        className="h-11 justify-start gap-2 rounded-xl text-base md:max-w-xs md:text-sm lg:h-9"
-        onClick={() => setOpen((was) => !was)}
-      >
-        <CalendarDays className="size-4" aria-hidden="true" />
-        <span id={`${id}-value`}>
-          {format.dateTime(utcDate(value), {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-            timeZone: "UTC",
-          })}
-        </span>
-      </Button>
+    <div className="flex flex-col gap-2">
+      <Label id={`${id}-label`} className="text-sm font-medium">
+        {label}
+      </Label>
+      <div className="flex items-center gap-2">
+        <Button
+          id={id}
+          ref={trigger}
+          type="button"
+          variant="outline"
+          // The label and the chosen date both name it, as a date input's value would.
+          aria-labelledby={`${id}-label ${id}-value`}
+          aria-expanded={open}
+          aria-controls={open ? `${id}-calendar` : undefined}
+          className={cn(
+            "bg-surface h-11 min-w-0 justify-start gap-2 rounded-xl text-base md:text-sm lg:h-10",
+            action ? "flex-1" : "w-full md:max-w-xs",
+          )}
+          onClick={() => setOpen((was) => !was)}
+        >
+          <CalendarDays className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+          <span id={`${id}-value`} className="truncate">
+            {format.dateTime(utcDate(value), {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+              timeZone: "UTC",
+            })}
+          </span>
+        </Button>
+        {action}
+      </div>
       {open && (
         <Calendar
           id={`${id}-calendar`}
@@ -303,7 +315,7 @@ function DatePickerField({
             // Back to the field: the picked day's button is gone with the calendar.
             trigger.current?.focus();
           }}
-          className="bg-surface w-fit rounded-xl border p-2 [--cell-size:--spacing(10)]"
+          className="bg-surface w-fit rounded-xl border p-2 [--cell-size:--spacing(9)] sm:[--cell-size:--spacing(10)]"
         />
       )}
     </div>
@@ -976,16 +988,23 @@ function EntrySheet({
   onRemove: (entry: ScheduledEntry) => Promise<void>;
   shortDate: (date: string) => string;
 }) {
+  const t = useTranslations("Schedule");
   return (
     <Sheet open={entry !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="bottom" className={cn(FOOD_SHEET_CLASS, "gap-0 p-0 md:rounded-2xl")}>
+      <SheetContent
+        side="bottom"
+        closeLabel={t("close")}
+        className={cn(
+          FOOD_SHEET_CLASS,
+          "gap-0 overflow-hidden rounded-t-3xl p-0 md:rounded-2xl md:pb-0",
+        )}
+      >
         {entry && (
           <EntryBody
             key={entry.id}
             entry={entry}
             today={today}
             editHref={entry.dayId ? editHref(entry) : null}
-            onClose={onClose}
             onMove={onMove}
             onRemove={onRemove}
             shortDate={shortDate}
@@ -1000,7 +1019,6 @@ function EntryBody({
   entry,
   today,
   editHref,
-  onClose,
   onMove,
   onRemove,
   shortDate,
@@ -1008,7 +1026,6 @@ function EntryBody({
   entry: ScheduledEntry;
   today: string;
   editHref: string | null;
-  onClose: () => void;
   onMove: (entry: ScheduledEntry, localDate: string) => Promise<boolean>;
   onRemove: (entry: ScheduledEntry) => Promise<void>;
   shortDate: (date: string) => string;
@@ -1018,41 +1035,88 @@ function EntryBody({
   const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
   const status = entryStatus(entry, today);
   const done = status === "done";
-  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= today;
+  const canMove = validDate && date !== entry.localDate && state !== "saving";
+
+  const tomorrow = addDays(today, 1);
+  const nextWeek = addDays(entry.localDate >= today ? entry.localDate : today, 7);
+  const quickDates = [
+    entry.localDate !== today ? { label: t("goToday"), value: today } : null,
+    entry.localDate !== tomorrow ? { label: t("moveTomorrow"), value: tomorrow } : null,
+    { label: t("moveNextWeek"), value: nextWeek },
+  ].filter((item): item is { label: string; value: string } => item !== null);
 
   return (
     <>
-      <SheetHeader className="gap-1.5 px-5 pt-5 pb-3">
-        <SheetTitle className="text-xl font-extrabold tracking-tight">{entry.title}</SheetTitle>
-        <SheetDescription className="flex flex-wrap items-center gap-2 text-sm">
-          {shortDate(entry.localDate)}
-          <StatusLabel status={status} />
-        </SheetDescription>
+      {/* Subtle drag-handle visual cue on phone */}
+      <div aria-hidden="true" className="flex justify-center pt-2.5 md:hidden">
+        <span className="bg-muted-foreground/30 h-1 w-10 rounded-full" />
+      </div>
+
+      <SheetHeader className="flex-row items-center gap-3.5 px-5 pt-4 pr-14 pb-4 md:pt-5">
+        <div
+          aria-hidden="true"
+          className={cn(
+            "flex size-11 shrink-0 items-center justify-center rounded-2xl border",
+            done
+              ? "bg-surface border-success/50 text-success"
+              : "bg-surface-raised border-primary/30 text-primary",
+          )}
+        >
+          {done ? <Check className="size-5" strokeWidth={2.5} /> : <Dumbbell className="size-5" />}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
+          <SheetTitle className="truncate text-xl font-bold tracking-tight">
+            {entry.title}
+          </SheetTitle>
+          <SheetDescription className="flex flex-wrap items-center gap-2 text-sm">
+            <span>{shortDate(entry.localDate)}</span>
+            <StatusLabel status={status} />
+          </SheetDescription>
+        </div>
       </SheetHeader>
-      <div className="flex flex-col gap-4 px-5 pb-2">
+
+      <ScrollShadow
+        className={cn(
+          "flex min-h-0 flex-1 flex-col gap-4 px-5",
+          done ? "pb-[max(1.25rem,env(safe-area-inset-bottom))] md:pb-5" : "pb-5",
+        )}
+      >
         {done ? (
-          <p className="text-muted-foreground text-base md:text-sm">
-            {t("doneOn", { date: shortDate(entry.doneDate!) })}
-          </p>
+          <div className="bg-surface border-success/40 flex items-center gap-3 rounded-2xl border p-4">
+            <span
+              aria-hidden="true"
+              className="bg-surface border-success/50 text-success flex size-8 shrink-0 items-center justify-center rounded-full border"
+            >
+              <Check className="size-4" strokeWidth={2.75} />
+            </span>
+            <p className="text-sm font-medium">
+              {t("doneOn", { date: shortDate(entry.doneDate!) })}
+            </p>
+          </div>
         ) : (
           <>
             {editHref && (
               <Link
                 href={editHref}
                 className={cn(
-                  buttonVariants({ variant: "outline" }),
-                  "h-12 justify-start gap-2 rounded-xl text-base md:h-10 md:text-sm",
+                  buttonVariants({ variant: "default" }),
+                  "h-13 w-full shrink-0 justify-between rounded-2xl px-4 text-base font-semibold md:h-12",
                 )}
               >
-                <Pencil className="size-4" aria-hidden="true" />
-                {t("editExercises")}
+                <span className="flex items-center gap-2.5">
+                  <Pencil className="size-4 shrink-0" aria-hidden="true" />
+                  {t("editExercises")}
+                </span>
+                <ChevronRight className="size-5 shrink-0 opacity-80" aria-hidden="true" />
               </Link>
             )}
+
             <form
-              className="flex flex-col gap-2"
+              className="bg-surface flex flex-col gap-3 rounded-2xl border p-3.5"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!validDate || date === entry.localDate) return;
+                if (!canMove) return;
                 setState("saving");
                 void onMove(entry, date).then((ok) => setState(ok ? "idle" : "failed"));
               }}
@@ -1063,42 +1127,57 @@ function EntryBody({
                 value={date}
                 min={today}
                 onChange={setDate}
+                action={
+                  <Button
+                    type="submit"
+                    variant={canMove ? "default" : "secondary"}
+                    className="h-11 shrink-0 rounded-xl px-4 font-semibold lg:h-10"
+                    focusableWhenDisabled
+                    disabled={!canMove}
+                  >
+                    {state === "saving" ? t("moving") : t("move")}
+                  </Button>
+                }
               />
-              <Button
-                type="submit"
-                className="h-11 self-start rounded-xl lg:h-9"
-                focusableWhenDisabled
-                disabled={!validDate || date === entry.localDate || state === "saving"}
-              >
-                {t("move")}
-              </Button>
+
+              <div className="flex flex-wrap gap-2">
+                {quickDates.map((preset) => {
+                  const selected = date === preset.value;
+                  return (
+                    <Button
+                      key={preset.value}
+                      type="button"
+                      variant={selected ? "default" : "outline"}
+                      aria-pressed={selected}
+                      className="h-11 rounded-full px-3.5 text-sm font-medium lg:h-9"
+                      onClick={() => setDate(preset.value)}
+                    >
+                      {preset.label}
+                    </Button>
+                  );
+                })}
+              </div>
+
               {state === "failed" && <ErrorNotice>{t("moveFailed")}</ErrorNotice>}
             </form>
           </>
         )}
-      </div>
-      <SheetFooter className="flex-col-reverse gap-2 border-t px-5 pt-4 md:flex-row md:justify-between">
-        {/* A done workout is history that past weeks count: it can't be removed. */}
-        {!done && (
+      </ScrollShadow>
+
+      {/* A done workout is history that past weeks count: it can't be removed. */}
+      {!done && (
+        <div className="border-t px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-3">
           <Button
             type="button"
             variant="ghost"
-            className="text-destructive hover:text-destructive h-12 gap-2 rounded-xl md:h-10"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive h-12 w-full gap-2 rounded-xl font-medium md:h-10"
             onClick={() => void onRemove(entry)}
           >
             <Trash2 className="size-4" aria-hidden="true" />
             {t("remove")}
           </Button>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          className="h-12 rounded-xl md:h-10"
-          onClick={onClose}
-        >
-          {t("close")}
-        </Button>
-      </SheetFooter>
+        </div>
+      )}
     </>
   );
 }
