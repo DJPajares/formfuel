@@ -8,14 +8,22 @@ import { Button } from "@/components/ui/button";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { XIcon } from "lucide-react";
 
-const SheetActionsContext =
-  React.createContext<React.RefObject<SheetPrimitive.Root.Actions | null> | null>(null);
+const SheetContext = React.createContext<{
+  actionsRef: React.RefObject<SheetPrimitive.Root.Actions | null>;
+  disablePointerDismissal: boolean;
+} | null>(null);
 
 const INTERACTIVE_DRAG_IGNORE =
   'input, textarea, select, [contenteditable="true"], [role="slider"]';
 
+function resolveElement(target: EventTarget | null): Element | null {
+  if (target instanceof Element) return target;
+  if (target instanceof Node) return target.parentElement;
+  return null;
+}
+
 function hasScrolledAncestor(target: EventTarget | null, root: HTMLElement): boolean {
-  let node = target instanceof Element ? target : null;
+  let node = resolveElement(target);
   while (node && node !== root) {
     if (node.scrollHeight > node.clientHeight + 1 && node.scrollTop > 0) return true;
     node = node.parentElement;
@@ -23,13 +31,26 @@ function hasScrolledAncestor(target: EventTarget | null, root: HTMLElement): boo
   return root.scrollHeight > root.clientHeight + 1 && root.scrollTop > 0;
 }
 
-function Sheet({ actionsRef, ...props }: SheetPrimitive.Root.Props) {
+function Sheet({
+  actionsRef,
+  disablePointerDismissal = false,
+  ...props
+}: SheetPrimitive.Root.Props) {
   const internalActionsRef = React.useRef<SheetPrimitive.Root.Actions | null>(null);
   const resolvedActionsRef = actionsRef ?? internalActionsRef;
+  const contextValue = React.useMemo(
+    () => ({ actionsRef: resolvedActionsRef, disablePointerDismissal }),
+    [resolvedActionsRef, disablePointerDismissal],
+  );
   return (
-    <SheetActionsContext value={resolvedActionsRef}>
-      <SheetPrimitive.Root data-slot="sheet" actionsRef={resolvedActionsRef} {...props} />
-    </SheetActionsContext>
+    <SheetContext value={contextValue}>
+      <SheetPrimitive.Root
+        data-slot="sheet"
+        actionsRef={resolvedActionsRef}
+        disablePointerDismissal={disablePointerDismissal}
+        {...props}
+      />
+    </SheetContext>
   );
 }
 
@@ -76,8 +97,8 @@ function useBottomSheetPullToDismiss(
   React.useEffect(() => {
     if (!enabled || !popup) return;
 
-    const isBottomLayout = () =>
-      desktop === "bottom" || window.matchMedia("(max-width: 767.98px)").matches;
+    const mql = desktop === "bottom" ? null : window.matchMedia("(max-width: 767.98px)");
+    const isBottomLayout = () => (mql ? mql.matches : true);
     const prefersReducedMotion = () =>
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -95,17 +116,20 @@ function useBottomSheetPullToDismiss(
     };
 
     let drag: DragState | null = null;
-    let settleTimer: number | null = null;
+    let activeTransitionCleanup: (() => void) | null = null;
+    let reopenCheckFrame: number | null = null;
 
-    const clearSettleTimer = () => {
-      if (settleTimer !== null) {
-        window.clearTimeout(settleTimer);
-        settleTimer = null;
+    const clearPendingTransition = () => {
+      activeTransitionCleanup?.();
+      activeTransitionCleanup = null;
+      if (reopenCheckFrame !== null) {
+        window.cancelAnimationFrame(reopenCheckFrame);
+        reopenCheckFrame = null;
       }
     };
 
     const resetStyles = () => {
-      clearSettleTimer();
+      clearPendingTransition();
       popup.style.transition = "";
       popup.style.transform = "";
     };
@@ -117,13 +141,13 @@ function useBottomSheetPullToDismiss(
       pointerId?: number,
     ) => {
       if (!isBottomLayout()) return;
-      const el = target instanceof Element ? target : null;
+      const el = resolveElement(target);
       const fromHandle = Boolean(el?.closest('[data-slot="sheet-handle"]'));
       if (!fromHandle) {
         if (el?.closest(INTERACTIVE_DRAG_IGNORE)) return;
         if (hasScrolledAncestor(target, popup)) return;
       }
-      clearSettleTimer();
+      clearPendingTransition();
       const now = performance.now();
       drag = {
         startX: clientX,
@@ -180,11 +204,14 @@ function useBottomSheetPullToDismiss(
       drag = null;
       if (!current || !current.dragging) return;
 
+      clearPendingTransition();
       const height = popup.getBoundingClientRect().height || 400;
       const threshold = Math.min(120, height * 0.3);
-      const shouldDismiss =
-        !cancelled &&
-        (current.offset >= threshold || (current.offset >= 40 && current.velocityY > 0.5));
+      const isRecentFlick =
+        performance.now() - current.lastTime < 100 &&
+        current.offset >= 40 &&
+        current.velocityY > 0.5;
+      const shouldDismiss = !cancelled && (current.offset >= threshold || isRecentFlick);
 
       if (prefersReducedMotion()) {
         resetStyles();
@@ -194,41 +221,63 @@ function useBottomSheetPullToDismiss(
 
       if (shouldDismiss) {
         let done = false;
-        const complete = () => {
-          if (done) return;
-          done = true;
-          popup.removeEventListener("transitionend", onEnd);
-          clearSettleTimer();
-          dismissRef.current();
-        };
         const onEnd = (e: TransitionEvent) => {
           if (e.target === popup && e.propertyName === "transform") complete();
         };
+        const timer = window.setTimeout(() => complete(), 190);
+        const cleanup = () => {
+          popup.removeEventListener("transitionend", onEnd);
+          window.clearTimeout(timer);
+        };
+        const complete = () => {
+          if (done) return;
+          done = true;
+          cleanup();
+          if (activeTransitionCleanup === cleanup) activeTransitionCleanup = null;
+          dismissRef.current();
+          // If a controlled caller cancelled close (or kept it mounted), clear the off-screen transform.
+          reopenCheckFrame = window.requestAnimationFrame(() => {
+            reopenCheckFrame = null;
+            if (
+              popup.isConnected &&
+              !popup.hasAttribute("data-ending-style") &&
+              !popup.hasAttribute("data-closed")
+            ) {
+              resetStyles();
+            }
+          });
+        };
+        activeTransitionCleanup = cleanup;
         popup.addEventListener("transitionend", onEnd);
         popup.style.transition = "transform 160ms ease-out";
         popup.style.transform = "translateY(100%)";
-        settleTimer = window.setTimeout(complete, 190);
       } else {
         let done = false;
-        const complete = () => {
-          if (done) return;
-          done = true;
-          popup.removeEventListener("transitionend", onEnd);
-          resetStyles();
-        };
         const onEnd = (e: TransitionEvent) => {
           if (e.target === popup && e.propertyName === "transform") complete();
         };
+        const timer = window.setTimeout(() => complete(), 230);
+        const cleanup = () => {
+          popup.removeEventListener("transitionend", onEnd);
+          window.clearTimeout(timer);
+        };
+        const complete = () => {
+          if (done) return;
+          done = true;
+          cleanup();
+          if (activeTransitionCleanup === cleanup) activeTransitionCleanup = null;
+          resetStyles();
+        };
+        activeTransitionCleanup = cleanup;
         popup.addEventListener("transitionend", onEnd);
         popup.style.transition = "transform 200ms cubic-bezier(0.2, 0, 0, 1)";
         popup.style.transform = "translateY(0px)";
-        settleTimer = window.setTimeout(complete, 230);
       }
     };
 
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) {
-        drag = null;
+        finishDrag(true);
         return;
       }
       const touch = e.touches[0]!;
@@ -236,6 +285,10 @@ function useBottomSheetPullToDismiss(
     };
     const onTouchMove = (e: TouchEvent) => {
       if (!drag || e.touches.length !== 1) return;
+      if (!drag.dragging && !e.cancelable) {
+        drag = null;
+        return;
+      }
       const touch = e.touches[0]!;
       moveDrag(touch.clientX, touch.clientY, () => {
         if (e.cancelable) e.preventDefault();
@@ -247,8 +300,9 @@ function useBottomSheetPullToDismiss(
     // Mouse/pen drag support when grabbing the handle directly.
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === "touch" || e.button !== 0) return;
-      const el = e.target instanceof Element ? e.target : null;
+      const el = resolveElement(e.target);
       if (!el?.closest('[data-slot="sheet-handle"]')) return;
+      e.preventDefault();
       startDrag(e.clientX, e.clientY, e.target, e.pointerId);
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -264,6 +318,19 @@ function useBottomSheetPullToDismiss(
       finishDrag(true);
     };
 
+    const onMediaChange = (e: MediaQueryListEvent) => {
+      if (!e.matches) {
+        drag = null;
+        resetStyles();
+      }
+    };
+
+    // Reset any leftover off-screen transform if the popup re-enters its opening transition.
+    const observer = new MutationObserver(() => {
+      if (popup.hasAttribute("data-starting-style")) resetStyles();
+    });
+    observer.observe(popup, { attributes: true, attributeFilter: ["data-starting-style"] });
+
     popup.addEventListener("touchstart", onTouchStart, { passive: true });
     popup.addEventListener("touchmove", onTouchMove, { passive: false });
     popup.addEventListener("touchend", onTouchEnd, { passive: true });
@@ -272,8 +339,10 @@ function useBottomSheetPullToDismiss(
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerCancel);
+    mql?.addEventListener("change", onMediaChange);
 
     return () => {
+      observer.disconnect();
       resetStyles();
       popup.removeEventListener("touchstart", onTouchStart);
       popup.removeEventListener("touchmove", onTouchMove);
@@ -283,6 +352,7 @@ function useBottomSheetPullToDismiss(
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerCancel);
+      mql?.removeEventListener("change", onMediaChange);
     };
   }, [popup, enabled, desktop]);
 }
@@ -311,21 +381,28 @@ function SheetContent({
    */
   scrollable?: boolean;
 }) {
-  const sheetActions = React.use(SheetActionsContext);
+  const sheetContext = React.use(SheetContext);
   const [popupNode, setPopupNode] = React.useState<HTMLDivElement | null>(null);
+  const forwardedRef = React.useRef(ref);
+  React.useEffect(() => {
+    forwardedRef.current = ref;
+  }, [ref]);
 
-  const setPopupRef = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      setPopupNode(node);
-      if (typeof ref === "function") ref(node);
-      else if (ref) ref.current = node;
+  const setPopupRef = React.useCallback((node: HTMLDivElement | null) => {
+    setPopupNode(node);
+    const targetRef = forwardedRef.current;
+    if (typeof targetRef === "function") targetRef(node);
+    else if (targetRef) targetRef.current = node;
+  }, []);
+
+  useBottomSheetPullToDismiss(
+    popupNode,
+    side === "bottom" && !sheetContext?.disablePointerDismissal,
+    desktop,
+    () => {
+      sheetContext?.actionsRef.current?.close();
     },
-    [ref],
   );
-
-  useBottomSheetPullToDismiss(popupNode, side === "bottom", desktop, () => {
-    sheetActions?.current?.close();
-  });
 
   return (
     <SheetPortal>
@@ -356,12 +433,12 @@ function SheetContent({
         )}
         {...props}
       >
-        {side === "bottom" && (
+        {side === "bottom" && !sheetContext?.disablePointerDismissal && (
           <div
             data-slot="sheet-handle"
             aria-hidden="true"
             className={cn(
-              "flex shrink-0 cursor-grab touch-none justify-center pt-2.5 pb-0.5 active:cursor-grabbing",
+              "-mb-2 flex shrink-0 cursor-grab touch-none justify-center pt-2.5 pb-0.5 select-none active:cursor-grabbing",
               desktop !== "bottom" && "md:hidden",
             )}
           >
