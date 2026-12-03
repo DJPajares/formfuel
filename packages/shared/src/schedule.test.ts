@@ -83,6 +83,22 @@ describe("repeatFill (PRD §8.3)", () => {
     expect(repeatFillMax(14)).toBe(7);
     expect(repeatFillMax(0)).toBe(1);
   });
+
+  it("skips dates in skipDates and shifts workouts to the next selected weekday", () => {
+    // Mon 2026-12-07 and Fri 2026-12-11 are occupied; 3 workouts land on Wed 9, Mon 14, Wed 16.
+    const fill = repeatFill({
+      start: "2026-12-07",
+      weekdays: [1, 3, 5],
+      repeats: 1,
+      days,
+      skipDates: new Set(["2026-12-07", "2026-12-11", "2026-12-08"]),
+    });
+    expect(fill).toEqual([
+      { localDate: "2026-12-09", day: "d1" },
+      { localDate: "2026-12-14", day: "d2" },
+      { localDate: "2026-12-16", day: "d3" },
+    ]);
+  });
 });
 
 const entry = (localDate: string, done = false) => ({ localDate, done, hasDay: true });

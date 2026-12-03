@@ -59,7 +59,8 @@ export function repeatFillMax(dayCount: number): number {
 
 /**
  * Adding a plan (PRD §8.3): the plan's workouts in order, `repeats` times over, laid on the picked
- * weekdays from `start`. A plan lasts as long as its sessions take, not a set number of weeks.
+ * weekdays from `start`, skipping any dates in `skipDates` (e.g. days that already have a started
+ * or completed workout). A plan lasts as long as its sessions take, not a set number of weeks.
  * Empty when there are no days, weekdays or repeats.
  */
 export function repeatFill<T>(input: {
@@ -67,6 +68,7 @@ export function repeatFill<T>(input: {
   weekdays: readonly IsoWeekday[];
   repeats: number;
   days: readonly T[];
+  skipDates?: ReadonlySet<string>;
 }): { localDate: string; day: T }[] {
   const picked = new Set(input.weekdays);
   const total = input.days.length * Math.max(0, Math.floor(input.repeats));
@@ -75,6 +77,7 @@ export function repeatFill<T>(input: {
   for (let offset = 0; result.length < total; offset++) {
     const localDate = addDays(input.start, offset);
     if (!picked.has(isoWeekday(localDate))) continue;
+    if (input.skipDates?.has(localDate)) continue;
     result.push({ localDate, day: input.days[result.length % input.days.length]! });
   }
   return result;
