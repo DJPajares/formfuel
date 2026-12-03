@@ -32,7 +32,7 @@ type Load =
   | { kind: "loading" }
   | { kind: "failed" }
   | { kind: "missing" }
-  | { kind: "ready"; localDate: string; done: boolean };
+  | { kind: "ready"; localDate: string; locked: boolean };
 
 const pickerDate = (date: string) => {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];
@@ -87,6 +87,17 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
             param: { clientId, scheduledId },
             json: { title, description, exercises },
           });
+          if (res.status === 409) {
+            // The client started it meanwhile: it stays as they have it.
+            setLoad((prev) => (prev.kind === "ready" ? { ...prev, locked: true } : prev));
+            savedSeq.current = dirtySeq.current;
+            break;
+          }
+          if (res.status === 404 || res.status === 403) {
+            setLoad({ kind: "missing" });
+            savedSeq.current = dirtySeq.current;
+            break;
+          }
           if (!res.ok) {
             if (seq === dirtySeq.current) setSaveState("error");
           } else if (seq === dirtySeq.current) {
@@ -128,7 +139,7 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
         draftRef.current = initial;
         setDraft(initial);
         setOptions(exercises);
-        setLoad({ kind: "ready", localDate: session.localDate, done: session.done });
+        setLoad({ kind: "ready", localDate: session.localDate, locked: session.locked });
       })
       .catch(() => {
         if (active) setLoad({ kind: "failed" });
@@ -141,13 +152,20 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
   // Leaving the page saves what's pending, so the last change isn't lost.
   useEffect(
     () => () => {
-      if (saveTimer.current) {
-        clearTimeout(saveTimer.current);
-        if (savedSeq.current !== dirtySeq.current) void flushSave();
-      }
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (savedSeq.current !== dirtySeq.current) void flushSave();
     },
     [flushSave],
   );
+
+  // Closing the tab with a change not yet saved asks first.
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (savedSeq.current !== dirtySeq.current) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
 
   function mutate(updater: (prev: PlanDayDraft) => PlanDayDraft) {
     const prev = draftRef.current;
@@ -204,7 +222,8 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
     <div className="flex w-full max-w-3xl flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackLink href={back} label={t("back")} />
-        {!load.done && (
+        <h1 className="sr-only">{t("pageTitle")}</h1>
+        {!load.locked && (
           <div className="flex items-center gap-2">
             <output
               className={cn(
@@ -248,10 +267,10 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
 
       <div className="flex flex-col gap-0.5">
         <p className="text-primary text-sm font-semibold">{date}</p>
-        {load.done ? (
+        {load.locked ? (
           <>
-            <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">{draft.title}</h1>
-            <p className="text-muted-foreground text-base md:text-sm">{t("doneBody")}</p>
+            <p className="text-2xl font-extrabold tracking-tight md:text-3xl">{draft.title}</p>
+            <p className="text-muted-foreground text-base md:text-sm">{t("lockedBody")}</p>
           </>
         ) : (
           <>
@@ -292,7 +311,7 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
         )}
       </div>
 
-      {!load.done && (
+      {!load.locked && (
         <>
           <p className="bg-primary/10 text-foreground rounded-2xl px-4 py-3 text-sm leading-relaxed">
             {t("onlyThisDate")}

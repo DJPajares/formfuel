@@ -532,7 +532,6 @@
     "announceLinked": "{name} and {next} are now a superset.",
     "announceUnlinked": "{name} and {next} are no longer a superset.",
     "announceMoved": "{name} moved to position {position}.",
-    "backToClient": "Back to client",
     "pickerYours": "Yours",
     "rotationHeading": "Rotation",
     "rotationHint": "Clients always get the next day. Miss a day and nothing breaks.",
@@ -612,9 +611,7 @@
     "blockFlexibleHint": "{min} to {max} days a week. It fits clients who can train at least {min} days.",
     "blockMaxLabel": "At most",
     "blockWeekdaysLabel": "Suggested days",
-    "blockWeekdaysHint": "Calendar blocks fill these days. You can change them when you add the block to a program.",
-    "calendarHeading": "Workouts on the calendar",
-    "calendarHint": "Changes here are only for this client. Your plans stay as they are."
+    "blockWeekdaysHint": "Calendar blocks fill these days. You can change them when you add the block to a program."
   },
   "Exercises": {
     "title": "Exercises",
@@ -1179,12 +1176,12 @@
     "titleLabel": "Session title",
     "exercisesLabel": "Exercises",
     "onlyThisDate": "Changes apply to this date only. Other dates and your plans stay as they are.",
-    "doneBody": "This session is done, so it stays as it was trained.",
+    "lockedBody": "Your client has started this session, so it stays as they have it.",
     "statusError": "Not saved. Check your connection and retry.",
     "loadFailedTitle": "Couldn't open this session",
     "loadFailedBody": "Check your connection and try again.",
     "missingTitle": "Session not found",
-    "missingBody": "It may have been removed from the calendar."
+    "missingBody": "It may have been removed from the calendar, or you no longer plan this client's calendar."
   },
   "Schedule": {
     "heading": "Training calendar",

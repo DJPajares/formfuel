@@ -349,7 +349,7 @@ who were already on it, until their coach adds workouts to their calendar.
 - The calendar stores sessions, not plans: every date holds its own copy of its workout. The coach
   opens one session from the calendar and edits only it (title, notes, exercises, sets) in the same
   exercise editor the plan builder uses. Editing or removing a session never changes another date
-  or the library plan.
+  or the library plan. A session the client has started or finished stays as they have it.
 - The coach edits single dates: move, remove, or edit exercises. A date can hold more than one
   workout, shown in order. Tablet and desktop show a month grid; phone shows a week-by-week list.
   Every action has a non-drag alternative. Only the coach (or a solo user) changes the calendar.

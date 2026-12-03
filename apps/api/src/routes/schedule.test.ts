@@ -342,41 +342,18 @@ describe("calendar schedule (PRD §8.3)", () => {
     expect((await s.overview()).calendar).toBeNull();
   });
 
-  it("keeps past workouts of a deleted day as history and drops future ones", async () => {
+  it("edits a calendar one session at a time, never as a whole plan", async () => {
     const { plan } = await s.calendarPlan();
     const [a, b] = plan.days;
     await s.add(COACH_A, [entry(b!.id, MON), entry(a!.id, WED), entry(b!.id, FRI)]);
-    // The coach deletes Day B.
     const saved = await s.call("PUT", `/plans/${plan.id}`, COACH_A, {
       title: "Full body",
       description: null,
       weeklyTarget: 3,
-      days: plan.days
-        .filter((d) => d.id !== b!.id)
-        .map((d) => ({
-          id: d.id,
-          title: d.title,
-          description: null,
-          exercises: [
-            {
-              exerciseId: EX_PRESS,
-              restSeconds: 90,
-              cues: [],
-              sets: [{ setType: "working", repMin: 5, repMax: 5, targetLoadKg: 50, targetRir: 2 }],
-            },
-          ],
-        })),
+      days: [{ id: a!.id, title: a!.title, description: null, exercises: [] }],
     });
-    expect(saved.status).toBe(200);
-    const view = await s.overview();
-    // Monday's (past, kept with its title) and Wednesday's; Friday's Day B is gone.
-    expect(view.calendar?.entries.map((e) => e.localDate)).toEqual([MON, WED]);
-    expect((await s.read()).entries[0]).toMatchObject({ dayId: null, title: "Day B" });
-    expect(view.week.target).toBe(2);
-    // Days later, Friday's never comes back as missed, for the coach or the client.
-    expect((await s.read(MON, "2026-12-20")).entries.map((e) => e.localDate)).toEqual([MON, WED]);
-    const later = await s.overview("2026-12-12");
-    expect(later.calendar?.entries.map((e) => e.localDate)).toEqual([MON, WED]);
+    expect(saved.status).toBe(409);
+    expect((await s.read()).entries.map((e) => e.localDate)).toEqual([MON, WED, FRI]);
   });
 
   it("only links a session to a scheduled workout of the client's own assignment", async () => {

@@ -351,7 +351,12 @@ async function fetchCalendar(clientId: string): Promise<Load<CalendarInfo>> {
       value: {
         planId: calendar ? assignment.planId : null,
         rotationTitle: calendar ? null : assignment.planTitle,
-        workouts: calendar ? assignment.days.map(({ dayId, title }) => ({ dayId, title })) : [],
+        // Each date is its own copy, so a workout on several dates is offered once.
+        workouts: calendar
+          ? [
+              ...new Map(assignment.days.map((d) => [d.title, { dayId: d.dayId, title: d.title }])),
+            ].map(([, workout]) => workout)
+          : [],
       },
     };
   } catch {
@@ -585,12 +590,9 @@ export function ClientSchedule({
       return;
     }
     setEditing(null);
-    const next = await changed();
-    // Removing a workout's last date removes the workout from the calendar: nothing to undo then.
-    const dayId = entry.dayId;
-    const kept =
-      dayId !== null && next.kind === "ready" && next.value.workouts.some((w) => w.dayId === dayId);
-    if (!kept) {
+    await changed();
+    // Its session stays until the calendar next changes, so the same id and day put it back.
+    if (entry.dayId === null) {
       toast(t("removed", { title: entry.title, date: shortDate(entry.localDate) }));
       return;
     }

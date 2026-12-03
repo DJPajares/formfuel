@@ -190,8 +190,8 @@ export const ScheduledSessionSchema = z
   .object({
     id: z.uuid(),
     localDate: z.iso.date(),
-    /** A done session is history: it can't be edited. */
-    done: z.boolean(),
+    /** The client started or did it, so it stays as they have it: it can't be edited. */
+    locked: z.boolean(),
     day: PlanDaySchema,
   })
   .openapi("ScheduledSession");

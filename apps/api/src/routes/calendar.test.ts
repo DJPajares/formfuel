@@ -180,20 +180,13 @@ describe("POST /clients/{clientId}/calendar", () => {
     expect(new Set(entries.map((e) => e.dayId)).size).toBe(3);
     expect([upper!.id, lower!.id]).not.toContain(entries[0]!.dayId);
 
-    // Editing the calendar's workout leaves the library plan as it was.
-    const calendar = await s.call("GET", `/plans/${planId}`, COACH_A);
-    const detail = (await calendar.json()) as { days: { id: string; title: string }[] };
-    const renamed = await s.call("PUT", `/plans/${planId}`, COACH_A, {
-      title: "Training",
-      description: null,
-      weeklyTarget: null,
-      days: detail.days.map((day) => ({
-        id: day.id,
-        title: `${day.title} (client)`,
-        description: null,
-        exercises: [],
-      })),
-    });
+    // Editing a session on the calendar leaves the library plan as it was.
+    const renamed = await s.call(
+      "PUT",
+      `/clients/${CLIENT_1}/schedule/${entries[0]!.id}/session`,
+      COACH_A,
+      { title: "Upper (client)", description: null, exercises: [] },
+    );
     expect(renamed.status).toBe(200);
     const library = (await (await s.call("GET", `/plans/${plan.id}`, COACH_A)).json()) as {
       days: { title: string; exercises: unknown[] }[];
@@ -237,10 +230,10 @@ describe("POST /clients/{clientId}/calendar", () => {
     expect(opened.status).toBe(200);
     const session = (await opened.json()) as {
       localDate: string;
-      done: boolean;
+      locked: boolean;
       day: { title: string; exercises: unknown[] };
     };
-    expect([session.localDate, session.done, session.day.title]).toEqual([
+    expect([session.localDate, session.locked, session.day.title]).toEqual([
       "2026-12-02",
       false,
       "Upper",
@@ -304,6 +297,7 @@ describe("POST /clients/{clientId}/calendar", () => {
     expect((await s.call("GET", path, COACH_B)).status).toBe(403);
     expect((await s.call("PUT", path, COACH_B, body)).status).toBe(403);
     // The client sees their calendar, but only the coach plans it.
+    expect((await s.call("GET", path, CLIENT_1)).status).toBe(403);
     expect((await s.call("PUT", path, CLIENT_1, body)).status).toBe(403);
     expect(
       (await s.call("GET", `/clients/${CLIENT_2}/schedule/${entry!.id}/session`, COACH_A)).status,
@@ -324,23 +318,15 @@ describe("POST /clients/{clientId}/calendar", () => {
       { planId: template.id },
     );
     expect(res.status).toBe(201);
-    const { planId } = (await res.json()) as { planId: string };
 
     // Editing the client's session changes only their copy.
-    const calendar = (await (await s.call("GET", `/plans/${planId}`, COACH_A)).json()) as {
-      days: { id: string; title: string }[];
-    };
-    const edited = await s.call("PUT", `/plans/${planId}`, COACH_A, {
-      title: "Training",
-      description: null,
-      weeklyTarget: null,
-      days: calendar.days.map((day) => ({
-        id: day.id,
-        title: "Upper (client)",
-        description: null,
-        exercises: [],
-      })),
-    });
+    const [first] = (await s.schedule()).entries;
+    const edited = await s.call(
+      "PUT",
+      `/clients/${CLIENT_1}/schedule/${first!.id}/session`,
+      COACH_A,
+      { title: "Upper (client)", description: null, exercises: [] },
+    );
     expect(edited.status).toBe(200);
     const after = (await (await s.call("GET", `/plans/${template.id}`, COACH_A)).json()) as {
       isTemplate: boolean;
@@ -492,27 +478,92 @@ describe("POST /clients/{clientId}/calendar", () => {
     expect(program.blocks.map((b) => [b.status, b.lengthWeeks])).toEqual([["current", null]]);
   });
 
-  it("removes a workout's copy with its last date, and keeps one still scheduled", async () => {
+  it("keeps a removed session's copy for Undo until the calendar next changes", async () => {
     const res = await s.add([
       { id: newId(), localDate: "2026-12-03", title: "Mobility" },
       { id: newId(), localDate: "2026-12-04", title: "Conditioning" },
     ]);
     const { planId } = (await res.json()) as { planId: string };
     const [mobility, conditioning] = (await s.schedule()).entries;
-    await s.add([{ id: newId(), localDate: "2026-12-10", dayId: conditioning!.dayId }]);
+    const titles = async () =>
+      (
+        (await (await s.call("GET", `/plans/${planId}`, COACH_A)).json()) as {
+          days: { title: string }[];
+        }
+      ).days.map((d) => d.title);
 
-    expect(
-      (await s.call("DELETE", `/clients/${CLIENT_1}/schedule/${mobility!.id}`, COACH_A)).status,
-    ).toBe(204);
-    expect(
-      (await s.call("DELETE", `/clients/${CLIENT_1}/schedule/${conditioning!.id}`, COACH_A)).status,
-    ).toBe(204);
-    const detail = (await (await s.call("GET", `/plans/${planId}`, COACH_A)).json()) as {
-      days: { id: string; title: string; position: number }[];
-    };
-    // Mobility had no other date, so it's gone; Conditioning is still on the 10th.
-    expect(detail.days.map((d) => [d.title, d.position])).toEqual([["Conditioning", 0]]);
-    expect((await s.schedule()).entries.map((e) => e.localDate)).toEqual(["2026-12-10"]);
+    for (const entry of [mobility!, conditioning!]) {
+      expect(
+        (await s.call("DELETE", `/clients/${CLIENT_1}/schedule/${entry.id}`, COACH_A)).status,
+      ).toBe(204);
+    }
+    expect(await titles()).toEqual(["Mobility", "Conditioning"]);
+    // Undo puts Mobility back on its date, as it was.
+    const undone = await s.call("POST", `/clients/${CLIENT_1}/schedule`, COACH_A, {
+      entries: [{ id: mobility!.id, dayId: mobility!.dayId, localDate: mobility!.localDate }],
+    });
+    expect(undone.status).toBe(204);
+    expect((await s.schedule()).entries.map((e) => e.title)).toEqual(["Mobility"]);
+
+    // The next change to the calendar tidies the copy no date uses.
+    await s.add([{ id: newId(), localDate: "2026-12-10", title: "Run" }]);
+    expect(await titles()).toEqual(["Mobility", "Run"]);
+  });
+
+  it("keeps a session the client started as it is", async () => {
+    const plan = await s.createPlan("Split");
+    await s.add([{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }]);
+    const [entry] = (await s.schedule()).entries;
+    const overview = await s.call("GET", `/clients/${CLIENT_1}/assignment?date=${TODAY}`, CLIENT_1);
+    const { assignment } = (await overview.json()) as { assignment: { id: string } };
+    const at = `${TODAY}T01:00:00.000Z`;
+    // Started, not yet done, as an offline phone syncs it.
+    const started = await s.call("POST", "/sync", CLIENT_1, {
+      records: [
+        {
+          kind: "workoutSession",
+          id: newId(),
+          localDate: TODAY,
+          assignmentId: assignment.id,
+          planDayId: entry!.dayId,
+          planDayTitle: "Upper",
+          scheduledWorkoutId: entry!.id,
+          startedAt: at,
+          completedAt: null,
+          updatedAt: at,
+          deletedAt: null,
+        },
+      ],
+    });
+    expect(started.status).toBeLessThan(300);
+    const path = `/clients/${CLIENT_1}/schedule/${entry!.id}/session`;
+    const opened = (await (await s.call("GET", path, COACH_A)).json()) as { locked: boolean };
+    expect(opened.locked).toBe(true);
+    const saved = await s.call("PUT", path, COACH_A, {
+      title: "Changed",
+      description: null,
+      exercises: [],
+    });
+    expect(saved.status).toBe(409);
+  });
+
+  it("refuses another coach's custom exercise in a session", async () => {
+    const plan = await s.createPlan("Split");
+    await s.add([{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }]);
+    const [entry] = (await s.schedule()).entries;
+    const theirs = newId();
+    s.mem.exercises.set(theirs, { ...EXERCISES[0]!, id: theirs, ownerCoachId: COACH_B });
+    const saved = await s.call(
+      "PUT",
+      `/clients/${CLIENT_1}/schedule/${entry!.id}/session`,
+      COACH_A,
+      {
+        title: "Upper",
+        description: null,
+        exercises: [{ exerciseId: theirs, restSeconds: 60, cues: [], sets: [] }],
+      },
+    );
+    expect(saved.status).toBe(422);
   });
 
   it("names a rotation copy after the calendar and clears any weekly target", async () => {
@@ -555,7 +606,7 @@ describe("POST /clients/{clientId}/calendar", () => {
     expect(copy.title).toBe("Training");
   });
 
-  it("keeps a library plan to 14 days while a calendar holds more", async () => {
+  it("keeps a library plan to 14 days, and edits a calendar only one session at a time", async () => {
     const days = Array.from({ length: 15 }, (_, i) => ({
       title: `Day ${i + 1}`,
       description: null,
@@ -578,7 +629,7 @@ describe("POST /clients/{clientId}/calendar", () => {
       weeklyTarget: null,
       days,
     });
-    expect(calendar.status).toBe(200);
+    expect(calendar.status).toBe(409);
   });
 
   it("tells the coach which clients train on one of their plans", async () => {

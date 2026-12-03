@@ -26,7 +26,7 @@ import {
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -97,14 +97,10 @@ type CopyState =
   | { kind: "savedTemplate"; templateId: string };
 
 const MAX_DAYS = 14;
-/** A client's calendar holds every workout scheduled ahead (PRD §8.3). */
-const MAX_CALENDAR_DAYS = 100;
 const WEEKLY_TARGETS = Array.from(
   { length: MAX_WEEKLY_TARGET - MIN_WEEKLY_TARGET + 1 },
   (_, i) => MIN_WEEKLY_TARGET + i,
 );
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function PlanBuilder({ planId }: { planId: string }) {
   const t = useTranslations("PlanBuilder");
@@ -112,16 +108,8 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const router = useRouter();
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
-  // Opened from a client's detail ("Edit plan"): back goes there, not to the plan list.
-  const searchParams = useSearchParams();
-  const fromClient = searchParams.get("client");
-  // Opened from a session on the client's calendar: that workout first.
-  const openDayId = searchParams.get("day");
-  const maxDays = fromClient ? MAX_CALENDAR_DAYS : MAX_DAYS;
-  const back =
-    fromClient && UUID.test(fromClient)
-      ? { href: `/coach/clients/${fromClient}/plan`, label: t("backToClient") }
-      : { href: "/coach/plans", label: t("backToPlans") };
+  // A client's calendar isn't edited here: each of its sessions has its own page (PRD §8.3).
+  const back = { href: "/coach/plans", label: t("backToPlans") };
 
   const [loadState, setLoadState] = useState<"loading" | "ready" | "notFound" | "failed">(
     "loading",
@@ -251,9 +239,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
         );
         draftRef.current = initial;
         setDraft(initial);
-        setActiveDayId(
-          (initial.days.find((d) => d.serverId === openDayId) ?? initial.days[0])?.clientId ?? null,
-        );
+        setActiveDayId(initial.days[0]?.clientId ?? null);
         setLoadState("ready");
 
         if (useLocal) {
@@ -271,7 +257,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
       active = false;
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [flushSave, loadState, planId, openDayId]);
+  }, [flushSave, loadState, planId]);
 
   function retryLoad() {
     setLoadState("loading");
@@ -364,7 +350,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
     : -1;
 
   function addDay() {
-    if (!draft || draft.days.length >= maxDays) return;
+    if (!draft || draft.days.length >= MAX_DAYS) return;
     const newDay: PlanDayDraft = {
       clientId: uuidv7(),
       title: t("defaultDayTitle", { number: draft.days.length + 1 }),
@@ -376,7 +362,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   }
 
   function duplicateDay(index: number) {
-    if (!draft || draft.days.length >= maxDays) return;
+    if (!draft || draft.days.length >= MAX_DAYS) return;
     const source = draft.days[index];
     if (!source) return;
     const copy = duplicateDayDraft(source, t("copyTitle", { title: source.title }).slice(0, 120));
@@ -437,6 +423,8 @@ export function PlanBuilder({ planId }: { planId: string }) {
     dayKey: string,
     updater: (exercises: PlanExerciseDraft[]) => PlanExerciseDraft[],
   ) {
+    // An undo from another day's toast shows that day again.
+    if (dayKey !== activeDayId) setActiveDayId(dayKey);
     mutateDraft((prev) => ({
       ...prev,
       days: prev.days.map((d) =>
@@ -587,8 +575,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
               {t("retrySave")}
             </Button>
           )}
-          {/* A client's calendar isn't a library plan: it isn't saved as a template. */}
-          {!fromClient && (
+          {
             <Button
               type="button"
               variant={isTemplate ? "default" : "outline"}
@@ -610,7 +597,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
                   ? t("createFromTemplate")
                   : t("saveAsTemplate")}
             </Button>
-          )}
+          }
         </div>
       </div>
 
@@ -652,14 +639,11 @@ export function PlanBuilder({ planId }: { planId: string }) {
           <div className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
             <Repeat className="text-primary size-5 shrink-0" aria-hidden="true" />
             <h2 id="rotation-heading" className="text-base font-bold">
-              {t(fromClient ? "calendarHeading" : "rotationHeading")}
+              {t("rotationHeading")}
             </h2>
-            <p className="text-muted-foreground hidden text-sm sm:block">
-              {t(fromClient ? "calendarHint" : "rotationHint")}
-            </p>
+            <p className="text-muted-foreground hidden text-sm sm:block">{t("rotationHint")}</p>
           </div>
-          {/* A calendar's weeks count the workouts on it, not a weekly target (PRD §8.3). */}
-          {!fromClient && (
+          {
             <div className="bg-card flex max-w-full overflow-hidden rounded-full border">
               <ScrollShadow
                 orientation="horizontal"
@@ -709,12 +693,12 @@ export function PlanBuilder({ planId }: { planId: string }) {
                 </span>
               </ScrollShadow>
             </div>
-          )}
+          }
         </div>
         <DayStrip
           days={draft.days}
           activeId={activeDay?.clientId ?? null}
-          canAdd={draft.days.length < maxDays}
+          canAdd={draft.days.length < MAX_DAYS}
           onSelect={setActiveDayId}
           onAdd={addDay}
           onMove={moveDay}
@@ -823,7 +807,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
                   variant="ghost"
                   size="icon"
                   className="size-11 lg:size-9"
-                  disabled={draft.days.length >= maxDays}
+                  disabled={draft.days.length >= MAX_DAYS}
                   aria-label={t("duplicateDay", { title: activeDay.title })}
                   onClick={() => duplicateDay(activeDayIndex)}
                 >

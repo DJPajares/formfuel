@@ -54,8 +54,12 @@ export async function assignmentOverview(store: Store, clientId: string, today: 
     calendar ? store.nextScheduled(clientId, assignment.id, horizon) : null,
     store.listProgram(clientId),
   ]);
+  const live = scheduled.filter((entry) => isScheduledLive(scheduledRef(entry), today));
+  // A calendar holds one copy per date (PRD §8.3), so only the sessions it shows are sent.
+  const shown = new Set([...live.map((e) => e.planDayId), next?.planDayId]);
+  const sent = calendar ? assignment.days.filter((day) => shown.has(day.id)) : assignment.days;
   // Each day with the same header the Plan screen and Next up show (PRD §8).
-  const days = assignment.days.map((day) => ({
+  const days = sent.map((day) => ({
     dayId: day.id,
     position: day.position,
     title: day.title,
@@ -63,7 +67,6 @@ export async function assignmentOverview(store: Store, clientId: string, today: 
     muscleTags: dayMuscleTags(day.muscleTagsOverride, day.exercises),
     estimatedMinutes: estimateDayMinutes(day.exercises),
   }));
-  const live = scheduled.filter((entry) => isScheduledLive(scheduledRef(entry), today));
 
   let nextUp: (typeof days)[number] | null;
   if (calendar) {
@@ -98,7 +101,7 @@ export async function assignmentOverview(store: Store, clientId: string, today: 
     planTitle: assignment.planTitle,
     scheduleMode: assignment.scheduleMode,
     startedAt: assignment.startedAt.toISOString(),
-    dayCount: assignment.days.length,
+    dayCount: days.length,
     nextUp,
     days,
     week,

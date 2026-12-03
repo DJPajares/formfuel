@@ -498,6 +498,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       if (result.kind === "tooManyDays") {
         return c.json(errorBody("validation_error", "A plan has up to 14 days."), 422);
       }
+      if (result.kind === "calendar") {
+        return c.json(
+          errorBody("calendar_plan", "A client's calendar is edited one session at a time."),
+          409,
+        );
+      }
       return c.json(result.plan, 200);
     })
     .openapi(deletePlanRoute, async (c) => {
@@ -996,8 +1002,11 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       if (result === "notFound") {
         return c.json(errorBody("not_found", "Session not found."), 404);
       }
-      if (result === "done") {
-        return c.json(errorBody("scheduled_done", "A done session is history."), 409);
+      if (result === "locked") {
+        return c.json(
+          errorBody("session_locked", "The client has started this session, so it can't change."),
+          409,
+        );
       }
       if (result === "invalidExercise") {
         return c.json(errorBody("validation_error", "One or more exercises are not valid."), 422);

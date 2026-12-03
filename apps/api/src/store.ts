@@ -350,8 +350,8 @@ export const MAX_CALENDAR_DAYS = 400;
 export interface ScheduledSessionRecord {
   id: string;
   localDate: string;
-  /** A done session is history: it can't be edited. */
-  done: boolean;
+  /** The client started or did it, so it stays as they have it: it can't be edited. */
+  locked: boolean;
   day: PlanDayRecord;
 }
 
@@ -359,7 +359,7 @@ export interface ScheduledSessionRecord {
 export type SessionInput = Omit<PlanSaveInput["days"][number], "id">;
 
 export type SaveSessionResult =
-  { kind: "saved"; session: ScheduledSessionRecord } | "notFound" | "done" | "invalidExercise";
+  { kind: "saved"; session: ScheduledSessionRecord } | "notFound" | "locked" | "invalidExercise";
 
 /** One block of a client's program (PRD §8.5). */
 export interface ProgramBlockRecord extends PlanBlockSettings {
@@ -521,7 +521,9 @@ export type SavePlanResult =
   | { kind: "saved"; plan: PlanDetailRecord }
   | { kind: "notFound" }
   | { kind: "invalidExercise" }
-  | { kind: "tooManyDays" };
+  | { kind: "tooManyDays" }
+  /** A client's calendar is edited one session at a time (PRD §8.3), never as a whole plan. */
+  | { kind: "calendar" };
 
 /** A library plan's day cap, as in the builder. A client's calendar holds up to
  *  `MAX_CALENDAR_DAYS` sessions. */
@@ -1031,6 +1033,81 @@ function dayCopyData(
   };
 }
 
+type DaySource = Pick<
+  PrismaPlanForCopy["days"][number],
+  "title" | "description" | "muscleTagsOverride"
+> & {
+  exercises: Array<
+    Pick<
+      PrismaPlanForCopy["days"][number]["exercises"][number],
+      "position" | "exerciseId" | "supersetGroup" | "restSeconds" | "cues"
+    > & {
+      sets: Pick<
+        Prisma.PlanSetCreateManyInput,
+        "position" | "setType" | "repMin" | "repMax" | "targetLoadKg" | "targetRir"
+      >[];
+    }
+  >;
+};
+
+const emptyDay = (title: string): DaySource => ({
+  title,
+  description: null,
+  muscleTagsOverride: [],
+  exercises: [],
+});
+
+/** Copies of plan days gathered as rows, then written with one insert per table. */
+function dayRows() {
+  const days: Prisma.PlanDayCreateManyInput[] = [];
+  const exercises: Prisma.PlanExerciseCreateManyInput[] = [];
+  const sets: Prisma.PlanSetCreateManyInput[] = [];
+  return {
+    add(planId: string, position: number, source: DaySource) {
+      const day = {
+        id: uuidv7(),
+        planId,
+        position,
+        title: source.title,
+        description: source.description,
+        muscleTagsOverride: source.muscleTagsOverride,
+      };
+      days.push(day);
+      for (const ex of source.exercises) {
+        const planExerciseId = uuidv7();
+        exercises.push({
+          id: planExerciseId,
+          planDayId: day.id,
+          position: ex.position,
+          exerciseId: ex.exerciseId,
+          supersetGroup: ex.supersetGroup,
+          restSeconds: ex.restSeconds,
+          cues: ex.cues,
+        });
+        for (const set of ex.sets) {
+          // Only the target fields: a copy gets its own id.
+          const { setType, repMin, repMax, targetLoadKg, targetRir } = set;
+          sets.push({
+            planExerciseId,
+            position: set.position,
+            repMin,
+            repMax,
+            ...(setType !== undefined && { setType }),
+            ...(targetLoadKg !== undefined && { targetLoadKg }),
+            ...(targetRir !== undefined && { targetRir }),
+          });
+        }
+      }
+      return day;
+    },
+    async write(tx: Prisma.TransactionClient) {
+      if (days.length > 0) await tx.planDay.createMany({ data: days });
+      if (exercises.length > 0) await tx.planExercise.createMany({ data: exercises });
+      if (sets.length > 0) await tx.planSet.createMany({ data: sets });
+    },
+  };
+}
+
 function normalizeDescription(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
@@ -1274,10 +1351,16 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             weeklyTarget: true,
             forClientId: true,
             days: { select: { id: true } },
-            assignments: { where: { endedAt: null, queued: false }, select: { clientId: true } },
+            assignments: {
+              where: { endedAt: null, queued: false },
+              select: { clientId: true, scheduleMode: true },
+            },
           },
         });
         if (!existing) return { kind: "notFound" as const };
+        if (existing.assignments.some((a) => a.scheduleMode === "calendar")) {
+          return { kind: "calendar" as const };
+        }
         if (existing.forClientId === null && input.days.length > MAX_LIBRARY_PLAN_DAYS) {
           return { kind: "tooManyDays" as const };
         }
@@ -1826,7 +1909,7 @@ const scheduledSessionSelect = {
   id: true,
   localDate: true,
   planDay: { include: planDetailInclude.days.include },
-  sessions: { where: doneSessionWhere, select: { id: true }, take: 1 },
+  sessions: { where: { deletedAt: null }, select: { id: true }, take: 1 },
 } satisfies Prisma.ScheduledWorkoutSelect;
 
 function toScheduledSession(
@@ -1836,7 +1919,7 @@ function toScheduledSession(
   return {
     id: row.id,
     localDate: fromUtcDate(row.localDate),
-    done: row.sessions.length > 0,
+    locked: row.sessions.length > 0,
     day: toPlanDayRecord(row.planDay),
   };
 }
@@ -2697,17 +2780,23 @@ export function prismaAssignmentStore(
 
     async saveScheduledSession(coachId, clientId, assignmentId, id, input) {
       return getDb().$transaction(async (tx) => {
-        const where = { id, assignment: { id: assignmentId, clientId } };
+        // Only the calendar's owner edits it: a coach who took over a client starts their own.
+        const where = {
+          id,
+          assignment: { id: assignmentId, clientId, plan: { ownerId: coachId } },
+        };
         const row = await tx.scheduledWorkout.findFirst({
           where,
           select: {
             planDayId: true,
+            planDay: { select: { muscleTagsOverride: true } },
             assignment: { select: { planId: true } },
-            sessions: { where: doneSessionWhere, select: { id: true }, take: 1 },
+            // Once the client starts it (maybe offline), it is theirs: the plan they follow stays.
+            sessions: { where: { deletedAt: null }, select: { id: true }, take: 1 },
           },
         });
         if (!row) return "notFound" as const;
-        if (row.sessions.length > 0) return "done" as const;
+        if (row.sessions.length > 0) return "locked" as const;
         const exerciseIds = [...new Set(input.exercises.map((e) => e.exerciseId))];
         if (exerciseIds.length > 0) {
           const valid = await tx.exercise.count({
@@ -2735,7 +2824,12 @@ export function prismaAssignmentStore(
         if (shared || dayId === null) {
           const last = await tx.planDay.aggregate({ where: { planId }, _max: { position: true } });
           const day = await tx.planDay.create({
-            data: { planId, position: (last._max.position ?? -1) + 1, ...fields },
+            data: {
+              planId,
+              position: (last._max.position ?? -1) + 1,
+              muscleTagsOverride: row.planDay?.muscleTagsOverride ?? [],
+              ...fields,
+            },
             select: { id: true },
           });
           dayId = day.id;
@@ -2767,142 +2861,143 @@ export function prismaAssignmentStore(
         const { count } = await tx.scheduledWorkout.deleteMany({
           where: { ...where, sessions: { none: doneSessionWhere } },
         });
+        // The session's copy stays until the calendar next changes, so Undo can put it back.
         if (count === 0) return row ? "done" : "notFound";
-        if (row?.planDayId) {
-          // The calendar's copy of the workout goes with its last date, so removed workouts
-          // don't linger in its lists or count toward its size. One being trained stays.
-          const pruned = await tx.planDay.deleteMany({
-            where: {
-              id: row.planDayId,
-              planId: row.assignment.planId,
-              plan: { forClientId: clientId },
-              scheduled: { none: {} },
-              sessions: { none: { completedAt: null, deletedAt: null } },
-            },
-          });
-          if (pruned.count > 0) await renumberDays(tx, row.assignment.planId);
-        }
         return "removed" as const;
       });
     },
 
     async addToCalendar(coachId, clientId, input, now, localDate) {
       try {
-        return await getDb().$transaction(async (tx) => {
-          const calendar = await ensureCalendar(
-            tx,
-            coachId,
-            clientId,
-            input.calendarTitle,
-            now,
-            localDate,
-          );
-          if (input.planId !== null) {
-            const library = await tx.plan.count({
-              where: { id: input.planId, ownerId: coachId, forClientId: null },
-            });
-            if (library === 0) throw new AssignAborted();
-          }
-          // A newer updatedAt keeps an older builder draft of the calendar from saving over it.
-          await tx.plan.update({
-            where: { id: calendar.planId },
-            data: {
-              updatedAt: now,
-              ...(input.planId !== null && { sourcePlanId: input.planId }),
-            },
-          });
-
-          // Every date gets its own copy, from a library day or a session already on the calendar.
-          const sourceIds = [
-            ...new Set(input.entries.flatMap((e) => (e.sourceDayId ? [e.sourceDayId] : []))),
-          ];
-          const sources = await tx.planDay.findMany({
-            where: {
-              id: { in: sourceIds },
-              plan: {
-                ownerId: coachId,
-                OR: [{ forClientId: null }, { id: calendar.planId }],
+        return await getDb().$transaction(
+          async (tx) => {
+            const calendar = await ensureCalendar(
+              tx,
+              coachId,
+              clientId,
+              input.calendarTitle,
+              now,
+              localDate,
+            );
+            if (input.planId !== null) {
+              const library = await tx.plan.count({
+                where: { id: input.planId, ownerId: coachId, forClientId: null },
+              });
+              if (library === 0) throw new AssignAborted();
+            }
+            // A newer updatedAt keeps an older builder draft of the calendar from saving over it.
+            await tx.plan.update({
+              where: { id: calendar.planId },
+              data: {
+                updatedAt: now,
+                ...(input.planId !== null && { sourcePlanId: input.planId }),
               },
-            },
-            include: planCopyInclude.days.include,
-          });
-          if (sources.length !== sourceIds.length) throw new AssignAborted();
-          const sourceOf = new Map(sources.map((source) => [source.id, source]));
-          const last = await tx.planDay.aggregate({
-            where: { planId: calendar.planId },
-            _max: { position: true },
-          });
-          let position = (last._max.position ?? -1) + 1;
-          const created: string[] = [];
+            });
 
-          if (input.replace) {
-            const replaced = await tx.scheduledWorkout.findMany({
+            // Every date gets its own copy, from a library day or a session already on the calendar.
+            const sourceIds = [
+              ...new Set(input.entries.flatMap((e) => (e.sourceDayId ? [e.sourceDayId] : []))),
+            ];
+            const sources = await tx.planDay.findMany({
               where: {
-                assignmentId: calendar.assignmentId,
-                localDate: { gte: toUtcDate(input.replace.from), lte: toUtcDate(input.replace.to) },
-                // A workout the client started (maybe offline, not yet done) keeps its date.
-                sessions: { none: { deletedAt: null } },
+                id: { in: sourceIds },
+                plan: {
+                  ownerId: coachId,
+                  OR: [{ forClientId: null }, { id: calendar.planId }],
+                },
               },
-              select: { id: true, planDayId: true },
+              include: planCopyInclude.days.include,
             });
-            await tx.scheduledWorkout.deleteMany({
-              where: { id: { in: replaced.map((row) => row.id) } },
+            if (sources.length !== sourceIds.length) throw new AssignAborted();
+            const sourceOf = new Map(sources.map((source) => [source.id, source]));
+            const last = await tx.planDay.aggregate({
+              where: { planId: calendar.planId },
+              _max: { position: true },
             });
-            for (const row of replaced) if (row.planDayId) created.push(row.planDayId);
-          }
-          // After any replacing, a retry leaves stored sessions as they are, with no new copies.
-          const stored = new Set(
-            (
-              await tx.scheduledWorkout.findMany({
-                where: { id: { in: input.entries.map((e) => e.id) } },
-                select: { id: true },
-              })
-            ).map((row) => row.id),
-          );
-          const data: Prisma.ScheduledWorkoutCreateManyInput[] = [];
-          for (const entry of input.entries) {
-            if (stored.has(entry.id)) continue;
-            // A new session is its own empty day.
-            const source =
-              entry.sourceDayId !== undefined ? sourceOf.get(entry.sourceDayId)! : null;
-            const day = await tx.planDay.create({
-              data: source
-                ? { ...dayCopyData(source, position++), plan: { connect: { id: calendar.planId } } }
-                : { planId: calendar.planId, position: position++, title: entry.title! },
-              select: { id: true, title: true },
-            });
-            created.push(day.id);
-            data.push({
-              id: entry.id,
-              assignmentId: calendar.assignmentId,
-              planDayId: day.id,
-              dayTitle: day.title,
-              localDate: toUtcDate(entry.localDate),
-            });
-          }
-          // A repeated write leaves stored ids as they are; its new copies are pruned below.
-          await tx.scheduledWorkout.createMany({ data, skipDuplicates: true });
+            let position = (last._max.position ?? -1) + 1;
+            const created: string[] = [];
 
-          // A day goes once every workout scheduled with it is done (history keeps its title), and
-          // a day this call left unused goes: a copy it made (a retry) or one whose dates it
-          // replaced. A missed workout keeps its day, so the client can still do it late.
-          await tx.planDay.deleteMany({
-            where: {
-              planId: calendar.planId,
-              OR: [
-                { scheduled: { some: {}, none: { sessions: { none: doneSessionWhere } } } },
-                { id: { in: created }, scheduled: { none: {} } },
-              ],
-            },
-          });
-          if (
-            (await tx.planDay.count({ where: { planId: calendar.planId } })) > MAX_CALENDAR_DAYS
-          ) {
-            throw new CalendarFull();
-          }
-          await renumberDays(tx, calendar.planId);
-          return { kind: "added" as const, planId: calendar.planId };
-        });
+            if (input.replace) {
+              const replaced = await tx.scheduledWorkout.findMany({
+                where: {
+                  assignmentId: calendar.assignmentId,
+                  localDate: {
+                    gte: toUtcDate(input.replace.from),
+                    lte: toUtcDate(input.replace.to),
+                  },
+                  // A workout the client started (maybe offline, not yet done) keeps its date.
+                  sessions: { none: { deletedAt: null } },
+                },
+                select: { id: true, planDayId: true },
+              });
+              await tx.scheduledWorkout.deleteMany({
+                where: { id: { in: replaced.map((row) => row.id) } },
+              });
+              for (const row of replaced) if (row.planDayId) created.push(row.planDayId);
+            }
+            // After any replacing, a retry leaves stored sessions as they are, with no new copies.
+            const stored = new Set(
+              (
+                await tx.scheduledWorkout.findMany({
+                  where: { id: { in: input.entries.map((e) => e.id) } },
+                  select: { id: true },
+                })
+              ).map((row) => row.id),
+            );
+            // Every copy is written in three batched inserts, so a long calendar stays one quick
+            // transaction.
+            const rows = dayRows();
+            const data: Prisma.ScheduledWorkoutCreateManyInput[] = [];
+            for (const entry of input.entries) {
+              if (stored.has(entry.id)) continue;
+              // A new session is its own empty day.
+              const source =
+                entry.sourceDayId !== undefined ? sourceOf.get(entry.sourceDayId)! : null;
+              const day = rows.add(calendar.planId, position++, source ?? emptyDay(entry.title!));
+              created.push(day.id);
+              data.push({
+                id: entry.id,
+                assignmentId: calendar.assignmentId,
+                planDayId: day.id,
+                dayTitle: day.title,
+                localDate: toUtcDate(entry.localDate),
+              });
+            }
+            await rows.write(tx);
+            // A repeated write leaves stored ids as they are; its new copies are pruned below.
+            await tx.scheduledWorkout.createMany({ data, skipDuplicates: true });
+
+            // A day goes once every workout scheduled with it is done (history keeps its title), and
+            // a day this call left unused goes: a copy it made (a retry) or one whose dates it
+            // replaced. A missed workout keeps its day, so the client can still do it late.
+            await tx.planDay.deleteMany({
+              where: {
+                planId: calendar.planId,
+                OR: [
+                  { scheduled: { some: {}, none: { sessions: { none: doneSessionWhere } } } },
+                  // A session removed from the calendar leaves its copy for Undo until now. One
+                  // being trained stays.
+                  {
+                    scheduled: { none: {} },
+                    sessions: { none: { completedAt: null, deletedAt: null } },
+                  },
+                  { id: { in: created }, scheduled: { none: {} } },
+                ],
+              },
+            });
+            if (
+              (await tx.planDay.count({ where: { planId: calendar.planId } })) > MAX_CALENDAR_DAYS
+            ) {
+              throw new CalendarFull();
+            }
+            // Positions only order a calendar's copies, so gaps are fine; they restart well before
+            // they outgrow their column.
+            if (position > 10_000) await renumberDays(tx, calendar.planId);
+            return { kind: "added" as const, planId: calendar.planId };
+            // A template of many weeks copies a lot of rows: more than the default 5 s allows.
+          },
+          { timeout: 15_000 },
+        );
       } catch (err) {
         if (err instanceof AssignAborted) return { kind: "notFound" };
         if (err instanceof CalendarFull) return { kind: "full" };
