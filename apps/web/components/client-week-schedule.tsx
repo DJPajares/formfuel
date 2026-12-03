@@ -77,9 +77,16 @@ export function ClientWeekSchedule({
                 {startable && (
                   <Link
                     href={startHref(entry.dayId!, entry.id)}
-                    aria-label={t(status === "missed" ? "doLateLabel" : "startLabelFor", {
-                      title: entry.title,
-                    })}
+                    aria-label={t(
+                      status === "inProgress"
+                        ? "resumeLabelFor"
+                        : status === "missed"
+                          ? "doLateLabel"
+                          : "startLabelFor",
+                      {
+                        title: entry.title,
+                      },
+                    )}
                     className={buttonVariants({
                       variant:
                         status === "today" || status === "inProgress" ? "default" : "outline",

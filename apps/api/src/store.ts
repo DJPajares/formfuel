@@ -3692,7 +3692,7 @@ export function prismaWorkoutStore(
           },
         });
         if (earlier === 0) {
-          await db.scheduledWorkout.update({
+          await db.scheduledWorkout.updateMany({
             where: { id: scheduled.id },
             data: { localDate: data.localDate },
           });

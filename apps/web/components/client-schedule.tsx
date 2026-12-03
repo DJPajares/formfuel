@@ -767,26 +767,29 @@ export function ClientSchedule({
               labels={{
                 labelDayButton: (date, modifiers) => {
                   const list = byDate.get(isoDate(date)) ?? [];
-                  const count = (status: "planned" | "done" | "missed") =>
+                  const count = (status: "planned" | "inProgress" | "done" | "missed") =>
                     list.filter((entry) => {
                       const s = entryStatus(entry, today);
                       return status === "planned"
                         ? s === "today" || s === "upcoming"
                         : s === status;
                     }).length;
-                  const parts = (["planned", "done", "missed"] as const).flatMap((status) =>
-                    count(status) > 0
-                      ? [
-                          t(
-                            status === "planned"
-                              ? "dayPlanned"
-                              : status === "done"
-                                ? "dayDone"
-                                : "dayMissed",
-                            { count: count(status) },
-                          ),
-                        ]
-                      : [],
+                  const parts = (["inProgress", "planned", "done", "missed"] as const).flatMap(
+                    (status) =>
+                      count(status) > 0
+                        ? [
+                            t(
+                              status === "inProgress"
+                                ? "dayInProgress"
+                                : status === "planned"
+                                  ? "dayPlanned"
+                                  : status === "done"
+                                    ? "dayDone"
+                                    : "dayMissed",
+                              { count: count(status) },
+                            ),
+                          ]
+                        : [],
                   );
                   return t("dayLabel", {
                     date: shortDate(isoDate(date)),
@@ -962,6 +965,7 @@ function EntryChip({
       className={cn(
         "h-auto min-h-11 w-full min-w-0 flex-col items-start gap-0 rounded-lg border px-2.5 py-1.5 text-left whitespace-normal",
         status === "done" && "border-success/40 bg-success/10",
+        status === "inProgress" && "border-primary/40 bg-primary/10",
         status === "missed" && "border-warning/40 bg-warning/10",
         (status === "today" || status === "upcoming") && "bg-surface-raised",
       )}

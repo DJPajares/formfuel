@@ -661,12 +661,12 @@ export function memoryStore(
           }
         }
       }
-      // As the Prisma store: a deleted day's scheduled workouts from `localDate` on go, unless done.
+      // As the Prisma store: a deleted day's scheduled workouts from `localDate` on go, unless started.
       const keptIds = new Set(detail.days.map((d) => d.id));
       for (let i = scheduled.length - 1; i >= 0; i--) {
         const row = scheduled[i]!;
         if (!existingDayIds.has(row.planDayId) || keptIds.has(row.planDayId)) continue;
-        if (row.localDate < localDate || readScheduled(row).doneDate !== null) continue;
+        if (row.localDate < localDate || readScheduled(row).startedDate !== null) continue;
         scheduled.splice(i, 1);
       }
       plans.set(planId, { ...entry, isTemplate: entry.isTemplate ?? false, detail });
@@ -1608,7 +1608,7 @@ export function memoryStore(
       };
       if (existing) Object.assign(existing, row);
       else sessions.push(row);
-      if (record.deletedAt === null && stored.scheduledWorkoutId) {
+      if (record.deletedAt === null && record.scheduledWorkoutId && stored.scheduledWorkoutId) {
         const target = scheduled.find((r) => r.id === stored.scheduledWorkoutId);
         const earlier = sessions.some(
           (x) =>
