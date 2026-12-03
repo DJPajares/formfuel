@@ -25,13 +25,23 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { type DayButton } from "react-day-picker";
 import { toast } from "sonner";
 import { ErrorNotice } from "@/components/error-notice";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { StatusLabel } from "@/components/schedule-status";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Calendar, CalendarDayButton } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
@@ -43,6 +53,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { WeekdayPicker } from "@/components/weekday-picker";
 import { utcDate } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
@@ -50,8 +61,250 @@ import { entryStatus, type ScheduledEntry } from "@/lib/schedule";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
-/** Weeks shown at once: four, like a month. */
-const WINDOW_WEEKS = 4;
+type CalendarView = "month" | "week";
+
+/** The first day of `date`'s month. */
+const firstOfMonth = (date: string) => `${date.slice(0, 7)}-01`;
+
+/** The last day of `date`'s month. */
+function lastOfMonth(date: string): string {
+  const [y, m] = date.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+/** A calendar date as the date picker's local midnight, and back: no time zone shifts it. */
+function pickerDate(date: string): Date {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  return new Date(y, m - 1, d);
+}
+const pad = (n: number) => String(n).padStart(2, "0");
+function isoDate(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** The calendar's workouts by date, for its day cells. */
+const PlanDaysContext = createContext<{ byDate: Map<string, ScheduledEntry[]>; today: string }>({
+  byDate: new Map(),
+  today: "",
+});
+
+// Missed is a hollow ring, not only another color: it reads without color too.
+const STATUS_DOT = {
+  done: "bg-success",
+  missed: "border-warning border-[1.5px] bg-transparent",
+  today: "bg-primary",
+  upcoming: "bg-primary",
+} as const;
+
+/**
+ * A month calendar day: a dot per workout on phones, their names from tablets up, where the
+ * cells have room. Status shows as color: planned (primary), done (success), and missed as a
+ * hollow ring (warning). The day's label says the same in words.
+ */
+function PlanDayButton({ day, modifiers, className, ...props }: ComponentProps<typeof DayButton>) {
+  const t = useTranslations("Schedule");
+  const { byDate, today } = use(PlanDaysContext);
+  const list = byDate.get(isoDate(day.date)) ?? [];
+  const selected = modifiers.selected === true;
+  return (
+    <CalendarDayButton
+      day={day}
+      modifiers={modifiers}
+      className={cn(
+        "aspect-auto h-12 min-w-0 gap-1 md:h-24 md:items-stretch md:justify-start md:p-1.5 lg:h-28",
+        "md:data-[selected-single=true]:bg-surface-raised md:data-[selected-single=true]:text-foreground md:data-[selected-single=true]:ring-primary md:data-[selected-single=true]:ring-2",
+        modifiers.outside && "md:opacity-60",
+        className,
+      )}
+      {...props}
+    >
+      <span
+        className={cn(
+          "flex size-6 items-center justify-center rounded-full tabular-nums md:self-start",
+          modifiers.today &&
+            !selected &&
+            "text-primary ring-primary ring-1 md:bg-primary md:text-primary-foreground md:ring-0",
+          modifiers.today && selected && "md:bg-primary md:text-primary-foreground",
+        )}
+      >
+        {day.date.getDate()}
+      </span>
+      <span className="flex h-1.5 gap-0.5 md:hidden" aria-hidden="true">
+        {list.slice(0, 3).map((entry) => (
+          <span
+            key={entry.id}
+            className={cn(
+              "size-1.5 rounded-full",
+              STATUS_DOT[entryStatus(entry, today)],
+              selected && "border-primary-foreground bg-primary-foreground",
+              selected && entryStatus(entry, today) === "missed" && "bg-transparent",
+            )}
+          />
+        ))}
+      </span>
+      <span className="hidden w-full min-w-0 flex-col gap-1 md:flex" aria-hidden="true">
+        {list.slice(0, 2).map((entry) => (
+          <span
+            key={entry.id}
+            className="bg-surface-raised flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs font-semibold"
+          >
+            <span
+              className={cn(
+                "size-1.5 shrink-0 rounded-full",
+                STATUS_DOT[entryStatus(entry, today)],
+              )}
+            />
+            <span className="truncate">{entry.title}</span>
+          </span>
+        ))}
+        {list.length > 2 && (
+          <span className="text-muted-foreground px-1 text-left text-xs">
+            {t("moreCount", { count: list.length - 2 })}
+          </span>
+        )}
+      </span>
+    </CalendarDayButton>
+  );
+}
+
+/** The chosen day under or beside the month: its workouts, and adding one from today on. */
+function DayPanel({
+  date,
+  today,
+  entries,
+  load,
+  onRetry,
+  onOpen,
+  onAdd,
+  shortDate,
+}: {
+  date: string;
+  today: string;
+  entries: ScheduledEntry[];
+  load: Load<ScheduledEntry[]>;
+  onRetry: () => void;
+  onOpen: (entry: ScheduledEntry) => void;
+  onAdd: () => void;
+  shortDate: (date: string) => string;
+}) {
+  const t = useTranslations("Schedule");
+  return (
+    <section
+      aria-labelledby="schedule-day"
+      className="bg-surface flex flex-col gap-2.5 rounded-2xl border p-3 md:p-4"
+    >
+      <h3
+        id="schedule-day"
+        aria-live="polite"
+        className="flex items-baseline gap-2 text-lg font-bold"
+      >
+        {shortDate(date)}
+        {date === today && (
+          <span className="text-primary text-sm font-semibold">{t("status_today")}</span>
+        )}
+      </h3>
+      {load.kind === "loading" ? (
+        <LoadingState rows={1} />
+      ) : load.kind === "failed" ? (
+        <ErrorState
+          title={t("loadFailedTitle")}
+          description={t("loadFailedBody")}
+          onRetry={onRetry}
+        />
+      ) : entries.length > 0 ? (
+        <ul className="flex flex-col gap-1.5">
+          {entries.map((entry) => (
+            <li key={entry.id}>
+              <EntryChip entry={entry} today={today} onOpen={onOpen} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground text-base md:text-sm">
+          {t(date < today ? "dayNothingPast" : "dayRest")}
+        </p>
+      )}
+      {/* Past days are history: sessions go on today or later. */}
+      {date >= today && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-12 gap-2 rounded-xl border-dashed text-base md:h-10 md:text-sm"
+          onClick={onAdd}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          {t("addSession")}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+/** A date field: the date on a button that opens a month calendar to pick from. */
+function DatePickerField({
+  id,
+  label,
+  value,
+  min,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  min: string;
+  onChange: (date: string) => void;
+}) {
+  const format = useFormatter();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label id={`${id}-label`}>{label}</Label>
+      <Button
+        id={id}
+        ref={trigger}
+        type="button"
+        variant="outline"
+        // The label and the chosen date both name it, as a date input's value would.
+        aria-labelledby={`${id}-label ${id}-value`}
+        aria-expanded={open}
+        aria-controls={`${id}-calendar`}
+        className="h-11 justify-start gap-2 rounded-xl text-base md:max-w-xs md:text-sm lg:h-9"
+        onClick={() => setOpen((was) => !was)}
+      >
+        <CalendarDays className="size-4" aria-hidden="true" />
+        <span id={`${id}-value`}>
+          {format.dateTime(utcDate(value), {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+            timeZone: "UTC",
+          })}
+        </span>
+      </Button>
+      {open && (
+        <Calendar
+          id={`${id}-calendar`}
+          mode="single"
+          required
+          weekStartsOn={1}
+          selected={pickerDate(value)}
+          defaultMonth={pickerDate(value)}
+          startMonth={pickerDate(min)}
+          disabled={{ before: pickerDate(min) }}
+          onSelect={(date) => {
+            onChange(isoDate(date));
+            setOpen(false);
+            // Back to the field: the picked day's button is gone with the calendar.
+            trigger.current?.focus();
+          }}
+          className="bg-surface w-fit rounded-xl border p-2 [--cell-size:--spacing(10)]"
+        />
+      )}
+    </div>
+  );
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A workout: a day of a plan, or one already on the client's calendar. */
@@ -70,7 +323,7 @@ interface LibraryPlan {
 }
 
 /** The client's calendar plan: the workouts on their calendar, edited apart from the library. */
-interface Calendar {
+interface CalendarInfo {
   planId: string | null;
   /** Set when the client still follows a plan in rotation, from before the calendar. */
   rotationTitle: string | null;
@@ -82,7 +335,7 @@ type Load<T> = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; value
 /** How putting workouts on the calendar went. */
 type AddOutcome = "added" | "full" | "failed";
 
-async function fetchCalendar(clientId: string): Promise<Load<Calendar>> {
+async function fetchCalendar(clientId: string): Promise<Load<CalendarInfo>> {
   try {
     const res = await api.clients[":clientId"].assignment.$get({
       param: { clientId },
@@ -177,16 +430,22 @@ export function ClientSchedule({
   const t = useTranslations("Schedule");
   const format = useFormatter();
   const [today] = useState(() => toLocalDateString());
-  const [windowStart, setWindowStart] = useState(() => weekOf(today).start);
-  const windowEnd = addDays(windowStart, WINDOW_WEEKS * 7 - 1);
+  const [view, setView] = useState<CalendarView>("month");
+  // The chosen day, and the month the calendar shows (its first day).
+  const [selected, setSelected] = useState(today);
+  const [month, setMonth] = useState(() => firstOfMonth(today));
+  // The dates loaded: the month's whole weeks, or the chosen day's week.
+  const windowStart = view === "month" ? weekOf(month).start : weekOf(selected).start;
+  const windowEnd =
+    view === "month" ? addDays(weekOf(lastOfMonth(month)).start, 6) : addDays(windowStart, 6);
   const [entriesResult, setEntriesResult] = useState<{
     key: string;
     load: Load<ScheduledEntry[]>;
   } | null>(null);
-  const key = `${clientId}:${windowStart}`;
+  const key = `${clientId}:${windowStart}:${windowEnd}`;
   const entriesLoad: Load<ScheduledEntry[]> =
     entriesResult?.key === key ? entriesResult.load : { kind: "loading" };
-  const [calendar, setCalendar] = useState<Load<Calendar>>({ kind: "loading" });
+  const [calendar, setCalendar] = useState<Load<CalendarInfo>>({ kind: "loading" });
   const [library, setLibrary] = useState<Load<LibraryPlan[]>>({ kind: "loading" });
   // Opened from the plans list ("Add to a calendar"): that plan starts picked.
   const addParam = useSearchParams().get("add");
@@ -267,7 +526,7 @@ export function ClientSchedule({
       fetchEntries(clientId, windowStart, windowEnd),
       fetchCalendar(clientId),
     ]);
-    setEntriesResult({ key: `${clientId}:${windowStart}`, load: entries });
+    setEntriesResult({ key: `${clientId}:${windowStart}:${windowEnd}`, load: entries });
     setCalendar(nextCalendar);
     return nextCalendar;
   }, [clientId, windowStart, windowEnd]);
@@ -376,14 +635,35 @@ export function ClientSchedule({
     return true;
   }
 
-  const weeks = Array.from({ length: WINDOW_WEEKS }, (_w, w) =>
-    Array.from({ length: 7 }, (_d, d) => addDays(windowStart, w * 7 + d)),
-  );
   const entries = entriesLoad.kind === "ready" ? entriesLoad.value : [];
-  const thisWeek = weekOf(today).start;
+  const byDate = new Map<string, ScheduledEntry[]>();
+  for (const entry of entries) {
+    byDate.set(entry.localDate, [...(byDate.get(entry.localDate) ?? []), entry]);
+  }
   const current = calendar.kind === "ready" ? calendar.value : null;
   const editHref = (dayId: string) =>
     current?.planId ? `/coach/plans/${current.planId}?client=${clientId}&day=${dayId}` : null;
+  const week = Array.from({ length: 7 }, (_d, d) => addDays(weekOf(selected).start, d));
+  const onToday = selected === today && (view === "week" || month === firstOfMonth(today));
+
+  /** Chooses a day, and shows its month. */
+  function pickDay(date: string) {
+    setSelected(date);
+    setMonth(firstOfMonth(date));
+  }
+
+  const dayPanel = (
+    <DayPanel
+      date={selected}
+      today={today}
+      entries={byDate.get(selected) ?? []}
+      load={entriesLoad}
+      onRetry={() => setEntriesResult(null)}
+      onOpen={setEditing}
+      onAdd={() => setAddingOn(selected)}
+      shortDate={shortDate}
+    />
+  );
 
   return (
     <section aria-labelledby="client-schedule" className="flex flex-col gap-4">
@@ -413,136 +693,183 @@ export function ClientSchedule({
         </p>
       )}
 
-      <div className="flex items-center justify-between gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="size-11 lg:size-9"
-          aria-label={t("earlier")}
-          onClick={() => setWindowStart((start) => addDays(start, -WINDOW_WEEKS * 7))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ToggleGroup
+          aria-label={t("viewLabel")}
+          variant="outline"
+          value={[view]}
+          onValueChange={(next) => {
+            const picked = next[0] as CalendarView | undefined;
+            if (picked) setView(picked);
+            if (picked === "month") setMonth(firstOfMonth(selected));
+          }}
         >
-          <ChevronLeft className="size-5" aria-hidden="true" />
-        </Button>
-        <div className="flex flex-col items-center text-center">
-          <span className="text-sm font-semibold tabular-nums">
-            {format.dateTimeRange(utcDate(windowStart), utcDate(windowEnd), {
-              day: "numeric",
-              month: "short",
-              timeZone: "UTC",
-            })}
-          </span>
-          {windowStart !== thisWeek && (
-            <Button
-              type="button"
-              variant="link"
-              className="h-11 px-2 text-sm lg:h-8"
-              onClick={() => setWindowStart(thisWeek)}
-            >
-              {t("thisWeek")}
-            </Button>
-          )}
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="size-11 lg:size-9"
-          aria-label={t("later")}
-          onClick={() => setWindowStart((start) => addDays(start, WINDOW_WEEKS * 7))}
-        >
-          <ChevronRight className="size-5" aria-hidden="true" />
-        </Button>
+          <ToggleGroupItem value="month" className="h-11 px-4 text-sm lg:h-9">
+            {t("viewMonth")}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="week" className="h-11 px-4 text-sm lg:h-9">
+            {t("viewWeek")}
+          </ToggleGroupItem>
+        </ToggleGroup>
+        {!onToday && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="text-primary h-11 px-3 text-sm lg:h-9"
+            onClick={() => pickDay(today)}
+          >
+            {t("goToday")}
+          </Button>
+        )}
       </div>
 
-      {entriesLoad.kind === "loading" ? (
-        <LoadingState rows={2} />
-      ) : entriesLoad.kind === "failed" ? (
+      {view === "week" && entriesLoad.kind === "failed" ? (
         <ErrorState
           title={t("loadFailedTitle")}
           description={t("loadFailedBody")}
           onRetry={() => setEntriesResult(null)}
         />
+      ) : view === "month" ? (
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+          <PlanDaysContext value={{ byDate, today }}>
+            <Calendar
+              mode="single"
+              required
+              weekStartsOn={1}
+              selected={pickerDate(selected)}
+              onSelect={(date) => pickDay(isoDate(date))}
+              month={pickerDate(month)}
+              onMonthChange={(date) => {
+                // The chosen day follows the month, so the panel never shows a day out of view.
+                const first = isoDate(date);
+                pickDay(firstOfMonth(today) === first ? today : first);
+              }}
+              labels={{
+                labelDayButton: (date, modifiers) => {
+                  const list = byDate.get(isoDate(date)) ?? [];
+                  const count = (status: "planned" | "done" | "missed") =>
+                    list.filter((entry) => {
+                      const s = entryStatus(entry, today);
+                      return status === "planned"
+                        ? s === "today" || s === "upcoming"
+                        : s === status;
+                    }).length;
+                  const parts = (["planned", "done", "missed"] as const).flatMap((status) =>
+                    count(status) > 0
+                      ? [
+                          t(
+                            status === "planned"
+                              ? "dayPlanned"
+                              : status === "done"
+                                ? "dayDone"
+                                : "dayMissed",
+                            { count: count(status) },
+                          ),
+                        ]
+                      : [],
+                  );
+                  return t("dayLabel", {
+                    date: shortDate(isoDate(date)),
+                    today: modifiers.today ? "yes" : "no",
+                    summary: parts.length > 0 ? parts.join(", ") : t("dayNothing"),
+                  });
+                },
+              }}
+              aria-busy={entriesLoad.kind === "loading"}
+              className={cn(
+                "bg-surface w-full rounded-2xl border p-2 transition-opacity md:p-3 xl:min-w-0 xl:flex-1",
+                entriesLoad.kind === "loading" && "opacity-70",
+              )}
+              classNames={{
+                root: "w-full",
+                day: "relative w-full p-0 text-center select-none md:p-0.5",
+                today: "",
+              }}
+              components={{ DayButton: PlanDayButton }}
+            />
+          </PlanDaysContext>
+          <div className="xl:sticky xl:top-4 xl:w-80 xl:shrink-0">{dayPanel}</div>
+        </div>
       ) : (
-        <div className="flex flex-col gap-4">
-          {entries.length === 0 && (
-            <p className="bg-surface text-muted-foreground rounded-xl border border-dashed p-4 text-base md:text-sm">
-              {t(self ? "emptySelf" : "empty")}
-            </p>
-          )}
-          {weeks.map((dates) => (
-            <div key={dates[0]} className="flex flex-col gap-2">
-              <h3 className="text-muted-foreground text-sm font-semibold">
-                {t("weekOf", {
-                  date: format.dateTime(utcDate(dates[0]!), {
-                    day: "numeric",
-                    month: "short",
-                    timeZone: "UTC",
-                  }),
-                })}
-              </h3>
-              <ol className="grid grid-cols-1 gap-1.5 md:grid-cols-7">
-                {dates.map((date) => {
-                  const onDate = entries.filter((e) => e.localDate === date);
-                  const isToday = date === today;
-                  return (
-                    <li
-                      key={date}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 lg:size-9"
+              aria-label={t("earlier")}
+              onClick={() => pickDay(addDays(selected, -7))}
+            >
+              <ChevronLeft className="size-5" aria-hidden="true" />
+            </Button>
+            <span className="text-sm font-semibold tabular-nums">
+              {format.dateTimeRange(utcDate(week[0]!), utcDate(week[6]!), {
+                day: "numeric",
+                month: "short",
+                timeZone: "UTC",
+              })}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 lg:size-9"
+              aria-label={t("later")}
+              onClick={() => pickDay(addDays(selected, 7))}
+            >
+              <ChevronRight className="size-5" aria-hidden="true" />
+            </Button>
+          </div>
+          {entriesLoad.kind === "loading" ? (
+            <LoadingState rows={2} />
+          ) : (
+            <ol className="grid grid-cols-1 gap-1.5 md:grid-cols-7">
+              {week.map((date) => {
+                const onDate = byDate.get(date) ?? [];
+                const isToday = date === today;
+                return (
+                  <li
+                    key={date}
+                    className={cn(
+                      "bg-surface flex min-h-12 min-w-0 items-start gap-2 rounded-xl border p-2 md:min-h-72 md:flex-col",
+                      isToday && "border-primary/60",
+                    )}
+                  >
+                    <span
                       className={cn(
-                        "bg-surface flex min-h-12 min-w-0 items-start gap-2 rounded-xl border p-2 md:min-h-28 md:flex-col",
-                        isToday && "border-primary/60",
+                        "w-24 shrink-0 pt-2 text-sm font-semibold tabular-nums md:w-auto md:pt-0",
+                        isToday ? "text-primary" : "text-muted-foreground",
                       )}
                     >
-                      <span
-                        className={cn(
-                          "w-16 shrink-0 pt-2 text-sm font-semibold tabular-nums md:w-auto md:pt-0",
-                          isToday ? "text-primary" : "text-muted-foreground",
-                        )}
-                      >
-                        <span className="md:hidden">{shortDate(date)}</span>
-                        <span className="hidden md:inline">
-                          {format.dateTime(utcDate(date), {
-                            weekday: "short",
-                            day: "numeric",
-                            timeZone: "UTC",
-                          })}
-                        </span>
-                        {isToday && <span className="sr-only">{t("todaySr")}</span>}
-                      </span>
-                      <div className="flex min-w-0 flex-1 flex-col gap-1 md:w-full">
-                        {onDate.map((entry) => (
-                          <EntryChip
-                            key={entry.id}
-                            entry={entry}
-                            today={today}
-                            onOpen={setEditing}
-                          />
-                        ))}
-                        {/* Past days are history: sessions go on today or later. */}
-                        {date >= today && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            className="text-muted-foreground h-10 justify-start gap-1.5 rounded-lg px-2 text-sm md:h-8"
-                            aria-label={t("addOn", { date: shortDate(date) })}
-                            onClick={() => setAddingOn(date)}
-                          >
-                            <Plus className="size-4" aria-hidden="true" />
-                            <span className={cn(onDate.length > 0 && "md:sr-only")}>
-                              {t("add")}
-                            </span>
-                          </Button>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          ))}
+                      {shortDate(date)}
+                      {isToday && <span className="sr-only">{t("todaySr")}</span>}
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1 md:w-full">
+                      {onDate.map((entry) => (
+                        <EntryChip key={entry.id} entry={entry} today={today} onOpen={setEditing} />
+                      ))}
+                      {/* Past days are history: sessions go on today or later. */}
+                      {date >= today && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="text-muted-foreground h-10 justify-start gap-1.5 rounded-lg px-2 text-sm md:h-8"
+                          aria-label={t("addOn", { date: shortDate(date) })}
+                          onClick={() => setAddingOn(date)}
+                        >
+                          <Plus className="size-4" aria-hidden="true" />
+                          <span className={cn(onDate.length > 0 && "md:sr-only")}>{t("add")}</span>
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
         </div>
       )}
-
       <EntrySheet
         entry={editing}
         today={today}
@@ -585,7 +912,7 @@ export function ClientSchedule({
           const outcome = await addToCalendar(body);
           if (outcome === "added") {
             closePlanSheet();
-            setWindowStart(weekOf(start).start);
+            pickDay(start);
             setEntriesResult(null);
             toast(t("filled", { count: body.entries.length }));
           }
@@ -724,24 +1051,21 @@ function EntryBody({
                 void onMove(entry, date).then((ok) => setState(ok ? "idle" : "failed"));
               }}
             >
-              <Label htmlFor="move-date">{t("moveLabel")}</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="move-date"
-                  type="date"
-                  value={date}
-                  onChange={(event) => setDate(event.target.value)}
-                  className="h-11 flex-1 lg:h-9"
-                />
-                <Button
-                  type="submit"
-                  className="h-11 lg:h-9"
-                  focusableWhenDisabled
-                  disabled={!validDate || date === entry.localDate || state === "saving"}
-                >
-                  {t("move")}
-                </Button>
-              </div>
+              <DatePickerField
+                id="move-date"
+                label={t("moveLabel")}
+                value={date}
+                min={today}
+                onChange={setDate}
+              />
+              <Button
+                type="submit"
+                className="h-11 self-start rounded-xl lg:h-9"
+                focusableWhenDisabled
+                disabled={!validDate || date === entry.localDate || state === "saving"}
+              >
+                {t("move")}
+              </Button>
               {state === "failed" && <ErrorNotice>{t("moveFailed")}</ErrorNotice>}
             </form>
           </>
@@ -1161,17 +1485,13 @@ function AddPlanBody({
               {t("planWorkouts", { titles: workouts.map((w) => w.title).join(", ") })}
             </p>
           )}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="fill-start">{t("startLabel")}</Label>
-            <Input
-              id="fill-start"
-              type="date"
-              min={today}
-              value={start}
-              onChange={(event) => setStart(event.target.value)}
-              className="h-11 md:max-w-xs lg:h-9"
-            />
-          </div>
+          <DatePickerField
+            id="fill-start"
+            label={t("startLabel")}
+            value={start}
+            min={today}
+            onChange={setStart}
+          />
           <div className="flex flex-col gap-1.5">
             <span id="fill-weekdays" className="text-sm font-medium">
               {t("weekdaysLabel")}
