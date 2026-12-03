@@ -3,9 +3,9 @@
 import {
   addDays,
   type IsoWeekday,
-  QUICK_FILL_DEFAULT_WEEKS,
-  QUICK_FILL_MAX_WEEKS,
-  quickFill,
+  REPEAT_FILL_DEFAULT,
+  repeatFill,
+  repeatFillMax,
   SCHEDULE_WRITE_MAX,
   suggestedWeekdays,
   toLocalDateString,
@@ -1301,7 +1301,8 @@ function AddSessionBody({
   );
 }
 
-/** A whole plan spread over the calendar: a start date, training days and a number of weeks. */
+/** A whole plan spread over the calendar: a start date, training days and how many times it
+ *  repeats. It lasts as long as its sessions take. */
 function AddPlanSheet({
   open,
   library,
@@ -1372,7 +1373,7 @@ function AddPlanBody({
     planId === null ? null : daysResult?.planId === planId ? daysResult.load : { kind: "loading" };
   const [start, setStart] = useState(today);
   const [weekdays, setWeekdays] = useState<IsoWeekday[]>([]);
-  const [weeks, setWeeks] = useState(QUICK_FILL_DEFAULT_WEEKS);
+  const [repeats, setRepeats] = useState(REPEAT_FILL_DEFAULT);
   const [state, setState] = useState<"idle" | "saving" | "failed" | "full">("idle");
   const plan = library.kind === "ready" ? library.value.find((p) => p.id === planId) : undefined;
 
@@ -1441,7 +1442,9 @@ function AddPlanBody({
   // From today on: a past start would replace missed workouts (history) with already-missed ones.
   const validStart = /^\d{4}-\d{2}-\d{2}$/.test(start) && start >= today;
   const workouts = days?.kind === "ready" ? days.value : [];
-  const fill = validStart ? quickFill({ start, weekdays, weeks, days: workouts }) : [];
+  const maxRepeats = repeatFillMax(workouts.length);
+  const rounds = Math.min(repeats, maxRepeats);
+  const fill = validStart ? repeatFill({ start, weekdays, repeats: rounds, days: workouts }) : [];
   const tooMany = fill.length > SCHEDULE_WRITE_MAX;
 
   async function submit() {
@@ -1454,7 +1457,7 @@ function AddPlanBody({
           localDate,
           dayId: day.dayId,
         })),
-        replace: { from: start, to: addDays(start, weeks * 7 - 1) },
+        replace: { from: start, to: fill.at(-1)!.localDate },
         planId,
       },
       start,
@@ -1501,18 +1504,18 @@ function AddPlanBody({
             <WeekdayPicker labelledBy="fill-weekdays" value={weekdays} onChange={setWeekdays} />
           </div>
           <div className="flex flex-col gap-1.5">
-            <span id="fill-weeks" className="text-sm font-medium">
-              {t("weeksLabel")}
+            <span id="fill-repeats" className="text-sm font-medium">
+              {t("repeatsLabel")}
             </span>
-            <fieldset className="flex items-center gap-2" aria-labelledby="fill-weeks">
+            <fieldset className="flex items-center gap-2" aria-labelledby="fill-repeats">
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
                 className="size-11 rounded-full lg:size-9"
-                aria-label={t("fewerWeeks")}
-                disabled={weeks <= 1}
-                onClick={() => setWeeks((w) => Math.max(1, w - 1))}
+                aria-label={t("fewerRepeats")}
+                disabled={rounds <= 1}
+                onClick={() => setRepeats(Math.max(1, rounds - 1))}
               >
                 <Minus className="size-4" aria-hidden="true" />
               </Button>
@@ -1520,16 +1523,16 @@ function AddPlanBody({
                 className="min-w-20 text-center text-base font-semibold tabular-nums"
                 aria-live="polite"
               >
-                {t("weeks", { count: weeks })}
+                {t("repeats", { count: rounds })}
               </span>
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
                 className="size-11 rounded-full lg:size-9"
-                aria-label={t("moreWeeks")}
-                disabled={weeks >= QUICK_FILL_MAX_WEEKS}
-                onClick={() => setWeeks((w) => Math.min(QUICK_FILL_MAX_WEEKS, w + 1))}
+                aria-label={t("moreRepeats")}
+                disabled={rounds >= maxRepeats}
+                onClick={() => setRepeats(Math.min(maxRepeats, rounds + 1))}
               >
                 <Plus className="size-4" aria-hidden="true" />
               </Button>

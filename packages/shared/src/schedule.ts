@@ -49,6 +49,37 @@ export function quickFill<T>(input: {
   return result;
 }
 
+/** How many times adding a plan repeats it by default (PRD §8.3). */
+export const REPEAT_FILL_DEFAULT = 4;
+
+/** The most times one fill repeats a plan of `dayCount` workouts: one write's worth of sessions. */
+export function repeatFillMax(dayCount: number): number {
+  return dayCount > 0 ? Math.max(1, Math.floor(SCHEDULE_WRITE_MAX / dayCount)) : 1;
+}
+
+/**
+ * Adding a plan (PRD §8.3): the plan's workouts in order, `repeats` times over, laid on the picked
+ * weekdays from `start`. A plan lasts as long as its sessions take, not a set number of weeks.
+ * Empty when there are no days, weekdays or repeats.
+ */
+export function repeatFill<T>(input: {
+  start: string;
+  weekdays: readonly IsoWeekday[];
+  repeats: number;
+  days: readonly T[];
+}): { localDate: string; day: T }[] {
+  const picked = new Set(input.weekdays);
+  const total = input.days.length * Math.max(0, Math.floor(input.repeats));
+  if (total === 0 || picked.size === 0) return [];
+  const result: { localDate: string; day: T }[] = [];
+  for (let offset = 0; result.length < total; offset++) {
+    const localDate = addDays(input.start, offset);
+    if (!picked.has(isoWeekday(localDate))) continue;
+    result.push({ localDate, day: input.days[result.length % input.days.length]! });
+  }
+  return result;
+}
+
 /** What a scheduled workout looks like on a given day (PRD §8.3). */
 export type ScheduledStatus = "done" | "today" | "upcoming" | "missed";
 

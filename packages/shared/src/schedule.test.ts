@@ -3,6 +3,8 @@ import {
   isoWeekday,
   isScheduledLive,
   quickFill,
+  repeatFill,
+  repeatFillMax,
   scheduledStatus,
   scheduledWeek,
   sortScheduled,
@@ -50,6 +52,36 @@ describe("quickFill (PRD §8.3)", () => {
     expect(quickFill({ start: "2026-12-07", weekdays: [1], weeks: 4, days: [] })).toEqual([]);
     expect(quickFill({ start: "2026-12-07", weekdays: [], weeks: 4, days })).toEqual([]);
     expect(quickFill({ start: "2026-12-07", weekdays: [1], weeks: 0, days })).toEqual([]);
+  });
+});
+
+describe("repeatFill (PRD §8.3)", () => {
+  const days = ["d1", "d2", "d3"];
+
+  it("lays a 3-day plan twice on Mon, Wed, Fri: 6 workouts over two weeks", () => {
+    const fill = repeatFill({ start: "2026-12-07", weekdays: [1, 3, 5], repeats: 2, days });
+    expect(fill.map((f) => f.day)).toEqual(["d1", "d2", "d3", "d1", "d2", "d3"]);
+    expect(fill.at(-1)).toEqual({ localDate: "2026-12-18", day: "d3" });
+  });
+
+  it("runs as long as the sessions take, past any number of weeks", () => {
+    // One day a week: 3 repeats of a 3-day plan take 9 weeks.
+    const fill = repeatFill({ start: "2026-12-09", weekdays: [1], repeats: 3, days });
+    expect(fill).toHaveLength(9);
+    expect(fill[0]!.localDate).toBe("2026-12-14");
+    expect(fill.at(-1)!.localDate).toBe("2027-02-08");
+  });
+
+  it("is empty with no days, weekdays or repeats", () => {
+    expect(repeatFill({ start: "2026-12-07", weekdays: [1], repeats: 2, days: [] })).toEqual([]);
+    expect(repeatFill({ start: "2026-12-07", weekdays: [], repeats: 2, days })).toEqual([]);
+    expect(repeatFill({ start: "2026-12-07", weekdays: [1], repeats: 0, days })).toEqual([]);
+  });
+
+  it("caps repeats at one write's worth of sessions", () => {
+    expect(repeatFillMax(4)).toBe(25);
+    expect(repeatFillMax(14)).toBe(7);
+    expect(repeatFillMax(0)).toBe(1);
   });
 });
 
