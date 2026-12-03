@@ -4,6 +4,7 @@
  */
 
 import type { SetType } from "./plans";
+import { type LoadUnit, toDisplayLoad } from "./units";
 
 /** Input limits for one logged set, shared by the steppers and the sync API. */
 export const SET_LIMITS = { repsMax: 999, loadKgMax: 2000 } as const;
@@ -154,6 +155,44 @@ export function prefillSet(
   previous: SetValues | undefined,
 ): SetValues {
   return previous ?? { reps: target.repMin, loadKg: target.targetLoadKg ?? 0 };
+}
+
+/**
+ * Session-aware pre-fill (PRD §9.1): starts from `prefillSet`, and if the immediately preceding
+ * planned set of the same `setType` was already completed in this session for the same exercise
+ * with a load different from its own pre-fill, carries that load forward to `targetPosition`
+ * (keeping `targetPosition`'s own pre-filled reps). Never crosses exercises, set types, or
+ * sessions.
+ */
+export function prefillSetForSession(
+  sets: readonly {
+    position: number;
+    setType: SetType;
+    repMin: number;
+    targetLoadKg: number | null;
+  }[],
+  targetPosition: number,
+  previousByPosition: ReadonlyMap<number, SetValues> | undefined,
+  completedByPosition: ReadonlyMap<number, SetValues>,
+  unit: LoadUnit = "kg",
+): SetValues {
+  const index = sets.findIndex((s) => s.position === targetPosition);
+  const target = sets[index];
+  if (!target) return { reps: 0, loadKg: 0 };
+  const base = prefillSet(target, previousByPosition?.get(target.position));
+
+  for (let i = index - 1; i >= 0; i--) {
+    const prevPlanned = sets[i]!;
+    if (prevPlanned.setType !== target.setType) continue;
+    const logged = completedByPosition.get(prevPlanned.position);
+    if (!logged) return base;
+    const prevBase = prefillSet(prevPlanned, previousByPosition?.get(prevPlanned.position));
+    if (toDisplayLoad(logged.loadKg, unit) !== toDisplayLoad(prevBase.loadKg, unit)) {
+      return { reps: base.reps, loadKg: logged.loadKg };
+    }
+    return base;
+  }
+  return base;
 }
 
 /** An exercise in live mode, as moving between exercises needs it. */

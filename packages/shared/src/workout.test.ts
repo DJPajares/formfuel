@@ -5,6 +5,7 @@ import {
   latestSetsByExercise,
   nextFocus,
   prefillSet,
+  prefillSetForSession,
   restSecondsLeft,
   restsAfterSet,
   swapSuggestions,
@@ -52,6 +53,104 @@ describe("prefillSet", () => {
       reps: 10,
       loadKg: 0,
     });
+  });
+});
+
+describe("prefillSetForSession", () => {
+  const planned = [
+    { position: 0, setType: "warmup" as const, repMin: 10, targetLoadKg: 40 },
+    { position: 1, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+    { position: 2, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+    { position: 3, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+    { position: 4, setType: "drop" as const, repMin: 12, targetLoadKg: 60 },
+  ];
+
+  it("carries over a changed load to the next set of the same type, keeping the next set's reps", () => {
+    const prev = new Map([
+      [1, { reps: 8, loadKg: 80 }],
+      [2, { reps: 7, loadKg: 80 }],
+    ]);
+    const done = new Map([[1, { reps: 9, loadKg: 85 }]]);
+    expect(prefillSetForSession(planned, 2, prev, done)).toEqual({ reps: 7, loadKg: 85 });
+    // Set 3 waits until Set 2 is completed.
+    expect(prefillSetForSession(planned, 3, prev, done)).toEqual({ reps: 8, loadKg: 80 });
+  });
+
+  it("does not carry over across set types (warm-up to working, or working to drop)", () => {
+    const done = new Map([
+      [0, { reps: 10, loadKg: 45 }],
+      [3, { reps: 8, loadKg: 90 }],
+    ]);
+    expect(prefillSetForSession(planned, 1, undefined, done)).toEqual({ reps: 8, loadKg: 80 });
+    expect(prefillSetForSession(planned, 4, undefined, done)).toEqual({ reps: 12, loadKg: 60 });
+  });
+
+  it("preserves pyramid pre-fill when the previous set's load was unchanged", () => {
+    const pyramid = [
+      { position: 0, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+      { position: 1, setType: "working" as const, repMin: 6, targetLoadKg: 90 },
+    ];
+    const done = new Map([[0, { reps: 8, loadKg: 80 }]]);
+    expect(prefillSetForSession(pyramid, 1, undefined, done)).toEqual({ reps: 6, loadKg: 90 });
+  });
+
+  it("continues carrying over when the next set is also completed at the carried load", () => {
+    const done = new Map([
+      [1, { reps: 8, loadKg: 85 }],
+      [2, { reps: 8, loadKg: 85 }],
+    ]);
+    expect(prefillSetForSession(planned, 3, undefined, done)).toEqual({ reps: 8, loadKg: 85 });
+  });
+
+  it("ignores lb round-trip rounding noise when stepping up and back down to the same lb load", () => {
+    const pyramid = [
+      { position: 0, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+      { position: 1, setType: "working" as const, repMin: 6, targetLoadKg: 90 },
+    ];
+    // Server Decimal(7,3) 61.235 kg (135 lb) -> stepped +5 lb then -5 lb -> 61.23496995 kg (still 135 lb)
+    const prevLb = new Map([
+      [0, { reps: 8, loadKg: 61.235 }],
+      [1, { reps: 6, loadKg: 65.771 }],
+    ]);
+    const steppedBack = stepLoadKg(stepLoadKg(61.235, "lb", 1), "lb", -1);
+    expect(
+      prefillSetForSession(
+        pyramid,
+        1,
+        prevLb,
+        new Map([[0, { reps: 8, loadKg: steppedBack }]]),
+        "lb",
+      ),
+    ).toEqual({ reps: 6, loadKg: 65.771 });
+
+    // Coach kg-authored pyramid (80 kg = 176 lb -> 90 kg = 198 lb), stepped +5 lb then -5 lb
+    const kgSteppedBack = stepLoadKg(stepLoadKg(80, "lb", 1), "lb", -1);
+    expect(
+      prefillSetForSession(
+        pyramid,
+        1,
+        undefined,
+        new Map([[0, { reps: 8, loadKg: kgSteppedBack }]]),
+        "lb",
+      ),
+    ).toEqual({ reps: 6, loadKg: 90 });
+  });
+
+  it("does not carry backwards on out-of-order completion and skips interleaved set types", () => {
+    // Completing Set 2 before Set 1 does not alter Set 1.
+    expect(
+      prefillSetForSession(planned, 1, undefined, new Map([[2, { reps: 8, loadKg: 90 }]])),
+    ).toEqual({ reps: 8, loadKg: 80 });
+
+    // Interleaved working -> drop -> working carries the earlier working load to the later working set.
+    const interleaved = [
+      { position: 0, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+      { position: 1, setType: "drop" as const, repMin: 12, targetLoadKg: 60 },
+      { position: 2, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+    ];
+    expect(
+      prefillSetForSession(interleaved, 2, undefined, new Map([[0, { reps: 8, loadKg: 85 }]])),
+    ).toEqual({ reps: 8, loadKg: 85 });
   });
 });
 
