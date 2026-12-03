@@ -76,7 +76,26 @@ export function ClientPlanView() {
   const ringOffset = MINI_RING_CIRC * (1 - ringPct);
 
   const spotlight = nextUp ?? (calendar ? null : days[0]!);
-  const otherDays = days.filter((d) => d.dayId !== spotlight?.dayId);
+  // Calendar mode: each date is its own session, so list this week's and next week's sessions
+  // still to do, not every session ahead.
+  const coming = overview.calendar
+    ? new Map(
+        overview.calendar.entries.flatMap((e) =>
+          e.dayId && e.doneDate === null ? [[e.dayId, e.localDate] as const] : [],
+        ),
+      )
+    : null;
+  const dateOf = (localDate: string) => {
+    const [year, month, day] = localDate.split("-").map(Number) as [number, number, number];
+    return format.dateTime(new Date(year, month - 1, day), {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+  };
+  const otherDays = days.filter(
+    (d) => d.dayId !== spotlight?.dayId && (coming === null || coming.has(d.dayId)),
+  );
 
   return (
     <m.div
@@ -275,7 +294,9 @@ export function ClientPlanView() {
                 <div className="flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-muted-foreground text-sm font-semibold tracking-wider uppercase tabular-nums">
-                      {t("dayOf", { position: day.position + 1, count: dayCount })}
+                      {coming?.has(day.dayId)
+                        ? dateOf(coming.get(day.dayId)!)
+                        : t("dayOf", { position: day.position + 1, count: dayCount })}
                     </span>
                     <span className="text-muted-foreground inline-flex items-center gap-1 text-sm tabular-nums">
                       <Clock className="size-3.5" aria-hidden="true" />

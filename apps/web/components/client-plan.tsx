@@ -106,12 +106,15 @@ async function fetchOverview(clientId: string): Promise<Load> {
     if (res.ok) {
       const { assignment } = await res.json();
       cacheOverview(clientId, assignment);
-      // Every day of the plan is saved on the device, so any workout opens offline.
+      // The workouts saved on the device, so they open offline: in calendar mode the sessions
+      // of this week and next (each date is its own session), else every day of the plan.
       if (assignment) {
-        void saveWorkoutDays(
-          clientId,
-          assignment.days.map((day) => day.dayId),
-        );
+        const dayIds = assignment.calendar
+          ? [assignment.calendar.next, ...assignment.calendar.entries].flatMap((entry) =>
+              entry?.dayId ? [entry.dayId] : [],
+            )
+          : assignment.days.map((day) => day.dayId);
+        void saveWorkoutDays(clientId, [...new Set(dayIds)]);
       }
       return { kind: "ready", assignment };
     }

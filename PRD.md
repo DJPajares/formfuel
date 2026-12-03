@@ -346,15 +346,15 @@ who were already on it, until their coach adds workouts to their calendar.
   part of the client's calendar afterwards.
 - **Single sessions:** on any date from today on, the coach can add a new, empty session, a
   workout already on the client's calendar, or one workout from any of their plans.
-- Workouts on a client's calendar are the client's own copies. The coach can edit a session's
-  exercises (and add exercises on the fly) from the calendar; this never changes the library plan.
-  A workout used on several dates is one copy, so editing it changes each of those dates.
+- The calendar stores sessions, not plans: every date holds its own copy of its workout. The coach
+  opens one session from the calendar and edits only it (title, notes, exercises, sets) in the same
+  exercise editor the plan builder uses. Editing or removing a session never changes another date
+  or the library plan. A session the client has started or finished stays as they have it.
 - The coach edits single dates: move, remove, or edit exercises. A date can hold more than one
   workout, shown in order. Tablet and desktop show a month grid; phone shows a week-by-week list.
   Every action has a non-drag alternative. Only the coach (or a solo user) changes the calendar.
 - A copied workout is tidied away once every date it's on is done; logged history keeps its title.
-  A missed workout keeps its copy, so it can still be done late. Deleting a workout from the
-  client's calendar in the builder removes its future dates; past ones stay as history.
+  A missed workout keeps its copy, so it can still be done late.
 - From the Plans list, "Add to calendar" opens the chosen client's calendar with that plan picked.
   Templates work the same way: adding one puts copies of its workouts on the calendar and never
   creates a separate plan for the client.
@@ -372,7 +372,8 @@ who were already on it, until their coach adds workouts to their calendar.
 
 - Adding a 3-workout plan on Mon, Wed, Fri for 4 weeks creates 12 scheduled workouts: workouts 1,
   2 and 3 each week.
-- Editing a workout on a client's calendar leaves the library plan unchanged.
+- Editing a session on a client's calendar changes that date only: other dates of the same workout
+  and the library plan stay unchanged.
 - A new session added on a date starts empty and can be filled from the calendar.
 - Completing Wednesday's workout on Thursday marks it done, with the session dated Thursday.
 - A scheduled date that passes without a completed session shows as Missed and is not moved.

@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { SCHEDULE_WRITE_MAX } from "@formfuel/shared";
 import { ScheduleModeSchema, ScheduledWorkoutSchema } from "./assignments";
+import { PlanDayInputSchema, PlanDaySchema } from "./plans";
 
 const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const error = (description: string) => ({
@@ -182,5 +183,64 @@ export const addToCalendarRoute = createRoute({
     404: error("A day isn't in your plans or on the client's calendar"),
     409: error("Another change to the client's plan happened at the same time"),
     422: error("The request is not valid"),
+  },
+});
+
+export const ScheduledSessionSchema = z
+  .object({
+    id: z.uuid(),
+    localDate: z.iso.date(),
+    /** The client started or did it, so it stays as they have it: it can't be edited. */
+    locked: z.boolean(),
+    day: PlanDaySchema,
+  })
+  .openapi("ScheduledSession");
+
+export const SessionSaveSchema = PlanDayInputSchema.omit({ id: true }).openapi("SessionSave");
+
+const sessionErrors = {
+  401: error("Not signed in"),
+  403: error("Not this coach's active client, and not yourself in solo mode"),
+  404: error("No calendar, or no such session"),
+};
+
+export const getSessionRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/schedule/{scheduledId}/session",
+  tags: ["Schedule"],
+  summary: "One session on the client's calendar, with its exercises",
+  security: [{ bearerAuth: [] }],
+  request: { params: ScheduledParamSchema },
+  responses: {
+    200: {
+      description: "The session",
+      content: { "application/json": { schema: ScheduledSessionSchema } },
+    },
+    ...sessionErrors,
+    409: error("The plan isn't on the calendar"),
+  },
+});
+
+export const saveSessionRoute = createRoute({
+  method: "put",
+  path: "/clients/{clientId}/schedule/{scheduledId}/session",
+  tags: ["Schedule"],
+  summary: "Replace one calendar session's workout",
+  description:
+    "Each date is its own session (PRD §8.3): this changes only this date, never another date " +
+    "or the coach's plans. A done session is history (409).",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: ScheduledParamSchema,
+    body: { required: true, content: { "application/json": { schema: SessionSaveSchema } } },
+  },
+  responses: {
+    200: {
+      description: "Saved",
+      content: { "application/json": { schema: ScheduledSessionSchema } },
+    },
+    ...sessionErrors,
+    409: error("The session is done, or the plan isn't on the calendar"),
+    422: error("The request is not valid, or an exercise isn't available to you"),
   },
 });

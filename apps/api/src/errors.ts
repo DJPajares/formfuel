@@ -23,7 +23,10 @@ export type ApiErrorCode =
   | "exercise_in_use"
   // Schedule (PRD §8.3): the plan isn't on the calendar, or the workout is already done.
   | "not_calendar"
-  | "scheduled_done";
+  | "scheduled_done"
+  // A client's calendar is edited one session at a time; one the client started stays as it is.
+  | "calendar_plan"
+  | "session_locked";
 
 export interface ApiErrorBody {
   error: { code: ApiErrorCode; message: string };

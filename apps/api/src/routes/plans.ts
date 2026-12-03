@@ -266,6 +266,7 @@ export const savePlanRoute = createRoute({
     401: { ...errorResponse, description: "Not signed in" },
     403: { ...errorResponse, description: "Coach capability required" },
     404: { ...errorResponse, description: "Plan not found" },
+    409: { ...errorResponse, description: "A client's calendar is edited one session at a time" },
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });

@@ -351,7 +351,12 @@ async function fetchCalendar(clientId: string): Promise<Load<CalendarInfo>> {
       value: {
         planId: calendar ? assignment.planId : null,
         rotationTitle: calendar ? null : assignment.planTitle,
-        workouts: calendar ? assignment.days.map(({ dayId, title }) => ({ dayId, title })) : [],
+        // Each date is its own copy, so a workout on several dates is offered once.
+        workouts: calendar
+          ? [
+              ...new Map(assignment.days.map((d) => [d.title, { dayId: d.dayId, title: d.title }])),
+            ].map(([, workout]) => workout)
+          : [],
       },
     };
   } catch {
@@ -585,12 +590,9 @@ export function ClientSchedule({
       return;
     }
     setEditing(null);
-    const next = await changed();
-    // Removing a workout's last date removes the workout from the calendar: nothing to undo then.
-    const dayId = entry.dayId;
-    const kept =
-      dayId !== null && next.kind === "ready" && next.value.workouts.some((w) => w.dayId === dayId);
-    if (!kept) {
+    await changed();
+    // Its session stays until the calendar next changes, so the same id and day put it back.
+    if (entry.dayId === null) {
       toast(t("removed", { title: entry.title, date: shortDate(entry.localDate) }));
       return;
     }
@@ -641,8 +643,8 @@ export function ClientSchedule({
     byDate.set(entry.localDate, [...(byDate.get(entry.localDate) ?? []), entry]);
   }
   const current = calendar.kind === "ready" ? calendar.value : null;
-  const editHref = (dayId: string) =>
-    current?.planId ? `/coach/plans/${current.planId}?client=${clientId}&day=${dayId}` : null;
+  /** Each date is its own session, edited on its own page (PRD §8.3). */
+  const editHref = (entry: ScheduledEntry) => `/coach/clients/${clientId}/plan/session/${entry.id}`;
   const week = Array.from({ length: 7 }, (_d, d) => addDays(weekOf(selected).start, d));
   const onToday = selected === today && (view === "week" || month === firstOfMonth(today));
 
@@ -964,7 +966,7 @@ function EntrySheet({
 }: {
   entry: ScheduledEntry | null;
   today: string;
-  editHref: (dayId: string) => string | null;
+  editHref: (entry: ScheduledEntry) => string | null;
   onClose: () => void;
   onMove: (entry: ScheduledEntry, localDate: string) => Promise<boolean>;
   onRemove: (entry: ScheduledEntry) => Promise<void>;
@@ -978,7 +980,7 @@ function EntrySheet({
             key={entry.id}
             entry={entry}
             today={today}
-            editHref={entry.dayId ? editHref(entry.dayId) : null}
+            editHref={entry.dayId ? editHref(entry) : null}
             onClose={onClose}
             onMove={onMove}
             onRemove={onRemove}
