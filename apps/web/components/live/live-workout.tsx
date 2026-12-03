@@ -4,7 +4,7 @@ import {
   isMuscle,
   latestSetsByExercise,
   nextFocus,
-  prefillSet,
+  prefillSetForSession,
   restsAfterSet,
   type SetValues,
   toLocalDateString,
@@ -436,13 +436,27 @@ function Session({
     ((session.readinessEnergy ?? null) === null || (session.readinessSoreness ?? null) === null);
   const exerciseNotes = noteCounts?.get(plannedExercise.position) ?? { count: 0, pain: false };
 
+  // Completed sets for this exercise only (and same exerciseId, so swaps never carry old loads).
+  const completedInExercise = new Map<number, SetValues>();
+  for (const planned of exercise.sets) {
+    const row = doneRow(exercise.position, planned.position);
+    if (row && row.exerciseId === exercise.exerciseId) {
+      completedInExercise.set(planned.position, { reps: row.reps, loadKg: row.loadKg });
+    }
+  }
+
   const valuesFor = (planned: (typeof exercise.sets)[number]): SetValues => {
     const row = doneRow(exercise.position, planned.position);
     if (row) return { reps: row.reps, loadKg: row.loadKg };
     // A swapped-in exercise with no history starts from the plan's target, like any other.
     return (
       drafts[setKey(exercise.position, planned.position)] ??
-      prefillSet(planned, previous.get(exercise.exerciseId)?.get(planned.position))
+      prefillSetForSession(
+        exercise.sets,
+        planned.position,
+        previous.get(exercise.exerciseId),
+        completedInExercise,
+      )
     );
   };
 

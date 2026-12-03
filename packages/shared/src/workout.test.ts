@@ -5,6 +5,7 @@ import {
   latestSetsByExercise,
   nextFocus,
   prefillSet,
+  prefillSetForSession,
   restSecondsLeft,
   restsAfterSet,
   swapSuggestions,
@@ -52,6 +53,53 @@ describe("prefillSet", () => {
       reps: 10,
       loadKg: 0,
     });
+  });
+});
+
+describe("prefillSetForSession", () => {
+  const planned = [
+    { position: 0, setType: "warmup" as const, repMin: 10, targetLoadKg: 40 },
+    { position: 1, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+    { position: 2, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+    { position: 3, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+    { position: 4, setType: "drop" as const, repMin: 12, targetLoadKg: 60 },
+  ];
+
+  it("carries over a changed load to the next set of the same type, keeping the next set's reps", () => {
+    const prev = new Map([
+      [1, { reps: 8, loadKg: 80 }],
+      [2, { reps: 7, loadKg: 80 }],
+    ]);
+    const done = new Map([[1, { reps: 9, loadKg: 85 }]]);
+    expect(prefillSetForSession(planned, 2, prev, done)).toEqual({ reps: 7, loadKg: 85 });
+    // Set 3 waits until Set 2 is completed.
+    expect(prefillSetForSession(planned, 3, prev, done)).toEqual({ reps: 8, loadKg: 80 });
+  });
+
+  it("does not carry over across set types (warm-up to working, or working to drop)", () => {
+    const done = new Map([
+      [0, { reps: 10, loadKg: 45 }],
+      [3, { reps: 8, loadKg: 90 }],
+    ]);
+    expect(prefillSetForSession(planned, 1, undefined, done)).toEqual({ reps: 8, loadKg: 80 });
+    expect(prefillSetForSession(planned, 4, undefined, done)).toEqual({ reps: 12, loadKg: 60 });
+  });
+
+  it("preserves pyramid pre-fill when the previous set's load was unchanged", () => {
+    const pyramid = [
+      { position: 0, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+      { position: 1, setType: "working" as const, repMin: 6, targetLoadKg: 90 },
+    ];
+    const done = new Map([[0, { reps: 8, loadKg: 80 }]]);
+    expect(prefillSetForSession(pyramid, 1, undefined, done)).toEqual({ reps: 6, loadKg: 90 });
+  });
+
+  it("continues carrying over when the next set is also completed at the carried load", () => {
+    const done = new Map([
+      [1, { reps: 8, loadKg: 85 }],
+      [2, { reps: 8, loadKg: 85 }],
+    ]);
+    expect(prefillSetForSession(planned, 3, undefined, done)).toEqual({ reps: 8, loadKg: 85 });
   });
 });
 
