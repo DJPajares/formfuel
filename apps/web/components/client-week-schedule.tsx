@@ -1,6 +1,6 @@
 "use client";
 
-import { Play } from "lucide-react";
+import { CalendarDays, Play } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { type ClientOverview, startHref } from "@/components/client-plan";
@@ -40,12 +40,25 @@ export function ClientWeekSchedule({
 
   return (
     <section aria-labelledby="week-schedule-title" className="flex flex-col gap-3">
-      <h2
-        id="week-schedule-title"
-        className="text-muted-foreground text-sm font-semibold tracking-wider uppercase"
-      >
-        {t("clientHeading")}
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="week-schedule-title"
+          className="text-muted-foreground text-sm font-semibold tracking-wider uppercase"
+        >
+          {t("clientHeading")}
+        </h2>
+        <Link
+          href="/plan/calendar"
+          aria-label={t("openCalendarLabel")}
+          className={buttonVariants({
+            variant: "ghost",
+            className: "text-primary -my-2 h-11 gap-1.5 px-3 text-sm font-semibold lg:h-9",
+          })}
+        >
+          <CalendarDays className="size-4" aria-hidden="true" />
+          {t("openCalendar")}
+        </Link>
+      </div>
       {entries.length === 0 ? (
         <p className="bg-surface text-muted-foreground rounded-2xl border p-4 text-base md:text-sm">
           {t("clientEmpty")}

@@ -1,29 +1,19 @@
 "use client";
 
-import { formatRepRange, toLocalDateString } from "@formfuel/shared";
+import { toLocalDateString } from "@formfuel/shared";
 import { CalendarDays, Clock, ListChecks, Play, Sparkles } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { ClientWeekSchedule } from "@/components/client-week-schedule";
-import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
-import { restClock } from "@/components/live/rest-bar";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram, MuscleTags } from "@/components/muscle-indicator";
-import { ErrorState, LoadingState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { WorkoutPreviewSheet } from "@/components/workout-preview-sheet";
 import { cn } from "@/lib/utils";
-import { type DayLoad, loadWorkoutDay } from "@/lib/workout-day";
 
 const MINI_RING_RADIUS = 24;
 const MINI_RING_CIRC = 2 * Math.PI * MINI_RING_RADIUS;
@@ -357,157 +347,26 @@ export function ClientPlanView() {
       )}
 
       {/* On-Demand Exercise Preview Sheet */}
-      <ExercisePreviewSheet
+      <WorkoutPreviewSheet
         clientId={clientId}
-        target={previewTarget}
+        target={
+          previewTarget && {
+            dayId: previewTarget.dayId,
+            title: previewTarget.title,
+            meta: t("previewMeta", {
+              position: previewTarget.position,
+              minutes: previewTarget.estimatedMinutes,
+            }),
+            start: {
+              href: startHref(previewTarget.dayId),
+              label: t("startDay", { title: previewTarget.title }),
+            },
+          }
+        }
         onOpenChange={(isOpen) => {
           if (!isOpen) setPreviewTarget(null);
         }}
       />
     </m.div>
-  );
-}
-
-function ExercisePreviewSheet({
-  clientId,
-  target,
-  onOpenChange,
-}: {
-  clientId: string | null;
-  target: PreviewTarget | null;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const t = useTranslations("PlanPage");
-  const [attempt, setAttempt] = useState(0);
-  const key = clientId && target ? `${clientId}:${target.dayId}:${attempt}` : null;
-  const [loaded, setLoaded] = useState<{ key: string; result: DayLoad } | null>(null);
-  const result = key && loaded?.key === key ? loaded.result : undefined;
-
-  useEffect(() => {
-    if (!clientId || !target || !key) return;
-    let active = true;
-    void loadWorkoutDay(clientId, target.dayId).then((next) => {
-      if (active) setLoaded({ key, result: next });
-    });
-    return () => {
-      active = false;
-    };
-  }, [clientId, target, key]);
-
-  return (
-    <Sheet open={target !== null} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        desktop="right"
-        scrollable
-        className={FOOD_SHEET_CLASS}
-        closeLabel={t("previewClose")}
-      >
-        {target && (
-          <div className="flex flex-col gap-4 px-4 pt-4">
-            <SheetHeader className="p-0 pr-12 text-left">
-              <SheetDescription className="text-primary text-sm font-semibold tracking-wider uppercase tabular-nums">
-                {t("previewMeta", {
-                  position: target.position,
-                  minutes: target.estimatedMinutes,
-                })}
-              </SheetDescription>
-              <SheetTitle className="text-xl font-bold tracking-tight">{target.title}</SheetTitle>
-            </SheetHeader>
-
-            {result === undefined && <LoadingState rows={3} />}
-
-            {result && result.kind !== "ready" && (
-              <ErrorState
-                title={t("previewLoadFailedTitle")}
-                description={t("previewLoadFailedBody")}
-                onRetry={() => setAttempt((n) => n + 1)}
-              />
-            )}
-
-            {result?.kind === "ready" &&
-              (result.day.exercises.length === 0 ? (
-                <p className="text-muted-foreground py-4 text-center text-base md:text-sm">
-                  {t("previewEmpty")}
-                </p>
-              ) : (
-                <ol className="flex flex-col gap-2.5">
-                  {result.day.exercises.map((ex, idx) => {
-                    const warmups = ex.sets.filter((s) => s.setType === "warmup").length;
-                    const working = ex.sets.filter((s) => s.setType === "working");
-                    const drops = ex.sets.filter((s) => s.setType === "drop").length;
-                    const repMin =
-                      working.length > 0 ? Math.min(...working.map((s) => s.repMin)) : null;
-                    const repMax =
-                      working.length > 0 ? Math.max(...working.map((s) => s.repMax)) : null;
-                    const repText =
-                      repMin !== null && repMax !== null ? formatRepRange(repMin, repMax) : null;
-
-                    return (
-                      <li
-                        key={`${ex.exerciseId}:${ex.position}`}
-                        className="bg-surface flex items-center justify-between gap-3 rounded-xl border p-3.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate text-base font-semibold md:text-sm">
-                            {t("exerciseRow", { index: idx + 1, name: ex.name })}
-                          </div>
-                          <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-2.5 text-sm tabular-nums">
-                            {warmups > 0 && (
-                              <span className="inline-flex items-center gap-1.5">
-                                <span
-                                  className="bg-set-warmup size-2 rounded-full"
-                                  aria-hidden="true"
-                                />
-                                {t("warmupSets", { count: warmups })}
-                              </span>
-                            )}
-                            {working.length > 0 && repText && (
-                              <span className="inline-flex items-center gap-1.5">
-                                <span
-                                  className="bg-set-working size-2 rounded-full"
-                                  aria-hidden="true"
-                                />
-                                {t("workingSets", { count: working.length, reps: repText })}
-                              </span>
-                            )}
-                            {drops > 0 && (
-                              <span className="inline-flex items-center gap-1.5">
-                                <span
-                                  className="bg-set-drop size-2 rounded-full"
-                                  aria-hidden="true"
-                                />
-                                {t("dropSets", { count: drops })}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        {ex.restSeconds > 0 && (
-                          <span className="bg-surface-raised text-muted-foreground shrink-0 rounded-full px-2.5 py-0.5 text-sm tabular-nums">
-                            {t("restShort", { time: restClock(ex.restSeconds) })}
-                          </span>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ol>
-              ))}
-
-            <Link
-              href={startHref(target.dayId)}
-              onClick={() => onOpenChange(false)}
-              className={buttonVariants({
-                size: "lg",
-                className:
-                  "focus-visible:ring-offset-surface h-12 w-full gap-2 rounded-full text-base font-semibold focus-visible:ring-offset-2 motion-safe:active:scale-[0.99]",
-              })}
-            >
-              <Play className="size-4" aria-hidden="true" />
-              {t("startDay", { title: target.title })}
-            </Link>
-          </div>
-        )}
-      </SheetContent>
-    </Sheet>
   );
 }
