@@ -193,7 +193,6 @@ export function ExerciseDetails({
                 key={set.id}
                 set={set}
                 index={index}
-                label={t("setPillWorking", { number: index + 1 })}
                 unit={unit}
                 onUpdate={(patch) => updateSet(set.id, patch)}
                 onRemove={() => removeSet(set.id)}

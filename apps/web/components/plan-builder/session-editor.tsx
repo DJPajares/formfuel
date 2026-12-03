@@ -30,6 +30,7 @@ import {
 } from "@/components/plan-builder/exercise-card";
 import { ExerciseDetails } from "@/components/plan-builder/exercise-details";
 import { ExercisePicker } from "@/components/plan-builder/exercise-picker";
+import { clearLastTimeCache } from "@/components/plan-builder/last-time";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { QuickAdd } from "@/components/plan-builder/quick-add";
 import { Button } from "@/components/ui/button";
@@ -369,6 +370,8 @@ export function SessionEditor({
     null,
   );
   const closeMobileSets = useCallback(() => setMobileSetsOpen(false), []);
+  // "Last time" is kept while this session is open; the next one asks again, so it's never stale.
+  useEffect(() => () => clearLastTimeCache(), []);
   const dragExerciseIndex = useRef<number | null>(null);
 
   const change = (updater: (list: PlanExerciseDraft[]) => PlanExerciseDraft[]) =>

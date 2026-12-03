@@ -18,6 +18,7 @@ import { type RefObject, useId, useMemo, useRef, useState } from "react";
 import { ExerciseDemo } from "@/components/exercise-demo";
 import { LastTimeNote } from "@/components/plan-builder/last-time";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
+import { useWide } from "@/components/plan-builder/session-editor";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -97,6 +98,7 @@ function PickerBody({
   /** Picked exercises, in the order picked: they're added in that order. */
   const [picked, setPicked] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const wide = useWide();
 
   const parsed = useMemo(() => parseQuickAdd(text), [text]);
   const query = parsed.query.trim();
@@ -348,8 +350,10 @@ function PickerBody({
                     </p>
                   )}
                 </div>
-                <ExerciseDemo name={active.name} videoUrl={active.videoUrl} />
-                <LastTimeNote clientId={clientId} exerciseId={active.id} unit={unit} />
+                {/* Keyed, so a player opened for one exercise never loads another's video untapped. */}
+                <ExerciseDemo key={active.id} name={active.name} videoUrl={active.videoUrl} />
+                {/* Only where the preview shows, so phone taps don't ask for history nobody sees. */}
+                {wide && <LastTimeNote clientId={clientId} exerciseId={active.id} unit={unit} />}
                 {scheme && (
                   <p className="bg-primary/10 text-primary rounded-xl px-3 py-2 text-sm font-semibold tabular-nums">
                     {t("pickerWillAdd", { scheme })}

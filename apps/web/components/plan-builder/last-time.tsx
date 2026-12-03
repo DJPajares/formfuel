@@ -12,10 +12,10 @@ interface LastTime {
   sets: { setType: SetType; reps: number; loadKg: number }[];
 }
 
-/** One answer per client and exercise while the page is open: history doesn't change mid-edit. */
+/** One answer per client and exercise while a session editor is open (it clears this on close). */
 const cache = new Map<string, Promise<LastTime | null>>();
 
-/** Forgets every client's history kept in this tab, at sign-out. */
+/** Forgets every client's history kept in this tab: when an editor closes, and at sign-out. */
 export function clearLastTimeCache() {
   cache.clear();
 }

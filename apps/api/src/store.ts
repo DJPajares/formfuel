@@ -1228,24 +1228,26 @@ export function prismaStore(getDb: () => PrismaClient): Store {
 
     async lastLoggedExercise(clientId, exerciseId) {
       const db = getDb();
-      const logged = {
-        exerciseId,
-        deletedAt: null,
-        session: { clientId, deletedAt: null, completedAt: { not: null } },
-      };
-      const latest = await db.loggedSet.findFirst({
-        where: logged,
+      // From the client's own sessions (indexed by client), newest first, so the cost follows
+      // their history, not everyone's sets of a popular exercise.
+      const latest = await db.workoutSession.findFirst({
+        where: {
+          clientId,
+          deletedAt: null,
+          completedAt: { not: null },
+          sets: { some: { exerciseId, deletedAt: null } },
+        },
         orderBy: { completedAt: "desc" },
-        select: { sessionId: true, session: { select: { localDate: true } } },
+        select: { id: true, localDate: true },
       });
       if (!latest) return null;
       const sets = await db.loggedSet.findMany({
-        where: { ...logged, sessionId: latest.sessionId },
+        where: { sessionId: latest.id, exerciseId, deletedAt: null },
         orderBy: [{ exercisePosition: "asc" }, { position: "asc" }],
         select: { setType: true, reps: true, loadKg: true },
       });
       return {
-        localDate: latest.session.localDate.toISOString().slice(0, 10),
+        localDate: latest.localDate.toISOString().slice(0, 10),
         sets: sets.map((set) => ({ ...set, loadKg: Number(set.loadKg) })),
       };
     },

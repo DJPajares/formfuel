@@ -108,9 +108,16 @@ function useSetFields(set: PlanSetDraft, unit: LoadUnit, onUpdate: SetRowProps["
       onChange: (raw: string) => {
         setRepsText(raw);
         const range = parseRepRange(raw);
-        if (range) onUpdate(range);
+        // "10-1" on the way to "10-12" isn't the range yet: it's committed on blur instead.
+        const [first, second] = raw.match(/\d+/g) ?? [];
+        const typingMax = second !== undefined && Number(second) < Number(first);
+        if (range && !typingMax) onUpdate(range);
       },
-      onBlur: () => setRepsText(null),
+      onBlur: () => {
+        const range = repsText === null ? null : parseRepRange(repsText);
+        if (range) onUpdate(range);
+        setRepsText(null);
+      },
     },
     load: {
       value: loadText ?? load,
@@ -296,14 +303,7 @@ function Stepper({
  * One set as a card for the phone sets sheet: its type, then reps, load and RIR with − and +
  * steppers. The reps stepper moves the whole range ("6–8" to "7–9").
  */
-export function SetStepperCard({
-  set,
-  index,
-  label,
-  unit,
-  onUpdate,
-  onRemove,
-}: SetRowProps & { label: string }) {
+export function SetStepperCard({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
   const t = useTranslations("PlanBuilder");
   const fields = useSetFields(set, unit, onUpdate);
   const number = index + 1;
@@ -318,13 +318,13 @@ export function SetStepperCard({
       className="bg-surface-raised/60 flex flex-col gap-2 rounded-2xl border p-3"
     >
       <div className="flex items-center justify-between gap-2">
+        <span className="text-muted-foreground w-5 text-sm font-medium tabular-nums">{number}</span>
         <SetTypeSelect
           set={set}
           number={number}
           onUpdate={onUpdate}
           className="h-11 w-auto min-w-32 rounded-full px-3 text-sm font-bold"
         />
-        <span className="text-muted-foreground flex-1 text-sm font-medium">{label}</span>
         <Button
           type="button"
           variant="ghost"

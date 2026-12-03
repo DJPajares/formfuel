@@ -488,8 +488,8 @@ export function memoryStore(
     },
     async recentExerciseIds(ownerId, limit) {
       const ids = [...plans.values()]
-        .toReversed()
         .filter((plan) => plan.ownerId === ownerId)
+        .toSorted((a, b) => b.detail.updatedAt.localeCompare(a.detail.updatedAt))
         .flatMap((plan) =>
           plan.detail.days.flatMap((day) => day.exercises.map((e) => e.exerciseId)),
         );
@@ -504,12 +504,15 @@ export function memoryStore(
       const sets = [...loggedSets.values()].filter(
         (set) => set.exerciseId === exerciseId && !set.deletedAt && finished.has(set.sessionId),
       );
-      const latest = sets.toSorted((a, b) => b.completedAt.localeCompare(a.completedAt))[0];
+      // The most recently finished session with the exercise, as the Prisma store does.
+      const latest = [...new Set(sets.map((set) => set.sessionId))]
+        .map((id) => finished.get(id)!)
+        .toSorted((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))[0];
       if (!latest) return null;
       return {
-        localDate: finished.get(latest.sessionId)!.localDate,
+        localDate: latest.localDate,
         sets: sets
-          .filter((set) => set.sessionId === latest.sessionId)
+          .filter((set) => set.sessionId === latest.id)
           .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
           .map(({ setType, reps, loadKg }) => ({ setType, reps, loadKg })),
       };
