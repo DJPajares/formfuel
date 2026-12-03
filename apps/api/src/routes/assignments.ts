@@ -22,6 +22,8 @@ export const ScheduledWorkoutSchema = z
     dayId: z.uuid().nullable(),
     title: z.string(),
     localDate: z.iso.date(),
+    /** The date of the earliest non-deleted session started from it, or null while unstarted. */
+    startedDate: z.iso.date().nullable(),
     /** The date of the completed session started from it, or null while it isn't done. */
     doneDate: z.iso.date().nullable(),
   })

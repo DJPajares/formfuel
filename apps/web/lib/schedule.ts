@@ -7,6 +7,8 @@ export interface ScheduledEntry {
   dayId: string | null;
   title: string;
   localDate: string;
+  /** The date of the earliest non-deleted session started from it, or null while unstarted. */
+  startedDate?: string | null;
   /** The date of the completed session started from it, or null while it isn't done. */
   doneDate: string | null;
 }
@@ -15,6 +17,7 @@ export interface ScheduledEntry {
 export const entryRef = (entry: ScheduledEntry) => ({
   localDate: entry.localDate,
   done: entry.doneDate !== null,
+  inProgress: entry.doneDate === null && (entry.startedDate ?? null) !== null,
   hasDay: entry.dayId !== null,
 });
 

@@ -20,6 +20,7 @@ export function toScheduledDto(entry: ScheduledWorkoutRecord) {
     dayId: entry.planDayId,
     title: entry.title,
     localDate: entry.localDate,
+    startedDate: entry.startedDate,
     doneDate: entry.doneDate,
   };
 }
@@ -28,6 +29,7 @@ export function toScheduledDto(entry: ScheduledWorkoutRecord) {
 export const scheduledRef = (entry: ScheduledWorkoutRecord) => ({
   localDate: entry.localDate,
   done: entry.doneDate !== null,
+  inProgress: entry.doneDate === null && entry.startedDate !== null,
   hasDay: entry.planDayId !== null,
 });
 

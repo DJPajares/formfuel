@@ -115,13 +115,34 @@ describe("isScheduledLive", () => {
     expect(isScheduledLive({ localDate: today, done: false, hasDay: false }, today)).toBe(false);
   });
 
-  it("keeps past and done ones as history", () => {
+  it("keeps past, in-progress and done ones as history", () => {
     expect(isScheduledLive({ localDate: "2026-12-09", done: false, hasDay: false }, today)).toBe(
       true,
     );
+    expect(
+      isScheduledLive(
+        { localDate: "2026-12-11", done: false, inProgress: true, hasDay: false },
+        today,
+      ),
+    ).toBe(true);
     expect(isScheduledLive({ localDate: "2026-12-11", done: true, hasDay: false }, today)).toBe(
       true,
     );
+  });
+
+  it("reports inProgress ahead of missed/today/upcoming, and done ahead of inProgress", () => {
+    expect(
+      scheduledStatus(
+        { localDate: "2026-12-09", done: false, inProgress: true, hasDay: true },
+        today,
+      ),
+    ).toBe("inProgress");
+    expect(
+      scheduledStatus({ localDate: today, done: false, inProgress: true, hasDay: true }, today),
+    ).toBe("inProgress");
+    expect(
+      scheduledStatus({ localDate: today, done: true, inProgress: true, hasDay: true }, today),
+    ).toBe("done");
   });
 });
 
@@ -133,6 +154,7 @@ describe("scheduledWeek (PRD §8.3)", () => {
         { localDate: "2026-12-06", done: true, hasDay: true }, // last week
         { localDate: "2026-12-07", done: true, hasDay: true },
         { localDate: "2026-12-09", done: false, hasDay: true }, // missed
+        { localDate: "2026-12-10", done: false, inProgress: true, hasDay: true }, // in progress: not completed yet
         { localDate: "2026-12-11", done: false, hasDay: true },
         { localDate: "2026-12-12", done: false, hasDay: false }, // day deleted: removed
         { localDate: "2026-12-14", done: false, hasDay: true }, // next week
@@ -142,7 +164,7 @@ describe("scheduledWeek (PRD §8.3)", () => {
       weekStart: "2026-12-07",
       weekEnd: "2026-12-13",
       completed: 1,
-      target: 3,
+      target: 4,
     });
   });
 

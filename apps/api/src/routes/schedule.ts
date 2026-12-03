@@ -100,7 +100,7 @@ export const moveScheduledRoute = createRoute({
   path: "/clients/{clientId}/schedule/{scheduledId}",
   tags: ["Schedule"],
   summary: "Move a scheduled workout to another date",
-  description: "A done workout stays where it is (409).",
+  description: "A workout the client has started (in progress or done) stays on its date (409).",
   security: [{ bearerAuth: [] }],
   request: {
     params: ScheduledParamSchema,
@@ -114,7 +114,8 @@ export const removeScheduledRoute = createRoute({
   path: "/clients/{clientId}/schedule/{scheduledId}",
   tags: ["Schedule"],
   summary: "Remove a scheduled workout",
-  description: "Sessions started from it keep their data and lose only the link (PRD §5).",
+  description:
+    "A workout the client has started (in progress or done) stays on the calendar (409).",
   security: [{ bearerAuth: [] }],
   request: { params: ScheduledParamSchema },
   responses: { 204: { description: "Removed" }, ...writeErrors },

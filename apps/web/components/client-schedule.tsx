@@ -20,6 +20,7 @@ import {
   Dumbbell,
   Minus,
   Pencil,
+  Play,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -92,6 +93,7 @@ const PlanDaysContext = createContext<{ byDate: Map<string, ScheduledEntry[]>; t
 // Missed is a hollow ring, not only another color: it reads without color too.
 const STATUS_DOT = {
   done: "bg-success",
+  inProgress: "bg-primary",
   missed: "border-warning border-[1.5px] bg-transparent",
   today: "bg-primary",
   upcoming: "bg-primary",
@@ -1035,6 +1037,8 @@ function EntryBody({
   const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
   const status = entryStatus(entry, today);
   const done = status === "done";
+  const inProgress = status === "inProgress";
+  const locked = done || inProgress;
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= today;
   const canMove = validDate && date !== entry.localDate && state !== "saving";
 
@@ -1063,7 +1067,13 @@ function EntryBody({
               : "bg-surface-raised border-primary/30 text-primary",
           )}
         >
-          {done ? <Check className="size-5" strokeWidth={2.5} /> : <Dumbbell className="size-5" />}
+          {done ? (
+            <Check className="size-5" strokeWidth={2.5} />
+          ) : inProgress ? (
+            <Play className="size-5" />
+          ) : (
+            <Dumbbell className="size-5" />
+          )}
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
           <SheetTitle className="truncate text-xl font-bold tracking-tight">
@@ -1079,7 +1089,7 @@ function EntryBody({
       <ScrollShadow
         className={cn(
           "flex min-h-0 flex-1 flex-col gap-4 px-5",
-          done ? "pb-[max(1.25rem,env(safe-area-inset-bottom))] md:pb-5" : "pb-5",
+          locked ? "pb-[max(1.25rem,env(safe-area-inset-bottom))] md:pb-5" : "pb-5",
         )}
       >
         {done ? (
@@ -1093,6 +1103,21 @@ function EntryBody({
             <p className="text-sm font-medium">
               {t("doneOn", { date: shortDate(entry.doneDate!) })}
             </p>
+          </div>
+        ) : inProgress ? (
+          <div className="bg-surface border-primary/40 flex items-start gap-3 rounded-2xl border p-4">
+            <span
+              aria-hidden="true"
+              className="bg-surface border-primary/50 text-primary flex size-8 shrink-0 items-center justify-center rounded-full border"
+            >
+              <Play className="size-4" />
+            </span>
+            <div className="flex flex-col gap-1">
+              <p className="text-sm font-semibold">
+                {t("inProgressOn", { date: shortDate(entry.startedDate ?? entry.localDate) })}
+              </p>
+              <p className="text-muted-foreground text-sm">{t("inProgressLocked")}</p>
+            </div>
           </div>
         ) : (
           <>
@@ -1164,8 +1189,8 @@ function EntryBody({
         )}
       </ScrollShadow>
 
-      {/* A done workout is history that past weeks count: it can't be removed. */}
-      {!done && (
+      {/* A started or done workout stays on the calendar: it can't be removed. */}
+      {!locked && (
         <div className="border-t px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-3">
           <Button
             type="button"

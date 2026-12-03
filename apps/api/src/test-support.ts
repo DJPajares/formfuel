@@ -196,8 +196,14 @@ export function memoryStore(
     const day = plans
       .get(assignment?.planId ?? "")
       ?.detail.days.find((d) => d.id === row.planDayId);
-    const done = sessions
-      .filter((x) => x.scheduledWorkoutId === row.id && x.completedAt && !x.deletedAt)
+    const active = sessions
+      .filter((x) => x.scheduledWorkoutId === row.id && !x.deletedAt)
+      .toSorted((a, b) =>
+        (a.record?.startedAt ?? a.localDate).localeCompare(b.record?.startedAt ?? b.localDate),
+      );
+    const started = active[0];
+    const done = active
+      .filter((x) => x.completedAt)
       .toSorted((a, b) => a.completedAt!.localeCompare(b.completedAt!))[0];
     return {
       id: row.id,
@@ -205,6 +211,7 @@ export function memoryStore(
       planDayId: day ? day.id : null,
       title: day?.title ?? row.dayTitle,
       localDate: row.localDate,
+      startedDate: started ? started.localDate : null,
       doneDate: done ? done.localDate : null,
     };
   };
@@ -217,14 +224,14 @@ export function memoryStore(
           (assignmentId === null || a.id === assignmentId),
       ),
     );
-  /** As clearFutureSchedule: removes the assignment's not-done workouts dated on or after `from`. */
+  /** As clearFutureSchedule: removes the assignment's unstarted workouts dated on or after `from`. */
   const clearFuture = (assignmentId: string, from: string): ScheduledWorkoutInput[] => {
     const removed: ScheduledWorkoutInput[] = [];
     for (let i = scheduled.length - 1; i >= 0; i--) {
       const row = scheduled[i]!;
       if (row.assignmentId !== assignmentId || row.localDate < from) continue;
       const read = readScheduled(row);
-      if (read.doneDate !== null) continue;
+      if (read.startedDate !== null) continue;
       for (const x of sessions) if (x.scheduledWorkoutId === row.id) x.scheduledWorkoutId = null;
       scheduled.splice(i, 1);
       if (read.planDayId !== null) {
@@ -780,7 +787,7 @@ export function memoryStore(
     async moveScheduled(clientId, assignmentId, id, localDate) {
       const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
       if (!row) return "notFound";
-      if (readScheduled(row).doneDate !== null) return "done";
+      if (readScheduled(row).startedDate !== null) return "locked";
       row.localDate = localDate;
       return "moved";
     },
@@ -842,7 +849,7 @@ export function memoryStore(
     async removeScheduled(clientId, assignmentId, id) {
       const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
       if (!row) return "notFound";
-      if (readScheduled(row).doneDate !== null) return "done";
+      if (readScheduled(row).startedDate !== null) return "locked";
       for (const x of sessions) if (x.scheduledWorkoutId === id) x.scheduledWorkoutId = null;
       scheduled.splice(scheduled.indexOf(row), 1);
       // As the Prisma store: the copy stays for Undo until the calendar next changes.
@@ -1601,6 +1608,17 @@ export function memoryStore(
       };
       if (existing) Object.assign(existing, row);
       else sessions.push(row);
+      if (record.deletedAt === null && stored.scheduledWorkoutId) {
+        const target = scheduled.find((r) => r.id === stored.scheduledWorkoutId);
+        const earlier = sessions.some(
+          (x) =>
+            x.scheduledWorkoutId === stored.scheduledWorkoutId &&
+            !x.deletedAt &&
+            x.id !== record.id &&
+            (x.record?.startedAt ?? x.localDate) < record.startedAt,
+        );
+        if (target && !earlier) target.localDate = record.localDate;
+      }
       return "applied";
     },
     async syncLoggedSet(clientId, record) {

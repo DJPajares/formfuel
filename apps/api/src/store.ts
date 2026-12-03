@@ -286,6 +286,8 @@ export interface ScheduledWorkoutRecord {
   /** The day's current title, or the copy made when it was scheduled once the day is gone. */
   title: string;
   localDate: string;
+  /** The date of the earliest non-deleted session started from it, or null while unstarted. */
+  startedDate: string | null;
   /** The date of the completed session started from it, or null while it isn't done. */
   doneDate: string | null;
 }
@@ -298,8 +300,8 @@ export interface ScheduledWorkoutInput {
 }
 
 export type AddScheduledResult = "added" | "badDay";
-export type MoveScheduledResult = "moved" | "notFound" | "done";
-export type RemoveScheduledResult = "removed" | "notFound" | "done";
+export type MoveScheduledResult = "moved" | "notFound" | "locked";
+export type RemoveScheduledResult = "removed" | "notFound" | "locked";
 
 /**
  * One workout to put on the client's calendar (PRD §8.3): a day of one of the coach's library
@@ -1407,13 +1409,13 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         }
 
         if (deletedDayIds.length > 0) {
-          // Their scheduled workouts from the coach's today on go too; past and done ones stay
-          // as history, keeping their title (PRD §8.3).
+          // Their scheduled workouts from the coach's today on go too; past, in-progress and done
+          // ones stay as history, keeping their title (PRD §8.3).
           await tx.scheduledWorkout.deleteMany({
             where: {
               planDayId: { in: deletedDayIds },
               localDate: { gte: toUtcDate(localDate) },
-              sessions: { none: doneSessionWhere },
+              sessions: { none: startedSessionWhere },
             },
           });
           await tx.planDay.deleteMany({ where: { id: { in: deletedDayIds }, planId } });
@@ -1904,12 +1906,14 @@ const assignmentSelect = {
 
 /** A finished, non-deleted session: what makes a scheduled workout done (PRD §8.3). */
 const doneSessionWhere = { completedAt: { not: null }, deletedAt: null } as const;
+/** Any non-deleted session (in progress or done): locks a scheduled workout against coach edits. */
+const startedSessionWhere = { deletedAt: null } as const;
 
 const scheduledSessionSelect = {
   id: true,
   localDate: true,
   planDay: { include: planDetailInclude.days.include },
-  sessions: { where: { deletedAt: null }, select: { id: true }, take: 1 },
+  sessions: { where: startedSessionWhere, select: { id: true }, take: 1 },
 } satisfies Prisma.ScheduledWorkoutSelect;
 
 function toScheduledSession(
@@ -1932,10 +1936,9 @@ const scheduledSelect = {
   localDate: true,
   planDay: { select: { title: true } },
   sessions: {
-    where: doneSessionWhere,
-    orderBy: { completedAt: "asc" },
-    take: 1,
-    select: { localDate: true },
+    where: startedSessionWhere,
+    orderBy: { startedAt: "asc" },
+    select: { localDate: true, completedAt: true },
   },
 } as const;
 
@@ -1946,15 +1949,19 @@ function toScheduledRecord(row: {
   dayTitle: string;
   localDate: Date;
   planDay: { title: string } | null;
-  sessions: { localDate: Date }[];
+  sessions: { localDate: Date; completedAt: Date | null }[];
 }): ScheduledWorkoutRecord {
-  const done = row.sessions[0];
+  const started = row.sessions[0];
+  const done = row.sessions
+    .filter((s) => s.completedAt !== null)
+    .toSorted((a, b) => a.completedAt!.getTime() - b.completedAt!.getTime())[0];
   return {
     id: row.id,
     assignmentId: row.assignmentId,
     planDayId: row.planDayId,
     title: row.planDay?.title ?? row.dayTitle,
     localDate: fromUtcDate(row.localDate),
+    startedDate: started ? fromUtcDate(started.localDate) : null,
     doneDate: done ? fromUtcDate(done.localDate) : null,
   };
 }
@@ -1962,7 +1969,7 @@ function toScheduledRecord(row: {
 const futureScheduleWhere = (assignmentId: string, from: string) => ({
   assignmentId,
   localDate: { gte: toUtcDate(from) },
-  sessions: { none: doneSessionWhere },
+  sessions: { none: startedSessionWhere },
 });
 
 /** Removes an assignment's scheduled workouts dated on or after `from` that aren't done. */
@@ -2763,11 +2770,11 @@ export function prismaAssignmentStore(
       const db = getDb();
       const where = { id, assignment: { id: assignmentId, clientId } };
       const { count } = await db.scheduledWorkout.updateMany({
-        where: { ...where, sessions: { none: doneSessionWhere } },
+        where: { ...where, sessions: { none: startedSessionWhere } },
         data: { localDate: toUtcDate(localDate) },
       });
       if (count > 0) return "moved";
-      return (await db.scheduledWorkout.count({ where })) > 0 ? "done" : "notFound";
+      return (await db.scheduledWorkout.count({ where })) > 0 ? "locked" : "notFound";
     },
 
     async getScheduledSession(clientId, assignmentId, id) {
@@ -2859,10 +2866,10 @@ export function prismaAssignmentStore(
           select: { planDayId: true, assignment: { select: { planId: true } } },
         });
         const { count } = await tx.scheduledWorkout.deleteMany({
-          where: { ...where, sessions: { none: doneSessionWhere } },
+          where: { ...where, sessions: { none: startedSessionWhere } },
         });
         // The session's copy stays until the calendar next changes, so Undo can put it back.
-        if (count === 0) return row ? "done" : "notFound";
+        if (count === 0) return row ? "locked" : "notFound";
         return "removed" as const;
       });
     },
@@ -3657,7 +3664,7 @@ export function prismaWorkoutStore(
         }),
         ...syncTimes(record),
       };
-      return lwwUpsert({
+      const outcome = await lwwUpsert({
         clientId,
         updatedAt: record.updatedAt,
         updateIfOlder: () =>
@@ -3672,6 +3679,26 @@ export function prismaWorkoutStore(
             select: { clientId: true, updatedAt: true },
           }),
       });
+      // Once the client starts a scheduled workout (not discarded), move that scheduled entry to
+      // the date it was started on. Other unstarted workouts on that date stay independent and
+      // editable/removable by the coach.
+      if (outcome === "applied" && record.deletedAt === null && scheduled) {
+        const earlier = await db.workoutSession.count({
+          where: {
+            scheduledWorkoutId: scheduled.id,
+            deletedAt: null,
+            id: { not: record.id },
+            startedAt: { lt: data.startedAt },
+          },
+        });
+        if (earlier === 0) {
+          await db.scheduledWorkout.update({
+            where: { id: scheduled.id },
+            data: { localDate: data.localDate },
+          });
+        }
+      }
+      return outcome;
     },
 
     async syncLoggedSet(clientId, record) {
