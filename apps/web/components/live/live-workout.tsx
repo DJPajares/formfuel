@@ -571,34 +571,76 @@ function Session({
     ? Boolean(doneRow(exercise.position, activePlanned.position))
     : false;
 
-  // Target for the bottom Hero CTA and the Rest Bar "Up next" preview.
+  // Target for the bottom Hero CTA.
   const ctaIndex = activePlanned && !activeDone ? activeIndex : firstIncompleteIndex;
   const ctaPlanned = ctaIndex >= 0 ? exercise.sets[ctaIndex] : undefined;
   const ctaValues = ctaPlanned ? valuesFor(ctaPlanned) : null;
   const firstIncompleteExerciseIndex = focusExercises.findIndex((ex) => ex.doneCount < ex.setCount);
-  const restNextSet =
-    firstIncompleteIndex >= 0
-      ? (() => {
-          const nextSet = exercise.sets[firstIncompleteIndex]!;
-          const vals = valuesFor(nextSet);
-          const label = setLabel(nextSet, firstIncompleteIndex);
-          const formattedLoad = formatLoad(format, vals.loadKg, unit);
-          const prescription =
-            vals.loadKg > 0
-              ? t("prSet", { load: formattedLoad, reps: vals.reps })
-              : t("prRepsValue", { reps: vals.reps });
-          return {
-            exerciseName: exercise.name,
-            setLabel: label,
-            prescription,
-            rir: nextSet.targetRir !== null ? t("targetRir", { rir: nextSet.targetRir }) : null,
-            summary: t("setSummary", {
-              name: label,
-              prescription,
-            }),
-          };
-        })()
-      : null;
+  const restNextSet = (() => {
+    const targetPlanned =
+      firstIncompleteIndex >= 0
+        ? plannedExercise
+        : firstIncompleteExerciseIndex >= 0
+          ? day.exercises[firstIncompleteExerciseIndex]!
+          : null;
+    if (!targetPlanned) return null;
+    const isCurrent = targetPlanned.position === plannedExercise.position;
+    const targetSwap = session.swaps?.[targetPlanned.position] ?? null;
+    const targetExerciseId = targetSwap?.id ?? targetPlanned.exerciseId;
+    const targetName = targetSwap?.name ?? targetPlanned.name;
+    const nextIdx = isCurrent
+      ? firstIncompleteIndex
+      : targetPlanned.sets.findIndex((set) => !doneRow(targetPlanned.position, set.position));
+    if (nextIdx < 0) return null;
+    const nextSet = targetPlanned.sets[nextIdx]!;
+    let vals: SetValues;
+    let label: string;
+    if (isCurrent) {
+      vals = valuesFor(nextSet);
+      label = setLabel(nextSet, nextIdx);
+    } else {
+      const completedInTarget = new Map<number, SetValues>();
+      for (const s of targetPlanned.sets) {
+        const row = doneRow(targetPlanned.position, s.position);
+        if (row && row.exerciseId === targetExerciseId) {
+          completedInTarget.set(s.position, { reps: row.reps, loadKg: row.loadKg });
+        }
+      }
+      vals =
+        drafts[setKey(targetPlanned.position, nextSet.position)] ??
+        prefillSetForSession(
+          targetPlanned.sets,
+          nextSet.position,
+          previous.get(targetExerciseId),
+          completedInTarget,
+          unit,
+        );
+      const num = targetPlanned.sets
+        .slice(0, nextIdx + 1)
+        .filter((s) => s.setType !== "warmup").length;
+      label =
+        nextSet.setType === "warmup"
+          ? t("warmup")
+          : nextSet.setType === "drop"
+            ? t("dropSet", { number: num })
+            : t("setNumber", { number: num });
+    }
+    const formattedLoad = formatLoad(format, vals.loadKg, unit);
+    const prescription =
+      vals.loadKg > 0
+        ? t("prSet", { load: formattedLoad, reps: vals.reps })
+        : t("prRepsValue", { reps: vals.reps });
+    return {
+      exerciseName: targetName,
+      setLabel: label,
+      prescription,
+      rir: nextSet.targetRir !== null ? t("targetRir", { rir: nextSet.targetRir }) : null,
+      summary: t("setSummary", {
+        name: label,
+        prescription,
+      }),
+    };
+  })();
 
   const imageUrl =
     exercise.imagePath && SUPABASE_URL
