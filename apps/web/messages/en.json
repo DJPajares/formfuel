@@ -218,7 +218,8 @@
     "restShort": "Rest {time}",
     "exerciseRow": "{index}. {name}",
     "workoutsSummary": "{count, plural, one {# workout} other {# workouts}} on your calendar",
-    "allWorkoutsHeading": "Your workouts"
+    "allWorkoutsHeading": "Your workouts",
+    "previewRemoved": "This workout was removed from your plan."
   },
   "Nutrition": {
     "title": "Nutrition",
@@ -1344,7 +1345,16 @@
     "spreadBodySelf": "Pick when to start and the days you train. The workouts fill those days in order.",
     "planWorkouts": "Workouts: {titles}.",
     "otherPlan": "Pick another plan",
-    "fillTooMany": "That's too many at once. Add at most {max} workouts: fewer weeks or days."
+    "fillTooMany": "That's too many at once. Add at most {max} workouts: fewer weeks or days.",
+    "restShort": "Rest",
+    "clientTitle": "Calendar",
+    "clientIntro": "Your scheduled workouts. Tap one to see its exercises and start it.",
+    "clientRotation": "Your plan follows a rotation, so its workouts have no dates. Start any of them from your plan.",
+    "clientDayRest": "Rest day.",
+    "openHint": "See the exercises",
+    "backToPlan": "Plan",
+    "openCalendar": "Calendar",
+    "openCalendarLabel": "Open your training calendar"
   },
   "ClientHub": {
     "cardFailed": "Couldn't load this. Open it to try again.",
