@@ -6,6 +6,7 @@ import {
   REPEAT_FILL_DEFAULT,
   repeatFill,
   repeatFillMax,
+  SCHEDULE_RANGE_MAX_DAYS,
   SCHEDULE_WRITE_MAX,
   suggestedWeekdays,
   toLocalDateString,
@@ -399,6 +400,32 @@ async function fetchEntries(
   } catch {
     return { kind: "failed" };
   }
+}
+
+/** Fetches scheduled entries across an arbitrary date span in API-sized chunks. */
+async function fetchEntriesRange(
+  clientId: string,
+  from: string,
+  to: string,
+): Promise<Load<ScheduledEntry[]>> {
+  if (from > to) return { kind: "ready", value: [] };
+  const chunks: { from: string; to: string }[] = [];
+  let cursor = from;
+  while (cursor <= to) {
+    const maxEnd = addDays(cursor, SCHEDULE_RANGE_MAX_DAYS - 1);
+    const chunkEnd = maxEnd < to ? maxEnd : to;
+    chunks.push({ from: cursor, to: chunkEnd });
+    cursor = addDays(chunkEnd, 1);
+  }
+  const results = await Promise.all(
+    chunks.map((chunk) => fetchEntries(clientId, chunk.from, chunk.to)),
+  );
+  const combined = new Map<string, ScheduledEntry>();
+  for (const res of results) {
+    if (res.kind !== "ready") return { kind: "failed" };
+    for (const entry of res.value) combined.set(entry.id, entry);
+  }
+  return { kind: "ready", value: [...combined.values()] };
 }
 
 async function fetchLibrary(): Promise<Load<LibraryPlan[]>> {
@@ -926,6 +953,10 @@ export function ClientSchedule({
       />
       <AddPlanSheet
         open={planSheet}
+        clientId={clientId}
+        todayLocked={entries.some(
+          (e) => e.localDate === today && (e.startedDate !== null || e.doneDate !== null),
+        )}
         library={library}
         today={today}
         self={self}
@@ -1417,6 +1448,8 @@ function AddSessionBody({
  *  repeats. It lasts as long as its sessions take. */
 function AddPlanSheet({
   open,
+  clientId,
+  todayLocked,
   library,
   today,
   self,
@@ -1425,6 +1458,8 @@ function AddPlanSheet({
   onAdd,
 }: {
   open: { planId: string | null } | null;
+  clientId: string;
+  todayLocked: boolean;
   library: Load<LibraryPlan[]>;
   today: string;
   self: boolean;
@@ -1433,7 +1468,7 @@ function AddPlanSheet({
   onAdd: (
     body: {
       entries: NewEntry[];
-      replace: { from: string; to: string };
+      replace?: { from: string; to: string };
       planId: string;
     },
     start: string,
@@ -1445,6 +1480,8 @@ function AddPlanSheet({
         {open && (
           <AddPlanBody
             key={open.planId ?? "pick"}
+            clientId={clientId}
+            todayLocked={todayLocked}
             initialPlanId={open.planId}
             library={library}
             today={today}
@@ -1459,6 +1496,8 @@ function AddPlanSheet({
 }
 
 function AddPlanBody({
+  clientId,
+  todayLocked,
   initialPlanId,
   library,
   today,
@@ -1466,13 +1505,15 @@ function AddPlanBody({
   onRetryLibrary,
   onAdd,
 }: {
+  clientId: string;
+  todayLocked: boolean;
   initialPlanId: string | null;
   library: Load<LibraryPlan[]>;
   today: string;
   self: boolean;
   onRetryLibrary: () => void;
   onAdd: (
-    body: { entries: NewEntry[]; replace: { from: string; to: string }; planId: string },
+    body: { entries: NewEntry[]; replace?: { from: string; to: string }; planId: string },
     start: string,
   ) => Promise<AddOutcome>;
 }) {
@@ -1483,9 +1524,15 @@ function AddPlanBody({
   );
   const days: Load<Workout[]> | null =
     planId === null ? null : daysResult?.planId === planId ? daysResult.load : { kind: "loading" };
-  const [start, setStart] = useState(today);
+  // Default to tomorrow when today already has a started or completed workout.
+  const [start, setStart] = useState(() => (todayLocked ? addDays(today, 1) : today));
   const [weekdays, setWeekdays] = useState<IsoWeekday[]>([]);
   const [repeats, setRepeats] = useState(REPEAT_FILL_DEFAULT);
+  const [replaceExisting, setReplaceExisting] = useState(true);
+  const [overlapResult, setOverlapResult] = useState<{
+    key: string;
+    load: Load<ScheduledEntry[]>;
+  } | null>(null);
   const [state, setState] = useState<"idle" | "saving" | "failed" | "full">("idle");
   const plan = library.kind === "ready" ? library.value.find((p) => p.id === planId) : undefined;
 
@@ -1504,6 +1551,36 @@ function AddPlanBody({
       active = false;
     };
   }, [planId]);
+
+  // From today on: a past start would replace missed workouts (history) with already-missed ones.
+  const validStart = /^\d{4}-\d{2}-\d{2}$/.test(start) && start >= today;
+  const workouts = days?.kind === "ready" ? days.value : [];
+  const maxRepeats = repeatFillMax(workouts.length);
+  const rounds = Math.min(repeats, maxRepeats);
+  const rawFill = validStart
+    ? repeatFill({ start, weekdays, repeats: rounds, days: workouts })
+    : [];
+  const rawEnd = rawFill.at(-1)?.localDate ?? null;
+  // Buffer past rawEnd so skipping occupied started/completed dates still stays inside the checked window.
+  const checkTo = rawEnd ? addDays(rawEnd, 28) : null;
+  const overlapKey = planId !== null && checkTo ? `${clientId}:${start}:${checkTo}` : null;
+  const overlapLoad: Load<ScheduledEntry[]> =
+    overlapKey === null
+      ? { kind: "ready", value: [] }
+      : overlapResult?.key === overlapKey
+        ? overlapResult.load
+        : { kind: "loading" };
+
+  useEffect(() => {
+    if (overlapKey === null || checkTo === null) return;
+    let active = true;
+    void fetchEntriesRange(clientId, start, checkTo).then((load) => {
+      if (active) setOverlapResult({ key: overlapKey, load });
+    });
+    return () => {
+      active = false;
+    };
+  }, [overlapKey, clientId, start, checkTo]);
 
   if (planId === null) {
     return (
@@ -1551,16 +1628,31 @@ function AddPlanBody({
     );
   }
 
-  // From today on: a past start would replace missed workouts (history) with already-missed ones.
-  const validStart = /^\d{4}-\d{2}-\d{2}$/.test(start) && start >= today;
-  const workouts = days?.kind === "ready" ? days.value : [];
-  const maxRepeats = repeatFillMax(workouts.length);
-  const rounds = Math.min(repeats, maxRepeats);
-  const fill = validStart ? repeatFill({ start, weekdays, repeats: rounds, days: workouts }) : [];
+  const rangeEntries = overlapLoad.kind === "ready" ? overlapLoad.value : [];
+  const lockedDates = new Set(
+    rangeEntries
+      .filter((e) => e.startedDate !== null || e.doneDate !== null)
+      .map((e) => e.localDate),
+  );
+  const fill = validStart
+    ? repeatFill({ start, weekdays, repeats: rounds, days: workouts, skipDates: lockedDates })
+    : [];
   const tooMany = fill.length > SCHEDULE_WRITE_MAX;
+  const finalEnd = fill.at(-1)?.localDate ?? null;
+  const entriesInRange =
+    finalEnd !== null
+      ? rangeEntries.filter((e) => e.localDate >= start && e.localDate <= finalEnd)
+      : [];
+  const unstartedCount = entriesInRange.filter(
+    (e) => e.startedDate === null && e.doneDate === null,
+  ).length;
+  const lockedCount = entriesInRange.filter(
+    (e) => e.startedDate !== null || e.doneDate !== null,
+  ).length;
+  const showReplaceChoice = unstartedCount > 0 || overlapLoad.kind === "failed";
 
   async function submit() {
-    if (planId === null || fill.length === 0 || tooMany) return;
+    if (planId === null || fill.length === 0 || tooMany || overlapLoad.kind === "loading") return;
     setState("saving");
     const outcome = await onAdd(
       {
@@ -1569,10 +1661,10 @@ function AddPlanBody({
           localDate,
           dayId: day.dayId,
         })),
-        replace: { from: start, to: fill.at(-1)!.localDate },
+        ...(replaceExisting ? { replace: { from: start, to: fill.at(-1)!.localDate } } : {}),
         planId,
       },
-      start,
+      fill[0]!.localDate,
     );
     setState(outcome === "added" ? "idle" : outcome);
   }
@@ -1651,7 +1743,52 @@ function AddPlanBody({
             </fieldset>
           </div>
           <FillPreview validStart={validStart} fill={fill} tooMany={tooMany} />
-          <p className="text-muted-foreground text-sm">{t("fillReplaces")}</p>
+          {(showReplaceChoice || lockedCount > 0) && (
+            <div className="bg-surface-raised flex flex-col gap-2.5 rounded-xl border p-3.5 text-sm">
+              {overlapLoad.kind === "failed" ? (
+                <p className="text-muted-foreground leading-relaxed">{t("overlapCheckFailed")}</p>
+              ) : (
+                unstartedCount > 0 && (
+                  <p className="font-medium leading-relaxed">
+                    {t("overlapUnstarted", { count: unstartedCount })}
+                  </p>
+                )
+              )}
+              {showReplaceChoice && (
+                <div className="flex flex-col gap-2">
+                  <ToggleGroup
+                    aria-label={t("overlapModeLabel")}
+                    variant="outline"
+                    value={[replaceExisting ? "replace" : "keep"]}
+                    onValueChange={(next) => {
+                      const picked = next[0];
+                      if (picked === "replace") setReplaceExisting(true);
+                      else if (picked === "keep") setReplaceExisting(false);
+                    }}
+                    className="grid w-full grid-cols-2"
+                  >
+                    <ToggleGroupItem
+                      value="replace"
+                      className="h-11 px-3 text-sm font-medium lg:h-9"
+                    >
+                      {t("overlapReplace")}
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="keep" className="h-11 px-3 text-sm font-medium lg:h-9">
+                      {t("overlapKeep")}
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                  <p className="text-muted-foreground leading-relaxed">
+                    {replaceExisting ? t("overlapReplaceHint") : t("overlapKeepHint")}
+                  </p>
+                </div>
+              )}
+              {lockedCount > 0 && (
+                <p className="text-muted-foreground leading-relaxed">
+                  {t("overlapLocked", { count: lockedCount })}
+                </p>
+              )}
+            </div>
+          )}
           {state === "failed" && <ErrorNotice>{t("fillFailed")}</ErrorNotice>}
           {state === "full" && <ErrorNotice>{t("calendarFull")}</ErrorNotice>}
         </form>
@@ -1674,7 +1811,9 @@ function AddPlanBody({
           form="add-plan"
           className="h-12 rounded-xl text-base font-semibold md:ml-auto md:h-10 md:text-sm"
           focusableWhenDisabled
-          disabled={fill.length === 0 || tooMany || state === "saving"}
+          disabled={
+            fill.length === 0 || tooMany || state === "saving" || overlapLoad.kind === "loading"
+          }
         >
           {state === "saving" ? t("filling") : t("fill", { count: fill.length })}
         </Button>
