@@ -1354,7 +1354,10 @@
     "openHint": "See the exercises",
     "backToPlan": "Plan",
     "openCalendar": "Calendar",
-    "openCalendarLabel": "Open your training calendar"
+    "openCalendarLabel": "Open your training calendar",
+    "nothingShort": "Nothing planned",
+    "doneHistory": "Done on {date}. Its sets are in your workout history.",
+    "clientNoPlan": "You don't have a plan yet. Workouts your coach schedules will show here."
   },
   "ClientHub": {
     "cardFailed": "Couldn't load this. Open it to try again.",

@@ -42,6 +42,7 @@ import {
   pickerDate,
   ScheduleCalendar,
   useCalendarNav,
+  useShortDate,
 } from "@/components/schedule-calendar";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import {
@@ -293,7 +294,6 @@ export function ClientSchedule({
   self?: boolean;
 }) {
   const t = useTranslations("Schedule");
-  const format = useFormatter();
   const [today] = useState(() => toLocalDateString());
   const nav = useCalendarNav(today);
   const { windowStart, windowEnd, pickDay } = nav;
@@ -390,13 +390,7 @@ export function ClientSchedule({
     return nextCalendar;
   }, [clientId, windowStart, windowEnd]);
 
-  const shortDate = (date: string) =>
-    format.dateTime(utcDate(date), {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      timeZone: "UTC",
-    });
+  const shortDate = useShortDate();
 
   /** Closes "Add a plan", dropping the plans list's `?add=`, so a reload doesn't reopen it. */
   function closePlanSheet() {

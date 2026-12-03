@@ -20,8 +20,8 @@ import { entryStatus, type ScheduledEntry } from "@/lib/schedule";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 
 interface Schedule {
-  /** False while the plan is a rotation: its workouts have no dates. */
-  calendar: boolean;
+  /** How the plan is scheduled: only a calendar has dates. Null without a plan. */
+  mode: "calendar" | "rotation" | null;
   entries: ScheduledEntry[];
 }
 
@@ -33,8 +33,8 @@ async function fetchSchedule(clientId: string, from: string, to: string): Promis
     });
     if (!res.ok) return { kind: "failed" };
     const { scheduleMode, entries } = await res.json();
-    const calendar = scheduleMode === "calendar";
-    return { kind: "ready", value: { calendar, entries: calendar ? entries : [] } };
+    const mode = scheduleMode === "calendar" || scheduleMode === "rotation" ? scheduleMode : null;
+    return { kind: "ready", value: { mode, entries: mode === "calendar" ? entries : [] } };
   } catch {
     return { kind: "failed" };
   }
@@ -79,7 +79,8 @@ export function ClientCalendar() {
 
   const entries: Load<ScheduledEntry[]> =
     load.kind === "ready" ? { kind: "ready", value: load.value.entries } : load;
-  const rotation = load.kind === "ready" && !load.value.calendar;
+  // Without a calendar there are no dates, so no calendar: every day would read as rest.
+  const noDates = load.kind === "ready" && load.value.mode !== "calendar" ? load.value.mode : false;
 
   const status = open ? entryStatus(open, today) : null;
   const startable = open !== null && open.dayId !== null && status !== "done";
@@ -101,20 +102,21 @@ export function ClientCalendar() {
         <p className="text-muted-foreground text-base md:text-sm">{t("clientIntro")}</p>
       </div>
 
-      {rotation && (
+      {noDates !== false ? (
         <p className="bg-surface-raised text-muted-foreground rounded-xl p-3 text-sm leading-relaxed">
-          {t("clientRotation")}
+          {t(noDates === "rotation" ? "clientRotation" : "clientNoPlan")}
         </p>
+      ) : (
+        <ScheduleCalendar
+          nav={nav}
+          entries={entries}
+          hint={t("openHint")}
+          emptyText={t("clientDayRest")}
+          onRetry={() => setResult(null)}
+          onOpen={setOpen}
+          headingLevel={2}
+        />
       )}
-
-      <ScheduleCalendar
-        nav={nav}
-        entries={entries}
-        hint={t("openHint")}
-        emptyText={t("clientDayRest")}
-        onRetry={() => setResult(null)}
-        onOpen={setOpen}
-      />
 
       <WorkoutPreviewSheet
         clientId={clientId}
@@ -124,18 +126,24 @@ export function ClientCalendar() {
             title: open.title,
             meta: shortDate(open.localDate),
             status: status && <StatusLabel status={status} />,
+            // A finished workout's day is gone once all its dates are done: it isn't "removed".
+            removedText:
+              status === "done" && open.doneDate
+                ? t("doneHistory", { date: shortDate(open.doneDate) })
+                : undefined,
             start: startable
-              ? {
-                  href: startHref(open.dayId!, open.id),
-                  label: t(
-                    status === "inProgress"
-                      ? "resumeLabelFor"
-                      : status === "missed"
-                        ? "doLateLabel"
-                        : "startLabelFor",
-                    { title: open.title },
-                  ),
-                }
+              ? status === "missed"
+                ? {
+                    href: startHref(open.dayId!, open.id),
+                    label: t("doLate"),
+                    ariaLabel: t("doLateLabel", { title: open.title }),
+                  }
+                : {
+                    href: startHref(open.dayId!, open.id),
+                    label: t(status === "inProgress" ? "resumeLabelFor" : "startLabelFor", {
+                      title: open.title,
+                    }),
+                  }
               : null,
           }
         }

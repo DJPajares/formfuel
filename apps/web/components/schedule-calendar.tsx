@@ -3,7 +3,7 @@
 import { addDays, weekOf } from "@formfuel/shared";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { type ComponentProps, createContext, type ReactNode, use, useState } from "react";
+import { type ComponentProps, createContext, use, useState } from "react";
 import { type DayButton } from "react-day-picker";
 import { StatusLabel } from "@/components/schedule-status";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -14,12 +14,12 @@ import { utcDate } from "@/components/weekly-digest-data";
 import { entryStatus, type ScheduledEntry } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 
-export type CalendarView = "month" | "week";
+type CalendarView = "month" | "week";
 
 export type Load<T> = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; value: T };
 
 /** The first day of `date`'s month. */
-export const firstOfMonth = (date: string) => `${date.slice(0, 7)}-01`;
+const firstOfMonth = (date: string) => `${date.slice(0, 7)}-01`;
 
 /** The last day of `date`'s month. */
 function lastOfMonth(date: string): string {
@@ -204,6 +204,7 @@ function DayPanel({
   onRetry,
   onOpen,
   onAdd,
+  headingLevel,
 }: {
   date: string;
   today: string;
@@ -214,15 +215,17 @@ function DayPanel({
   onRetry: () => void;
   onOpen: (entry: ScheduledEntry) => void;
   onAdd?: () => void;
+  headingLevel: 2 | 3;
 }) {
   const t = useTranslations("Schedule");
   const shortDate = useShortDate();
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <section
       aria-labelledby="schedule-day"
       className="bg-surface flex flex-col gap-2.5 rounded-2xl border p-3 md:p-4"
     >
-      <h3
+      <Heading
         id="schedule-day"
         aria-live="polite"
         className="flex items-baseline gap-2 text-lg font-bold"
@@ -231,7 +234,7 @@ function DayPanel({
         {date === today && (
           <span className="text-primary text-sm font-semibold">{t("status_today")}</span>
         )}
-      </h3>
+      </Heading>
       {load.kind === "loading" ? (
         <LoadingState rows={1} />
       ) : load.kind === "failed" ? (
@@ -282,7 +285,7 @@ export function ScheduleCalendar({
   onRetry,
   onOpen,
   onAdd,
-  actions,
+  headingLevel = 3,
 }: {
   nav: CalendarNav;
   entries: Load<ScheduledEntry[]>;
@@ -293,8 +296,8 @@ export function ScheduleCalendar({
   onRetry: () => void;
   onOpen: (entry: ScheduledEntry) => void;
   onAdd?: (date: string) => void;
-  /** Shown beside the view switch. */
-  actions?: ReactNode;
+  /** The chosen day's heading level: 3 under a section heading, 2 under the page title. */
+  headingLevel?: 2 | 3;
 }) {
   const t = useTranslations("Schedule");
   const format = useFormatter();
@@ -320,6 +323,7 @@ export function ScheduleCalendar({
       onRetry={onRetry}
       onOpen={onOpen}
       onAdd={onAdd ? () => onAdd(selected) : undefined}
+      headingLevel={headingLevel}
     />
   );
 
@@ -354,7 +358,6 @@ export function ScheduleCalendar({
               {t("goToday")}
             </Button>
           )}
-          {actions}
         </div>
       </div>
 
@@ -508,7 +511,7 @@ export function ScheduleCalendar({
                       )}
                       {!onAdd && onDate.length === 0 && (
                         <span className="text-muted-foreground pt-2 text-sm md:pt-0">
-                          {t("restShort")}
+                          {t(date < today ? "nothingShort" : "restShort")}
                         </span>
                       )}
                     </div>

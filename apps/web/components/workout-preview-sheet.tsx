@@ -28,7 +28,9 @@ export interface WorkoutPreview {
   /** Shown under the title, such as the workout's status. */
   status?: ReactNode;
   /** The button at the end, or none when it can't be started (a finished workout). */
-  start: { href: string; label: string } | null;
+  start: { href: string; label: string; ariaLabel?: string } | null;
+  /** What shows when there are no exercises to read (no `dayId`). */
+  removedText?: string;
 }
 
 /** A workout's exercises in a sheet (bottom on phones, beside from tablets up), with Start. */
@@ -81,7 +83,7 @@ export function WorkoutPreviewSheet({
 
             {!target.dayId && (
               <p className="text-muted-foreground py-4 text-center text-base md:text-sm">
-                {t("previewRemoved")}
+                {target.removedText ?? t("previewRemoved")}
               </p>
             )}
 
@@ -166,6 +168,7 @@ export function WorkoutPreviewSheet({
             {target.start && (
               <Link
                 href={target.start.href}
+                aria-label={target.start.ariaLabel}
                 onClick={() => onOpenChange(false)}
                 className={buttonVariants({
                   size: "lg",
