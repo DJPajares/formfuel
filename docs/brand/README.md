@@ -36,6 +36,7 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 | `danger`                                  | Pain flags and destructive actions                                           |
 | `success`, `warning`                      | Sync status, targets met or exceeded                                         |
 | `muscle-primary`, `muscle-secondary`      | Muscle indicator fills on body diagrams                                      |
+| `muscle-body`, `muscle-idle`              | The body diagram's figure and its muscles that aren't worked                 |
 | `radius`                                  | 12 px cards, 999 px pills                                                    |
 
 ## Palette: Cobalt & Cyan
@@ -60,7 +61,9 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 | `success`               | `#34D399` | `#047857` |
 | `danger`                | `#F87171` | `#B91C1C` |
 | `muscle-primary`        | `#38B0F8` | `#1D4ED8` |
-| `muscle-secondary`      | `#3B82D6` | `#5B84E8` |
+| `muscle-secondary`      | `#367DB6` | `#5E87DE` |
+| `muscle-body`           | `#1A2540` | `#E2E8F0` |
+| `muscle-idle`           | `#27365C` | `#C5D0DE` |
 | `input`                 | `#64748B` | `#7B8799` |
 
 ## Type
@@ -120,7 +123,8 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 
 - Exercise images: clean, consistent illustrations or photos on a neutral background, showing the
   key position. Same aspect ratio (4:3) across the library. Alt text names the exercise and position.
-- Muscle indicators: a simple front and back body diagram with primary and secondary fills.
+- Muscle indicators: a front and back anatomical body diagram (`packages/shared` muscle map) with
+  primary muscles in `muscle-primary` and secondary ones in the softer `muscle-secondary`.
 
 ## Do and don't
 

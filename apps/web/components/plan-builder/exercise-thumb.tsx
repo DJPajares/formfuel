@@ -1,4 +1,4 @@
-import { isMuscle, muscleMapFigures } from "@formfuel/shared";
+import { isMuscle, MUSCLE_MAP_COMPACT_VIEWBOX, muscleMapFigures } from "@formfuel/shared";
 import { cn } from "@/lib/utils";
 
 /**
@@ -15,7 +15,11 @@ export function ExerciseThumb({
   secondary: readonly string[];
   className?: string;
 }) {
-  const [front, back] = muscleMapFigures(primary.filter(isMuscle), secondary.filter(isMuscle));
+  const [front, back] = muscleMapFigures(
+    primary.filter(isMuscle),
+    secondary.filter(isMuscle),
+    "compact",
+  );
   return (
     <span
       aria-hidden="true"
@@ -25,9 +29,9 @@ export function ExerciseThumb({
       )}
     >
       <svg
-        viewBox="40 0 320 300"
+        viewBox={MUSCLE_MAP_COMPACT_VIEWBOX}
         focusable="false"
-        className="size-full scale-125 [&_.b]:fill-surface-raised [&_.i]:fill-muted-foreground/25 [&_.p]:fill-muscle-primary [&_.s]:fill-muscle-secondary"
+        className="muscle-map size-full"
         // Static shapes from packages/shared, never user input.
         dangerouslySetInnerHTML={{ __html: front + back }}
       />

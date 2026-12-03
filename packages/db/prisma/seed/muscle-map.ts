@@ -6,16 +6,17 @@ import { type Muscle, muscleMapFigures } from "@formfuel/shared";
  * dark setting. Change a colour here and run `pnpm --filter @formfuel/db images` to redraw all.
  */
 export const MUSCLE_MAP_COLORS = {
-  // Primary and secondary match the --muscle-primary and --muscle-secondary tokens.
-  dark: { body: "#1a2540", idle: "#2a3858", primary: "#38b0f8", secondary: "#3b82d6" },
-  light: { body: "#e2e8f0", idle: "#cbd5e1", primary: "#1d4ed8", secondary: "#5b84e8" },
+  // These match the --muscle-* tokens in apps/web/app/globals.css.
+  dark: { body: "#1a2540", idle: "#27365c", primary: "#38b0f8", secondary: "#367db6" },
+  light: { body: "#e2e8f0", idle: "#c5d0de", primary: "#1d4ed8", secondary: "#5e87de" },
 } as const;
 
 export function renderMuscleMap(primary: readonly Muscle[], secondary: readonly Muscle[]): string {
   const { dark, light } = MUSCLE_MAP_COLORS;
   const style = [
+    `.i,.s,.p{stroke:${dark.body};stroke-width:.9;stroke-linejoin:round}`,
     `.b{fill:${dark.body}}.i{fill:${dark.idle}}.p{fill:${dark.primary}}.s{fill:${dark.secondary}}`,
-    `@media (prefers-color-scheme: light){.b{fill:${light.body}}.i{fill:${light.idle}}.p{fill:${light.primary}}.s{fill:${light.secondary}}}`,
+    `@media (prefers-color-scheme: light){.i,.s,.p{stroke:${light.body}}.b{fill:${light.body}}.i{fill:${light.idle}}.p{fill:${light.primary}}.s{fill:${light.secondary}}}`,
   ].join("");
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">`,

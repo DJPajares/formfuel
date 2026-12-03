@@ -70,7 +70,9 @@
   --success: oklch(0.773 0.153 163.2); /* #34D399 */
   --warning: oklch(0.837 0.164 84.4); /* #FBBF24 */
   --muscle-primary: oklch(0.724 0.147 240.3); /* #38B0F8 */
-  --muscle-secondary: oklch(0.603 0.147 254.5); /* #3B82D6 */
+  --muscle-secondary: oklch(0.571 0.113 245.9); /* #367DB6 */
+  --muscle-body: oklch(0.269 0.053 266.2); /* #1A2540 */
+  --muscle-idle: oklch(0.34 0.07 266.5); /* #27365C */
   --input: oklch(0.554 0.041 257.4); /* #64748B */
   --ring: oklch(0.724 0.147 240.3); /* #38B0F8 */
   --border: oklch(1 0 0 / 12%);
@@ -94,7 +96,9 @@
     --success: oklch(0.508 0.105 165.6); /* #047857 */
     --warning: oklch(0.502 0.126 51.1); /* #9A4A0A */
     --muscle-primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
-    --muscle-secondary: oklch(0.632 0.157 265.4); /* #5B84E8 */
+    --muscle-secondary: oklch(0.634 0.139 263.8); /* #5E87DE */
+    --muscle-body: oklch(0.929 0.013 255.5); /* #E2E8F0 */
+    --muscle-idle: oklch(0.853 0.023 254.4); /* #C5D0DE */
     --input: oklch(0.62 0.031 258.4); /* #7B8799 */
     --ring: oklch(0.488 0.217 264.4); /* #1D4ED8 */
     --border: oklch(0.18 0.032 266.6 / 12%);
@@ -192,6 +196,25 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
   }
   [data-slot="scroll-shadow"][data-scroll-end] {
     --scroll-shadow-end: var(--scroll-shadow-size);
+  }
+
+  /* The body diagram from packages/shared (muscleMapFigures): body, idle, secondary, primary. */
+  .muscle-map .b {
+    fill: var(--muscle-body);
+  }
+  .muscle-map :is(.i, .s, .p) {
+    stroke: var(--muscle-body);
+    stroke-width: 0.9;
+    stroke-linejoin: round;
+  }
+  .muscle-map .i {
+    fill: var(--muscle-idle);
+  }
+  .muscle-map .s {
+    fill: var(--muscle-secondary);
+  }
+  .muscle-map .p {
+    fill: var(--muscle-primary);
   }
 }
 
