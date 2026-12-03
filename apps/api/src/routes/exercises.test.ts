@@ -308,6 +308,29 @@ describe("custom exercises API", () => {
     expect(mem.exercises.has(created.id)).toBe(false);
   });
 
+  it("lists as recent only the exercises in the caller's own plans", async () => {
+    const { app, a, b } = await setup();
+    const recentOf = async (headers: Record<string, string>) =>
+      ((await (await app.request("/exercises", { headers })).json()) as { recentIds: string[] })
+        .recentIds;
+    expect(await recentOf(a)).toEqual([]);
+
+    const plan = (await (
+      await app.request("/plans", {
+        method: "POST",
+        headers: a,
+        body: JSON.stringify({ title: "P" }),
+      })
+    ).json()) as { id: string };
+    await app.request(`/plans/${plan.id}`, {
+      method: "PUT",
+      headers: a,
+      body: withExercise([EX_SQUAT, EX_SQUAT]),
+    });
+    expect(await recentOf(a)).toEqual([EX_SQUAT]);
+    expect(await recentOf(b)).toEqual([]);
+  });
+
   it("refuses to delete an exercise in logged history, performed or swapped from", async () => {
     const { app, mem, a } = await setup();
     const performed = await create(app, a);

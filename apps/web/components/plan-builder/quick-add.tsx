@@ -1,14 +1,13 @@
 "use client";
 
 import {
-  EXERCISE_LIMITS,
   formatRepRange,
   isEquipment,
   isMuscle,
   parseQuickAdd,
   type QuickAddInput,
 } from "@formfuel/shared";
-import { Plus, Sparkles } from "lucide-react";
+import { LayoutGrid, Plus, Sparkles } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useRef, useState } from "react";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
@@ -19,6 +18,8 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
+import { Button } from "@/components/ui/button";
+import { nameFromQuery, searchExercises } from "@/lib/exercise-search";
 import type { ExerciseOption } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +35,8 @@ interface QuickAddProps {
   onAdd: (exercise: ExerciseOption, scheme: QuickAddInput) => void;
   /** No match, or the coach wants their own: open the custom exercise form with this name. */
   onCreate: (name: string, scheme: QuickAddInput) => void;
+  /** Opens the exercise picker, to browse by muscle and pick several. */
+  onBrowse: () => void;
 }
 
 /**
@@ -41,7 +44,14 @@ interface QuickAddProps {
  * and press Enter. Matches names, muscles and equipment in the coach's language. The last option
  * creates a custom exercise (PRD §7.1). Built on the shadcn Combobox.
  */
-export function QuickAdd({ exercises, disabled, disabledHint, onAdd, onCreate }: QuickAddProps) {
+export function QuickAdd({
+  exercises,
+  disabled,
+  disabledHint,
+  onAdd,
+  onCreate,
+  onBrowse,
+}: QuickAddProps) {
   const t = useTranslations("PlanBuilder");
   const tMuscle = useTranslations("Muscles");
   const tEquipment = useTranslations("Equipment");
@@ -55,34 +65,17 @@ export function QuickAdd({ exercises, disabled, disabledHint, onAdd, onCreate }:
 
   const options = useMemo<Option[]>(() => {
     if (!query) return [];
-    const tokens = query.split(" ");
-    const label = (m: string) => (isMuscle(m) ? tMuscle(m) : m).toLowerCase();
-    const matches = exercises
-      .map((ex) => {
-        const name = ex.name.toLowerCase();
-        const haystack = [
-          name,
-          ...ex.primaryMuscles.map(label),
-          ...ex.secondaryMuscles.map(label),
-          (isEquipment(ex.equipment) ? tEquipment(ex.equipment) : ex.equipment).toLowerCase(),
-        ].join(" ");
-        if (!tokens.every((tk) => haystack.includes(tk))) return null;
-        const rank = name.startsWith(query) ? 0 : name.includes(query) ? 1 : 2;
-        return { ex, rank };
-      })
-      .filter((m) => m !== null)
-      .toSorted((a, b) => a.rank - b.rank || a.ex.name.localeCompare(b.ex.name))
+    const matches = searchExercises(exercises, query, {
+      muscle: (m) => (isMuscle(m) ? tMuscle(m) : m),
+      equipment: (e) => (isEquipment(e) ? tEquipment(e) : e),
+    })
       .slice(0, MAX_RESULTS)
-      .map((m): Option => ({ kind: "exercise", exercise: m.ex }));
+      .map((exercise): Option => ({ kind: "exercise", exercise }));
     const exact = matches.some(
       (m) => m.kind === "exercise" && m.exercise.name.toLowerCase() === query,
     );
     if (exact) return matches;
-    const name = parsed.query
-      .replace(/(^|\s)\p{Ll}/gu, (c) => c.toUpperCase())
-      .slice(0, EXERCISE_LIMITS.name)
-      .trim();
-    return [...matches, { kind: "create", name }];
+    return [...matches, { kind: "create", name: nameFromQuery(parsed.query) }];
   }, [exercises, query, parsed.query, tMuscle, tEquipment]);
 
   const schemeLabel = [
@@ -148,6 +141,16 @@ export function QuickAdd({ exercises, disabled, disabledHint, onAdd, onCreate }:
               {format.list(schemeLabel, { type: "unit" })}
             </span>
           )}
+          <Button
+            type="button"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground h-11 shrink-0 gap-1.5 rounded-xl px-2.5 sm:px-3"
+            disabled={disabled}
+            onClick={onBrowse}
+          >
+            <LayoutGrid className="size-4" aria-hidden="true" />
+            <span className="sr-only sm:not-sr-only">{t("browseExercises")}</span>
+          </Button>
         </div>
         <ComboboxContent
           anchor={anchor}

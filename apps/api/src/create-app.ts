@@ -58,6 +58,7 @@ import {
 import {
   createExerciseRoute,
   deleteExerciseRoute,
+  lastLoggedExerciseRoute,
   listExercisesRoute,
   normalizeExerciseInput,
   updateExerciseRoute,
@@ -116,6 +117,9 @@ const STATUS_CODES: Partial<Record<number, ApiErrorCode>> = {
 };
 
 export const API_VERSION = packageJson.version;
+
+/** How many recently used exercises the exercise list returns for the picker. */
+const RECENT_EXERCISES_MAX = 12;
 
 /** Parses the comma-separated `WEB_ORIGIN` env value. */
 export function parseOrigins(value: string | undefined): string[] {
@@ -414,8 +418,17 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     })
     .openapi(listExercisesRoute, async (c) => {
       const { q } = c.req.valid("query");
-      const exercises = await auth.store.listExercises(c.get("user").id, q);
-      return c.json({ exercises }, 200);
+      const userId = c.get("user").id;
+      const [exercises, recentIds] = await Promise.all([
+        auth.store.listExercises(userId, q),
+        auth.store.recentExerciseIds(userId, RECENT_EXERCISES_MAX),
+      ]);
+      return c.json({ exercises, recentIds }, 200);
+    })
+    .openapi(lastLoggedExerciseRoute, async (c) => {
+      const { clientId, exerciseId } = c.req.valid("param");
+      await requirePlanAuthority(store, c.get("user"), clientId);
+      return c.json({ last: await store.lastLoggedExercise(clientId, exerciseId) }, 200);
     })
     .openapi(createExerciseRoute, async (c) => {
       const user = c.get("user");

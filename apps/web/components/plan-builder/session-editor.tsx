@@ -12,18 +12,30 @@ import {
   stepExercise,
   uuidv7,
 } from "@formfuel/shared";
-import { ArrowDown, ArrowUp, Link2, Trash2, Unlink2 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { ExerciseForm } from "@/components/exercises/exercise-form";
-import { ExerciseCard } from "@/components/plan-builder/exercise-card";
+import {
+  ExerciseActions,
+  ExerciseCard,
+  type EditorMode,
+} from "@/components/plan-builder/exercise-card";
 import { ExerciseDetails } from "@/components/plan-builder/exercise-details";
+import { ExercisePicker } from "@/components/plan-builder/exercise-picker";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { QuickAdd } from "@/components/plan-builder/quick-add";
 import { Button } from "@/components/ui/button";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { closeMatch } from "@/lib/exercise-search";
 import { createExerciseDraft, type ExerciseOption, type PlanExerciseDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
@@ -58,7 +70,7 @@ function supersetLetter(ordinal: number): string {
   return ordinal < 26 ? letter : `${letter}${Math.floor(ordinal / 26) + 1}`;
 }
 
-/** Tablet and desktop open exercise cards inline; phone opens a sheet. */
+/** Phone opens a sheet for an exercise; wider screens edit it in place. */
 const WIDE_QUERY = "(min-width: 768px)";
 
 function subscribeWide(onChange: () => void) {
@@ -82,36 +94,121 @@ export function focusSoon(selector: string) {
     document.querySelector<HTMLElement>(selector)?.focus();
   });
 }
-/** Phone bottom sheet for one exercise. Tablet and desktop open the card inline instead. */
-function MobileSetsSheet({
-  open,
-  exercise,
-  index,
-  total,
-  unit,
-  restMode,
-  nextName,
-  onChange,
-  onMove,
-  onRemove,
-  onClose,
-}: {
-  open: boolean;
-  exercise: PlanExerciseDraft | null;
+/** The editor's width from which the selected exercise opens in a side panel (desktop). */
+const PANEL_MIN_WIDTH = 896;
+
+/** The width of an element, kept up to date. 0 until it's measured. */
+function useWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
+}
+
+function useMuscleList(muscles: readonly string[]): string {
+  const tMuscle = useTranslations("Muscles");
+  const format = useFormatter();
+  return format.list(
+    muscles.map((m) => (isMuscle(m) ? tMuscle(m) : m)),
+    { type: "unit" },
+  );
+}
+
+interface ExerciseActionProps {
   index: number;
   total: number;
   unit: LoadUnit;
   restMode: "set" | "round" | "none";
   nextName: string | null;
+  linked: boolean;
+  followingName: string | null;
+  clientId: string | null;
   onChange: (next: PlanExerciseDraft) => void;
   onMove: (direction: -1 | 1) => void;
+  onLink: (linked: boolean) => void;
   onRemove: () => void;
+}
+
+/** Desktop side panel: the selected exercise's sets, rest, cues and actions. */
+function ExercisePanel({
+  exercise,
+  ...props
+}: ExerciseActionProps & { exercise: PlanExerciseDraft }) {
+  const t = useTranslations("PlanBuilder");
+  const muscles = useMuscleList(exercise.exercise.primaryMuscles);
+  return (
+    <aside
+      aria-labelledby={`panel-${exercise.id}`}
+      className="bg-card sticky top-(--page-fade) flex max-h-[calc(100dvh-var(--page-fade)-1.5rem)] flex-col rounded-3xl border shadow-xl shadow-black/15"
+    >
+      <div className="flex items-center gap-3 border-b p-4">
+        <ExerciseThumb
+          primary={exercise.exercise.primaryMuscles}
+          secondary={exercise.exercise.secondaryMuscles}
+          className="h-14 w-19"
+        />
+        <div className="flex min-w-0 flex-col">
+          <h3 id={`panel-${exercise.id}`} className="text-lg leading-tight font-bold">
+            {exercise.exercise.name}
+          </h3>
+          <p className="text-muted-foreground truncate text-sm">{muscles}</p>
+        </div>
+        {exercise.exercise.isCustom && (
+          <span className="text-muted-foreground ml-auto shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold">
+            {t("pickerYours")}
+          </span>
+        )}
+      </div>
+      <ScrollShadow className="min-h-0 flex-1 p-4">
+        <ExerciseDetails
+          key={exercise.id}
+          item={exercise}
+          unit={props.unit}
+          restMode={props.restMode}
+          nextName={props.nextName}
+          variant="table"
+          clientId={props.clientId}
+          onChange={props.onChange}
+        />
+      </ScrollShadow>
+      <div className="border-t p-3">
+        <ExerciseActions
+          name={exercise.exercise.name}
+          index={props.index}
+          total={props.total}
+          linked={props.linked}
+          followingName={props.followingName}
+          onMove={props.onMove}
+          onLink={props.onLink}
+          onRemove={props.onRemove}
+        />
+      </div>
+    </aside>
+  );
+}
+
+/** Phone bottom sheet for one exercise: its sets as stepper cards, rest, cues and actions. */
+function MobileSetsSheet({
+  open,
+  exercise,
+  onClose,
+  ...props
+}: ExerciseActionProps & {
+  open: boolean;
+  exercise: PlanExerciseDraft | null;
   onClose: () => void;
 }) {
   const t = useTranslations("PlanBuilder");
-  const tMuscle = useTranslations("Muscles");
+  const muscles = useMuscleList(exercise?.exercise.primaryMuscles ?? []);
 
-  // Close automatically when rotating or resizing to tablet/desktop, where the card opens inline.
+  // Close automatically when rotating or resizing to tablet/desktop, where the card opens in place.
   useEffect(() => {
     if (!open) return;
     const mq = window.matchMedia(WIDE_QUERY);
@@ -130,76 +227,50 @@ function MobileSetsSheet({
     <Sheet open={open && exercise !== null} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         side="bottom"
-        closeLabel={t("closeSetsSheet")}
-        className="bg-surface max-h-[88dvh] gap-4 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:hidden"
+        className="bg-surface max-h-[92dvh] gap-3 rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:hidden"
       >
         {exercise && (
           <>
-            <div className="flex items-center gap-3 pr-12">
+            <div className="flex items-center gap-3">
               <ExerciseThumb
                 primary={exercise.exercise.primaryMuscles}
                 secondary={exercise.exercise.secondaryMuscles}
-                className="h-16 w-21"
+                className="h-12 w-16"
               />
-              <div className="flex min-w-0 flex-col">
+              <div className="flex min-w-0 flex-1 flex-col">
                 <SheetTitle className="text-lg leading-tight font-bold">
                   {exercise.exercise.name}
                 </SheetTitle>
-                <p className="text-muted-foreground truncate text-sm">
-                  {exercise.exercise.primaryMuscles
-                    .map((m) => (isMuscle(m) ? tMuscle(m) : m))
-                    .join(", ")}
-                </p>
+                <p className="text-muted-foreground truncate text-sm">{muscles}</p>
               </div>
+              <Button type="button" className="h-11 shrink-0 px-4 text-base" onClick={onClose}>
+                {t("doneButton")}
+              </Button>
             </div>
             <ScrollShadow className="-mx-1 min-h-0 flex-1 px-1">
               <ExerciseDetails
                 key={exercise.id}
                 item={exercise}
-                unit={unit}
-                restMode={restMode}
-                nextName={nextName}
-                onChange={onChange}
+                unit={props.unit}
+                restMode={props.restMode}
+                nextName={props.nextName}
+                variant="phone"
+                clientId={props.clientId}
+                onChange={props.onChange}
               />
             </ScrollShadow>
-            <div className="flex items-center gap-2 border-t pt-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="size-12"
-                focusableWhenDisabled
-                disabled={index <= 0}
-                aria-label={t("moveExerciseUp", { name: exercise.exercise.name })}
-                onClick={() => onMove(-1)}
-              >
-                <ArrowUp className="size-5" aria-hidden="true" />
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="size-12"
-                focusableWhenDisabled
-                disabled={index >= total - 1}
-                aria-label={t("moveExerciseDown", { name: exercise.exercise.name })}
-                onClick={() => onMove(1)}
-              >
-                <ArrowDown className="size-5" aria-hidden="true" />
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="text-danger size-12"
-                aria-label={t("removeExercise", { name: exercise.exercise.name })}
-                onClick={onRemove}
-              >
-                <Trash2 className="size-5" aria-hidden="true" />
-              </Button>
-              <Button type="button" className="h-12 flex-1 text-base" onClick={onClose}>
-                {t("doneButton")}
-              </Button>
+            <div className="border-t pt-2">
+              <ExerciseActions
+                name={exercise.exercise.name}
+                index={props.index}
+                total={props.total}
+                linked={props.linked}
+                followingName={props.followingName}
+                size="large"
+                onMove={props.onMove}
+                onLink={props.onLink}
+                onRemove={props.onRemove}
+              />
             </div>
           </>
         )}
@@ -235,19 +306,31 @@ export function newExerciseEntry(
  * The exercise editor for one session: its exercises and sets, supersets, and the add bar. The
  * plan builder and a client's calendar session both use it. `update` changes the exercises of
  * the session `sessionKey`, so an undo still reaches that session after the coach moves on.
+ *
+ * Phone: compact rows that open a sets sheet. Tablet: cards that expand in place. Desktop (when
+ * the editor is wide enough): the list beside a side panel for the selected exercise.
  */
 export function SessionEditor({
   sessionKey,
   exercises,
   options,
+  recentIds = [],
   unit,
+  clientId = null,
+  sessionTitle,
   update,
   onExerciseCreated,
 }: {
   sessionKey: string;
   exercises: PlanExerciseDraft[];
   options: ExerciseOption[];
+  /** The coach's recently used exercises, for the picker's Recent list. */
+  recentIds?: readonly string[];
   unit: LoadUnit;
+  /** The client the session is for, to show what they did last time. */
+  clientId?: string | null;
+  /** Named in the picker ("Add to Upper A"). */
+  sessionTitle: string;
   update: (
     sessionKey: string,
     updater: (exercises: PlanExerciseDraft[]) => PlanExerciseDraft[],
@@ -256,13 +339,17 @@ export function SessionEditor({
 }) {
   const t = useTranslations("PlanBuilder");
   const wide = useWide();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const width = useWidth(rootRef);
+  const mode: EditorMode = !wide ? "phone" : width >= PANEL_MIN_WIDTH ? "panel" : "inline";
   /** Polite screen-reader message for changes that aren't visible where focus is. */
   const [announcement, setAnnouncement] = useState("");
-  /** The exercise open inline (tablet and desktop). */
+  /** The exercise open in place (tablet) or in the side panel (desktop). */
   const [openExerciseId, setOpenExerciseId] = useState<string | null>(null);
   const [mobileSetsExerciseId, setMobileSetsExerciseId] = useState<string | null>(null);
   const [mobileSetsOpen, setMobileSetsOpen] = useState(false);
-  /** The custom exercise form, opened from the add bar with the typed name. */
+  const [pickerOpen, setPickerOpen] = useState(false);
+  /** The custom exercise form, opened from the add bar or the picker with the typed name. */
   const [create, setCreate] = useState<{ name: string; scheme: QuickAddInput; key: number } | null>(
     null,
   );
@@ -272,12 +359,18 @@ export function SessionEditor({
   const change = (updater: (list: PlanExerciseDraft[]) => PlanExerciseDraft[]) =>
     update(sessionKey, updater);
 
-  function addExercise(option: ExerciseOption, scheme?: QuickAddInput) {
-    if (exercises.length >= MAX_EXERCISES) return;
-    const entry = newExerciseEntry(option, scheme);
-    change((list) => [...list, entry]);
-    if (wide) setOpenExerciseId(entry.id);
-    toast(t("toastAdded", { name: option.name }));
+  function addExercises(chosen: readonly ExerciseOption[], scheme?: QuickAddInput) {
+    const room = MAX_EXERCISES - exercises.length;
+    const entries = chosen.slice(0, Math.max(0, room)).map((o) => newExerciseEntry(o, scheme));
+    const first = entries[0];
+    if (!first) return;
+    change((list) => [...list, ...entries]);
+    if (wide) setOpenExerciseId(first.id);
+    toast(
+      entries.length === 1
+        ? t("toastAdded", { name: first.exercise.name })
+        : t("toastAddedMany", { count: entries.length }),
+    );
   }
 
   function updateExercise(exerciseId: string, next: PlanExerciseDraft) {
@@ -324,6 +417,7 @@ export function SessionEditor({
     const neighbour = exercises[index + 1] ?? exercises[index - 1];
     change((list) => normalizeSupersetGroups(list.filter((ex) => ex.id !== exerciseId)));
     if (mobileSetsExerciseId === exerciseId) setMobileSetsOpen(false);
+    if (mode === "panel") setOpenExerciseId(neighbour?.id ?? null);
     // The remove button is gone: move focus to the next card, or the add bar.
     focusSoon(
       neighbour
@@ -346,9 +440,11 @@ export function SessionEditor({
     });
   }
 
-  /** Phone opens the sets sheet; tablet and desktop open the card inline. */
+  /** Phone opens the sets sheet; tablet toggles the card; desktop selects it into the panel. */
   function toggleExercise(exerciseId: string) {
-    if (wide) {
+    if (mode === "panel") {
+      setOpenExerciseId(exerciseId);
+    } else if (mode === "inline") {
       setOpenExerciseId((current) => (current === exerciseId ? null : exerciseId));
     } else {
       setMobileSetsExerciseId(exerciseId);
@@ -363,144 +459,175 @@ export function SessionEditor({
   };
   const nextNameAt = (index: number) =>
     isLinkedToNext(exercises, index) ? (exercises[index + 1]?.exercise.name ?? null) : null;
-  const mobileSetsExercise = exercises.find((e) => e.id === mobileSetsExerciseId) ?? null;
+  const actionsAt = (index: number): ExerciseActionProps | null => {
+    const item = exercises[index];
+    if (!item) return null;
+    return {
+      index,
+      total: exercises.length,
+      unit,
+      restMode: restModeAt(index),
+      nextName: nextNameAt(index),
+      linked: isLinkedToNext(exercises, index),
+      followingName: exercises[index + 1]?.exercise.name ?? null,
+      clientId,
+      onChange: (next) => updateExercise(item.id, next),
+      onMove: (direction) => stepActiveExercise(index, direction),
+      onLink: (linked) => linkExercise(index, linked),
+      onRemove: () => removeExercise(item.id),
+    };
+  };
   const mobileSetsIndex = exercises.findIndex((e) => e.id === mobileSetsExerciseId);
+  // Desktop always shows one exercise in the panel: the one picked, else the first.
+  const panelIndex = Math.max(
+    0,
+    exercises.findIndex((e) => e.id === openExerciseId),
+  );
+  const panelExercise = mode === "panel" ? (exercises[panelIndex] ?? null) : null;
+  const panelActions = panelExercise ? actionsAt(panelIndex) : null;
+  const mobileActions = actionsAt(mobileSetsIndex);
+  const full = exercises.length >= MAX_EXERCISES;
+
+  const list =
+    exercises.length === 0 ? (
+      <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+        <h3 className="text-lg font-semibold">{t("emptyExercisesTitle")}</h3>
+        <p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
+          {t("emptyExercisesBody")}
+        </p>
+      </div>
+    ) : (
+      <ol className="flex flex-col gap-2">
+        {exercises.map((item, idx) => {
+          const slot = supersetSlots[idx] ?? null;
+          const linked = isLinkedToNext(exercises, idx);
+          // One flat list keyed by exercise, so reordering and linking keep focus. A superset is
+          // drawn as a group: a label over its first exercise and a rail down its side.
+          return (
+            <li key={item.id} className={cn("relative flex flex-col", slot && "pl-4")}>
+              {slot?.first && (
+                <div className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1.5">
+                  <p className="text-primary text-xs font-bold tracking-wider uppercase">
+                    {t("supersetLabel", { letter: slot.letter })}
+                  </p>
+                  <p className="text-muted-foreground text-xs">{t("supersetHint")}</p>
+                </div>
+              )}
+              {slot && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "bg-primary absolute left-1 w-1 rounded-full",
+                    slot.first ? "top-7" : "top-0",
+                    linked ? "-bottom-2" : "bottom-3",
+                  )}
+                />
+              )}
+              <ExerciseCard
+                item={item}
+                supersetTag={slot?.tag ?? null}
+                index={idx}
+                total={exercises.length}
+                unit={unit}
+                mode={mode}
+                open={mode === "panel" ? panelExercise?.id === item.id : openExerciseId === item.id}
+                restMode={restModeAt(idx)}
+                nextName={nextNameAt(idx)}
+                linked={linked}
+                followingName={exercises[idx + 1]?.exercise.name ?? null}
+                clientId={clientId}
+                onToggle={() => toggleExercise(item.id)}
+                onChange={(nextItem) => updateExercise(item.id, nextItem)}
+                onMove={(direction) => stepActiveExercise(idx, direction)}
+                onLink={(next) => linkExercise(idx, next)}
+                onRemove={() => removeExercise(item.id)}
+                onDragStart={(from) => {
+                  dragExerciseIndex.current = from;
+                }}
+                onDragEnd={() => {
+                  dragExerciseIndex.current = null;
+                }}
+                onDropOn={(to) => {
+                  if (dragExerciseIndex.current !== null && dragExerciseIndex.current !== to) {
+                    dropExercise(dragExerciseIndex.current, to);
+                  }
+                  dragExerciseIndex.current = null;
+                }}
+              />
+            </li>
+          );
+        })}
+      </ol>
+    );
 
   return (
-    <>
-      {/* Exercises */}
-      {exercises.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-          <h3 className="text-lg font-semibold">{t("emptyExercisesTitle")}</h3>
-          <p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
-            {t("emptyExercisesBody")}
-          </p>
+    <div
+      ref={rootRef}
+      className={cn(
+        "min-w-0",
+        mode === "panel"
+          ? "grid grid-cols-[minmax(0,1fr)_30rem] items-start gap-6"
+          : "flex flex-col gap-4",
+      )}
+    >
+      <div className="flex min-w-0 flex-col gap-4">
+        {list}
+
+        {/* Add bar: above the phone's bottom navigation, at the bottom of the session elsewhere */}
+        <div
+          data-page-sticky-bottom
+          className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 md:bottom-4"
+        >
+          <QuickAdd
+            exercises={options}
+            disabled={full}
+            disabledHint={t("quickAddFull", { max: MAX_EXERCISES })}
+            onAdd={(exercise, scheme) => addExercises([exercise], scheme)}
+            onCreate={(name, scheme) => setCreate({ name, scheme, key: Date.now() })}
+            onBrowse={() => setPickerOpen(true)}
+          />
         </div>
-      ) : (
-        <ol className="flex flex-col">
-          {exercises.map((item, idx) => {
-            const next = exercises[idx + 1];
-            const linked = isLinkedToNext(exercises, idx);
-            const slot = supersetSlots[idx] ?? null;
-            // One flat list keyed by exercise, so reordering and linking keep focus.
-            return (
-              <li key={item.id} className="flex flex-col">
-                {slot?.first && (
-                  <div className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1.5">
-                    <p className="text-primary text-xs font-bold tracking-wider uppercase">
-                      {t("supersetLabel", { letter: slot.letter })}
-                    </p>
-                    <p className="text-muted-foreground text-xs">{t("supersetHint")}</p>
-                  </div>
-                )}
-                <ExerciseCard
-                  item={item}
-                  supersetTag={slot?.tag ?? null}
-                  index={idx}
-                  total={exercises.length}
-                  unit={unit}
-                  open={openExerciseId === item.id}
-                  wide={wide}
-                  restMode={restModeAt(idx)}
-                  nextName={nextNameAt(idx)}
-                  onToggle={() => toggleExercise(item.id)}
-                  onChange={(nextItem) => updateExercise(item.id, nextItem)}
-                  onMove={(from, to) => stepActiveExercise(from, to > from ? 1 : -1)}
-                  onRemove={() => removeExercise(item.id)}
-                  onDragStart={(from) => {
-                    dragExerciseIndex.current = from;
-                  }}
-                  onDragEnd={() => {
-                    dragExerciseIndex.current = null;
-                  }}
-                  onDropOn={(to) => {
-                    if (dragExerciseIndex.current !== null && dragExerciseIndex.current !== to) {
-                      dropExercise(dragExerciseIndex.current, to);
-                    }
-                    dragExerciseIndex.current = null;
-                  }}
-                />
-                {next ? (
-                  <div className="relative flex h-11 items-center justify-center">
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2",
-                        linked ? "bg-primary" : "bg-border",
-                      )}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className={cn(
-                        "bg-background dark:bg-background hover:bg-surface-raised dark:hover:bg-surface-raised relative h-9 gap-1.5 rounded-full px-3 text-xs font-semibold",
-                        linked
-                          ? "border-primary text-primary hover:text-primary"
-                          : "text-muted-foreground border-dashed",
-                      )}
-                      aria-label={
-                        linked
-                          ? t("unlinkSupersetLabel", {
-                              name: item.exercise.name,
-                              next: next.exercise.name,
-                            })
-                          : t("linkSupersetLabel", {
-                              name: item.exercise.name,
-                              next: next.exercise.name,
-                            })
-                      }
-                      onClick={() => linkExercise(idx, !linked)}
-                    >
-                      {linked ? (
-                        <Unlink2 className="size-3.5" aria-hidden="true" />
-                      ) : (
-                        <Link2 className="size-3.5" aria-hidden="true" />
-                      )}
-                      {linked ? t("unlinkSuperset") : t("linkSuperset")}
-                    </Button>
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ol>
+      </div>
+
+      {panelExercise && panelActions && (
+        <ExercisePanel exercise={panelExercise} {...panelActions} />
       )}
 
-      {/* Add bar: above the phone's bottom navigation, at the bottom of the day elsewhere */}
-      <div
-        data-page-sticky-bottom
-        className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 md:bottom-4"
-      >
-        <QuickAdd
-          exercises={options}
-          disabled={exercises.length >= MAX_EXERCISES}
-          disabledHint={t("quickAddFull", { max: MAX_EXERCISES })}
-          onAdd={(exercise, scheme) => addExercise(exercise, scheme)}
-          onCreate={(name, scheme) => setCreate({ name, scheme, key: Date.now() })}
-        />
-      </div>
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
 
       {/* Phone: one exercise in a bottom sheet */}
-      <MobileSetsSheet
-        open={mobileSetsOpen}
-        exercise={mobileSetsExercise}
-        index={mobileSetsIndex}
-        total={exercises.length}
+      {mobileActions && (
+        <MobileSetsSheet
+          open={mobileSetsOpen}
+          exercise={exercises[mobileSetsIndex] ?? null}
+          onClose={closeMobileSets}
+          {...mobileActions}
+        />
+      )}
+
+      {/* Browse, filter and pick several exercises at once */}
+      <ExercisePicker
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        options={options}
+        recentIds={recentIds}
+        room={MAX_EXERCISES - exercises.length}
         unit={unit}
-        restMode={restModeAt(mobileSetsIndex)}
-        nextName={nextNameAt(mobileSetsIndex)}
-        onChange={(next) => updateExercise(next.id, next)}
-        onMove={(direction) => stepActiveExercise(mobileSetsIndex, direction)}
-        onRemove={() => {
-          if (mobileSetsExerciseId) removeExercise(mobileSetsExerciseId);
+        clientId={clientId}
+        sessionTitle={sessionTitle}
+        onAdd={(chosen, scheme) => {
+          addExercises(chosen, scheme);
+          setPickerOpen(false);
         }}
-        onClose={closeMobileSets}
+        onCreate={(name, scheme) => {
+          setPickerOpen(false);
+          setCreate({ name, scheme, key: Date.now() });
+        }}
       />
 
-      {/* A custom exercise named in the add bar, then added to the session */}
+      {/* A custom exercise named in the add bar or the picker, then added to the session */}
       {create && (
         <ExerciseForm
           key={create.key}
@@ -510,14 +637,27 @@ export function SessionEditor({
           }}
           exercise={null}
           initialName={create.name}
+          saveLabel={t("createAndAdd", { title: sessionTitle })}
+          findCloseMatch={(name) => {
+            const match = closeMatch(name, options);
+            return (
+              match && {
+                name: match.name,
+                onUse: () => {
+                  addExercises([match], create.scheme);
+                  setCreate(null);
+                },
+              }
+            );
+          }}
           onSaved={(saved) => {
             const option: ExerciseOption = { ...saved, isCustom: true };
             onExerciseCreated(option);
-            addExercise(option, create.scheme);
+            addExercises([option], create.scheme);
             setCreate(null);
           }}
         />
       )}
-    </>
+    </div>
   );
 }

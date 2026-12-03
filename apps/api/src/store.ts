@@ -92,6 +92,13 @@ export interface ExerciseRecord {
 }
 
 /** An exercise in the Exercises list; `isCustom` when it is the caller's own (PRD §7.1). */
+/** One exercise in the client's last finished session that logged it. */
+export interface LastLoggedExerciseRecord {
+  /** The client's calendar date of that session. */
+  localDate: string;
+  sets: { setType: SetType; reps: number; loadKg: number }[];
+}
+
 export interface ExerciseListRecord extends ExerciseRecord {
   isCustom: boolean;
 }
@@ -568,6 +575,19 @@ export interface Store {
   endRelationship(coachId: string, clientId: string, now: Date): Promise<boolean>;
   /** Lists global exercises and the caller's own custom exercises. */
   listExercises(userId: string, query?: string): Promise<ExerciseListRecord[]>;
+  /**
+   * The exercises in the caller's plans and client sessions, most recently saved first, each
+   * once: the exercise picker's "Recent in your plans". At most `limit`.
+   */
+  recentExerciseIds(ownerId: string, limit: number): Promise<string[]>;
+  /**
+   * The sets the client logged for this exercise in their last finished session that has it, for
+   * the coach's "last did it" while planning. Null when they have never logged it.
+   */
+  lastLoggedExercise(
+    clientId: string,
+    exerciseId: string,
+  ): Promise<LastLoggedExerciseRecord | null>;
   createExercise(coachId: string, input: ExerciseInput): Promise<ExerciseListRecord>;
   /** Null unless the exercise is the coach's own: library exercises are read-only. */
   updateExercise(
@@ -1192,6 +1212,41 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         select: { ...exerciseSelect, ownerCoachId: true },
       });
       return rows.map(toListRecord);
+    },
+
+    async recentExerciseIds(ownerId, limit) {
+      const rows = await getDb().planExercise.findMany({
+        where: { planDay: { plan: { ownerId } } },
+        orderBy: { updatedAt: "desc" },
+        select: { exerciseId: true },
+        // Enough rows to find `limit` distinct exercises in practice, without reading every plan.
+        take: limit * 20,
+      });
+      return [...new Set(rows.map((row) => row.exerciseId))].slice(0, limit);
+    },
+
+    async lastLoggedExercise(clientId, exerciseId) {
+      const db = getDb();
+      const logged = {
+        exerciseId,
+        deletedAt: null,
+        session: { clientId, deletedAt: null, completedAt: { not: null } },
+      };
+      const latest = await db.loggedSet.findFirst({
+        where: logged,
+        orderBy: { completedAt: "desc" },
+        select: { sessionId: true, session: { select: { localDate: true } } },
+      });
+      if (!latest) return null;
+      const sets = await db.loggedSet.findMany({
+        where: { ...logged, sessionId: latest.sessionId },
+        orderBy: [{ exercisePosition: "asc" }, { position: "asc" }],
+        select: { setType: true, reps: true, loadKg: true },
+      });
+      return {
+        localDate: latest.session.localDate.toISOString().slice(0, 10),
+        sets: sets.map((set) => ({ ...set, loadKg: Number(set.loadKg) })),
+      };
     },
 
     async createExercise(coachId, input) {

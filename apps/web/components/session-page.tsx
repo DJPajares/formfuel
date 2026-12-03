@@ -53,6 +53,7 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [draft, setDraft] = useState<PlanDayDraft | null>(null);
   const [options, setOptions] = useState<ExerciseOption[]>([]);
+  const [recentIds, setRecentIds] = useState<string[]>([]);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const back = `/coach/clients/${clientId}/plan`;
 
@@ -133,12 +134,16 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
           return;
         }
         const session = await sessionRes.json();
-        const { exercises } = (await exRes.json()) as { exercises: ExerciseOption[] };
+        const { exercises, recentIds: recent } = (await exRes.json()) as {
+          exercises: ExerciseOption[];
+          recentIds: string[];
+        };
         if (!active) return;
         const initial = toDayDraft(session.day as ApiPlanDetail["days"][number]);
         draftRef.current = initial;
         setDraft(initial);
         setOptions(exercises);
+        setRecentIds(recent);
         setLoad({ kind: "ready", localDate: session.localDate, locked: session.locked });
       })
       .catch(() => {
@@ -219,7 +224,7 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
   );
 
   return (
-    <div className="flex w-full max-w-3xl flex-col gap-5">
+    <div className="flex w-full max-w-3xl flex-col gap-5 lg:max-w-6xl">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackLink href={back} label={t("back")} />
         <h1 className="sr-only">{t("pageTitle")}</h1>
@@ -324,7 +329,10 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
               sessionKey={draft.clientId}
               exercises={draft.exercises}
               options={options}
+              recentIds={recentIds}
               unit={unit}
+              clientId={clientId}
+              sessionTitle={draft.title.trim() || tBuilder("untitledDay")}
               update={(_key, updater: (list: PlanExerciseDraft[]) => PlanExerciseDraft[]) =>
                 mutate((prev) => ({ ...prev, exercises: updater(prev.exercises) }))
               }

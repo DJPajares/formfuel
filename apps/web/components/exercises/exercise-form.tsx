@@ -57,6 +57,8 @@ export function ExerciseForm({
   exercise,
   initialName,
   finalFocus,
+  saveLabel,
+  findCloseMatch,
   onSaved,
 }: {
   open: boolean;
@@ -67,6 +69,10 @@ export function ExerciseForm({
   initialName?: string;
   /** Where focus goes when the sheet closes, when the element that opened it may be gone. */
   finalFocus?: RefObject<HTMLElement | null>;
+  /** The create button's label, for example "Create and add to Upper A". */
+  saveLabel?: string;
+  /** An existing exercise close to the typed name, which the coach can use instead. */
+  findCloseMatch?: (name: string) => { name: string; onUse: () => void } | null;
   onSaved: (exercise: LibraryExercise) => void;
 }) {
   const t = useTranslations("Exercises");
@@ -92,6 +98,8 @@ export function ExerciseForm({
   const [errors, setErrors] = useState<FieldError[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<"failed" | "gone" | "invalid" | null>(null);
+
+  const closeMatchFound = findCloseMatch?.(name) ?? null;
 
   function validateStepOne(): FieldError[] {
     const found: FieldError[] = [];
@@ -281,6 +289,19 @@ export function ExerciseForm({
                     {t("nameRequired")}
                   </p>
                 )}
+                {!exercise && closeMatchFound && (
+                  <p className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-sm">
+                    {t("closeMatch")}
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="h-auto p-0 text-sm font-semibold"
+                      onClick={closeMatchFound.onUse}
+                    >
+                      {t("closeMatchUse", { name: closeMatchFound.name })}
+                    </Button>
+                  </p>
+                )}
               </div>
 
               {/* Equipment pill chips */}
@@ -404,7 +425,7 @@ export function ExerciseForm({
                   disabled={saving}
                   onClick={() => void saveExercise()}
                 >
-                  {saving ? t("saving") : t("saveNow")}
+                  {saving ? t("saving") : !exercise && saveLabel ? saveLabel : t("saveNow")}
                 </Button>
                 <Button
                   type="submit"
@@ -524,7 +545,7 @@ export function ExerciseForm({
                   disabled={saving}
                 >
                   <Check className="size-4" aria-hidden="true" />
-                  {saving ? t("saving") : exercise ? t("save") : t("create")}
+                  {saving ? t("saving") : exercise ? t("save") : (saveLabel ?? t("create"))}
                 </Button>
               </div>
             </div>
