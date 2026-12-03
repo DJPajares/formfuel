@@ -173,7 +173,7 @@ export async function finishSession(
     (row) => row.clientId === session.clientId && row.deletedAt === null,
   );
   if (logged.length === 0) {
-    await discardSession(session);
+    await discardSession(session, { deleteNotes: false });
     return false;
   }
   const prs = recordSets ? await sessionRecords(session, logged, recordSets) : null;
@@ -202,10 +202,118 @@ async function sessionRecords(
   return newPersonalRecords(sets, [...server, ...local]);
 }
 
-/** Drops a session nothing was logged in (opened by mistake). Syncs as a soft delete. */
-export async function discardSession(session: LocalWorkoutSession): Promise<void> {
-  const now = new Date().toISOString();
-  await writeSession({ ...session, updatedAt: now, deletedAt: now });
+/**
+ * Returns an ISO timestamp strictly greater than `previousIso` (if valid) so server LWW upserts
+ * (`stored.updatedAt < incoming.updatedAt`) never drop a soft-delete as stale.
+ */
+function monotonicIso(nowMs: number, previousIso?: string | null): string {
+  const prevMs = previousIso ? Date.parse(previousIso) : Number.NaN;
+  const ms = Number.isFinite(prevMs) ? Math.max(nowMs, prevMs + 1) : nowMs;
+  return new Date(ms).toISOString();
+}
+
+/**
+ * Soft-deletes an unfinished session along with its live sets (and optionally notes) in the
+ * current tx. Returns the session's delete timestamp, or null if it was already completed/deleted.
+ */
+async function softDeleteSessionInTx(
+  session: LocalWorkoutSession,
+  nowMs: number,
+  deleteNotes: boolean,
+): Promise<string | null> {
+  const current = (await db.workoutSessions.get(session.id)) ?? session;
+  // Never discard a session that was already finished (e.g. in another tab) or already deleted.
+  if (current.completedAt !== null || current.deletedAt !== null) return null;
+
+  const sessionIso = monotonicIso(nowMs, current.updatedAt);
+  await db.workoutSessions.put({
+    ...current,
+    rest: null,
+    updatedAt: sessionIso,
+    deletedAt: sessionIso,
+  });
+  await enqueue("workoutSession", session.id, session.clientId);
+
+  const sets = (await db.loggedSets.where({ sessionId: session.id }).toArray()).filter(
+    (row) => row.clientId === session.clientId && row.deletedAt === null,
+  );
+  for (const set of sets) {
+    const setIso = monotonicIso(nowMs, set.updatedAt);
+    await db.loggedSets.put({ ...set, updatedAt: setIso, deletedAt: setIso });
+    await enqueue("loggedSet", set.id, set.clientId);
+  }
+
+  if (deleteNotes) {
+    const notes = (await db.notes.where({ subjectId: session.id }).toArray()).filter(
+      (row) => row.clientId === session.clientId && row.deletedAt === null,
+    );
+    for (const note of notes) {
+      const noteIso = monotonicIso(nowMs, note.updatedAt);
+      await db.notes.put({ ...note, updatedAt: noteIso, deletedAt: noteIso });
+      await enqueue("note", note.id, note.clientId);
+    }
+  }
+
+  return sessionIso;
+}
+
+/**
+ * Discards an unfinished session. Soft-deletes the session, its live sets, and (when `deleteNotes`
+ * is true, the default) its notes in one transaction so they sync cleanly and never count in
+ * history or lock a scheduled workout. Pass `deleteNotes: false` when silently dropping an empty
+ * session so warm-up pain flags still reach the coach.
+ */
+export async function discardSession(
+  session: LocalWorkoutSession,
+  options: { deleteNotes?: boolean } = {},
+): Promise<void> {
+  const { deleteNotes = true } = options;
+  const nowMs = Date.now();
+  let changed = false;
+  await db.transaction("rw", [db.workoutSessions, db.loggedSets, db.notes, db.outbox], async () => {
+    changed = (await softDeleteSessionInTx(session, nowMs, deleteNotes)) !== null;
+  });
+  if (changed) requestSync();
+}
+
+/**
+ * Restarts an unfinished session from scratch: atomically soft-deletes the current session (with
+ * its logged sets and notes) and starts a fresh session for the same plan day and calendar link.
+ * Returns the new session's id, or null if the session was already finished or deleted.
+ */
+export async function restartSession(
+  session: LocalWorkoutSession,
+  localDate: string,
+): Promise<string | null> {
+  const nowMs = Date.now();
+  let newId: string | null = null;
+  await db.transaction("rw", [db.workoutSessions, db.loggedSets, db.notes, db.outbox], async () => {
+    const deletedIso = await softDeleteSessionInTx(session, nowMs, true);
+    if (deletedIso === null) return;
+    const startMs = Math.max(nowMs, Date.parse(deletedIso)) + 1;
+    const startIso = new Date(startMs).toISOString();
+    const id = uuidv7(startMs);
+    await db.workoutSessions.put({
+      id,
+      clientId: session.clientId,
+      localDate,
+      assignmentId: session.assignmentId,
+      planDayId: session.planDayId,
+      planDayTitle: session.planDayTitle,
+      ...(session.scheduledWorkoutId ? { scheduledWorkoutId: session.scheduledWorkoutId } : {}),
+      startedAt: startIso,
+      completedAt: null,
+      readinessEnergy: null,
+      readinessSoreness: null,
+      updatedAt: startIso,
+      deletedAt: null,
+      focus: 0,
+    });
+    await enqueue("workoutSession", id, session.clientId);
+    newId = id;
+  });
+  if (newId !== null) requestSync();
+  return newId;
 }
 
 /**

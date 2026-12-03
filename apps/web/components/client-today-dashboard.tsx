@@ -22,13 +22,17 @@ import {
   Moon,
   Play,
   Plus,
+  RotateCcw,
   Sparkles,
+  Trash2,
   Trophy,
 } from "lucide-react";
 import * as m from "motion/react-m";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { ClientWeekSchedule, nextScheduledAfter } from "@/components/client-week-schedule";
 import { FoodEntrySheet } from "@/components/food-entry-sheet";
@@ -48,6 +52,7 @@ import {
   refreshFood,
   writeCache,
 } from "@/lib/offline/food";
+import { discardSession, restartSession } from "@/lib/offline/workout";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
@@ -248,7 +253,10 @@ export function ClientTodayDashboard() {
     if (today && online) void refreshFood(clientId, [today]);
   }, Boolean(clientId));
 
+  const router = useRouter();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [resumeAction, setResumeAction] = useState<"restart" | "cancel" | null>(null);
+  const [resumeBusy, setResumeBusy] = useState(false);
 
   if (!today) return <LoadingState rows={3} />;
 
@@ -418,17 +426,84 @@ export function ClientTodayDashboard() {
                 {t("planName", { title: planTitle })}
               </p>
             </div>
-            <Link
-              href={startHref(resume.planDayId)}
-              className={buttonVariants({
-                size: "lg",
-                className:
-                  "focus-visible:ring-offset-surface h-12 w-full gap-2 rounded-full text-base font-semibold focus-visible:ring-offset-2 motion-safe:active:scale-[0.99] md:w-auto md:self-start md:px-6",
-              })}
-            >
-              <Play className="size-5" aria-hidden="true" />
-              {tLive("resume")}
-            </Link>
+            {resumeAction ? (
+              <div className="bg-surface-raised flex flex-col gap-3 rounded-xl border p-3.5">
+                <p className="text-sm leading-relaxed font-medium" aria-live="polite">
+                  {resumeAction === "restart"
+                    ? tLive("restartConfirmToday")
+                    : tLive("cancelConfirmToday")}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-12 rounded-full px-4"
+                    disabled={resumeBusy}
+                    onClick={() => setResumeAction(null)}
+                  >
+                    {tLive("keepGoing")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    className="h-12 rounded-full px-4"
+                    disabled={resumeBusy}
+                    onClick={async () => {
+                      setResumeBusy(true);
+                      try {
+                        if (resumeAction === "restart") {
+                          const restartedId = await restartSession(resume, toLocalDateString());
+                          setResumeAction(null);
+                          if (restartedId !== null) router.push(startHref(resume.planDayId));
+                        } else {
+                          await discardSession(resume);
+                          setResumeAction(null);
+                          toast(tLive("workoutCancelled"));
+                        }
+                      } finally {
+                        setResumeBusy(false);
+                      }
+                    }}
+                  >
+                    {resumeAction === "restart" ? tLive("restartWorkout") : tLive("cancelWorkout")}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <Link
+                  href={startHref(resume.planDayId)}
+                  className={buttonVariants({
+                    size: "lg",
+                    className:
+                      "focus-visible:ring-offset-surface h-12 w-full gap-2 rounded-full text-base font-semibold focus-visible:ring-offset-2 motion-safe:active:scale-[0.99] sm:w-auto sm:px-6",
+                  })}
+                >
+                  <Play className="size-5" aria-hidden="true" />
+                  {tLive("resume")}
+                </Link>
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-12 gap-1.5 rounded-full px-4 text-sm font-semibold"
+                    onClick={() => setResumeAction("restart")}
+                  >
+                    <RotateCcw className="size-4" aria-hidden="true" />
+                    {tLive("restart")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="text-destructive hover:text-destructive h-12 gap-1.5 rounded-full px-4 text-sm font-semibold"
+                    onClick={() => setResumeAction("cancel")}
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" />
+                    {tLive("cancel")}
+                  </Button>
+                </div>
+              </div>
+            )}
           </>
         ) : !calendar && nextUp && targetMet && week.target !== null ? (
           <>
