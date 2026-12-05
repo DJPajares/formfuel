@@ -351,7 +351,12 @@ function PickerBody({
                   )}
                 </div>
                 {/* Keyed, so a player opened for one exercise never loads another's video untapped. */}
-                <ExerciseDemo key={active.id} name={active.name} videoUrl={active.videoUrl} />
+                <ExerciseDemo
+                  key={active.id}
+                  name={active.name}
+                  videoUrl={active.videoUrl}
+                  animationClip={active.animationClip}
+                />
                 {/* Only where the preview shows, so phone taps don't ask for history nobody sees. */}
                 {wide && <LastTimeNote clientId={clientId} exerciseId={active.id} unit={unit} />}
                 {scheme && (

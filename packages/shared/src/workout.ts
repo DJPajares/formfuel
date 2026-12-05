@@ -84,6 +84,8 @@ export interface WorkoutDayRecord {
     name: string;
     imagePath: string | null;
     videoUrl: string | null;
+    /** A looping library animation clip's file name, shown beside the video. */
+    animationClip: string | null;
     primaryMuscles: string[];
     /** Muscles the exercise also works. */
     secondaryMuscles: string[];
@@ -119,6 +121,7 @@ export interface SwapOption {
   primaryMuscles: string[];
   imagePath: string | null;
   videoUrl: string | null;
+  animationClip: string | null;
   defaultCues: string[];
 }
 

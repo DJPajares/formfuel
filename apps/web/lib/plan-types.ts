@@ -16,6 +16,7 @@ export interface ExerciseOption {
   equipment: string;
   imagePath: string | null;
   videoUrl: string | null;
+  animationClip: string | null;
   defaultCues: string[];
   /** Set in the picker's list: the coach's own exercise (PRD §7.1). */
   isCustom?: boolean;

@@ -96,6 +96,7 @@ const SwapOptionSchema = z
     primaryMuscles: z.array(z.string()),
     imagePath: z.string().nullable(),
     videoUrl: z.string().nullable(),
+    animationClip: z.string().nullable(),
     defaultCues: z.array(z.string()),
   })
   .openapi("SwapOption");
@@ -121,6 +122,7 @@ export const WorkoutDaySchema = z
         name: z.string(),
         imagePath: z.string().nullable(),
         videoUrl: z.string().nullable(),
+        animationClip: z.string().nullable(),
         primaryMuscles: z.array(z.string()),
         /** Muscles the exercise also works, for the muscle map in the exercise guide. */
         secondaryMuscles: z.array(z.string()),

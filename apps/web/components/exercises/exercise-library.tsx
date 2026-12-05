@@ -403,7 +403,7 @@ export function ExerciseLibrary() {
                             cues: ex.defaultCues.length,
                           })}
                         </span>
-                        {ex.videoUrl && (
+                        {(ex.videoUrl || ex.animationClip) && (
                           <span className="text-foreground inline-flex items-center gap-1 font-medium">
                             <Play className="size-3.5" aria-hidden="true" />
                             {t("demoBadge")}
@@ -477,8 +477,12 @@ export function ExerciseLibrary() {
                 </SheetTitle>
               </SheetHeader>
 
-              {previewExercise.videoUrl && (
-                <ExerciseDemo name={previewExercise.name} videoUrl={previewExercise.videoUrl} />
+              {(previewExercise.videoUrl || previewExercise.animationClip) && (
+                <ExerciseDemo
+                  name={previewExercise.name}
+                  videoUrl={previewExercise.videoUrl}
+                  animationClip={previewExercise.animationClip}
+                />
               )}
 
               {/* Muscle map: the pills' dots tie each name to its fill on the figure */}

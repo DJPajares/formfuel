@@ -415,7 +415,11 @@ export function ExerciseDetails({
             {t("addCueButton")}
           </Button>
         </div>
-        <ExerciseDemo name={item.exercise.name} videoUrl={item.exercise.videoUrl} />
+        <ExerciseDemo
+          name={item.exercise.name}
+          videoUrl={item.exercise.videoUrl}
+          animationClip={item.exercise.animationClip}
+        />
       </div>
     </div>
   );

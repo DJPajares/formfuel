@@ -8,12 +8,14 @@ export interface SeedExercise {
   secondary: Muscle[];
   equipment: Equipment;
   cues: string[];
-  /**
-   * Optional demo video (PRD §7): a YouTube or Vimeo link, an https video file, or a licensed
-   * library clip's file name in the `formfuel-exercise-videos` bucket (for example
-   * `pull-up.mp4`). Licensed clips never go in git, and their full URLs are never listed here.
-   */
+  /** Optional demo video (PRD §7): a YouTube or Vimeo link, or an https video file. */
   video?: string;
+  /**
+   * Optional looping animation shown beside the video: a licensed library clip's file name in the
+   * `formfuel-exercise-videos` bucket (for example `pull-up.mp4`). Licensed clips never go in
+   * git, and their full URLs are never listed here.
+   */
+  animation?: string;
 }
 
 /**
@@ -91,7 +93,8 @@ export const EXERCISES: SeedExercise[] = [
       "Lower until a stretch, not pain",
       "Bring the dumbbells together",
     ],
-    video: "dumbbell-fly.mp4",
+    video: "https://www.youtube.com/watch?v=eozdVDA78K0",
+    animation: "dumbbell-fly.mp4",
   },
   {
     slug: "push-up",
@@ -120,7 +123,8 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["biceps", "upperBack"],
     equipment: "bodyweight",
     cues: ["Start from a dead hang", "Drive elbows to your ribs", "Chin over the bar"],
-    video: "pull-up.mp4",
+    video: "https://www.youtube.com/watch?v=XB2K1KC5Pg8",
+    animation: "pull-up.mp4",
   },
   {
     slug: "chin-up",

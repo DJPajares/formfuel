@@ -29,9 +29,11 @@ describe("seeded exercise library (PRD §7.2)", () => {
   });
 
   it("gives every demo video a link the player can load", () => {
-    // A demo video is optional, but one that is set must parse or name a library clip.
+    // A demo video is optional, but one that is set must parse; an animation names a library clip.
     const unplayable = EXERCISES.filter(
-      (e) => e.video !== undefined && !isLibraryClip(e.video) && !parseExerciseVideo(e.video),
+      (e) =>
+        (e.video !== undefined && !parseExerciseVideo(e.video)) ||
+        (e.animation !== undefined && !isLibraryClip(e.animation)),
     );
     expect(unplayable.map((e) => e.slug)).toEqual([]);
   });

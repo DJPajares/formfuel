@@ -177,6 +177,9 @@ model Exercise {
   equipment        String
   imagePath        String?
   videoUrl         String?
+  /// A licensed library clip's file name in the `formfuel-exercise-videos` bucket, shown as a
+  /// looping animation beside the demo video. Seeded exercises only.
+  animationClip    String?
   defaultCues      String[]
   ownerCoachId     String?  @db.Uuid
   createdAt        DateTime @default(now()) @db.Timestamptz(3)

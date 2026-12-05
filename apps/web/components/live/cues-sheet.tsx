@@ -24,6 +24,7 @@ export function CuesSheet({
   muscles,
   cues,
   videoUrl,
+  animationClip,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -32,6 +33,7 @@ export function CuesSheet({
   muscles: string[];
   cues: string[];
   videoUrl: string | null;
+  animationClip?: string | null;
 }) {
   const t = useTranslations("Live");
   const [broken, setBroken] = useState(false);
@@ -76,6 +78,7 @@ export function CuesSheet({
           <ExerciseDemo
             name={name}
             videoUrl={videoUrl}
+            animationClip={animationClip}
             buttonClassName="h-12 w-full justify-center lg:h-12"
           />
         </div>

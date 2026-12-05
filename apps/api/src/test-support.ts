@@ -528,6 +528,7 @@ export function memoryStore(
       const exercise: MemoryExercise = {
         id: uuidv7(),
         imagePath: null,
+        animationClip: null,
         ...input,
         ownerCoachId: coachId,
       };
@@ -1538,12 +1539,13 @@ export function memoryStore(
       });
       const pool = [...exercises.values()]
         .filter((e) => e.ownerCoachId === null || e.ownerCoachId === clientId)
-        .map(({ id, name, primaryMuscles, imagePath, videoUrl, defaultCues }) => ({
+        .map(({ id, name, primaryMuscles, imagePath, videoUrl, animationClip, defaultCues }) => ({
           id,
           name,
           primaryMuscles,
           imagePath,
           videoUrl,
+          animationClip,
           defaultCues,
         }));
       const alternatives = day.exercises.map((pe) =>
@@ -1576,6 +1578,7 @@ export function memoryStore(
           name: pe.exercise.name,
           imagePath: pe.exercise.imagePath,
           videoUrl: pe.exercise.videoUrl,
+          animationClip: pe.exercise.animationClip,
           primaryMuscles: pe.exercise.primaryMuscles,
           secondaryMuscles: pe.exercise.secondaryMuscles,
           cues: pe.cues.length > 0 ? pe.cues : pe.exercise.defaultCues,

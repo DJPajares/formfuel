@@ -288,7 +288,7 @@ function WorkoutExercises({
                       {ex.restSeconds > 0 && (
                         <span>{tPlan("restShort", { time: restClock(ex.restSeconds) })}</span>
                       )}
-                      {ex.videoUrl && (
+                      {(ex.videoUrl || ex.animationClip) && (
                         <span className="text-primary inline-flex items-center gap-1">
                           <CirclePlay className="size-3.5" aria-hidden="true" />
                           {t("demo")}
