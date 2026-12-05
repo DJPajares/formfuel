@@ -662,11 +662,6 @@ function EntryBody({
 
   return (
     <>
-      {/* Subtle drag-handle visual cue on phone */}
-      <div aria-hidden="true" className="flex justify-center pt-2.5 md:hidden">
-        <span className="bg-muted-foreground/30 h-1 w-10 rounded-full" />
-      </div>
-
       <SheetHeader className="flex-row items-center gap-3.5 px-5 pt-4 pr-14 pb-4 md:pt-5">
         <div
           aria-hidden="true"
