@@ -9,8 +9,9 @@ import {
 import { CirclePlay, X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
-import { useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
 
@@ -81,6 +82,112 @@ function DemoPlayer({ video, title }: { video: ExerciseVideo; title: string }) {
   );
 }
 
+/** An exercise's playable demos: its library animation and its video, either may be missing. */
+export function demoSources(
+  videoUrl: string | null,
+  animationClip: string | null | undefined,
+): { video: ExerciseVideo | null; animation: ExerciseVideo | null } {
+  const video = parseExerciseVideo(videoUrl, { libraryBaseUrl: LIBRARY_BASE_URL });
+  const animation =
+    animationClip && isLibraryClip(animationClip)
+      ? parseExerciseVideo(animationClip, { libraryBaseUrl: LIBRARY_BASE_URL })
+      : null;
+  return { video, animation };
+}
+
+/** Whether an exercise has any demo to play. */
+export function hasExerciseDemo(
+  videoUrl: string | null,
+  animationClip: string | null | undefined,
+): boolean {
+  const { video, animation } = demoSources(videoUrl, animationClip);
+  return Boolean(video || animation);
+}
+
+type DemoSource = "animation" | "video";
+
+/**
+ * The demo already playing, for live mode where it must be one tap away (PRD §7). Shows one
+ * player; when the exercise has both an animation and a video, a switch picks which (the silent,
+ * lighter animation first). The close button gets focus on open so it's reachable at once.
+ * Offline, a note replaces the player. Renders nothing when there is no demo.
+ */
+export function InlineDemo({
+  name,
+  videoUrl,
+  animationClip,
+  onClose,
+  className,
+}: {
+  name: string;
+  videoUrl: string | null;
+  animationClip?: string | null;
+  onClose: () => void;
+  className?: string;
+}) {
+  const t = useTranslations("ExerciseDemo");
+  const online = useOnline();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const { video, animation } = demoSources(videoUrl, animationClip);
+  const [source, setSource] = useState<DemoSource>(animation ? "animation" : "video");
+  useEffect(() => {
+    closeRef.current?.focus({ preventScroll: true });
+  }, []);
+  if (!video && !animation) return null;
+  const shown = source === "animation" ? (animation ?? video) : (video ?? animation);
+  const shownIsAnimation = shown === animation;
+
+  return (
+    <div className={cn("flex flex-col gap-2", className)}>
+      <div className="relative">
+        {online ? (
+          <DemoPlayer
+            key={shown!.src}
+            video={shown!}
+            title={t(shownIsAnimation ? "animationTitle" : "playerTitle", { name })}
+          />
+        ) : (
+          <div className="bg-muted text-muted-foreground grid aspect-video w-full place-items-center rounded-lg border px-12 text-center text-base md:text-sm">
+            <output>{t("offline")}</output>
+          </div>
+        )}
+        <Button
+          ref={closeRef}
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="bg-background/80 hover:bg-background absolute top-1.5 right-1.5 size-11 rounded-full backdrop-blur-sm lg:size-11"
+          aria-label={t("hideFor", { name })}
+          onClick={onClose}
+        >
+          <X className="size-5" aria-hidden="true" />
+        </Button>
+      </div>
+      {video && animation && (
+        <ToggleGroup
+          aria-label={t("source")}
+          value={[source]}
+          onValueChange={(value) => {
+            const next = value[0] as DemoSource | undefined;
+            if (next) setSource(next);
+          }}
+          className="bg-background grid h-12 w-full grid-cols-2 gap-1 rounded-xl border p-1"
+        >
+          {(["animation", "video"] as const).map((option) => (
+            <ToggleGroupItem
+              key={option}
+              value={option}
+              className="text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:text-foreground h-full rounded-lg text-base font-semibold transition-colors md:text-sm"
+            >
+              {t(option)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      )}
+    </div>
+  );
+}
+
 /**
  * "Watch demo" for an exercise with a video or a library animation (PRD §7). Nothing loads until
  * the tap: the players are only rendered then, and they start muted. When an exercise has both,
@@ -109,11 +216,7 @@ export function ExerciseDemo({
   const [open, setOpen] = useState(false);
   const online = useOnline();
   const playerId = useId();
-  const video = parseExerciseVideo(videoUrl, { libraryBaseUrl: LIBRARY_BASE_URL });
-  const animation =
-    animationClip && isLibraryClip(animationClip)
-      ? parseExerciseVideo(animationClip, { libraryBaseUrl: LIBRARY_BASE_URL })
-      : null;
+  const { video, animation } = demoSources(videoUrl, animationClip);
   if (!video && !animation) return null;
   const both = Boolean(video && animation);
 

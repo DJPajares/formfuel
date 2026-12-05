@@ -15,9 +15,9 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  CirclePlay,
   Dumbbell,
   MessageSquarePlus,
+  Play,
   RotateCcw,
   Trash2,
   TriangleAlert,
@@ -29,7 +29,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
-import { ExerciseDemo } from "@/components/exercise-demo";
+import { hasExerciseDemo, InlineDemo } from "@/components/exercise-demo";
 import { CuesSheet } from "@/components/live/cues-sheet";
 import { NoteSheet } from "@/components/live/note-sheet";
 import { ReadinessPulse } from "@/components/live/readiness-pulse";
@@ -348,6 +348,9 @@ function Session({
   const [swapOpen, setSwapOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [cuesOpen, setCuesOpen] = useState(false);
+  const tDemo = useTranslations("ExerciseDemo");
+  // The exercise whose demo is playing, so moving to another exercise closes it.
+  const [demoFor, setDemoFor] = useState<string | null>(null);
 
   // Set while starting (once, even when effects run twice) and while leaving, so finishing or
   // leaving never starts a new session as the old one closes.
@@ -718,8 +721,21 @@ function Session({
   const muscleLabels = exercise.primaryMuscles.map((muscle) =>
     isMuscle(muscle) ? tMuscle(muscle) : muscle,
   );
-  const hasDemo = Boolean(exercise.videoUrl || exercise.animationClip);
-  const hasCuesOrDemo = exercise.cues.length > 0 || hasDemo;
+  const hasDemo = hasExerciseDemo(exercise.videoUrl, exercise.animationClip);
+  const demoKey = `${exercise.position}:${exercise.exerciseId}`;
+  const demoOpen = hasDemo && demoFor === demoKey;
+  const openDemo = () => setDemoFor(demoKey);
+  const closeDemo = () => {
+    setDemoFor(null);
+    // The close button goes away with the player; return focus to the visible Play demo button.
+    requestAnimationFrame(() => {
+      // The last one shown is the labelled button (phone) or the photo's button (tablet, desktop).
+      const target = [...document.querySelectorAll<HTMLElement>("[data-play-demo]")].findLast(
+        (el) => el.offsetParent !== null,
+      );
+      target?.focus({ preventScroll: true });
+    });
+  };
 
   return (
     <div className="relative flex min-h-dvh flex-col">
@@ -825,15 +841,37 @@ function Session({
           className="grid scroll-mt-24 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-6"
         >
           {/* Exercise header + visual: compact card on phone, full left column on tablet/desktop */}
-          <div className="bg-surface flex flex-col gap-3 rounded-2xl border p-3.5 md:rounded-none md:border-0 md:bg-transparent md:p-0">
+          <div className="bg-surface flex min-w-0 flex-col gap-3 rounded-2xl border p-3.5 md:rounded-none md:border-0 md:bg-transparent md:p-0">
             <div className="flex items-center gap-3 md:flex-col md:items-stretch">
               <div className="md:hidden">
-                <ExerciseThumb
-                  key={exercise.exerciseId}
-                  imageUrl={imageUrl}
-                  name={exercise.name}
-                  muscles={exercise.primaryMuscles}
-                />
+                {hasDemo ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    data-play-demo=""
+                    className="relative h-auto rounded-xl p-0 hover:bg-transparent"
+                    aria-label={tDemo("playFor", { name: exercise.name })}
+                    aria-pressed={demoOpen}
+                    onClick={demoOpen ? closeDemo : openDemo}
+                  >
+                    <ExerciseThumb
+                      key={exercise.exerciseId}
+                      imageUrl={imageUrl}
+                      name=""
+                      muscles={exercise.primaryMuscles}
+                    />
+                    <span className="bg-primary text-primary-foreground ring-surface absolute -right-1.5 -bottom-1.5 grid size-7 place-items-center rounded-full ring-3">
+                      <Play className="size-3.5 fill-current" aria-hidden="true" />
+                    </span>
+                  </Button>
+                ) : (
+                  <ExerciseThumb
+                    key={exercise.exerciseId}
+                    imageUrl={imageUrl}
+                    name={exercise.name}
+                    muscles={exercise.primaryMuscles}
+                  />
+                )}
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -866,40 +904,81 @@ function Session({
               </div>
             </div>
 
-            {hasCuesOrDemo && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="bg-surface-raised/70 h-12 w-full justify-between gap-2 rounded-xl px-3 text-left font-normal md:hidden"
-                onClick={() => setCuesOpen(true)}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="text-primary shrink-0 text-sm font-semibold">
-                    {t("cuePreview")}
-                  </span>
-                  <span className="text-muted-foreground truncate text-sm">
-                    {exercise.cues[0] ?? t("formCuesTitle")}
-                  </span>
-                </span>
-                {hasDemo ? (
-                  <CirclePlay className="text-primary size-5 shrink-0" aria-hidden="true" />
-                ) : (
-                  <ChevronRight
-                    className="text-muted-foreground size-5 shrink-0"
-                    aria-hidden="true"
-                  />
+            {/* One tap plays the demo right here, on every layout (PRD §7). */}
+            {demoOpen && (
+              <InlineDemo
+                key={demoKey}
+                name={exercise.name}
+                videoUrl={exercise.videoUrl}
+                animationClip={exercise.animationClip}
+                onClose={closeDemo}
+              />
+            )}
+
+            {(hasDemo || exercise.cues.length > 0) && (
+              <div className="flex gap-2 md:hidden">
+                {hasDemo && !demoOpen && (
+                  <Button
+                    type="button"
+                    data-play-demo=""
+                    className="h-12 shrink-0 gap-2 rounded-xl px-3.5 text-base font-semibold"
+                    onClick={openDemo}
+                  >
+                    <Play className="size-4 fill-current" aria-hidden="true" />
+                    {tDemo("play")}
+                    <span className="sr-only">{tDemo("forExercise", { name: exercise.name })}</span>
+                  </Button>
                 )}
-              </Button>
+                {exercise.cues.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="bg-surface-raised/70 h-12 min-w-0 flex-1 shrink justify-between gap-2 rounded-xl px-3 text-left font-normal"
+                    onClick={() => setCuesOpen(true)}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="text-primary shrink-0 text-sm font-semibold">
+                        {t("cuePreview")}
+                      </span>
+                      <span className="text-muted-foreground truncate text-sm">
+                        {exercise.cues[0]}
+                      </span>
+                    </span>
+                    <ChevronRight
+                      className="text-muted-foreground size-5 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </Button>
+                )}
+              </div>
             )}
 
             {/* Tablet & desktop full media, cues, and on-tap demo */}
             <div className="hidden flex-col gap-3 md:flex">
-              <ExerciseVisual
-                key={exercise.exerciseId}
-                imageUrl={imageUrl}
-                name={exercise.name}
-                muscles={exercise.primaryMuscles}
-              />
+              {!demoOpen && (
+                <div className="relative">
+                  <ExerciseVisual
+                    key={exercise.exerciseId}
+                    imageUrl={imageUrl}
+                    name={exercise.name}
+                    muscles={exercise.primaryMuscles}
+                  />
+                  {hasDemo && (
+                    <Button
+                      type="button"
+                      data-play-demo=""
+                      className="absolute right-3 bottom-3 h-12 gap-2 rounded-full px-4 text-base font-semibold shadow-lg lg:h-12"
+                      onClick={openDemo}
+                    >
+                      <Play className="size-4 fill-current" aria-hidden="true" />
+                      {tDemo("play")}
+                      <span className="sr-only">
+                        {tDemo("forExercise", { name: exercise.name })}
+                      </span>
+                    </Button>
+                  )}
+                </div>
+              )}
               {exercise.cues.length > 0 && (
                 <ol
                   aria-label={t("cues")}
@@ -913,13 +992,6 @@ function Session({
                   ))}
                 </ol>
               )}
-              <ExerciseDemo
-                key={exercise.exerciseId}
-                name={exercise.name}
-                videoUrl={exercise.videoUrl}
-                animationClip={exercise.animationClip}
-                buttonClassName="h-12 lg:h-12"
-              />
             </div>
           </div>
 
@@ -1194,8 +1266,14 @@ function Session({
         imageUrl={imageUrl}
         muscles={exercise.primaryMuscles}
         cues={exercise.cues}
-        videoUrl={exercise.videoUrl}
-        animationClip={exercise.animationClip}
+        onPlayDemo={
+          hasDemo
+            ? () => {
+                setCuesOpen(false);
+                openDemo();
+              }
+            : undefined
+        }
       />
       <NoteSheet
         key={session.id}
