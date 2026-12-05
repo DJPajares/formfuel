@@ -22,6 +22,7 @@ const set = (
   exerciseId,
   sessionId,
   position,
+  setType: "working" as const,
   reps,
   loadKg: reps * 2,
   completedAt: at,
