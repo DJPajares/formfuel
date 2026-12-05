@@ -29,12 +29,20 @@ async function fetchDay(clientId: string, dayId: string): Promise<DayLoad | unde
   }
 }
 
+/** A saved day in today's shape: days saved before secondary muscles were sent have none. */
+function fromCache(day: WorkoutDay): WorkoutDay {
+  return {
+    ...day,
+    exercises: day.exercises.map((ex) => ({ ...ex, secondaryMuscles: ex.secondaryMuscles ?? [] })),
+  };
+}
+
 /** The day from the API, or the copy saved on this device when the network fails. */
 export async function loadWorkoutDay(clientId: string, dayId: string): Promise<DayLoad> {
   const fresh = await fetchDay(clientId, dayId);
   if (fresh) return fresh;
   const cached = await readCache<WorkoutDay>(clientId, cacheKey(dayId));
-  return cached ? { kind: "ready", day: cached, fromCache: true } : { kind: "failed" };
+  return cached ? { kind: "ready", day: fromCache(cached), fromCache: true } : { kind: "failed" };
 }
 
 /** Saves every day of the active plan on this device, so any of them opens offline. */

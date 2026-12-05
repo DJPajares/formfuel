@@ -3608,6 +3608,7 @@ export function prismaWorkoutStore(
               exerciseId: true,
               sessionId: true,
               position: true,
+              setType: true,
               reps: true,
               loadKg: true,
               completedAt: true,

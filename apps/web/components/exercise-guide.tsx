@@ -1,6 +1,12 @@
 "use client";
 
-import { formatRepRange, isMuscle, type LoadUnit, type WorkoutDayRecord } from "@formfuel/shared";
+import {
+  bestPreviousSet,
+  formatRepRange,
+  isMuscle,
+  type LoadUnit,
+  type WorkoutDayRecord,
+} from "@formfuel/shared";
 import { ChevronLeft } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { Ref } from "react";
@@ -65,23 +71,18 @@ export function ExerciseGuide({
   const format = useFormatter();
   const muscleList = (tags: readonly string[]) =>
     format.list(tags.map((tag) => (isMuscle(tag) ? tMuscles(tag) : tag)));
-  // Days cached on the device before secondary muscles were sent have none.
-  const secondary = exercise.secondaryMuscles ?? [];
+  const secondary = exercise.secondaryMuscles;
   const sets = setSummary(exercise);
-  const best =
-    previous.length > 0
-      ? previous.reduce((a, b) =>
-          b.loadKg > a.loadKg || (b.loadKg === a.loadKg && b.reps > a.reps) ? b : a,
-        )
-      : null;
+  const best = bestPreviousSet(previous);
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2 md:hidden">
+      {/* Clear of the sheet's close button, which sits over this row on phones. */}
+      <div className="flex min-w-0 items-center pr-12 md:hidden">
         <Button
           type="button"
           variant="ghost"
-          className="-ml-3 h-11 gap-1 px-3 text-base"
+          className="-ml-3 h-11 min-w-0 shrink gap-1 px-3 text-base"
           onClick={onBack}
         >
           <ChevronLeft className="size-5" aria-hidden="true" />
@@ -90,7 +91,7 @@ export function ExerciseGuide({
       </div>
 
       <div className="flex flex-col gap-2">
-        <p className="text-muted-foreground text-sm tabular-nums">
+        <p className="text-muted-foreground text-base tabular-nums md:text-sm">
           {t("position", { index: index + 1, total })}
         </p>
         <div className="flex gap-1" aria-hidden="true">

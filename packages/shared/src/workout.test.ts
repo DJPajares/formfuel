@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { stepLoadKg, toDisplayLoad } from "./units";
 import {
+  bestPreviousSet,
   type FocusExercise,
   latestSetsByExercise,
   nextFocus,
@@ -246,3 +247,30 @@ describe("swapSuggestions", () => {
 function named(id: string, name: string, primaryMuscles: string[]) {
   return { id, name, primaryMuscles };
 }
+
+describe("bestPreviousSet", () => {
+  it("picks the heaviest set, then the most reps, and never a warm-up", () => {
+    expect(
+      bestPreviousSet([
+        { setType: "warmup", reps: 10, loadKg: 100 },
+        { setType: "working", reps: 8, loadKg: 60 },
+        { setType: "working", reps: 10, loadKg: 60 },
+        { setType: "drop", reps: 12, loadKg: 40 },
+      ]),
+    ).toEqual({ setType: "working", reps: 10, loadKg: 60 });
+  });
+
+  it("ignores a bodyweight warm-up with more reps, and reads a missing type as working", () => {
+    expect(
+      bestPreviousSet([
+        { setType: "warmup", reps: 15, loadKg: 0 },
+        { reps: 10, loadKg: 0 },
+      ]),
+    ).toEqual({ reps: 10, loadKg: 0 });
+  });
+
+  it("is null without a working set", () => {
+    expect(bestPreviousSet([])).toBeNull();
+    expect(bestPreviousSet([{ setType: "warmup", reps: 5, loadKg: 20 }])).toBeNull();
+  });
+});

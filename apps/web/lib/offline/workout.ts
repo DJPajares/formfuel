@@ -395,10 +395,11 @@ export async function localPreviousSets(
     .toArray();
   return rows
     .filter((row) => row.deletedAt === null && live.has(row.sessionId))
-    .map(({ exerciseId, sessionId, position, reps, loadKg, completedAt }) => ({
+    .map(({ exerciseId, sessionId, position, setType, reps, loadKg, completedAt }) => ({
       exerciseId,
       sessionId,
       position,
+      setType,
       reps,
       loadKg,
       completedAt,

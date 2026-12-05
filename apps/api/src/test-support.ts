@@ -1526,10 +1526,11 @@ export function memoryStore(
         const latest = sets.toSorted((a, b) => b.completedAt.localeCompare(a.completedAt))[0];
         return sets
           .filter((set) => set.sessionId === latest?.sessionId)
-          .map(({ exerciseId, sessionId, position, reps, loadKg, completedAt }) => ({
+          .map(({ exerciseId, sessionId, position, setType, reps, loadKg, completedAt }) => ({
             exerciseId,
             sessionId,
             position,
+            setType,
             reps,
             loadKg,
             completedAt,

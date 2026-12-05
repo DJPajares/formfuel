@@ -1427,7 +1427,7 @@
     "plan": "What you'll do",
     "restBetween": "Rest {time} between sets",
     "lastTime": "Last time, your best set: {load} × {reps}",
-    "lastTimeReps": "Last time, your best set: {reps} reps",
+    "lastTimeReps": "Last time, your best set: {reps, plural, one {# rep} other {# reps}}",
     "previous": "Previous exercise",
     "next": "Next: {name}",
     "done": "Back to the workout"

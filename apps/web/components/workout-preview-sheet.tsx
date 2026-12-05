@@ -62,7 +62,6 @@ export function WorkoutPreviewSheet({
   const selected = picked && picked.key === targetKey ? picked.index : null;
   const setSelected = (index: number | null) =>
     setPicked(index === null || !targetKey ? null : { key: targetKey, index });
-  const hasExercises = result?.kind === "ready" && result.day.exercises.length > 0;
 
   useEffect(() => {
     if (!clientId || !dayId || !key) return;
@@ -76,12 +75,19 @@ export function WorkoutPreviewSheet({
   }, [clientId, dayId, key]);
 
   return (
-    <Sheet open={target !== null} onOpenChange={onOpenChange}>
+    <Sheet
+      open={target !== null}
+      onOpenChange={(isOpen) => {
+        // The next preview, even of the same workout, starts at its list.
+        if (!isOpen) setPicked(null);
+        onOpenChange(isOpen);
+      }}
+    >
       <SheetContent
         side="bottom"
         desktop="right"
         scrollable
-        className={cn(FOOD_SHEET_CLASS, hasExercises && "md:max-w-3xl lg:max-w-4xl")}
+        className={cn(FOOD_SHEET_CLASS, target?.dayId && "md:max-w-3xl lg:max-w-4xl")}
         closeLabel={t("previewClose")}
       >
         {target && (
@@ -134,7 +140,10 @@ export function WorkoutPreviewSheet({
               <Link
                 href={target.start.href}
                 aria-label={target.start.ariaLabel}
-                onClick={() => onOpenChange(false)}
+                onClick={() => {
+                  setPicked(null);
+                  onOpenChange(false);
+                }}
                 className={buttonVariants({
                   size: "lg",
                   className: cn(
@@ -175,6 +184,7 @@ function WorkoutExercises({
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const guideRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // Where focus goes once the view changes on a phone, so it never drops to the page.
   const pendingFocus = useRef<"heading" | number | null>(null);
@@ -183,8 +193,11 @@ function WorkoutExercises({
   useEffect(() => {
     const target = pendingFocus.current;
     pendingFocus.current = null;
-    if (target === "heading") headingRef.current?.focus();
-    else if (typeof target === "number") rowRefs.current[target]?.focus();
+    if (target === "heading") {
+      // A row low in the list leaves the sheet scrolled down: start the guide at its top.
+      guideRef.current?.scrollIntoView({ block: "start" });
+      headingRef.current?.focus({ preventScroll: true });
+    } else if (typeof target === "number") rowRefs.current[target]?.focus();
   });
 
   const exercises = day.exercises;
@@ -199,6 +212,11 @@ function WorkoutExercises({
   const open = (index: number) => {
     // On phones the guide replaces the list; from tablets up the list stays where it is.
     if (window.matchMedia(PHONE_QUERY).matches) pendingFocus.current = "heading";
+    onSelect(index);
+  };
+  // The guide is rebuilt for each exercise, so Previous and Next would drop focus: keep it on it.
+  const step = (index: number) => {
+    pendingFocus.current = "heading";
     onSelect(index);
   };
   const back = () => {
@@ -245,15 +263,15 @@ function WorkoutExercises({
                     rowRefs.current[idx] = el;
                   }}
                   onClick={() => open(idx)}
-                  aria-current={active ? "true" : undefined}
+                  aria-current={selected !== null && active ? "true" : undefined}
                   className={cn(
-                    "bg-surface hover:bg-surface-raised h-auto w-full justify-start gap-3 rounded-xl border-border p-2.5 text-left font-normal whitespace-normal",
+                    "bg-surface hover:bg-surface-raised dark:hover:bg-surface-raised h-auto w-full justify-start gap-3 rounded-xl border-border p-2.5 text-left font-normal whitespace-normal",
                     active && "md:border-primary md:bg-surface-raised",
                   )}
                 >
                   <ExerciseThumb
                     primary={ex.primaryMuscles}
-                    secondary={ex.secondaryMuscles ?? []}
+                    secondary={ex.secondaryMuscles}
                     className="h-14 w-[4.5rem] md:h-12 md:w-16"
                   />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -289,7 +307,10 @@ function WorkoutExercises({
         </ol>
       </div>
 
-      <div className={cn("md:border-l md:pl-6", selected === null && "max-md:hidden")}>
+      <div
+        ref={guideRef}
+        className={cn("scroll-mt-4 md:border-l md:pl-6", selected === null && "max-md:hidden")}
+      >
         <ExerciseGuide
           key={guideIndex}
           exercise={exercise}
@@ -301,8 +322,8 @@ function WorkoutExercises({
           workoutTitle={title}
           headingRef={headingRef}
           onBack={back}
-          onPrevious={() => open(Math.max(guideIndex - 1, 0))}
-          onNext={() => (next ? open(guideIndex + 1) : back())}
+          onPrevious={() => step(Math.max(guideIndex - 1, 0))}
+          onNext={() => (next ? step(guideIndex + 1) : back())}
           nextName={next?.name ?? null}
         />
       </div>

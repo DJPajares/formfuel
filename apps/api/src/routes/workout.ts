@@ -139,6 +139,7 @@ export const WorkoutDaySchema = z
         exerciseId: z.uuid(),
         sessionId: z.uuid(),
         position: z.int().min(0),
+        setType: z.enum(SET_TYPES),
         reps: z.int().min(0),
         loadKg: z.number(),
         completedAt: z.iso.datetime(),
