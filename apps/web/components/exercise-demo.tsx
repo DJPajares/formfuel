@@ -107,7 +107,7 @@ export function hasExerciseDemo(
 type DemoSource = "animation" | "video";
 
 /**
- * The demo already playing, for live mode where it must be one tap away (PRD §7). Shows one
+ * The demo already playing, one tap from its Play demo button on every screen (PRD §7). Shows one
  * player; when the exercise has both an animation and a video, a switch picks which (the silent,
  * lighter animation first). The close button gets focus on open so it's reachable at once.
  * Offline, a note replaces the player. Renders nothing when there is no demo.
@@ -196,8 +196,9 @@ export function InlineDemo({
  * the tap swaps the button for {@link InlineDemo}, already playing, with the Animation | Video
  * switch when there are both. Nothing loads until the tap, and players start muted. YouTube and
  * Vimeo play inline; only the host's own link opens its site, in a new tab. Closing unmounts the
- * player, which stops playback, and returns focus to the button. A different exercise (new
- * sources) closes it, so a reused component never loads another exercise's video untapped.
+ * player, which stops playback, and returns focus to the button. Showing a different exercise
+ * closes it, so a reused component never loads another exercise's video untapped. The button is
+ * outline, so the screen's own main action stays the one filled accent.
  * Renders nothing when the exercise has no usable video or animation.
  */
 export function ExerciseDemo({
@@ -212,40 +213,48 @@ export function ExerciseDemo({
   /** A library clip's file name; data cached before clips existed may lack it. */
   animationClip?: string | null;
   className?: string;
+  /** The exercise guide makes the button a full-width 48 px target. */
   buttonClassName?: string;
 }) {
   const t = useTranslations("ExerciseDemo");
-  const sourceKey = `${videoUrl ?? ""}|${animationClip ?? ""}`;
-  const [openFor, setOpenFor] = useState<string | null>(null);
+  const exerciseKey = `${name}|${videoUrl ?? ""}|${animationClip ?? ""}`;
+  const [open, setOpen] = useState(false);
+  const [shownKey, setShownKey] = useState(exerciseKey);
+  // A different exercise closes the demo during render, before any player could mount.
+  if (shownKey !== exerciseKey) {
+    setShownKey(exerciseKey);
+    setOpen(false);
+  }
   const buttonRef = useRef<HTMLButtonElement>(null);
   // Set when the player closes, so the button that comes back takes focus once it's mounted.
   const refocus = useRef(false);
   useEffect(() => {
-    if (openFor !== null || !refocus.current) return;
+    if (open || !refocus.current) return;
     refocus.current = false;
     buttonRef.current?.focus({ preventScroll: true });
-  }, [openFor]);
+  }, [open]);
   if (!hasExerciseDemo(videoUrl, animationClip)) return null;
-  const open = openFor === sourceKey;
 
   return (
-    <div className={cn("flex w-full max-w-xl flex-col gap-2", className)}>
+    <div className={cn("flex w-full flex-col gap-2", className)}>
       {open ? (
         <InlineDemo
+          className="max-w-xl"
           name={name}
           videoUrl={videoUrl}
           animationClip={animationClip}
           onClose={() => {
             refocus.current = true;
-            setOpenFor(null);
+            setOpen(false);
           }}
         />
       ) : (
         <Button
           ref={buttonRef}
           type="button"
+          variant="outline"
           className={cn("h-11 gap-2 self-start font-semibold lg:h-9", buttonClassName)}
-          onClick={() => setOpenFor(sourceKey)}
+          onClick={() => setOpen(true)}
         >
           <Play className="size-4 fill-current" aria-hidden="true" />
           {t("play")}
