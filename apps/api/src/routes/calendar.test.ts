@@ -23,6 +23,7 @@ const EXERCISES: MemoryExercise[] = [
     equipment: "barbell",
     imagePath: null,
     videoUrl: null,
+    animationClip: null,
     defaultCues: [],
     ownerCoachId: null,
   },

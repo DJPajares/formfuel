@@ -76,7 +76,7 @@ the shared project:
    only through the API or the dashboard). Upload every file in `packages/db/prisma/seed/images/`
    to the bucket's root, so each exercise's `imagePath` (for example `back-squat.svg`) resolves.
    Also create a public bucket `formfuel-exercise-videos` for licensed demo clips. Upload each
-   clip a seeded exercise names by file (for example `pull-up.mp4`, `dumbbell-fly.mp4` from the
+   clip a seeded exercise names as its `animation` (for example `pull-up.mp4`, `dumbbell-fly.mp4` from the
    free [MoveKit sample](https://movekit.com/free-sample)) to its root, and limit its allowed MIME
    types to `video/mp4` and `video/webm`. Add no SELECT policy on `storage.objects` for it: a
    public bucket serves files by URL without one, and a policy would let anyone list the bucket.

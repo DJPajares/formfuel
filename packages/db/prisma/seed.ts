@@ -44,10 +44,11 @@ function validate(): void {
       if (!isMuscle(m)) throw new Error(`${e.slug}: unknown muscle ${m}`);
     }
     if (!isEquipment(e.equipment)) throw new Error(`${e.slug}: unknown equipment ${e.equipment}`);
-    if (e.video !== undefined && !isLibraryClip(e.video) && !parseExerciseVideo(e.video)) {
-      throw new Error(
-        `${e.slug}: video is not a library clip name, or a YouTube, Vimeo or https video file link`,
-      );
+    if (e.video !== undefined && !parseExerciseVideo(e.video)) {
+      throw new Error(`${e.slug}: video is not a YouTube, Vimeo or https video file link`);
+    }
+    if (e.animation !== undefined && !isLibraryClip(e.animation)) {
+      throw new Error(`${e.slug}: animation is not a library clip file name`);
     }
   }
 }
@@ -63,6 +64,7 @@ async function seedExercises(): Promise<void> {
       equipment: e.equipment,
       imagePath: exerciseImagePath(e.slug),
       videoUrl: e.video ?? null,
+      animationClip: e.animation ?? null,
       defaultCues: e.cues,
       ownerCoachId: null,
     };

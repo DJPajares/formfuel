@@ -88,6 +88,8 @@ export interface ExerciseRecord {
   equipment: string;
   imagePath: string | null;
   videoUrl: string | null;
+  /** A licensed library clip's file name (seeded exercises only). */
+  animationClip: string | null;
   defaultCues: string[];
 }
 
@@ -885,6 +887,7 @@ const exerciseSelect = {
   equipment: true,
   imagePath: true,
   videoUrl: true,
+  animationClip: true,
   defaultCues: true,
 } satisfies Prisma.ExerciseSelect;
 
@@ -3546,6 +3549,7 @@ export function prismaWorkoutStore(
                   name: true,
                   imagePath: true,
                   videoUrl: true,
+                  animationClip: true,
                   primaryMuscles: true,
                   secondaryMuscles: true,
                   defaultCues: true,
@@ -3591,6 +3595,7 @@ export function prismaWorkoutStore(
           primaryMuscles: true,
           imagePath: true,
           videoUrl: true,
+          animationClip: true,
           defaultCues: true,
         },
       });
@@ -3667,6 +3672,7 @@ export function prismaWorkoutStore(
           name: pe.exercise.name,
           imagePath: pe.exercise.imagePath,
           videoUrl: pe.exercise.videoUrl,
+          animationClip: pe.exercise.animationClip,
           primaryMuscles: pe.exercise.primaryMuscles,
           secondaryMuscles: pe.exercise.secondaryMuscles,
           cues: pe.cues.length > 0 ? pe.cues : pe.exercise.defaultCues,

@@ -143,6 +143,7 @@ export function ExerciseGuide({
       <ExerciseDemo
         name={exercise.name}
         videoUrl={exercise.videoUrl}
+        animationClip={exercise.animationClip}
         buttonClassName="h-12 w-full justify-center md:h-11"
       />
 

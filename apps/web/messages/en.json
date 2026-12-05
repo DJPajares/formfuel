@@ -973,6 +973,7 @@
     "watch": "Watch demo",
     "hide": "Hide demo",
     "playerTitle": "{name} demo video",
+    "animationTitle": "{name} animation",
     "offline": "The demo needs a connection. Try again when you're back online.",
     "forExercise": ": {name}"
   },

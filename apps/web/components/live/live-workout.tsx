@@ -464,6 +464,8 @@ function Session({
         name: swap.name,
         imagePath: swap.imagePath,
         videoUrl: swap.videoUrl,
+        // Swaps saved offline before animations existed have none.
+        animationClip: swap.animationClip ?? null,
         primaryMuscles: swap.primaryMuscles,
         cues: swap.defaultCues,
       }
@@ -716,7 +718,8 @@ function Session({
   const muscleLabels = exercise.primaryMuscles.map((muscle) =>
     isMuscle(muscle) ? tMuscle(muscle) : muscle,
   );
-  const hasCuesOrDemo = exercise.cues.length > 0 || Boolean(exercise.videoUrl);
+  const hasDemo = Boolean(exercise.videoUrl || exercise.animationClip);
+  const hasCuesOrDemo = exercise.cues.length > 0 || hasDemo;
 
   return (
     <div className="relative flex min-h-dvh flex-col">
@@ -878,7 +881,7 @@ function Session({
                     {exercise.cues[0] ?? t("formCuesTitle")}
                   </span>
                 </span>
-                {exercise.videoUrl ? (
+                {hasDemo ? (
                   <CirclePlay className="text-primary size-5 shrink-0" aria-hidden="true" />
                 ) : (
                   <ChevronRight
@@ -914,6 +917,7 @@ function Session({
                 key={exercise.exerciseId}
                 name={exercise.name}
                 videoUrl={exercise.videoUrl}
+                animationClip={exercise.animationClip}
                 buttonClassName="h-12 lg:h-12"
               />
             </div>
@@ -1191,6 +1195,7 @@ function Session({
         muscles={exercise.primaryMuscles}
         cues={exercise.cues}
         videoUrl={exercise.videoUrl}
+        animationClip={exercise.animationClip}
       />
       <NoteSheet
         key={session.id}
