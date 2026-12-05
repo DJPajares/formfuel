@@ -1,6 +1,6 @@
 /**
  * Optional exercise demo videos (PRD §7). A stored `videoUrl` is turned into something a player can
- * load only when the user taps "Watch demo". Only known hosts are embedded; any other URL is ignored,
+ * load only when the user taps "Play demo". Only known hosts are embedded; any other URL is ignored,
  * so a bad or hostile link never ends up in an iframe.
  */
 export type ExerciseVideo =
