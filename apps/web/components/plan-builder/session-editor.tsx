@@ -263,7 +263,7 @@ function MobileSetsSheet({
                 {t("doneButton")}
               </Button>
             </div>
-            <ScrollShadow className="-mx-1 min-h-0 flex-1 px-1">
+            <ScrollShadow className="-mx-1 -mt-1 min-h-0 flex-1 px-1 pt-1">
               <ExerciseDetails
                 key={exercise.id}
                 item={exercise}

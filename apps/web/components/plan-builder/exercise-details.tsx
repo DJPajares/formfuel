@@ -181,6 +181,12 @@ export function ExerciseDetails({
 
   return (
     <div className="@container flex min-w-0 flex-col gap-5">
+      {/* Right under the exercise's name, so the demo is the first thing to reach, not the last. */}
+      <ExerciseDemo
+        name={item.exercise.name}
+        videoUrl={item.exercise.videoUrl}
+        animationClip={item.exercise.animationClip}
+      />
       <LastTimeNote clientId={clientId} exerciseId={item.exerciseId} unit={unit} />
 
       <section aria-label={t("setsHeading")} className="flex flex-col gap-2">
@@ -415,11 +421,6 @@ export function ExerciseDetails({
             {t("addCueButton")}
           </Button>
         </div>
-        <ExerciseDemo
-          name={item.exercise.name}
-          videoUrl={item.exercise.videoUrl}
-          animationClip={item.exercise.animationClip}
-        />
       </div>
     </div>
   );
