@@ -8,7 +8,11 @@ export interface SeedExercise {
   secondary: Muscle[];
   equipment: Equipment;
   cues: string[];
-  /** Optional demo video: a YouTube or Vimeo link, or an https video file (PRD §7). */
+  /**
+   * Optional demo video (PRD §7): a YouTube or Vimeo link, an https video file, or a licensed
+   * library clip's file name in the `formfuel-exercise-videos` bucket (for example
+   * `pull-up.mp4`). Licensed clips never go in git, and their full URLs are never listed here.
+   */
   video?: string;
 }
 
@@ -29,6 +33,7 @@ export const EXERCISES: SeedExercise[] = [
       "Bar touches mid-chest",
       "Press up and slightly back",
     ],
+    video: "https://www.youtube.com/watch?v=cTNgQozyNj8",
   },
   {
     slug: "incline-barbell-bench-press",
@@ -37,6 +42,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["triceps"],
     equipment: "barbell",
     cues: ["Bench at 30 to 45 degrees", "Bar touches upper chest", "Elbows slightly tucked"],
+    video: "https://www.youtube.com/watch?v=kQtx01Qz6s8",
   },
   {
     slug: "dumbbell-bench-press",
@@ -45,6 +51,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["frontDelts", "triceps"],
     equipment: "dumbbell",
     cues: ["Feet planted, shoulder blades back", "Lower until a deep stretch", "Press up and in"],
+    video: "https://www.youtube.com/watch?v=xLe4iGe1ZoE",
   },
   {
     slug: "incline-dumbbell-press",
@@ -53,6 +60,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["triceps"],
     equipment: "dumbbell",
     cues: ["Bench at 30 degrees", "Wrists stacked over elbows", "Control the lowering"],
+    video: "https://www.youtube.com/watch?v=G-X_QG-W4E4",
   },
   {
     slug: "machine-chest-press",
@@ -61,6 +69,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["frontDelts", "triceps"],
     equipment: "machine",
     cues: ["Handles at mid-chest height", "Back flat on the pad", "Don't lock out hard"],
+    video: "https://www.youtube.com/watch?v=B-zyH8OTlsg",
   },
   {
     slug: "cable-fly",
@@ -69,6 +78,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["frontDelts"],
     equipment: "cable",
     cues: ["Slight bend in the elbows", "Hug a big tree", "Squeeze for a second"],
+    video: "https://www.youtube.com/watch?v=jtkaC-mq1Xk",
   },
   {
     slug: "dumbbell-fly",
@@ -81,6 +91,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lower until a stretch, not pain",
       "Bring the dumbbells together",
     ],
+    video: "dumbbell-fly.mp4",
   },
   {
     slug: "push-up",
@@ -89,6 +100,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["triceps", "frontDelts", "abs"],
     equipment: "bodyweight",
     cues: ["Body in one straight line", "Elbows about 45 degrees", "Chest to the floor"],
+    video: "https://www.youtube.com/watch?v=Ql8PKKsDE70",
   },
   {
     slug: "dip",
@@ -97,6 +109,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["frontDelts"],
     equipment: "bodyweight",
     cues: ["Lean forward slightly", "Lower until shoulders reach elbow height", "Shoulders down"],
+    video: "https://www.youtube.com/watch?v=fwfZchB1mvA",
   },
 
   // Back
@@ -107,6 +120,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["biceps", "upperBack"],
     equipment: "bodyweight",
     cues: ["Start from a dead hang", "Drive elbows to your ribs", "Chin over the bar"],
+    video: "pull-up.mp4",
   },
   {
     slug: "chin-up",
@@ -115,6 +129,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["upperBack"],
     equipment: "bodyweight",
     cues: ["Palms facing you", "Chest up to the bar", "Lower all the way"],
+    video: "https://www.youtube.com/watch?v=ykPUIEj4-W0",
   },
   {
     slug: "lat-pulldown",
@@ -123,6 +138,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["biceps", "upperBack"],
     equipment: "cable",
     cues: ["Thighs locked under the pad", "Pull the bar to your upper chest", "Lean back slightly"],
+    video: "https://www.youtube.com/watch?v=0lNuPeUdKpk",
   },
   {
     slug: "close-grip-pulldown",
@@ -131,6 +147,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["biceps"],
     equipment: "cable",
     cues: ["Neutral grip handle", "Elbows down and back", "Full stretch at the top"],
+    video: "https://www.youtube.com/watch?v=nCLHWEUyyOY",
   },
   {
     slug: "barbell-row",
@@ -139,6 +156,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["rearDelts", "biceps", "lowerBack"],
     equipment: "barbell",
     cues: ["Hinge to about 45 degrees", "Pull the bar to your lower ribs", "Keep your back flat"],
+    video: "https://www.youtube.com/watch?v=gaBgR0LTuts",
   },
   {
     slug: "dumbbell-row",
@@ -147,6 +165,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["rearDelts", "biceps"],
     equipment: "dumbbell",
     cues: ["Hand and knee on the bench", "Pull toward your hip", "Don't twist your torso"],
+    video: "https://www.youtube.com/watch?v=vbechsUCn24",
   },
   {
     slug: "seated-cable-row",
@@ -159,6 +178,7 @@ export const EXERCISES: SeedExercise[] = [
       "Squeeze shoulder blades together",
       "Let the shoulders reach forward",
     ],
+    video: "https://www.youtube.com/watch?v=oFtfkSElE0s",
   },
   {
     slug: "chest-supported-row",
@@ -167,6 +187,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["lats", "rearDelts", "biceps"],
     equipment: "machine",
     cues: ["Chest stays on the pad", "Drive elbows back", "Pause at the top"],
+    video: "https://www.youtube.com/watch?v=Y8yIJvSEB3U",
   },
   {
     slug: "t-bar-row",
@@ -175,6 +196,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["rearDelts", "biceps", "lowerBack"],
     equipment: "barbell",
     cues: ["Hips back, back flat", "Pull to your chest", "Control the way down"],
+    video: "https://www.youtube.com/watch?v=j3Igk5nyZE4",
   },
   {
     slug: "straight-arm-pulldown",
@@ -183,6 +205,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["triceps"],
     equipment: "cable",
     cues: ["Arms nearly straight", "Sweep the bar to your thighs", "Ribs down"],
+    video: "https://www.youtube.com/watch?v=70Ajji0V9vk",
   },
   {
     slug: "barbell-shrug",
@@ -191,6 +214,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["forearms"],
     equipment: "barbell",
     cues: ["Shoulders straight up to your ears", "Pause at the top", "No rolling"],
+    video: "https://www.youtube.com/watch?v=q4x4syK-eXM",
   },
 
   // Shoulders
@@ -201,6 +225,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["sideDelts", "triceps", "abs"],
     equipment: "barbell",
     cues: ["Squeeze glutes and brace", "Head back, then through", "Bar finishes over mid-foot"],
+    video: "https://www.youtube.com/watch?v=ZXpdJOLNoWw",
   },
   {
     slug: "seated-dumbbell-shoulder-press",
@@ -209,6 +234,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["sideDelts", "triceps"],
     equipment: "dumbbell",
     cues: ["Back against the pad", "Lower to ear height", "Press up without clanking"],
+    video: "https://www.youtube.com/watch?v=RgkzQ008m3I",
   },
   {
     slug: "machine-shoulder-press",
@@ -217,6 +243,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["sideDelts", "triceps"],
     equipment: "machine",
     cues: ["Handles at shoulder height", "Press straight up", "Keep your back on the pad"],
+    video: "https://www.youtube.com/watch?v=yUPzAHvgx40",
   },
   {
     slug: "dumbbell-lateral-raise",
@@ -225,6 +252,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["traps"],
     equipment: "dumbbell",
     cues: ["Lead with the elbows", "Raise to shoulder height", "Lower slowly"],
+    video: "https://www.youtube.com/watch?v=TM6se0vr1VA",
   },
   {
     slug: "cable-lateral-raise",
@@ -237,6 +265,7 @@ export const EXERCISES: SeedExercise[] = [
       "Arm out to the side, not forward",
       "Slow on the way down",
     ],
+    video: "https://www.youtube.com/watch?v=qghfvzcoS2I",
   },
   {
     slug: "rear-delt-fly",
@@ -245,6 +274,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["upperBack"],
     equipment: "dumbbell",
     cues: ["Hinge forward, back flat", "Arms out wide", "Keep the shoulder blades still"],
+    video: "https://www.youtube.com/watch?v=Lec8GC1SiS8",
   },
   {
     slug: "reverse-pec-deck",
@@ -253,6 +283,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["upperBack"],
     equipment: "machine",
     cues: ["Chest on the pad", "Sweep the arms back wide", "Pause at the back"],
+    video: "https://www.youtube.com/watch?v=8iB5-YKcS3g",
   },
   {
     slug: "face-pull",
@@ -261,6 +292,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["upperBack", "traps"],
     equipment: "cable",
     cues: ["Rope at face height", "Pull to your eyes, elbows high", "Rotate the hands back"],
+    video: "https://www.youtube.com/watch?v=7z65m-qWJrA",
   },
 
   // Arms
@@ -271,6 +303,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["forearms"],
     equipment: "barbell",
     cues: ["Elbows pinned to your sides", "No swinging", "Squeeze at the top"],
+    video: "https://www.youtube.com/watch?v=RK47T0F276I",
   },
   {
     slug: "dumbbell-curl",
@@ -279,6 +312,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["forearms"],
     equipment: "dumbbell",
     cues: ["Turn the palms up as you lift", "Elbows still", "Lower all the way"],
+    video: "https://www.youtube.com/watch?v=N9fI3YyTrm8",
   },
   {
     slug: "hammer-curl",
@@ -287,6 +321,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: [],
     equipment: "dumbbell",
     cues: ["Thumbs up the whole time", "Elbows by your sides", "Control the lowering"],
+    video: "https://www.youtube.com/watch?v=zC3nLlEvin4",
   },
   {
     slug: "incline-dumbbell-curl",
@@ -299,6 +334,7 @@ export const EXERCISES: SeedExercise[] = [
       "Arms hang straight down",
       "Don't let the elbows drift forward",
     ],
+    video: "https://www.youtube.com/watch?v=rAx_tf13V5k",
   },
   {
     slug: "cable-curl",
@@ -307,6 +343,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["forearms"],
     equipment: "cable",
     cues: ["Stand tall", "Elbows fixed", "Squeeze at the top"],
+    video: "https://www.youtube.com/watch?v=d7friQusjF8",
   },
   {
     slug: "preacher-curl",
@@ -315,6 +352,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: [],
     equipment: "ezBar",
     cues: ["Armpits snug on the pad", "Lower until nearly straight", "No bouncing at the bottom"],
+    video: "https://www.youtube.com/watch?v=ZX2DLZN22dg",
   },
   {
     slug: "triceps-pushdown",
@@ -327,6 +365,7 @@ export const EXERCISES: SeedExercise[] = [
       "Push down until the arms are straight",
       "Slow on the way up",
     ],
+    video: "https://www.youtube.com/watch?v=OxFilTRMbb0",
   },
   {
     slug: "overhead-triceps-extension",
@@ -335,6 +374,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: [],
     equipment: "cable",
     cues: ["Face away from the cable", "Elbows pointing forward", "Full stretch behind your head"],
+    video: "https://www.youtube.com/watch?v=MHZtr8HfLHk",
   },
   {
     slug: "skull-crusher",
@@ -347,6 +387,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lower to just behind your head",
       "Only the elbows move",
     ],
+    video: "https://www.youtube.com/watch?v=xB5ssQ5UT-o",
   },
   {
     slug: "close-grip-bench-press",
@@ -355,6 +396,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["frontDelts"],
     equipment: "barbell",
     cues: ["Hands shoulder-width apart", "Elbows tucked", "Bar to the lower chest"],
+    video: "https://www.youtube.com/watch?v=hWEpF7lFR9Q",
   },
 
   // Legs
@@ -365,6 +407,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["adductors", "lowerBack"],
     equipment: "barbell",
     cues: ["Brace before you descend", "Knees track over your toes", "Hip crease below the knee"],
+    video: "https://www.youtube.com/watch?v=Akd5xmZlsvg",
   },
   {
     slug: "front-squat",
@@ -373,6 +416,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["glutes", "abs"],
     equipment: "barbell",
     cues: ["Elbows high", "Stay upright", "Sit straight down"],
+    video: "https://www.youtube.com/watch?v=q0432JYQxJg",
   },
   {
     slug: "goblet-squat",
@@ -381,6 +425,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["adductors"],
     equipment: "dumbbell",
     cues: ["Hold the weight at your chest", "Elbows inside the knees", "Chest up"],
+    video: "https://www.youtube.com/watch?v=3O77G_yiFUw",
   },
   {
     slug: "leg-press",
@@ -393,6 +438,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lower until the knees reach about 90 degrees",
       "Don't lock the knees",
     ],
+    video: "https://www.youtube.com/watch?v=uRFWe2nOUjg",
   },
   {
     slug: "hack-squat",
@@ -401,6 +447,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["glutes"],
     equipment: "machine",
     cues: ["Feet mid-platform", "Go deep with control", "Drive through the whole foot"],
+    video: "https://www.youtube.com/watch?v=hglQExHCM9Q",
   },
   {
     slug: "bulgarian-split-squat",
@@ -413,6 +460,7 @@ export const EXERCISES: SeedExercise[] = [
       "Front knee tracks over the toes",
       "Drop the back knee straight down",
     ],
+    video: "https://www.youtube.com/watch?v=-IpkZv8tZYM",
   },
   {
     slug: "walking-lunge",
@@ -421,6 +469,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["hamstrings", "adductors"],
     equipment: "dumbbell",
     cues: ["Long steps", "Back knee just above the floor", "Torso upright"],
+    video: "https://www.youtube.com/watch?v=3pekGdX2RcU",
   },
   {
     slug: "leg-extension",
@@ -429,6 +478,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: [],
     equipment: "machine",
     cues: ["Knees in line with the pivot", "Squeeze at the top", "Lower slowly"],
+    video: "https://www.youtube.com/watch?v=ECt7bZ9zc4c",
   },
   {
     slug: "conventional-deadlift",
@@ -437,6 +487,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["quads", "traps", "forearms"],
     equipment: "barbell",
     cues: ["Bar over mid-foot", "Pull the slack out first", "Push the floor away"],
+    video: "https://www.youtube.com/watch?v=ayogYK3ZjN4",
   },
   {
     slug: "romanian-deadlift",
@@ -445,6 +496,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["lowerBack"],
     equipment: "barbell",
     cues: ["Soft knees", "Push the hips back", "Bar stays close to your legs"],
+    video: "https://www.youtube.com/watch?v=Roe2hOnzXf4",
   },
   {
     slug: "trap-bar-deadlift",
@@ -453,6 +505,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["hamstrings", "lowerBack", "traps"],
     equipment: "trapBar",
     cues: ["Stand in the centre", "Chest up, back flat", "Drive through the floor"],
+    video: "https://www.youtube.com/watch?v=dfYIApfWS5o",
   },
   {
     slug: "hip-thrust",
@@ -461,6 +514,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["hamstrings"],
     equipment: "barbell",
     cues: ["Upper back on the bench edge", "Chin tucked", "Squeeze the glutes at the top"],
+    video: "https://www.youtube.com/watch?v=YXVzbJQ3W-A",
   },
   {
     slug: "lying-leg-curl",
@@ -469,6 +523,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["calves"],
     equipment: "machine",
     cues: ["Hips pressed into the pad", "Curl all the way", "Lower slowly"],
+    video: "https://www.youtube.com/watch?v=kLJlqfn_bDM",
   },
   {
     slug: "seated-leg-curl",
@@ -477,6 +532,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: [],
     equipment: "machine",
     cues: ["Thigh pad locked down", "Lean forward slightly", "Full range"],
+    video: "https://www.youtube.com/watch?v=qH5bvFDEfLs",
   },
   {
     slug: "hip-adduction",
@@ -485,6 +541,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: [],
     equipment: "machine",
     cues: ["Sit tall", "Squeeze the knees together", "Control the opening"],
+    video: "https://www.youtube.com/watch?v=fpVHoidfg60",
   },
   {
     slug: "hip-abduction",
@@ -493,6 +550,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["glutes"],
     equipment: "machine",
     cues: ["Lean forward slightly", "Push the knees out", "Pause at the widest point"],
+    video: "https://www.youtube.com/watch?v=5O_Y9l__iao",
   },
   {
     slug: "standing-calf-raise",
@@ -501,6 +559,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: [],
     equipment: "machine",
     cues: ["Full stretch at the bottom", "Rise onto the big toe", "Pause at the top"],
+    video: "https://www.youtube.com/watch?v=ucy86plaufg",
   },
   {
     slug: "seated-calf-raise",
@@ -509,6 +568,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: [],
     equipment: "machine",
     cues: ["Pad on the lower thighs", "Deep stretch", "No bouncing"],
+    video: "https://www.youtube.com/watch?v=pz66Bw6HJ4s",
   },
 
   // Core
@@ -519,6 +579,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["obliques"],
     equipment: "bodyweight",
     cues: ["Elbows under the shoulders", "Squeeze the glutes", "Ribs down, no sagging"],
+    video: "https://www.youtube.com/watch?v=ASdvN_XEl_c",
   },
   {
     slug: "hanging-leg-raise",
@@ -527,6 +588,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["obliques", "forearms"],
     equipment: "bodyweight",
     cues: ["No swinging", "Curl the pelvis up", "Lower slowly"],
+    video: "https://www.youtube.com/watch?v=ByPKcOzBH1g",
   },
   {
     slug: "cable-crunch",
@@ -535,6 +597,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["obliques"],
     equipment: "cable",
     cues: ["Kneel, rope by your head", "Curl the ribs to the hips", "Hips stay still"],
+    video: "https://www.youtube.com/watch?v=0KEP6A1deBE",
   },
   {
     slug: "pallof-press",
@@ -543,6 +606,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: [],
     equipment: "cable",
     cues: ["Stand side-on to the cable", "Press straight out", "Don't let the cable turn you"],
+    video: "https://www.youtube.com/watch?v=2sW5qodcOak",
   },
   {
     slug: "back-extension",
@@ -551,5 +615,6 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["hamstrings"],
     equipment: "bodyweight",
     cues: ["Pad just below the hips", "Hinge at the hips", "Stop when the body is straight"],
+    video: "https://www.youtube.com/watch?v=a2UrKheEcIc",
   },
 ];

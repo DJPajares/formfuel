@@ -1,11 +1,17 @@
 "use client";
 
-import { parseExerciseVideo } from "@formfuel/shared";
+import { EXERCISE_VIDEO_BUCKET, parseExerciseVideo } from "@formfuel/shared";
 import { CirclePlay, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
+import { SUPABASE_URL } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
+
+/** Where the seeded exercises' library clips live; empty when Supabase isn't configured. */
+const LIBRARY_BASE_URL = SUPABASE_URL
+  ? `${SUPABASE_URL}/storage/v1/object/public/${EXERCISE_VIDEO_BUCKET}`
+  : "";
 
 function subscribeOnline(onChange: () => void): () => void {
   window.addEventListener("online", onChange);
@@ -27,8 +33,10 @@ function useOnline(): boolean {
 
 /**
  * "Watch demo" for an exercise with a video (PRD §7). Nothing from the video host loads until the
- * tap: the player is only rendered then, and it starts muted. Hiding it unmounts the player, which
- * stops playback. Offline, a note replaces the player until the connection returns. Renders
+ * tap: the player is only rendered then, and it starts muted. YouTube and Vimeo play inline in the
+ * app; their player can only open the video on its own site in a new tab when the person taps the
+ * host's own link, never by navigating FormFuel. A file clip loops, like a form demo. Hiding it
+ * unmounts the player, which stops playback. Offline, a note replaces the player until the connection returns. Renders
  * nothing when the exercise has no usable video link.
  */
 export function ExerciseDemo({
@@ -47,7 +55,7 @@ export function ExerciseDemo({
   const [open, setOpen] = useState(false);
   const online = useOnline();
   const playerId = useId();
-  const video = parseExerciseVideo(videoUrl);
+  const video = parseExerciseVideo(videoUrl, { libraryBaseUrl: LIBRARY_BASE_URL });
   if (!video) return null;
 
   const title = t("playerTitle", { name });
@@ -102,6 +110,7 @@ export function ExerciseDemo({
                 className="absolute inset-0 size-full"
                 controls
                 autoPlay
+                loop
                 muted
                 playsInline
                 preload="metadata"

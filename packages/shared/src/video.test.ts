@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseExerciseVideo } from "./video";
+import { isLibraryClip, parseExerciseVideo } from "./video";
 
 const YT_EMBED =
   "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&mute=1&playsinline=1&rel=0";
@@ -64,6 +64,20 @@ describe("parseExerciseVideo", () => {
       "https://example.com/demo.mov",
     ]) {
       expect(parseExerciseVideo(url)).toBeNull();
+    }
+  });
+
+  it("resolves a library clip file name only against the clip bucket", () => {
+    const base = "https://abc.supabase.co/storage/v1/object/public/formfuel-exercise-videos/";
+    expect(parseExerciseVideo("pull-up.mp4", { libraryBaseUrl: base })).toEqual({
+      kind: "file",
+      src: "https://abc.supabase.co/storage/v1/object/public/formfuel-exercise-videos/pull-up.mp4",
+    });
+    // Without the bucket (a coach's input, or no Supabase URL configured) it is not a video.
+    expect(parseExerciseVideo("pull-up.mp4")).toBeNull();
+    for (const name of ["../pull-up.mp4", "Pull-Up.mp4", "pull up.mp4", "pull-up.mov", "a/b.mp4"]) {
+      expect(isLibraryClip(name)).toBe(false);
+      expect(parseExerciseVideo(name, { libraryBaseUrl: base })).toBeNull();
     }
   });
 });

@@ -195,6 +195,8 @@ describe("custom exercises API", () => {
       { equipment: "rowingMachine" },
       { videoUrl: "http://youtube.com/watch?v=abcdefghijk" },
       { videoUrl: "https://example.com/page" },
+      // Library clip names are for seeded exercises only.
+      { videoUrl: "pull-up.mp4" },
       { defaultCues: Array.from({ length: 9 }, () => "cue") },
     ]) {
       const res = await app.request("/exercises", {
