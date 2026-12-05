@@ -1576,6 +1576,7 @@ export function memoryStore(
           imagePath: pe.exercise.imagePath,
           videoUrl: pe.exercise.videoUrl,
           primaryMuscles: pe.exercise.primaryMuscles,
+          secondaryMuscles: pe.exercise.secondaryMuscles,
           cues: pe.cues.length > 0 ? pe.cues : pe.exercise.defaultCues,
           restSeconds: pe.restSeconds,
           supersetGroup: pe.supersetGroup,

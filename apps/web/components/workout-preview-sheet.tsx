@@ -1,14 +1,16 @@
 "use client";
 
-import { formatRepRange } from "@formfuel/shared";
-import { Play } from "lucide-react";
+import { BookOpen, ChevronRight, CirclePlay, Play } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ExerciseGuide, NewBadge, setSummary } from "@/components/exercise-guide";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { restClock } from "@/components/live/rest-bar";
+import { useMe } from "@/components/me-provider";
+import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { ErrorState, LoadingState } from "@/components/states";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -16,7 +18,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { type DayLoad, loadWorkoutDay } from "@/lib/workout-day";
+import { cn } from "@/lib/utils";
+import { type DayLoad, loadWorkoutDay, type WorkoutDay } from "@/lib/workout-day";
 
 /** A workout to preview: its exercises, read through the offline workout-day cache. */
 export interface WorkoutPreview {
@@ -33,7 +36,11 @@ export interface WorkoutPreview {
   removedText?: string;
 }
 
-/** A workout's exercises in a sheet (bottom on phones, beside from tablets up), with Start. */
+/**
+ * A workout's exercises in a sheet (bottom on phones, beside from tablets up), with Start. Each
+ * exercise opens a guide to learn it before the day: pushed with Back on phones, beside the list
+ * from tablets up.
+ */
 export function WorkoutPreviewSheet({
   clientId,
   target,
@@ -49,6 +56,13 @@ export function WorkoutPreviewSheet({
   const key = clientId && dayId ? `${clientId}:${dayId}:${attempt}` : null;
   const [loaded, setLoaded] = useState<{ key: string; result: DayLoad } | null>(null);
   const result = key && loaded?.key === key ? loaded.result : undefined;
+  // The exercise open in the guide, for this target only; phones show the list while it's null.
+  const targetKey = target ? `${target.dayId}:${target.title}` : null;
+  const [picked, setPicked] = useState<{ key: string; index: number } | null>(null);
+  const selected = picked && picked.key === targetKey ? picked.index : null;
+  const setSelected = (index: number | null) =>
+    setPicked(index === null || !targetKey ? null : { key: targetKey, index });
+  const hasExercises = result?.kind === "ready" && result.day.exercises.length > 0;
 
   useEffect(() => {
     if (!clientId || !dayId || !key) return;
@@ -67,19 +81,23 @@ export function WorkoutPreviewSheet({
         side="bottom"
         desktop="right"
         scrollable
-        className={FOOD_SHEET_CLASS}
+        className={cn(FOOD_SHEET_CLASS, hasExercises && "md:max-w-3xl lg:max-w-4xl")}
         closeLabel={t("previewClose")}
       >
         {target && (
           <div className="flex flex-col gap-4 px-4 pt-4">
-            <SheetHeader className="p-0 pr-12 text-left">
+            <SheetHeader
+              className={cn("p-0 pr-12 text-left", selected !== null && "max-md:sr-only")}
+            >
               <SheetDescription className="text-primary text-sm font-semibold tracking-wider uppercase tabular-nums">
                 {target.meta}
               </SheetDescription>
               <SheetTitle className="text-xl font-bold tracking-tight">{target.title}</SheetTitle>
             </SheetHeader>
 
-            {target.status}
+            {target.status && (
+              <div className={cn(selected !== null && "max-md:hidden")}>{target.status}</div>
+            )}
 
             {!target.dayId && (
               <p className="text-muted-foreground py-4 text-center text-base md:text-sm">
@@ -103,66 +121,13 @@ export function WorkoutPreviewSheet({
                   {t("previewEmpty")}
                 </p>
               ) : (
-                <ol className="flex flex-col gap-2.5">
-                  {result.day.exercises.map((ex, idx) => {
-                    const warmups = ex.sets.filter((s) => s.setType === "warmup").length;
-                    const working = ex.sets.filter((s) => s.setType === "working");
-                    const drops = ex.sets.filter((s) => s.setType === "drop").length;
-                    const repMin =
-                      working.length > 0 ? Math.min(...working.map((s) => s.repMin)) : null;
-                    const repMax =
-                      working.length > 0 ? Math.max(...working.map((s) => s.repMax)) : null;
-                    const repText =
-                      repMin !== null && repMax !== null ? formatRepRange(repMin, repMax) : null;
-
-                    return (
-                      <li
-                        key={`${ex.exerciseId}:${ex.position}`}
-                        className="bg-surface flex items-center justify-between gap-3 rounded-xl border p-3.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate text-base font-semibold md:text-sm">
-                            {t("exerciseRow", { index: idx + 1, name: ex.name })}
-                          </div>
-                          <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-2.5 text-sm tabular-nums">
-                            {warmups > 0 && (
-                              <span className="inline-flex items-center gap-1.5">
-                                <span
-                                  className="bg-set-warmup size-2 rounded-full"
-                                  aria-hidden="true"
-                                />
-                                {t("warmupSets", { count: warmups })}
-                              </span>
-                            )}
-                            {working.length > 0 && repText && (
-                              <span className="inline-flex items-center gap-1.5">
-                                <span
-                                  className="bg-set-working size-2 rounded-full"
-                                  aria-hidden="true"
-                                />
-                                {t("workingSets", { count: working.length, reps: repText })}
-                              </span>
-                            )}
-                            {drops > 0 && (
-                              <span className="inline-flex items-center gap-1.5">
-                                <span
-                                  className="bg-set-drop size-2 rounded-full"
-                                  aria-hidden="true"
-                                />
-                                {t("dropSets", { count: drops })}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        {ex.restSeconds > 0 && (
-                          <span className="bg-surface-raised text-muted-foreground shrink-0 rounded-full px-2.5 py-0.5 text-sm tabular-nums">
-                            {t("restShort", { time: restClock(ex.restSeconds) })}
-                          </span>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ol>
+                <WorkoutExercises
+                  key={`${target.dayId}:${target.title}`}
+                  day={result.day}
+                  title={target.title}
+                  selected={selected}
+                  onSelect={setSelected}
+                />
               ))}
 
             {target.start && (
@@ -172,8 +137,11 @@ export function WorkoutPreviewSheet({
                 onClick={() => onOpenChange(false)}
                 className={buttonVariants({
                   size: "lg",
-                  className:
-                    "focus-visible:ring-offset-surface h-12 w-full gap-2 rounded-full text-base font-semibold focus-visible:ring-offset-2 motion-safe:active:scale-[0.99]",
+                  className: cn(
+                    "focus-visible:ring-offset-surface h-12 w-full gap-2 rounded-full text-base font-semibold focus-visible:ring-offset-2 motion-safe:active:scale-[0.99] md:h-11",
+                    // On phones the guide has its own Previous and Next at the bottom.
+                    selected !== null && "max-md:hidden",
+                  ),
                 })}
               >
                 <Play className="size-4" aria-hidden="true" />
@@ -184,5 +152,160 @@ export function WorkoutPreviewSheet({
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+const PHONE_QUERY = "(max-width: 767.98px)";
+
+/** The exercise list and its guide: one at a time on phones, side by side from tablets up. */
+function WorkoutExercises({
+  day,
+  title,
+  selected,
+  onSelect,
+}: {
+  day: WorkoutDay;
+  title: string;
+  /** The exercise open in the guide; null shows the list on phones. */
+  selected: number | null;
+  onSelect: (index: number | null) => void;
+}) {
+  const t = useTranslations("WorkoutGuide");
+  const tPlan = useTranslations("PlanPage");
+  const { state: meState } = useMe();
+  const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Where focus goes once the view changes on a phone, so it never drops to the page.
+  const pendingFocus = useRef<"heading" | number | null>(null);
+
+  // Runs after each render; it only acts when a view change asked for focus.
+  useEffect(() => {
+    const target = pendingFocus.current;
+    pendingFocus.current = null;
+    if (target === "heading") headingRef.current?.focus();
+    else if (typeof target === "number") rowRefs.current[target]?.focus();
+  });
+
+  const exercises = day.exercises;
+  const isNew = exercises.map(
+    (ex) => !day.previousSets.some((set) => set.exerciseId === ex.exerciseId),
+  );
+  const newCount = isNew.filter(Boolean).length;
+  const guideIndex = Math.min(selected ?? 0, exercises.length - 1);
+  const exercise = exercises[guideIndex]!;
+  const next = exercises[guideIndex + 1];
+
+  const open = (index: number) => {
+    // On phones the guide replaces the list; from tablets up the list stays where it is.
+    if (window.matchMedia(PHONE_QUERY).matches) pendingFocus.current = "heading";
+    onSelect(index);
+  };
+  const back = () => {
+    pendingFocus.current = guideIndex;
+    onSelect(null);
+  };
+
+  return (
+    <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:items-start md:gap-6">
+      <div className={cn("flex flex-col gap-3", selected !== null && "max-md:hidden")}>
+        <div className="bg-surface-raised flex flex-col gap-3 rounded-xl p-3.5">
+          <p className="flex gap-2.5 text-base md:text-sm">
+            <BookOpen className="text-primary mt-0.5 size-5 shrink-0" aria-hidden="true" />
+            <span>
+              {newCount > 0 && (
+                <strong className="font-semibold">{t("newCount", { count: newCount })} </strong>
+              )}
+              <span className="text-muted-foreground">
+                {newCount > 0 ? t("newHint") : t("learnHint")}
+              </span>
+            </span>
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="border-primary text-primary h-11 rounded-full text-base font-semibold md:hidden"
+            onClick={() => open(0)}
+          >
+            {t("learn")}
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+
+        <ol aria-label={t("exercises")} className="flex flex-col gap-2.5">
+          {exercises.map((ex, idx) => {
+            const sets = setSummary(ex);
+            const active = idx === guideIndex;
+            return (
+              <li key={`${ex.exerciseId}:${ex.position}`}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  ref={(el) => {
+                    rowRefs.current[idx] = el;
+                  }}
+                  onClick={() => open(idx)}
+                  aria-current={active ? "true" : undefined}
+                  className={cn(
+                    "bg-surface hover:bg-surface-raised h-auto w-full justify-start gap-3 rounded-xl border-border p-2.5 text-left font-normal whitespace-normal",
+                    active && "md:border-primary md:bg-surface-raised",
+                  )}
+                >
+                  <ExerciseThumb
+                    primary={ex.primaryMuscles}
+                    secondary={ex.secondaryMuscles ?? []}
+                    className="h-14 w-[4.5rem] md:h-12 md:w-16"
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-base font-semibold break-words md:text-sm">
+                        {tPlan("exerciseRow", { index: idx + 1, name: ex.name })}
+                      </span>
+                      {isNew[idx] && <NewBadge />}
+                    </span>
+                    <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 text-sm tabular-nums">
+                      {sets.working > 0 && sets.reps && (
+                        <span>{t("setsShort", { count: sets.working, reps: sets.reps })}</span>
+                      )}
+                      {ex.restSeconds > 0 && (
+                        <span>{tPlan("restShort", { time: restClock(ex.restSeconds) })}</span>
+                      )}
+                      {ex.videoUrl && (
+                        <span className="text-primary inline-flex items-center gap-1">
+                          <CirclePlay className="size-3.5" aria-hidden="true" />
+                          {t("demo")}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    className="text-muted-foreground size-5 shrink-0 md:hidden"
+                    aria-hidden="true"
+                  />
+                </Button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+
+      <div className={cn("md:border-l md:pl-6", selected === null && "max-md:hidden")}>
+        <ExerciseGuide
+          key={guideIndex}
+          exercise={exercise}
+          index={guideIndex}
+          total={exercises.length}
+          isNew={isNew[guideIndex]!}
+          previous={day.previousSets.filter((set) => set.exerciseId === exercise.exerciseId)}
+          unit={unit}
+          workoutTitle={title}
+          headingRef={headingRef}
+          onBack={back}
+          onPrevious={() => open(Math.max(guideIndex - 1, 0))}
+          onNext={() => (next ? open(guideIndex + 1) : back())}
+          nextName={next?.name ?? null}
+        />
+      </div>
+    </div>
   );
 }

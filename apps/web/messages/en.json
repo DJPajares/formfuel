@@ -1409,5 +1409,27 @@
     "pageCoaching": "Coaching",
     "coachingSince": "{since}. Ending coaching removes your access to their plan, logs and notes straight away.",
     "subtitleWithMode": "{subtitle} · {mode}"
+  },
+  "WorkoutGuide": {
+    "exercises": "Exercises",
+    "newCount": "{count, plural, one {# exercise is new to you.} other {# exercises are new to you.}}",
+    "newHint": "Learn them before the day: see the muscles, watch a demo and read the steps.",
+    "learnHint": "Tap an exercise to see the muscles it works, a demo and the steps.",
+    "learn": "Learn this workout",
+    "newBadge": "New",
+    "demo": "Demo",
+    "setsShort": "{count} × {reps}",
+    "back": "Back to {title}",
+    "position": "Exercise {index} of {total}",
+    "mainMuscles": "Main: {muscles}",
+    "alsoMuscles": "Also: {muscles}",
+    "howTo": "How to do it",
+    "plan": "What you'll do",
+    "restBetween": "Rest {time} between sets",
+    "lastTime": "Last time, your best set: {load} × {reps}",
+    "lastTimeReps": "Last time, your best set: {reps} reps",
+    "previous": "Previous exercise",
+    "next": "Next: {name}",
+    "done": "Back to the workout"
   }
 }

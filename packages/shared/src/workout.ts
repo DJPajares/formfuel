@@ -82,6 +82,8 @@ export interface WorkoutDayRecord {
     imagePath: string | null;
     videoUrl: string | null;
     primaryMuscles: string[];
+    /** Muscles the exercise also works. */
+    secondaryMuscles: string[];
     /** The plan's cues, or the library's when the plan has none. */
     cues: string[];
     restSeconds: number;
