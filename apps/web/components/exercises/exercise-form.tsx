@@ -215,9 +215,6 @@ export function ExerciseForm({
           }}
           className="flex flex-col gap-4 px-4 pt-3"
         >
-          {/* Drag handle pill (phone bottom sheet only) */}
-          <div className="bg-border mx-auto h-1.5 w-10 rounded-full md:hidden" aria-hidden="true" />
-
           <SheetHeader className="p-0 pr-12 text-left">
             <div className="flex items-center gap-2">
               <span className="bg-primary/15 text-primary rounded-full px-2.5 py-0.5 text-sm font-semibold">

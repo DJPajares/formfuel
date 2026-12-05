@@ -461,11 +461,6 @@ export function ExerciseLibrary() {
         >
           {previewExercise && (
             <div className="flex flex-col gap-4 px-4 pt-3">
-              <div
-                className="bg-border mx-auto h-1.5 w-10 rounded-full md:hidden"
-                aria-hidden="true"
-              />
-
               <SheetHeader className="p-0 pr-12 text-left">
                 <div className="flex flex-wrap items-center gap-2">
                   <SheetDescription className="text-primary text-sm font-semibold tracking-wider uppercase">
