@@ -23,6 +23,17 @@ const VIMEO_ID = /^\d+$/;
 // Formats every target browser plays; QuickTime .mov often fails on Chrome and Firefox.
 const VIDEO_FILE = /\.(mp4|webm|m4v)$/i;
 const VIMEO_HASH = /^[\da-f]+$/i;
+// A licensed library clip, stored by file name only (seeded exercises). Its full URL is never
+// written into the public repository: the app builds it from the Storage bucket at runtime.
+const LIBRARY_CLIP = /^[a-z\d][a-z\d-]*\.(mp4|webm)$/;
+
+/** Public Storage bucket that holds the seeded exercises' library clips. */
+export const EXERCISE_VIDEO_BUCKET = "formfuel-exercise-videos";
+
+/** Whether a stored video value is a library clip file name (such as `pull-up.mp4`). */
+export function isLibraryClip(raw: string): boolean {
+  return LIBRARY_CLIP.test(raw.trim());
+}
 
 function youtubeId(url: ParsedUrl): string | null {
   const host = url.hostname.replace(/^(www\.|m\.)/, "");
@@ -55,14 +66,23 @@ function vimeoVideo(url: ParsedUrl): { id: string; hash: string | null } | null 
 }
 
 /**
- * Parses a stored demo video URL: a YouTube or Vimeo link, or an https link to a video file (such
- * as Supabase Storage). Returns null for anything else.
+ * Parses a stored demo video: a YouTube or Vimeo link, an https link to a video file (such as
+ * Supabase Storage), or a library clip file name. A library clip resolves only when
+ * `libraryBaseUrl` (the clip bucket's public URL) is given, so a coach can never enter one.
+ * Returns null for anything else.
  *
  * Embeds start muted when they load, because loading happens on the user's tap: the demo plays
  * without sound until the user turns it up (PRD §7, never autoplay with sound).
  */
-export function parseExerciseVideo(raw: string | null | undefined): ExerciseVideo | null {
+export function parseExerciseVideo(
+  raw: string | null | undefined,
+  options: { libraryBaseUrl?: string } = {},
+): ExerciseVideo | null {
   if (!raw) return null;
+  if (isLibraryClip(raw)) {
+    const base = options.libraryBaseUrl?.replace(/\/+$/, "");
+    return base ? { kind: "file", src: `${base}/${raw.trim()}` } : null;
+  }
   let url: ParsedUrl;
   try {
     url = new UrlParser(raw.trim());

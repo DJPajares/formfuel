@@ -75,6 +75,11 @@ the shared project:
 5. Storage: create a public bucket `formfuel-exercise-images` (read-only to the public; uploads
    only through the API or the dashboard). Upload every file in `packages/db/prisma/seed/images/`
    to the bucket's root, so each exercise's `imagePath` (for example `back-squat.svg`) resolves.
+   Also create a public bucket `formfuel-exercise-videos` for licensed demo clips. Upload each
+   clip a seeded exercise names by file (for example `pull-up.mp4`, `dumbbell-fly.mp4` from the
+   free [MoveKit sample](https://movekit.com/free-sample)) to its root. These clips are licensed:
+   never commit them to this repository, never list the bucket or its file URLs publicly, and
+   keep the original download and licence outside git.
 6. Run `pnpm db:migrate` and `pnpm db:seed` (see [development.md](development.md#database-setup)).
 
 The service role key is not needed: the API reaches Postgres through Prisma and verifies user
