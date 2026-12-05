@@ -147,16 +147,19 @@ export function InlineDemo({
             title={t(shownIsAnimation ? "animationTitle" : "playerTitle", { name })}
           />
         ) : (
-          <div className="bg-muted text-muted-foreground grid aspect-video w-full place-items-center rounded-lg border px-12 text-center text-base md:text-sm">
-            <output>{t("offline")}</output>
-          </div>
+          <div className="bg-muted aspect-video w-full rounded-lg border" />
         )}
+        {/* Kept mounted so the note is announced when the connection drops. */}
+        <output className="text-muted-foreground absolute inset-0 grid place-items-center px-14 text-center text-base empty:hidden md:text-sm">
+          {online ? null : t("offline")}
+        </output>
         <Button
           ref={closeRef}
           type="button"
           variant="ghost"
           size="icon"
-          className="bg-background/80 hover:bg-background absolute top-1.5 right-1.5 size-11 rounded-full backdrop-blur-sm lg:size-11"
+          data-demo-close=""
+          className="bg-background/80 hover:bg-background dark:hover:bg-background absolute top-1.5 right-1.5 size-12 rounded-full backdrop-blur-sm lg:size-12"
           aria-label={t("hideFor", { name })}
           onClick={onClose}
         >
@@ -171,13 +174,13 @@ export function InlineDemo({
             const next = value[0] as DemoSource | undefined;
             if (next) setSource(next);
           }}
-          className="bg-background grid h-12 w-full grid-cols-2 gap-1 rounded-xl border p-1"
+          className="bg-background grid w-full grid-cols-2 gap-1 rounded-xl border p-1"
         >
           {(["animation", "video"] as const).map((option) => (
             <ToggleGroupItem
               key={option}
               value={option}
-              className="text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:text-foreground h-full rounded-lg text-base font-semibold transition-colors md:text-sm"
+              className="text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:text-foreground h-12 rounded-lg text-base font-semibold transition-colors md:text-sm lg:h-12"
             >
               {t(option)}
             </ToggleGroupItem>

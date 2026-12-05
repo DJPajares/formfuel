@@ -2,7 +2,7 @@
 
 import { CirclePlay } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MuscleDiagram } from "@/components/muscle-indicator";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,14 +41,25 @@ export function CuesSheet({
   const t = useTranslations("Live");
   const tDemo = useTranslations("ExerciseDemo");
   const [broken, setBroken] = useState(false);
+  // Set by "Play demo", so closing hands focus to the demo's close button, not the Cue row.
+  const toDemo = useRef(false);
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (next) toDemo.current = false;
+        onOpenChange(next);
+      }}
+    >
       <SheetContent
         side="bottom"
         scrollable
         className={SHEET_CLASS}
         closeLabel={t("swapClose")}
         closeClassName="size-12 lg:size-12"
+        finalFocus={() =>
+          toDemo.current ? (document.querySelector<HTMLElement>("[data-demo-close]") ?? true) : true
+        }
       >
         <SheetHeader>
           <SheetTitle>{name}</SheetTitle>
@@ -83,7 +94,10 @@ export function CuesSheet({
             <Button
               type="button"
               className="h-12 w-full gap-2 text-base font-semibold lg:h-12"
-              onClick={onPlayDemo}
+              onClick={() => {
+                toDemo.current = true;
+                onPlayDemo();
+              }}
             >
               <CirclePlay className="size-5" aria-hidden="true" />
               {tDemo("play")}

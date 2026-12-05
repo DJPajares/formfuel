@@ -724,9 +724,13 @@ function Session({
   const hasDemo = hasExerciseDemo(exercise.videoUrl, exercise.animationClip);
   const demoKey = `${exercise.position}:${exercise.exerciseId}`;
   const demoOpen = hasDemo && demoFor === demoKey;
+  // Moving to another exercise closes its demo, so coming back never replays it untapped.
+  if (demoFor !== null && demoFor !== demoKey) setDemoFor(null);
   const openDemo = () => setDemoFor(demoKey);
-  const closeDemo = () => {
+  /** Closes the demo; focus stays on `from` when it's still shown, else the visible Play demo. */
+  const closeDemo = (from?: HTMLElement) => {
     setDemoFor(null);
+    if (from) return;
     // The close button goes away with the player; return focus to the visible Play demo button.
     requestAnimationFrame(() => {
       // The last one shown is the labelled button (phone) or the photo's button (tablet, desktop).
@@ -849,10 +853,9 @@ function Session({
                     type="button"
                     variant="ghost"
                     data-play-demo=""
-                    className="relative h-auto rounded-xl p-0 hover:bg-transparent"
-                    aria-label={tDemo("playFor", { name: exercise.name })}
-                    aria-pressed={demoOpen}
-                    onClick={demoOpen ? closeDemo : openDemo}
+                    className="relative h-auto rounded-xl p-0 hover:bg-transparent dark:hover:bg-transparent"
+                    aria-label={tDemo(demoOpen ? "hideFor" : "playFor", { name: exercise.name })}
+                    onClick={(event) => (demoOpen ? closeDemo(event.currentTarget) : openDemo())}
                   >
                     <ExerciseThumb
                       key={exercise.exerciseId}
@@ -911,11 +914,11 @@ function Session({
                 name={exercise.name}
                 videoUrl={exercise.videoUrl}
                 animationClip={exercise.animationClip}
-                onClose={closeDemo}
+                onClose={() => closeDemo()}
               />
             )}
 
-            {(hasDemo || exercise.cues.length > 0) && (
+            {((hasDemo && !demoOpen) || exercise.cues.length > 0) && (
               <div className="flex gap-2 md:hidden">
                 {hasDemo && !demoOpen && (
                   <Button
@@ -1320,7 +1323,8 @@ function ExerciseThumb({
   }
   return (
     <div className="bg-background flex aspect-[4/3] h-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-1">
-      <MuscleDiagram tags={muscles} className="h-12 w-auto" />
+      {/* size-12 w-16 (not h-12): a Button wrapper shrinks an svg whose classes lack "size-". */}
+      <MuscleDiagram tags={muscles} className="size-12 w-16" />
     </div>
   );
 }
