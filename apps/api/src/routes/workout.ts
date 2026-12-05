@@ -122,6 +122,8 @@ export const WorkoutDaySchema = z
         imagePath: z.string().nullable(),
         videoUrl: z.string().nullable(),
         primaryMuscles: z.array(z.string()),
+        /** Muscles the exercise also works, for the muscle map in the exercise guide. */
+        secondaryMuscles: z.array(z.string()),
         /** The plan's cues for this exercise, or the library's when the plan has none. */
         cues: z.array(z.string()),
         restSeconds: z.int().min(0),
@@ -137,6 +139,7 @@ export const WorkoutDaySchema = z
         exerciseId: z.uuid(),
         sessionId: z.uuid(),
         position: z.int().min(0),
+        setType: z.enum(SET_TYPES),
         reps: z.int().min(0),
         loadKg: z.number(),
         completedAt: z.iso.datetime(),

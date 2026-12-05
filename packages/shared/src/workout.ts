@@ -65,6 +65,9 @@ export interface PreviousSet {
   exerciseId: string;
   sessionId: string;
   position: number;
+  /** Days a device saved before set types were sent lack it; `bestPreviousSet` reads those as
+   *  working sets. */
+  setType: SetType;
   reps: number;
   loadKg: number;
   completedAt: string;
@@ -82,6 +85,8 @@ export interface WorkoutDayRecord {
     imagePath: string | null;
     videoUrl: string | null;
     primaryMuscles: string[];
+    /** Muscles the exercise also works. */
+    secondaryMuscles: string[];
     /** The plan's cues, or the library's when the plan has none. */
     cues: string[];
     restSeconds: number;
@@ -280,4 +285,22 @@ export function swapSuggestions<T extends { id: string; name: string; primaryMus
     .toSorted((a, b) => b.shared - a.shared || a.exercise.name.localeCompare(b.exercise.name))
     .slice(0, limit)
     .map(({ exercise }) => exercise);
+}
+
+/**
+ * The best set of an exercise's last session, to show a client what they did last time: the
+ * heaviest, then the most reps. Warm-ups never count (PRD §11); a set without a type counts as
+ * working. Null when there is no such set.
+ */
+export function bestPreviousSet<T extends { setType?: SetType; reps: number; loadKg: number }>(
+  sets: readonly T[],
+): T | null {
+  let best: T | null = null;
+  for (const set of sets) {
+    if (set.setType === "warmup") continue;
+    if (!best || set.loadKg > best.loadKg || (set.loadKg === best.loadKg && set.reps > best.reps)) {
+      best = set;
+    }
+  }
+  return best;
 }

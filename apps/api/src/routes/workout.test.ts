@@ -21,7 +21,7 @@ const EXERCISES: MemoryExercise[] = [
     id: EX_PRESS,
     name: "Overhead Press",
     primaryMuscles: ["frontDelts"],
-    secondaryMuscles: [],
+    secondaryMuscles: ["triceps"],
     equipment: "barbell",
     imagePath: "overhead-press.svg",
     videoUrl: null,
@@ -192,6 +192,7 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
           exerciseId: EX_PRESS,
           name: "Overhead Press",
           imagePath: "overhead-press.svg",
+          secondaryMuscles: ["triceps"],
           cues: ["Brace"],
           sets: [{ setType: "warmup" }, { repMin: 6, targetLoadKg: 40 }, { position: 2 }],
         },
@@ -239,8 +240,12 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
       }),
     ]);
     const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
-    const { previousSets } = (await res.json()) as { previousSets: { reps: number }[] };
+    const { previousSets } = (await res.json()) as {
+      previousSets: { reps: number; setType: string }[];
+    };
     expect(previousSets.map((set) => set.reps).toSorted()).toEqual([7, 8]);
+    // The guide's "best set last time" skips warm-ups, so each set carries its type.
+    expect(previousSets.every((set) => typeof set.setType === "string")).toBe(true);
   });
 
   it("returns the best working sets of finished sessions, for PRs", async () => {
