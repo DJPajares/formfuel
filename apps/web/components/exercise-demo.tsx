@@ -6,10 +6,10 @@ import {
   isLibraryClip,
   parseExerciseVideo,
 } from "@formfuel/shared";
-import { CirclePlay, X } from "lucide-react";
+import { CirclePlay, Play, X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SUPABASE_URL } from "@/lib/supabase/env";
@@ -192,12 +192,12 @@ export function InlineDemo({
 }
 
 /**
- * "Watch demo" for an exercise with a video or a library animation (PRD §7). Nothing loads until
- * the tap: the players are only rendered then, and they start muted. When an exercise has both,
- * the looping animation and the video show together (side by side when their box is wide enough). YouTube and
- * Vimeo play inline in the app; their player can only open the video on its own site in a new tab
- * when the person taps the host's own link, never by navigating FormFuel. Hiding the demo unmounts
- * the players, which stops playback. Offline, a note replaces them until the connection returns.
+ * "Play demo" for an exercise outside live mode (PRD §7), the same one-tap pattern as live mode:
+ * the tap swaps the button for {@link InlineDemo}, already playing, with the Animation | Video
+ * switch when there are both. Nothing loads until the tap, and players start muted. YouTube and
+ * Vimeo play inline; only the host's own link opens its site, in a new tab. Closing unmounts the
+ * player, which stops playback, and returns focus to the button. A different exercise (new
+ * sources) closes it, so a reused component never loads another exercise's video untapped.
  * Renders nothing when the exercise has no usable video or animation.
  */
 export function ExerciseDemo({
@@ -212,52 +212,47 @@ export function ExerciseDemo({
   /** A library clip's file name; data cached before clips existed may lack it. */
   animationClip?: string | null;
   className?: string;
-  /** Live mode makes the button a 48 px target on every layout. */
   buttonClassName?: string;
 }) {
   const t = useTranslations("ExerciseDemo");
-  const [open, setOpen] = useState(false);
-  const online = useOnline();
-  const playerId = useId();
-  const { video, animation } = demoSources(videoUrl, animationClip);
-  if (!video && !animation) return null;
-  const both = Boolean(video && animation);
+  const sourceKey = `${videoUrl ?? ""}|${animationClip ?? ""}`;
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // Set when the player closes, so the button that comes back takes focus once it's mounted.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (openFor !== null || !refocus.current) return;
+    refocus.current = false;
+    buttonRef.current?.focus({ preventScroll: true });
+  }, [openFor]);
+  if (!hasExerciseDemo(videoUrl, animationClip)) return null;
+  const open = openFor === sourceKey;
 
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
-      <Button
-        type="button"
-        variant="outline"
-        className={cn("h-11 gap-2 self-start lg:h-9", buttonClassName)}
-        aria-expanded={open}
-        aria-controls={playerId}
-        onClick={() => setOpen(!open)}
-      >
-        {open ? (
-          <X className="size-4" aria-hidden="true" />
-        ) : (
-          <CirclePlay className="size-4" aria-hidden="true" />
-        )}
-        {open ? t("hide") : t("watch")}
-        {/* Several cards each have this button; the name tells them apart for screen readers. */}
-        <span className="sr-only">{t("forExercise", { name })}</span>
-      </Button>
-      <div
-        id={playerId}
-        hidden={!open}
-        className={cn("@container w-full", both ? "max-w-4xl" : "max-w-xl")}
-      >
-        {/* Kept mounted so the note is announced when it appears. */}
-        <output className="text-muted-foreground block text-base empty:hidden md:text-sm">
-          {open && !online ? t("offline") : null}
-        </output>
-        {open && online && (
-          <div className={cn("grid gap-2", both && "@xl:grid-cols-2")}>
-            {animation && <DemoPlayer video={animation} title={t("animationTitle", { name })} />}
-            {video && <DemoPlayer video={video} title={t("playerTitle", { name })} />}
-          </div>
-        )}
-      </div>
+    <div className={cn("flex w-full max-w-xl flex-col gap-2", className)}>
+      {open ? (
+        <InlineDemo
+          name={name}
+          videoUrl={videoUrl}
+          animationClip={animationClip}
+          onClose={() => {
+            refocus.current = true;
+            setOpenFor(null);
+          }}
+        />
+      ) : (
+        <Button
+          ref={buttonRef}
+          type="button"
+          className={cn("h-11 gap-2 self-start font-semibold lg:h-9", buttonClassName)}
+          onClick={() => setOpenFor(sourceKey)}
+        >
+          <Play className="size-4 fill-current" aria-hidden="true" />
+          {t("play")}
+          {/* Several cards each have this button; the name tells them apart for screen readers. */}
+          <span className="sr-only">{t("forExercise", { name })}</span>
+        </Button>
+      )}
     </div>
   );
 }

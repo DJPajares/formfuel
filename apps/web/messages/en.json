@@ -969,8 +969,6 @@
     "calves": "Calves"
   },
   "ExerciseDemo": {
-    "watch": "Watch demo",
-    "hide": "Hide demo",
     "play": "Play demo",
     "playFor": "Play {name} demo",
     "hideFor": "Hide {name} demo",
