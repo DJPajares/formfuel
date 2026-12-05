@@ -7,6 +7,7 @@ import {
   parseExerciseVideo,
 } from "@formfuel/shared";
 import { CirclePlay, X } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import { useTranslations } from "next-intl";
 import { useId, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,7 @@ function useOnline(): boolean {
 
 /** One demo in its 16:9 frame: a host's embedded player, or a video file that loops. */
 function DemoPlayer({ video, title }: { video: ExerciseVideo; title: string }) {
+  const reducedMotion = useReducedMotion() === true;
   return (
     <div className="bg-muted relative grid aspect-video w-full place-items-center overflow-hidden rounded-lg border">
       {/* Shows until the player paints over it. */}
@@ -63,8 +65,13 @@ function DemoPlayer({ video, title }: { video: ExerciseVideo; title: string }) {
           aria-label={title}
           className="absolute inset-0 size-full object-contain"
           controls
-          autoPlay
-          loop
+          // Licensed library clips stream only: no download, cast or picture-in-picture.
+          controlsList="nodownload noremoteplayback"
+          disablePictureInPicture
+          onContextMenu={(event) => event.preventDefault()}
+          // With reduced motion the clip waits for a tap on play and stops at the end.
+          autoPlay={!reducedMotion}
+          loop={!reducedMotion}
           muted
           playsInline
           preload="metadata"
@@ -77,7 +84,7 @@ function DemoPlayer({ video, title }: { video: ExerciseVideo; title: string }) {
 /**
  * "Watch demo" for an exercise with a video or a library animation (PRD §7). Nothing loads until
  * the tap: the players are only rendered then, and they start muted. When an exercise has both,
- * the looping animation and the video show together (side by side from tablet width). YouTube and
+ * the looping animation and the video show together (side by side when their box is wide enough). YouTube and
  * Vimeo play inline in the app; their player can only open the video on its own site in a new tab
  * when the person taps the host's own link, never by navigating FormFuel. Hiding the demo unmounts
  * the players, which stops playback. Offline, a note replaces them until the connection returns.
@@ -129,13 +136,17 @@ export function ExerciseDemo({
         {/* Several cards each have this button; the name tells them apart for screen readers. */}
         <span className="sr-only">{t("forExercise", { name })}</span>
       </Button>
-      <div id={playerId} hidden={!open} className={cn("w-full", both ? "max-w-4xl" : "max-w-xl")}>
+      <div
+        id={playerId}
+        hidden={!open}
+        className={cn("@container w-full", both ? "max-w-4xl" : "max-w-xl")}
+      >
         {/* Kept mounted so the note is announced when it appears. */}
         <output className="text-muted-foreground block text-base empty:hidden md:text-sm">
           {open && !online ? t("offline") : null}
         </output>
         {open && online && (
-          <div className={cn("grid gap-2", both && "sm:grid-cols-2")}>
+          <div className={cn("grid gap-2", both && "@xl:grid-cols-2")}>
             {animation && <DemoPlayer video={animation} title={t("animationTitle", { name })} />}
             {video && <DemoPlayer video={video} title={t("playerTitle", { name })} />}
           </div>
