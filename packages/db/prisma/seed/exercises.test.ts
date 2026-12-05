@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { isEquipment, isMuscle, parseExerciseVideo } from "@formfuel/shared";
+import { isEquipment, isLibraryClip, isMuscle, parseExerciseVideo } from "@formfuel/shared";
 import { describe, expect, it } from "vitest";
 import { EXERCISES } from "./exercises";
 import { exerciseIdFor } from "./ids";
@@ -29,11 +29,16 @@ describe("seeded exercise library (PRD §7.2)", () => {
   });
 
   it("gives every demo video a link the player can load", () => {
-    // A demo video is optional, but one that is set must parse.
+    // A demo video is optional, but one that is set must parse or name a library clip.
     const unplayable = EXERCISES.filter(
-      (e) => e.video !== undefined && !parseExerciseVideo(e.video),
+      (e) => e.video !== undefined && !isLibraryClip(e.video) && !parseExerciseVideo(e.video),
     );
     expect(unplayable.map((e) => e.slug)).toEqual([]);
+  });
+
+  it("never gives two exercises the same demo video", () => {
+    const videos = EXERCISES.flatMap((e) => (e.video ? [e.video] : []));
+    expect(new Set(videos).size).toBe(videos.length);
   });
 
   it.each(EXERCISES)("$slug has an up-to-date image", (e) => {

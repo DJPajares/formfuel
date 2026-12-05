@@ -77,9 +77,11 @@ the shared project:
    to the bucket's root, so each exercise's `imagePath` (for example `back-squat.svg`) resolves.
    Also create a public bucket `formfuel-exercise-videos` for licensed demo clips. Upload each
    clip a seeded exercise names by file (for example `pull-up.mp4`, `dumbbell-fly.mp4` from the
-   free [MoveKit sample](https://movekit.com/free-sample)) to its root. These clips are licensed:
-   never commit them to this repository, never list the bucket or its file URLs publicly, and
-   keep the original download and licence outside git.
+   free [MoveKit sample](https://movekit.com/free-sample)) to its root, and limit its allowed MIME
+   types to `video/mp4` and `video/webm`. Add no SELECT policy on `storage.objects` for it: a
+   public bucket serves files by URL without one, and a policy would let anyone list the bucket.
+   These clips are licensed: never commit them to this repository or publish a list of their URLs,
+   and keep the original download and licence outside git.
 6. Run `pnpm db:migrate` and `pnpm db:seed` (see [development.md](development.md#database-setup)).
 
 The service role key is not needed: the API reaches Postgres through Prisma and verifies user
