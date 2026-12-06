@@ -125,6 +125,7 @@ export const EXERCISES: SeedExercise[] = [
       "Soft bend in the elbows",
       "Squeeze in front of your chest",
     ],
+    video: "https://www.youtube.com/watch?v=JYmszQs-mRs",
   },
   {
     slug: "decline-barbell-bench-press",
@@ -137,6 +138,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lower the bar to the lower chest",
       "Press straight up with control",
     ],
+    video: "https://www.youtube.com/watch?v=XP-Gc02eUFI",
   },
   {
     slug: "incline-machine-chest-press",
@@ -149,6 +151,7 @@ export const EXERCISES: SeedExercise[] = [
       "Keep shoulder blades on the pad",
       "Control the lowering",
     ],
+    video: "https://www.youtube.com/watch?v=LiDArz1R2NU",
   },
 
   // Back
@@ -267,6 +270,7 @@ export const EXERCISES: SeedExercise[] = [
       "Drive elbows down to your ribs",
       "Lower to a full stretch",
     ],
+    video: "https://www.youtube.com/watch?v=gx0RWT7WbmA",
   },
   {
     slug: "pendlay-row",
@@ -279,6 +283,7 @@ export const EXERCISES: SeedExercise[] = [
       "Pull explosively to your lower chest",
       "Reset the bar on the floor each rep",
     ],
+    video: "https://www.youtube.com/watch?v=h4nkoayPFWw",
   },
   {
     slug: "inverted-row",
@@ -291,6 +296,7 @@ export const EXERCISES: SeedExercise[] = [
       "Pull your chest to the bar",
       "Squeeze shoulder blades together",
     ],
+    video: "https://www.youtube.com/watch?v=ytFnYaoIkSg",
   },
   {
     slug: "dumbbell-pullover",
@@ -303,6 +309,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lower behind your head for a lat stretch",
       "Pull back over your chest",
     ],
+    video: "https://www.youtube.com/watch?v=FK4rHfWKEac",
   },
   {
     slug: "dumbbell-shrug",
@@ -315,6 +322,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lift shoulders straight toward your ears",
       "Pause and lower slowly",
     ],
+    video: "https://www.youtube.com/watch?v=8L6zjxBwVzM",
   },
 
   // Shoulders
@@ -405,6 +413,7 @@ export const EXERCISES: SeedExercise[] = [
       "Rotate palms forward as you press",
       "Control the rotation on the way down",
     ],
+    video: "https://www.youtube.com/watch?v=pQDrcNoDNVM",
   },
   {
     slug: "machine-lateral-raise",
@@ -417,6 +426,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lift through the elbows to shoulder height",
       "Lower slowly without shrugging",
     ],
+    video: "https://www.youtube.com/watch?v=IropE3iOk2c",
   },
   {
     slug: "ez-bar-upright-row",
@@ -429,6 +439,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lead with the elbows to chest height",
       "Keep the bar close to your body",
     ],
+    video: "https://www.youtube.com/watch?v=Slw6TouQ3D0",
   },
   {
     slug: "dumbbell-front-raise",
@@ -437,6 +448,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["sideDelts"],
     equipment: "dumbbell",
     cues: ["Slight bend in the elbows", "Raise to shoulder height", "Avoid swinging your torso"],
+    video: "https://www.youtube.com/watch?v=CH9JzDStL3U",
   },
 
   // Arms
@@ -553,6 +565,7 @@ export const EXERCISES: SeedExercise[] = [
       "Keep elbows by your sides",
       "Lower under control",
     ],
+    video: "https://www.youtube.com/watch?v=PpLPrakn0eQ",
   },
   {
     slug: "bayesian-cable-curl",
@@ -565,6 +578,7 @@ export const EXERCISES: SeedExercise[] = [
       "Keep your elbow slightly behind your torso",
       "Curl without swinging the shoulder",
     ],
+    video: "https://www.youtube.com/watch?v=BAJjdoZiWgU",
   },
   {
     slug: "concentration-curl",
@@ -577,6 +591,7 @@ export const EXERCISES: SeedExercise[] = [
       "Curl smoothly to the shoulder",
       "Lower to a full stretch",
     ],
+    video: "https://www.youtube.com/watch?v=oPGBZHIxusU",
   },
   {
     slug: "overhead-dumbbell-triceps-extension",
@@ -589,6 +604,7 @@ export const EXERCISES: SeedExercise[] = [
       "Keep elbows pointed mostly forward",
       "Lower deep behind your head",
     ],
+    video: "https://www.youtube.com/watch?v=x-Sd9xTfus0",
   },
   {
     slug: "single-arm-cable-triceps-pushdown",
@@ -601,6 +617,7 @@ export const EXERCISES: SeedExercise[] = [
       "Extend down and slightly back",
       "Control the return without shrugging",
     ],
+    video: "https://www.youtube.com/watch?v=Oy4-uJ35cQQ",
   },
   {
     slug: "assisted-dip",
@@ -613,6 +630,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lower until upper arms are parallel to the floor",
       "Press smoothly to the top",
     ],
+    video: "https://www.youtube.com/watch?v=qf2K1sGixzo",
   },
   {
     slug: "wrist-curl",
@@ -625,6 +643,7 @@ export const EXERCISES: SeedExercise[] = [
       "Let the wrists extend fully",
       "Curl the weights up with the forearms",
     ],
+    video: "https://www.youtube.com/watch?v=U3cHiFUS-9c",
   },
 
   // Legs
@@ -809,6 +828,7 @@ export const EXERCISES: SeedExercise[] = [
       "Push knees out over your toes",
       "Drive the floor apart as you stand",
     ],
+    video: "https://www.youtube.com/watch?v=JbY72Him34Q",
   },
   {
     slug: "dumbbell-romanian-deadlift",
@@ -821,6 +841,7 @@ export const EXERCISES: SeedExercise[] = [
       "Keep dumbbells close to your legs",
       "Stop when the hamstrings are fully stretched",
     ],
+    video: "https://www.youtube.com/watch?v=uUjqvxEWcbo",
   },
   {
     slug: "kettlebell-swing",
@@ -833,6 +854,7 @@ export const EXERCISES: SeedExercise[] = [
       "Snap the hips forward to float the bell",
       "Brace your abs at the top",
     ],
+    video: "https://www.youtube.com/watch?v=bDCeXbMJVNs",
   },
   {
     slug: "kettlebell-goblet-squat",
@@ -845,6 +867,7 @@ export const EXERCISES: SeedExercise[] = [
       "Sit between your knees with chest tall",
       "Drive through the whole foot",
     ],
+    video: "https://www.youtube.com/watch?v=FcTOmJW0G6U",
   },
   {
     slug: "reverse-lunge",
@@ -857,6 +880,7 @@ export const EXERCISES: SeedExercise[] = [
       "Keep most of your weight on the front leg",
       "Drive up through the front heel",
     ],
+    video: "https://www.youtube.com/watch?v=Q2k3kYbtOcI",
   },
   {
     slug: "dumbbell-step-up",
@@ -869,6 +893,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lean slightly forward and drive through the top leg",
       "Control the step down without pushing off the floor",
     ],
+    video: "https://www.youtube.com/watch?v=hgkk12L_Umk",
   },
   {
     slug: "single-leg-press",
@@ -881,6 +906,7 @@ export const EXERCISES: SeedExercise[] = [
       "Keep hips and lower back flat on the pad",
       "Control the depth without locking the knee",
     ],
+    video: "https://www.youtube.com/watch?v=x4vaHXRfKrg",
   },
   {
     slug: "pendulum-squat",
@@ -893,6 +919,7 @@ export const EXERCISES: SeedExercise[] = [
       "Sink into full knee flexion",
       "Drive smoothly out of the bottom",
     ],
+    video: "https://www.youtube.com/watch?v=BdcZWDiIwXA",
   },
   {
     slug: "cable-pull-through",
@@ -905,6 +932,7 @@ export const EXERCISES: SeedExercise[] = [
       "Push hips back with a flat back",
       "Squeeze glutes to stand tall",
     ],
+    video: "https://www.youtube.com/watch?v=DbSF7ipBh5Y",
   },
   {
     slug: "cable-glute-kickback",
@@ -917,6 +945,7 @@ export const EXERCISES: SeedExercise[] = [
       "Drive the leg back without arching your lower back",
       "Pause briefly at peak glute contraction",
     ],
+    video: "https://www.youtube.com/watch?v=bVrmtCI00Ys",
   },
   {
     slug: "nordic-hamstring-curl",
@@ -929,6 +958,7 @@ export const EXERCISES: SeedExercise[] = [
       "Keep a straight line from knees to shoulders",
       "Lower as slowly as you can and catch with your hands",
     ],
+    video: "https://www.youtube.com/watch?v=6NCN6kOagfY",
   },
 
   // Core
@@ -988,6 +1018,7 @@ export const EXERCISES: SeedExercise[] = [
       "Roll out only as far as your lower back stays neutral",
       "Pull back through your lats and abs",
     ],
+    video: "https://www.youtube.com/watch?v=drV0KGxu1fY",
   },
   {
     slug: "side-plank",
@@ -1000,6 +1031,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lift hips into one straight line",
       "Don't let your top shoulder roll forward",
     ],
+    video: "https://www.youtube.com/watch?v=7Zat7RFY52Y",
   },
   {
     slug: "cable-woodchopper",
@@ -1012,6 +1044,7 @@ export const EXERCISES: SeedExercise[] = [
       "Rotate through your torso, not just your arms",
       "Control the return slowly",
     ],
+    video: "https://www.youtube.com/watch?v=oL7exAOo_0I",
   },
   {
     slug: "farmers-walk",
@@ -1024,6 +1057,7 @@ export const EXERCISES: SeedExercise[] = [
       "Take quick, controlled steps",
       "Keep your ribs stacked over your hips",
     ],
+    video: "https://www.youtube.com/watch?v=nqGfgIVteoM",
   },
   {
     slug: "russian-twist",
@@ -1036,6 +1070,7 @@ export const EXERCISES: SeedExercise[] = [
       "Rotate your ribcage side to side",
       "Move under control, not momentum",
     ],
+    video: "https://www.youtube.com/watch?v=9V9csctSKj0",
   },
   {
     slug: "bicycle-crunch",
@@ -1048,6 +1083,7 @@ export const EXERCISES: SeedExercise[] = [
       "Bring opposite armpit toward the raised knee",
       "Extend the other leg long and controlled",
     ],
+    video: "https://www.youtube.com/watch?v=PAEo-zRSanM",
   },
 
   // Smith Machine
@@ -1062,6 +1098,7 @@ export const EXERCISES: SeedExercise[] = [
       "Shoulder blades pinched and down",
       "Lower with control and press straight up",
     ],
+    video: "https://www.youtube.com/watch?v=nFAQ35hmCqU",
   },
   {
     slug: "smith-machine-incline-press",
@@ -1070,6 +1107,7 @@ export const EXERCISES: SeedExercise[] = [
     secondary: ["triceps"],
     equipment: "smithMachine",
     cues: ["Bench at 30 to 45 degrees", "Bar touches your upper chest", "Elbows slightly tucked"],
+    video: "https://www.youtube.com/watch?v=b8DqTO6ak0k",
   },
   {
     slug: "smith-machine-shoulder-press",
@@ -1082,6 +1120,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lower to chin height",
       "Press up without flaring your ribs",
     ],
+    video: "https://www.youtube.com/watch?v=kYZ0aUEzgEQ",
   },
   {
     slug: "smith-machine-squat",
@@ -1094,6 +1133,7 @@ export const EXERCISES: SeedExercise[] = [
       "Brace and descend deep with control",
       "Drive up through the whole foot",
     ],
+    video: "https://www.youtube.com/watch?v=XQ1KPrxmy0M",
   },
   {
     slug: "smith-machine-bulgarian-split-squat",
@@ -1106,6 +1146,7 @@ export const EXERCISES: SeedExercise[] = [
       "Drop straight down with front knee over toes",
       "Drive through the front foot",
     ],
+    video: "https://www.youtube.com/watch?v=HcQLdQQ-xTM",
   },
   {
     slug: "smith-machine-romanian-deadlift",
@@ -1118,6 +1159,7 @@ export const EXERCISES: SeedExercise[] = [
       "Push hips straight back as the bar glides down",
       "Squeeze glutes to stand tall",
     ],
+    video: "https://www.youtube.com/watch?v=nmGzbW15qYo",
   },
   {
     slug: "smith-machine-hip-thrust",
@@ -1130,6 +1172,7 @@ export const EXERCISES: SeedExercise[] = [
       "Shins vertical at the top",
       "Chin tucked and squeeze glutes at lockout",
     ],
+    video: "https://www.youtube.com/watch?v=s3N-i46gR8o",
   },
   {
     slug: "smith-machine-calf-raise",
@@ -1142,6 +1185,7 @@ export const EXERCISES: SeedExercise[] = [
       "Drop heels for a full stretch",
       "Pause briefly at the top of each rep",
     ],
+    video: "https://www.youtube.com/watch?v=avO_qtvHJAg",
   },
 
   // Warm-ups & Mobility
@@ -1156,6 +1200,7 @@ export const EXERCISES: SeedExercise[] = [
       "Pull the band apart until it touches your chest",
       "Keep shoulders down away from your ears",
     ],
+    video: "https://www.youtube.com/watch?v=mHWlgqPvyxI",
   },
   {
     slug: "band-shoulder-dislocate",
@@ -1168,6 +1213,7 @@ export const EXERCISES: SeedExercise[] = [
       "Keep elbows straight as you sweep overhead and back",
       "Move slowly without forcing range",
     ],
+    video: "https://www.youtube.com/watch?v=DzNCBJuhq10",
   },
   {
     slug: "band-external-rotation",
@@ -1180,6 +1226,7 @@ export const EXERCISES: SeedExercise[] = [
       "Rotate your forearm outward with control",
       "Don't twist your torso",
     ],
+    video: "https://www.youtube.com/watch?v=4HqMXMn3FBk",
   },
   {
     slug: "scapular-pull-up",
@@ -1192,6 +1239,7 @@ export const EXERCISES: SeedExercise[] = [
       "Pull shoulder blades down and back without bending elbows",
       "Pause briefly and return to a dead hang",
     ],
+    video: "https://www.youtube.com/watch?v=8FWdmFBUNP0",
   },
   {
     slug: "arm-circles",
@@ -1204,6 +1252,7 @@ export const EXERCISES: SeedExercise[] = [
       "Start with small circles and gradually widen",
       "Perform both forward and backward",
     ],
+    video: "https://www.youtube.com/watch?v=bP52FXTlzjA",
   },
   {
     slug: "cat-cow",
@@ -1216,6 +1265,7 @@ export const EXERCISES: SeedExercise[] = [
       "Exhale as you round your spine toward the ceiling",
       "Inhale as you arch gently and lift your chest",
     ],
+    video: "https://www.youtube.com/watch?v=y39PrKY_4JM",
   },
   {
     slug: "open-book-thoracic-rotation",
@@ -1228,6 +1278,7 @@ export const EXERCISES: SeedExercise[] = [
       "Sweep your top arm open across your body",
       "Follow your hand with your eyes and exhale",
     ],
+    video: "https://www.youtube.com/watch?v=peeW19ofFUg",
   },
   {
     slug: "worlds-greatest-stretch",
@@ -1240,6 +1291,7 @@ export const EXERCISES: SeedExercise[] = [
       "Drop inside elbow toward your front ankle",
       "Rotate that arm toward the ceiling and breathe",
     ],
+    video: "https://www.youtube.com/watch?v=-CiWQ2IvY34",
   },
   {
     slug: "leg-swings",
@@ -1252,6 +1304,7 @@ export const EXERCISES: SeedExercise[] = [
       "Swing smoothly front-to-back or side-to-side",
       "Keep your torso tall without rounding your lower back",
     ],
+    video: "https://www.youtube.com/watch?v=difYoBtZi2s",
   },
   {
     slug: "hip-90-90-switches",
@@ -1264,6 +1317,7 @@ export const EXERCISES: SeedExercise[] = [
       "Keep your chest tall as you rotate knees to the other side",
       "Move slowly through the full hip range",
     ],
+    video: "https://www.youtube.com/watch?v=m51AZSXMvEA",
   },
   {
     slug: "glute-bridge",
@@ -1276,6 +1330,7 @@ export const EXERCISES: SeedExercise[] = [
       "Drive through your heels to lift hips",
       "Squeeze glutes at the top without arching your lower back",
     ],
+    video: "https://www.youtube.com/watch?v=L9KZfxT654Y",
   },
   {
     slug: "banded-lateral-walk",
@@ -1288,6 +1343,7 @@ export const EXERCISES: SeedExercise[] = [
       "Step sideways while keeping tension on the band",
       "Keep toes pointing forward and torso upright",
     ],
+    video: "https://www.youtube.com/watch?v=hE4UsbLMjC8",
   },
   {
     slug: "bodyweight-squat",
@@ -1300,6 +1356,7 @@ export const EXERCISES: SeedExercise[] = [
       "Knees track over your toes as you sit down",
       "Drive smoothly back to standing",
     ],
+    video: "https://www.youtube.com/watch?v=P-yaD24bUE8",
   },
   {
     slug: "inchworm",
@@ -1312,6 +1369,7 @@ export const EXERCISES: SeedExercise[] = [
       "Walk your hands out to a solid plank",
       "Walk feet or hands back while keeping legs long",
     ],
+    video: "https://www.youtube.com/watch?v=aFkv2m9FTGs",
   },
   {
     slug: "dead-bug",
@@ -1324,6 +1382,7 @@ export const EXERCISES: SeedExercise[] = [
       "Extend opposite arm and leg slowly",
       "Exhale and brace before switching sides",
     ],
+    video: "https://www.youtube.com/watch?v=JrcoGEZn6L4",
   },
   {
     slug: "bird-dog",
@@ -1336,6 +1395,7 @@ export const EXERCISES: SeedExercise[] = [
       "Reach opposite arm and leg straight out",
       "Keep hips level without twisting",
     ],
+    video: "https://www.youtube.com/watch?v=LaLKNS7mxrk",
   },
 
   // Stretching
@@ -1350,6 +1410,7 @@ export const EXERCISES: SeedExercise[] = [
       "Step gently forward until you feel a chest stretch",
       "Keep shoulders relaxed and breathe slowly",
     ],
+    video: "https://www.youtube.com/watch?v=M850sCj9LHQ",
   },
   {
     slug: "cross-body-shoulder-stretch",
@@ -1362,6 +1423,7 @@ export const EXERCISES: SeedExercise[] = [
       "Use your other forearm to gently hug it closer",
       "Keep the stretched shoulder down away from your ear",
     ],
+    video: "https://www.youtube.com/watch?v=q1QZ3h8HVtw",
   },
   {
     slug: "overhead-triceps-stretch",
@@ -1374,6 +1436,7 @@ export const EXERCISES: SeedExercise[] = [
       "Gently guide the elbow with your opposite hand",
       "Keep your ribs down and chin neutral",
     ],
+    video: "https://www.youtube.com/watch?v=7LD6kA7DXgo",
   },
   {
     slug: "childs-pose",
@@ -1386,6 +1449,7 @@ export const EXERCISES: SeedExercise[] = [
       "Reach your hands long in front of you",
       "Take slow, deep breaths into your upper back",
     ],
+    video: "https://www.youtube.com/watch?v=jaCOZJPSy2g",
   },
   {
     slug: "seated-hamstring-stretch",
@@ -1398,6 +1462,7 @@ export const EXERCISES: SeedExercise[] = [
       "Hinge forward from the hips with a long spine",
       "Hold at a gentle stretch without bouncing",
     ],
+    video: "https://www.youtube.com/watch?v=WPRr_n-aKf8",
   },
   {
     slug: "standing-quad-stretch",
@@ -1410,6 +1475,7 @@ export const EXERCISES: SeedExercise[] = [
       "Pull your heel gently toward your glute",
       "Keep knees close together and pelvis tucked",
     ],
+    video: "https://www.youtube.com/watch?v=Td-9CSgSFhs",
   },
   {
     slug: "kneeling-hip-flexor-stretch",
@@ -1422,6 +1488,7 @@ export const EXERCISES: SeedExercise[] = [
       "Tuck your tailbone and squeeze the back glute",
       "Shift slightly forward without overarching your back",
     ],
+    video: "https://www.youtube.com/watch?v=Q4Ko275cluo",
   },
   {
     slug: "pigeon-stretch",
@@ -1434,6 +1501,7 @@ export const EXERCISES: SeedExercise[] = [
       "Square your hips toward the floor",
       "Fold forward gently as comfort allows",
     ],
+    video: "https://www.youtube.com/watch?v=0_zPqA65Nok",
   },
   {
     slug: "butterfly-stretch",
@@ -1446,6 +1514,7 @@ export const EXERCISES: SeedExercise[] = [
       "Let your knees relax toward the floor",
       "Hinge slightly forward for a deeper inner-thigh stretch",
     ],
+    video: "https://www.youtube.com/watch?v=MdE_Cj6ChLo",
   },
   {
     slug: "figure-four-glute-stretch",
@@ -1458,6 +1527,7 @@ export const EXERCISES: SeedExercise[] = [
       "Draw the bottom thigh gently toward your chest",
       "Keep your head and shoulders relaxed on the floor",
     ],
+    video: "https://www.youtube.com/watch?v=YviPpVlddXg",
   },
   {
     slug: "wall-calf-stretch",
@@ -1470,6 +1540,7 @@ export const EXERCISES: SeedExercise[] = [
       "Lean gently forward until you feel the calf stretch",
       "Bend the back knee slightly to target the lower calf",
     ],
+    video: "https://www.youtube.com/watch?v=iIQx2Cx2NoQ",
   },
   {
     slug: "cobra-stretch",
@@ -1482,6 +1553,7 @@ export const EXERCISES: SeedExercise[] = [
       "Press your chest gently up while keeping hips on the floor",
       "Keep shoulders relaxed away from your ears",
     ],
+    video: "https://www.youtube.com/watch?v=JDcdhTuycOI",
   },
   {
     slug: "supine-spinal-twist",
@@ -1494,5 +1566,6 @@ export const EXERCISES: SeedExercise[] = [
       "Keep both shoulders resting toward the floor",
       "Relax into the twist with slow exhales",
     ],
+    video: "https://www.youtube.com/watch?v=mNdJti7ZwKI",
   },
 ];
