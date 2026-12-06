@@ -54,6 +54,20 @@ describe("workoutSectionsOf", () => {
     expect(workoutSectionsOf([ex("warmup"), { sets: [] }])).toEqual(["warmup", "main"]);
   });
 
+  it("treats cardio with only warm-up sets as warm-up or cool-down, never main", () => {
+    expect(
+      workoutSectionsOf([
+        ex("warmup", warmupSets),
+        ex("cardio", warmupSets),
+        ex("cardio"),
+        ex("cardio", warmupSets),
+      ]),
+    ).toEqual(["warmup", "warmup", "main", "cooldown"]);
+    expect(
+      workoutSectionsOf([ex("cardio", warmupSets), ex("strength"), ex("cardio", warmupSets)]),
+    ).toEqual(["warmup", "main", "cooldown"]);
+  });
+
   it("anchors on cardio when there is no strength", () => {
     expect(workoutSectionsOf([ex("warmup"), ex("cardio"), ex("stretching")])).toEqual([
       "warmup",
