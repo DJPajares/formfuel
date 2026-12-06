@@ -178,6 +178,24 @@ export function latestSetsByExercise(
 }
 
 /**
+ * The sets of the most recent finished session that logged `exerciseId`, by `completedAt`.
+ * Matches `latestSetsByExercise` when merging server and local IndexedDB history.
+ */
+export function latestSessionSetsFor<T extends PreviousSet>(
+  sets: readonly T[],
+  exerciseId: string,
+): T[] {
+  let latest: { sessionId: string; time: number } | null = null;
+  for (const set of sets) {
+    if (set.exerciseId !== exerciseId) continue;
+    const time = Date.parse(set.completedAt);
+    if (!latest || time > latest.time) latest = { sessionId: set.sessionId, time };
+  }
+  if (!latest) return [];
+  return sets.filter((set) => set.exerciseId === exerciseId && set.sessionId === latest.sessionId);
+}
+
+/**
  * Pre-fill (PRD §9.1): the last logged reps, load (or duration) for the same exercise and set
  * position, or else the plan's target.
  */

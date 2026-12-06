@@ -6,11 +6,12 @@ import {
   formatRepRange,
   isMuscle,
   type LoadUnit,
+  type PreviousSet,
   type WorkoutDayRecord,
 } from "@formfuel/shared";
 import { ChevronLeft } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { ExerciseDemo } from "@/components/exercise-demo";
 import { restClock } from "@/components/live/rest-bar";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
@@ -19,7 +20,6 @@ import { formatLoad } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export type GuideExercise = WorkoutDayRecord["exercises"][number];
-type PreviousSet = WorkoutDayRecord["previousSets"][number];
 
 /** Sets of an exercise by type, and the working rep range or duration, for one-line summaries. */
 export function setSummary(exercise: GuideExercise) {
@@ -53,6 +53,8 @@ export function ExerciseGuide({
   onNext,
   nextName,
   positionLabel,
+  primaryAction,
+  live = false,
 }: {
   exercise: GuideExercise;
   index: number;
@@ -70,6 +72,10 @@ export function ExerciseGuide({
   nextName: string | null;
   /** Where it sits, such as "Main · 2 of 6"; defaults to its place in the whole workout. */
   positionLabel?: string;
+  /** Optional primary CTA rendered above the Previous/Next navigation (e.g. jump to exercise in live mode). */
+  primaryAction?: ReactNode;
+  /** Keeps all interactive controls at least 48 x 48 px across every breakpoint (live mode). */
+  live?: boolean;
 }) {
   const t = useTranslations("WorkoutGuide");
   const tPlan = useTranslations("PlanPage");
@@ -88,7 +94,7 @@ export function ExerciseGuide({
         <Button
           type="button"
           variant="ghost"
-          className="-ml-3 h-11 min-w-0 shrink gap-1 px-3 text-base"
+          className={cn("-ml-3 min-w-0 shrink gap-1 px-3 text-base", live ? "h-12" : "h-11")}
           onClick={onBack}
         >
           <ChevronLeft className="size-5" aria-hidden="true" />
@@ -150,7 +156,9 @@ export function ExerciseGuide({
         name={exercise.name}
         videoUrl={exercise.videoUrl}
         animationClip={exercise.animationClip}
-        buttonClassName="h-12 w-full justify-center md:h-11"
+        buttonClassName={
+          live ? "h-12 w-full justify-center lg:h-12" : "h-12 w-full justify-center md:h-11"
+        }
       />
 
       {exercise.cues.length > 0 && (
@@ -208,12 +216,18 @@ export function ExerciseGuide({
         </ul>
       </section>
 
+      {primaryAction && (
+        <div className="bg-popover/95 sticky bottom-0 -mx-1 px-1 pt-2 pb-1 backdrop-blur-sm md:static md:m-0 md:bg-transparent md:p-0 md:pt-1 md:backdrop-blur-none">
+          {primaryAction}
+        </div>
+      )}
+
       <div className="flex gap-2.5 pt-1">
         <Button
           type="button"
           variant="outline"
           size="icon"
-          className="size-12 shrink-0 rounded-full md:size-11"
+          className={cn("size-12 shrink-0 rounded-full", live ? "lg:size-12" : "md:size-11")}
           aria-label={t("previous")}
           disabled={index === 0}
           onClick={onPrevious}
@@ -222,10 +236,11 @@ export function ExerciseGuide({
         </Button>
         <Button
           type="button"
-          variant={nextName ? "default" : "outline"}
+          variant={primaryAction ? "outline" : nextName ? "default" : "outline"}
           // From tablets up the list stays beside the guide, so there's nothing to go back to.
           className={cn(
-            "h-12 min-w-0 flex-1 rounded-full text-base font-semibold md:h-11",
+            "h-12 min-w-0 flex-1 rounded-full text-base font-semibold",
+            live ? "lg:h-12" : "md:h-11",
             !nextName && "md:hidden",
           )}
           onClick={onNext}

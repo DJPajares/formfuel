@@ -3,6 +3,7 @@ import { stepLoadKg, toDisplayLoad } from "./units";
 import {
   bestPreviousSet,
   type FocusExercise,
+  latestSessionSetsFor,
   latestSetsByExercise,
   nextFocus,
   prefillSet,
@@ -38,6 +39,25 @@ describe("latestSetsByExercise", () => {
     ]);
     expect([...latest.get("squat")!]).toEqual([[0, { reps: 8, loadKg: 16 }]]);
     expect(latest.get("press")!.get(0)).toEqual({ reps: 10, loadKg: 20 });
+  });
+});
+
+describe("latestSessionSetsFor", () => {
+  it("returns only the sets from the latest session for the requested exercise", () => {
+    const history = [
+      // Older heavier session
+      { ...set("squat", "s1", 0, 5, "2026-11-20T10:00:00Z"), loadKg: 100 },
+      // Newer deload session
+      { ...set("squat", "s2", 0, 5, "2026-11-27T10:00:00Z"), loadKg: 80 },
+      { ...set("squat", "s2", 1, 5, "2026-11-27T10:04:00Z"), loadKg: 80 },
+      set("press", "s2", 0, 10, "2026-11-27T10:10:00Z"),
+    ];
+    const latest = latestSessionSetsFor(history, "squat");
+    expect(latest.map((s) => [s.sessionId, s.loadKg])).toEqual([
+      ["s2", 80],
+      ["s2", 80],
+    ]);
+    expect(latestSessionSetsFor(history, "bench")).toEqual([]);
   });
 });
 

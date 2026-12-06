@@ -35,7 +35,12 @@ export function SyncStatus({ state, className }: { state: SyncState; className?:
   const t = useTranslations("Sync");
   const Icon = ICONS[state];
   return (
-    <output className={cn("text-muted-foreground flex items-center gap-1.5 text-sm", className)}>
+    <output
+      className={cn(
+        "text-muted-foreground flex max-w-full min-w-0 items-center gap-1.5 text-sm",
+        className,
+      )}
+    >
       <Icon
         className={cn("size-3.5 shrink-0", state === "pending" && "motion-safe:animate-spin")}
         aria-hidden="true"
@@ -43,13 +48,13 @@ export function SyncStatus({ state, className }: { state: SyncState; className?:
       {state === "offline" ? (
         <>
           {/* One word on a phone, so the header keeps room for its title. */}
-          <span aria-hidden="true" className="md:hidden">
+          <span aria-hidden="true" className="truncate md:hidden">
             {t("offlineShort")}
           </span>
           <span className="max-md:sr-only">{t("offline")}</span>
         </>
       ) : (
-        t(state)
+        <span className="truncate">{t(state)}</span>
       )}
     </output>
   );

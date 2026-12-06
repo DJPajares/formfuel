@@ -4,6 +4,7 @@
  * category and its place in the workout. Pure functions: no framework or database imports.
  */
 import type { SetType } from "./plans";
+import { type DurationExercise, estimateDaySeconds } from "./rotation";
 
 export const WORKOUT_SECTIONS = ["warmup", "main", "cooldown"] as const;
 export type WorkoutSection = (typeof WORKOUT_SECTIONS)[number];
@@ -112,6 +113,44 @@ export function groupWorkoutSections<T extends SectionExercise>(
     else groups.push({ section, start: i, items: [exercise] });
   });
   return groups;
+}
+
+export interface SectionDuration {
+  section: WorkoutSection;
+  exerciseCount: number;
+  seconds: number;
+  /** Estimated duration in whole minutes, at least 1 when the section has exercises. */
+  minutes: number;
+}
+
+/**
+ * Estimated duration per workout section (Warm-up, Main, Cool-down) in canonical order, skipping
+ * empty sections. Uses `estimateDaySeconds` so supersets count rest once per round.
+ */
+export function sectionDurations(
+  exercises: readonly (SectionExercise & DurationExercise)[],
+): SectionDuration[] {
+  const sections = workoutSectionsOf(exercises);
+  const bySection = new Map<WorkoutSection, (SectionExercise & DurationExercise)[]>();
+  exercises.forEach((exercise, i) => {
+    const section = sections[i] ?? "main";
+    const list = bySection.get(section) ?? [];
+    list.push(exercise);
+    bySection.set(section, list);
+  });
+  const result: SectionDuration[] = [];
+  for (const section of WORKOUT_SECTIONS) {
+    const items = bySection.get(section);
+    if (!items || items.length === 0) continue;
+    const seconds = estimateDaySeconds(items);
+    result.push({
+      section,
+      exerciseCount: items.length,
+      seconds,
+      minutes: Math.max(1, Math.round(seconds / 60)),
+    });
+  }
+  return result;
 }
 
 const rank = (section: WorkoutSection) => WORKOUT_SECTIONS.indexOf(section);
