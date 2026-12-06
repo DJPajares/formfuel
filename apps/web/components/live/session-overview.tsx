@@ -8,8 +8,6 @@ import {
   type LoadUnit,
   type PreviousSet,
   sectionDurations,
-  supersetRangeOf,
-  supersetSlotsOf,
   type SwapOption,
   workoutSectionsOf,
 } from "@formfuel/shared";
@@ -21,6 +19,7 @@ import { ExerciseGuide, type GuideExercise, NewBadge } from "@/components/exerci
 import { restClock } from "@/components/live/rest-bar";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { Button } from "@/components/ui/button";
+import { SupersetRows, SupersetTag, useSupersets } from "@/components/superset-group";
 import { SECTION_DOT, SectionHeading, workoutGroups } from "@/components/workout-sections";
 import { cn } from "@/lib/utils";
 import type { WorkoutDay } from "@/lib/workout-day";
@@ -152,43 +151,19 @@ export function SessionOverview({
   const guideGroup = sectioned
     ? groups.find((g) => guideIndex >= g.start && guideIndex < g.start + g.items.length)
     : undefined;
-  // A1, A2... for exercises in a superset.
-  const supersetSlots = useMemo(() => supersetSlotsOf(day.exercises), [day.exercises]);
-  const tagOf = (index: number) =>
-    supersetRangeOf(day.exercises, index) ? (supersetSlots[index]?.tag ?? null) : null;
-  const guideTag = tagOf(guideIndex);
-  const guidePosition = guideGroup
-    ? tSection(guideTag ? "positionSuperset" : "position", {
-        section: tSection(guideGroup.section),
-        tag: guideTag ?? "",
-        number: guideIndex - guideGroup.start + 1,
-        count: guideGroup.items.length,
-      })
-    : guideTag
-      ? tGuide("positionSuperset", {
-          index: guideIndex + 1,
-          total: exercises.length,
-          tag: guideTag,
-        })
-      : undefined;
+  // A1, A2... for exercises in a superset, and the guide's position and rest lines.
+  const supersets = useSupersets(day.exercises);
+  const tagOf = supersets.tagOf;
+  const guidePosition = supersets.positionOf(
+    guideIndex,
+    exercises.length,
+    guideGroup
+      ? { section: guideGroup.section, start: guideGroup.start, count: guideGroup.items.length }
+      : undefined,
+  );
   const guideExercise = exercises[guideIndex];
   const nextExercise = exercises[guideIndex + 1];
-  // In a superset: straight into the next member, and rest only after the round.
-  const guideRange = supersetRangeOf(day.exercises, guideIndex);
-  const guideRestNote = !guideRange
-    ? undefined
-    : guideIndex < guideRange.end
-      ? tGuide("supersetNoRestInto", {
-          name: t("taggedSet", {
-            tag: supersetSlots[guideIndex + 1]?.tag ?? "",
-            set: exercises[guideIndex + 1]?.name ?? "",
-          }),
-        })
-      : day.exercises[guideIndex]!.restSeconds > 0
-        ? tGuide("supersetRestAfterRound", {
-            time: restClock(day.exercises[guideIndex]!.restSeconds),
-          })
-        : undefined;
+  const guideRestNote = supersets.restNoteOf(guideIndex);
 
   const openGuide = (index: number) => {
     if (window.matchMedia(PHONE_QUERY).matches) pendingFocus.current = "heading";
@@ -238,11 +213,7 @@ export function SessionOverview({
           />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {tag && (
-                <span className="bg-primary/15 text-primary shrink-0 rounded-full px-2 py-px text-sm leading-5 font-bold">
-                  {tag}
-                </span>
-              )}
+              {tag && <SupersetTag tag={tag} />}
               <span className="text-base font-semibold break-words md:text-sm">
                 {tPlan("exerciseRow", { index: idx - start + 1, name: ex.name })}
               </span>
@@ -287,46 +258,15 @@ export function SessionOverview({
   };
 
   /** Rows from `start` for `count` exercises, with each superset's members in one block. */
-  const renderRows = (start: number, count: number, numberFrom: number) => {
-    const rows: React.ReactNode[] = [];
-    let idx = start;
-    while (idx < start + count) {
-      const range = supersetRangeOf(day.exercises, idx);
-      if (!range) {
-        rows.push(renderRow(exercises[idx]!, idx, numberFrom));
-        idx++;
-        continue;
-      }
-      const from = idx;
-      const to = Math.min(range.end, start + count - 1);
-      const letter = supersetSlots[from]?.letter ?? "";
-      const rest = day.exercises[range.end]!.restSeconds;
-      const titleId = `${listId}-superset-${letter}`;
-      rows.push(
-        <li key={`superset:${day.exercises[from]!.position}`}>
-          <div className="border-primary/40 flex flex-col gap-2 rounded-2xl border border-dashed p-2">
-            <p className="flex flex-col px-1 pt-0.5">
-              <span id={titleId} className="text-sm font-bold">
-                {t("supersetTitle", { letter })}
-              </span>
-              <span className="text-muted-foreground text-sm">
-                {rest > 0
-                  ? t("supersetHintRest", { time: restClock(rest) })
-                  : t("supersetHintNoRest")}
-              </span>
-            </p>
-            <ol aria-labelledby={titleId} className="flex flex-col gap-2">
-              {exercises
-                .slice(from, to + 1)
-                .map((ex, offset) => renderRow(ex, from + offset, numberFrom))}
-            </ol>
-          </div>
-        </li>,
-      );
-      idx = to + 1;
-    }
-    return rows;
-  };
+  const renderRows = (start: number, count: number, numberFrom: number) => (
+    <SupersetRows
+      exercises={day.exercises}
+      start={start}
+      count={count}
+      idPrefix={listId}
+      renderRow={(idx) => renderRow(exercises[idx]!, idx, numberFrom)}
+    />
+  );
 
   return (
     <section aria-labelledby="session-overview-heading" className="flex flex-col gap-4">
