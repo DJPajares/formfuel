@@ -4,13 +4,14 @@ import { formatDuration, formatRepRange, type WorkoutSection } from "@formfuel/s
 import { BookOpen, ChevronRight, CirclePlay, Play } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ExerciseGuide, NewBadge } from "@/components/exercise-guide";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { restClock } from "@/components/live/rest-bar";
 import { useMe } from "@/components/me-provider";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { ErrorState, LoadingState } from "@/components/states";
+import { SupersetRows, SupersetTag, useSupersets } from "@/components/superset-group";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Sheet,
@@ -216,6 +217,7 @@ function WorkoutExercises({
   const tSection = useTranslations("WorkoutSections");
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
+  const listId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const guideRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -250,13 +252,14 @@ function WorkoutExercises({
   const guideGroup = sectioned
     ? groups.find((g) => guideIndex >= g.start && guideIndex < g.start + g.items.length)
     : undefined;
-  const guidePosition = guideGroup
-    ? tSection("position", {
-        section: tSection(guideGroup.section),
-        number: guideIndex - guideGroup.start + 1,
-        count: guideGroup.items.length,
-      })
-    : undefined;
+  const supersets = useSupersets(exercises);
+  const guidePosition = supersets.positionOf(
+    guideIndex,
+    exercises.length,
+    guideGroup
+      ? { section: guideGroup.section, start: guideGroup.start, count: guideGroup.items.length }
+      : undefined,
+  );
   const exercise = exercises[guideIndex]!;
   const next = exercises[guideIndex + 1];
 
@@ -297,6 +300,7 @@ function WorkoutExercises({
   const renderRow = (ex: (typeof exercises)[number], idx: number, start: number) => {
     const sets = rowSets(ex);
     const active = idx === guideIndex;
+    const tag = supersets.tagOf(idx);
     return (
       <li key={`${ex.exerciseId}:${ex.position}`}>
         <Button
@@ -319,6 +323,7 @@ function WorkoutExercises({
           />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {tag && <SupersetTag tag={tag} />}
               <span className="text-base font-semibold break-words md:text-sm">
                 {tPlan("exerciseRow", { index: idx - start + 1, name: ex.name })}
               </span>
@@ -328,7 +333,8 @@ function WorkoutExercises({
               {sets.count > 0 && sets.reps && (
                 <span>{t("setsShort", { count: sets.count, reps: sets.reps })}</span>
               )}
-              {ex.restSeconds > 0 && (
+              {/* In a superset the rest comes after the round, shown on the superset. */}
+              {ex.restSeconds > 0 && tag === null && (
                 <span>{tPlan("restShort", { time: restClock(ex.restSeconds) })}</span>
               )}
               {(ex.videoUrl || ex.animationClip) && (
@@ -384,14 +390,18 @@ function WorkoutExercises({
                   count={group.items.length}
                   minutes={group.minutes}
                   collapsed={folded}
-                  names={group.items.map((ex) => ex.name)}
+                  names={supersets.namesOf(group.start, group.items.length)}
                   onToggle={() => toggleSection(group.section)}
                 />
                 {!folded && (
                   <ol aria-label={tSection(group.section)} className="flex flex-col gap-2.5">
-                    {group.items.map((ex, offset) =>
-                      renderRow(ex, group.start + offset, group.start),
-                    )}
+                    <SupersetRows
+                      exercises={exercises}
+                      start={group.start}
+                      count={group.items.length}
+                      idPrefix={listId}
+                      renderRow={(idx) => renderRow(exercises[idx]!, idx, group.start)}
+                    />
                   </ol>
                 )}
               </section>
@@ -399,7 +409,11 @@ function WorkoutExercises({
           })
         ) : (
           <ol aria-label={t("exercises")} className="flex flex-col gap-2.5">
-            {exercises.map((ex, idx) => renderRow(ex, idx, 0))}
+            <SupersetRows
+              exercises={exercises}
+              idPrefix={listId}
+              renderRow={(idx) => renderRow(exercises[idx]!, idx, 0)}
+            />
           </ol>
         )}
       </div>
@@ -423,6 +437,7 @@ function WorkoutExercises({
           onNext={() => (next ? step(guideIndex + 1) : back())}
           nextName={next?.name ?? null}
           positionLabel={guidePosition}
+          restNote={supersets.restNoteOf(guideIndex)}
         />
       </div>
     </div>
