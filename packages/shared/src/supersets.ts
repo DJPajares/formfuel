@@ -227,3 +227,81 @@ export function supersetRounds(done: readonly (readonly boolean[])[]): {
   const firstOpen = complete.indexOf(false);
   return { count, current: firstOpen >= 0 ? firstOpen : null, complete };
 }
+
+/** The sets a superset shares when built in one step: rounds, one rep range, rest per round. */
+export interface SupersetScheme {
+  rounds: number;
+  repMin: number;
+  repMax: number;
+}
+
+interface SchemeSet {
+  repMin: number;
+  repMax: number;
+  /** A timed set (a plank, a cardio block) has no reps to share. */
+  targetDurationSeconds?: number | null | undefined;
+}
+
+const isTimed = (set: SchemeSet) =>
+  set.targetDurationSeconds !== null && set.targetDurationSeconds !== undefined;
+
+/**
+ * The sets every member of a superset shares, or null when they differ: the same number of sets
+ * (rounds) and one rep range for all of them. Timed sets share rounds only. Loads and set types
+ * stay each exercise's own.
+ */
+export function sharedSupersetScheme(
+  members: readonly { sets: readonly SchemeSet[] }[],
+): SupersetScheme | null {
+  const rounds = members[0]?.sets.length ?? 0;
+  if (rounds === 0) return null;
+  const reference = members.flatMap((member) => member.sets).find((set) => !isTimed(set));
+  const same = members.every(
+    (member) =>
+      member.sets.length === rounds &&
+      member.sets.every(
+        (set) =>
+          isTimed(set) || (set.repMin === reference?.repMin && set.repMax === reference?.repMax),
+      ),
+  );
+  if (!same) return null;
+  return { rounds, repMin: reference?.repMin ?? 8, repMax: reference?.repMax ?? 12 };
+}
+
+/**
+ * The member's sets reshaped to the shared scheme: `rounds` sets, each with the shared reps (timed
+ * sets keep theirs). Sets it already has keep their type, load, effort and time; new ones copy its
+ * last set (or `template` when it has none).
+ */
+export function applySupersetScheme<S extends SchemeSet & { id: string }>(
+  sets: readonly S[],
+  scheme: SupersetScheme,
+  template: Omit<S, "id">,
+  createId: () => string,
+): S[] {
+  const rounds = Math.max(1, Math.min(20, Math.trunc(scheme.rounds)));
+  return Array.from({ length: rounds }, (_, index) => {
+    const own = sets[index];
+    const base = own ?? { ...(sets.at(-1) ?? template), id: createId() };
+    if (isTimed(base)) return base as S;
+    return { ...base, repMin: scheme.repMin, repMax: scheme.repMax } as S;
+  });
+}
+
+/** An unused superset group number, for a superset made in one step. */
+export function freeSupersetGroup(items: readonly SupersetMember[]): number {
+  return Math.max(0, ...items.map((item) => item.supersetGroup ?? 0)) + 1;
+}
+
+/**
+ * Splits a typed superset into its exercises: "incline press + push-up" gives two names. Null
+ * unless there are 2 to `max` non-empty names.
+ */
+export function splitSupersetQuery(query: string, max = 4): string[] | null {
+  if (!query.includes("+")) return null;
+  const names = query
+    .split("+")
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0);
+  return names.length >= 2 && names.length <= max ? names : null;
+}

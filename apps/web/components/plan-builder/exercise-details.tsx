@@ -35,7 +35,7 @@ const REP_PRESETS = [
   [15, 20],
 ] as const;
 const RIR_PRESETS = [0, 1, 2, 3, 4] as const;
-const REST_PRESETS = [30, 60, 90, 120, 180] as const;
+export const REST_PRESETS = [30, 60, 90, 120, 180] as const;
 const SHORT_DURATION_PRESETS = [20, 30, 45, 60, 90, 120] as const;
 const CARDIO_DURATION_PRESETS = [300, 600, 900, 1200, 1800, 2700] as const;
 const MAX_SETS = 50;
