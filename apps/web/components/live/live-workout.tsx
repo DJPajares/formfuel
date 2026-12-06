@@ -719,9 +719,12 @@ function Session({
     firstIncompleteExerciseIndex >= 0
       ? firstIncompleteExerciseIndex
       : Math.min(day.exercises.length - 1, focus + 1);
+  // What the rest bar and its alarm name as up next: the set the user picked here (or the first
+  // one left), else the exercise "Next exercise" goes to. It follows the current exercise and set,
+  // so jumping to another exercise or set mid-rest updates it.
   const restNextSet = (() => {
     const targetPlanned =
-      firstIncompleteIndex >= 0
+      ctaIndex >= 0
         ? plannedExercise
         : firstIncompleteExerciseIndex >= 0
           ? day.exercises[firstIncompleteExerciseIndex]!
@@ -732,7 +735,7 @@ function Session({
     const targetExerciseId = targetSwap?.id ?? targetPlanned.exerciseId;
     const targetName = targetSwap?.name ?? targetPlanned.name;
     const nextIdx = isCurrent
-      ? firstIncompleteIndex
+      ? ctaIndex
       : targetPlanned.sets.findIndex((set) => !doneRow(targetPlanned.position, set.position));
     if (nextIdx < 0) return null;
     const nextSet = targetPlanned.sets[nextIdx]!;
