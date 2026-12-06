@@ -588,13 +588,23 @@ function Session({
     );
     const next = nextFocus(after, focus);
     if (next !== focus) await setFocus(session!.id, next);
+    // The exercise to do after the rest, kept with the timer so the alarm names it even if the
+    // user looks at another exercise meanwhile.
+    const nextExercise = day.exercises[next]!;
+    const upcoming = nextExercise.sets.find(
+      (set) =>
+        !(next === focus && set.position === planned.position) &&
+        !doneRow(nextExercise.position, set.position),
+    );
+    const upNext = upcoming ? { exercisePosition: nextExercise.position } : null;
     // Rest after the set, or after the round in a superset.
-    await startRest(session!.id, restsAfterSet(after, focus, next) ? exercise.restSeconds : 0);
+    await startRest(
+      session!.id,
+      restsAfterSet(after, focus, next) ? exercise.restSeconds : 0,
+      upNext,
+    );
     // Bring the next set to do into view, above the rest bar.
     if (next === focus) {
-      const upcoming = exercise.sets.find(
-        (set) => set.position !== planned.position && !doneRow(exercise.position, set.position),
-      );
       if (upcoming) {
         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         document
@@ -719,12 +729,21 @@ function Session({
     firstIncompleteExerciseIndex >= 0
       ? firstIncompleteExerciseIndex
       : Math.min(day.exercises.length - 1, focus + 1);
-  // What the rest bar and its alarm name as up next: the set the user picked here (or the first
-  // one left), else the exercise "Next exercise" goes to. It follows the current exercise and set,
-  // so jumping to another exercise or set mid-rest updates it.
+  // What the rest bar and its alarm name as up next: the exercise picked when the rest started
+  // (while it has sets left), so looking at another exercise mid-rest doesn't change it. In that
+  // exercise, a set the user picks wins, as on the Log button. Without one: the current
+  // exercise's set, else the exercise "Next exercise" goes to.
   const restNextSet = (() => {
-    const targetPlanned =
-      ctaIndex >= 0
+    const pinned = session.rest?.upNext ?? null;
+    const pinnedPlanned = pinned
+      ? day.exercises.find((ex) => ex.position === pinned.exercisePosition)
+      : undefined;
+    const pinnedLeft =
+      pinnedPlanned !== undefined &&
+      pinnedPlanned.sets.some((set) => !doneRow(pinnedPlanned.position, set.position));
+    const targetPlanned = pinnedLeft
+      ? pinnedPlanned
+      : ctaIndex >= 0
         ? plannedExercise
         : firstIncompleteExerciseIndex >= 0
           ? day.exercises[firstIncompleteExerciseIndex]!
