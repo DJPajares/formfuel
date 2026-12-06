@@ -468,12 +468,13 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const lightest = lightestMuscleGroup(weekSets);
   if (lightest && activeDay && planHasExercises) {
     const inDay = new Set(activeDay.exercises.map((e) => e.exerciseId));
-    const pick = exercises.find(
+    const candidates = exercises.filter(
       (ex) =>
         !ex.isCustom &&
         !inDay.has(ex.id) &&
         ex.primaryMuscles.some((m) => isMuscle(m) && MUSCLE_GROUP_OF[m] === lightest),
     );
+    const pick = candidates.find((ex) => ex.category === "strength") ?? candidates[0];
     if (pick) {
       suggestion = {
         group: lightest,

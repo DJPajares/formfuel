@@ -49,12 +49,15 @@ export function searchExercises(
     .map((ex) => {
       const name = ex.name.toLowerCase();
       if (tokens.length > 0) {
+        const categoryText = labels.category ? labels.category(ex.category).toLowerCase() : "";
         const haystack = [
           name,
           ...ex.primaryMuscles.map((m) => labels.muscle(m).toLowerCase()),
           ...ex.secondaryMuscles.map((m) => labels.muscle(m).toLowerCase()),
           labels.equipment(ex.equipment).toLowerCase(),
-          labels.category ? labels.category(ex.category).toLowerCase() : "",
+          ex.category.toLowerCase(),
+          categoryText,
+          categoryText.replace(/-/g, " "),
         ].join(" ");
         if (!tokens.every((tk) => haystack.includes(tk))) return null;
       }

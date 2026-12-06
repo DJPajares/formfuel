@@ -58,7 +58,7 @@ const EQUIPMENT_GROUP_KEYS = Object.keys(
  * - Library Hero with live counts and "+ New exercise" CTA
  * - Calm search + All / My custom pills + Equipment filter (with Free weights & Machines groups)
  * - Primary Category pills (All / Strength / Cardio / Warm-up / Stretching)
- * - Focused 6-group Muscle filter pills + one-tap Reset
+ * - Focused muscle group filter pills + one-tap Reset
  * - Visual Exercise Cards grid opening a consistent bottom drawer (Preview / Edit / Delete)
  * - Guided 2-step Exercise Studio bottom drawer for creating and editing custom exercises
  */
@@ -396,7 +396,7 @@ export function ExerciseLibrary() {
               </fieldset>
             </ScrollShadow>
 
-            {/* Focused 6-group Muscle Pills */}
+            {/* Focused Muscle Group Pills */}
             <ScrollShadow orientation="horizontal" size={24} className="-mx-1 max-w-full px-1 py-1">
               <fieldset className="flex w-max items-center gap-1.5 border-0 p-0">
                 <legend className="sr-only">{t("muscleFilterLabel")}</legend>
