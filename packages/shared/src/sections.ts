@@ -46,21 +46,21 @@ function isCardioWork(exercise: SectionExercise): boolean {
 
 /**
  * The section of each exercise, in order. A section the coach chose always wins. For the rest,
- * the main work is the exercises set to Main plus the strength work (or, with no strength, the
- * cardio). Before the first main exercise is the warm-up, from the first to the last is Main,
+ * the main work is the exercises set to Main plus the unset strength work (or, with no unset
+ * strength, the unset cardio). Before the first main exercise is the warm-up, from the first to the last is Main,
  * and after the last, cardio is Main (a finisher) and anything else is the cool-down. A workout
  * with no main work is all Main. An exercise with only warm-up sets is never main work.
- * A superset stays in one section: the first one chosen for a member, else Main when any member
- * is main work, else its first member's.
+ * A superset stays in one section: Main when a member is set to Main, else the first one chosen
+ * for a member, else Main when any member is main work, else its first member's.
  */
 export function workoutSectionsOf(exercises: readonly SectionExercise[]): WorkoutSection[] {
   const chosen = exercises.map(chosenSection);
-  let anchors = exercises.map(
-    (exercise, i) => chosen[i] === "main" || (chosen[i] === null && isStrengthWork(exercise)),
-  );
-  if (!anchors.includes(true)) {
-    anchors = exercises.map((exercise, i) => chosen[i] === null && isCardioWork(exercise));
+  // The automatic main work comes from the exercises with no section; set ones never change it.
+  let auto = exercises.map((exercise, i) => chosen[i] === null && isStrengthWork(exercise));
+  if (!auto.includes(true)) {
+    auto = exercises.map((exercise, i) => chosen[i] === null && isCardioWork(exercise));
   }
+  const anchors = auto.map((isAuto, i) => isAuto || chosen[i] === "main");
   const first = anchors.indexOf(true);
   const last = anchors.lastIndexOf(true);
   const sections = exercises.map((exercise, i): WorkoutSection => {
@@ -80,7 +80,8 @@ export function workoutSectionsOf(exercises: readonly SectionExercise[]): Workou
       while (end < exercises.length && exercises[end]?.supersetGroup === group) end++;
     }
     const run = sections.slice(start, end);
-    const picked = chosen.slice(start, end).find((section) => section !== null);
+    const own = chosen.slice(start, end);
+    const picked = own.includes("main") ? "main" : own.find((section) => section !== null);
     const section = picked ?? (run.includes("main") ? "main" : (run[0] ?? "main"));
     for (let i = start; i < end; i++) sections[i] = section;
     start = end;
@@ -147,16 +148,8 @@ export function sectionInsertIndex(
   return index;
 }
 
-/**
- * Sets the section of the exercise at `index`, and of the rest of its superset, and moves them
- * to the end of that section.
- */
-export function moveToSection<T extends SectionExercise>(
-  exercises: readonly T[],
-  index: number,
-  section: WorkoutSection,
-): T[] {
-  if (!exercises[index]) return [...exercises];
+/** The first and one-past-last index of the superset run holding `index` (or just `index`). */
+function runAt(exercises: readonly SectionExercise[], index: number): [number, number] {
   const group = exercises[index]?.supersetGroup ?? null;
   let start = index;
   let end = index + 1;
@@ -164,10 +157,36 @@ export function moveToSection<T extends SectionExercise>(
     while (start > 0 && exercises[start - 1]?.supersetGroup === group) start--;
     while (end < exercises.length && exercises[end]?.supersetGroup === group) end++;
   }
+  return [start, end];
+}
+
+function withSection<T extends SectionExercise>(
+  exercises: readonly T[],
+  [start, end]: [number, number],
+  section: WorkoutSection,
+): T[] {
+  return exercises.map((exercise, i) =>
+    i >= start && i < end ? { ...exercise, section } : exercise,
+  );
+}
+
+/**
+ * Sets the section of the exercise at `index`, and of the rest of its superset. When it shows in
+ * another section now, they move to the end of the new one; when it already shows there, they
+ * stay put and the section is only saved.
+ */
+export function moveToSection<T extends SectionExercise>(
+  exercises: readonly T[],
+  index: number,
+  section: WorkoutSection,
+): T[] {
+  if (!exercises[index]) return [...exercises];
+  const [start, end] = runAt(exercises, index);
+  const shown = workoutSectionsOf(exercises);
+  if (shown[index] === section) return withSection(exercises, [start, end], section);
   const run = exercises.map((_, i) => i).filter((i) => i >= start && i < end);
   const rest = exercises.map((_, i) => i).filter((i) => i < start || i >= end);
   // Place it against the sections the others show now.
-  const shown = workoutSectionsOf(exercises);
   const at = sectionInsertIndex(
     rest.map((i) => ({ ...exercises[i]!, section: shown[i]! })),
     section,
@@ -175,4 +194,24 @@ export function moveToSection<T extends SectionExercise>(
   return [...rest.slice(0, at), ...run, ...rest.slice(at)].map((i) =>
     i >= start && i < end ? { ...exercises[i]!, section } : exercises[i]!,
   );
+}
+
+/**
+ * After the exercise at `index` was moved or linked: keeps sections in order (warm-up, main,
+ * cool-down). When its section no longer fits between its neighbours, it (and its superset) takes
+ * the neighbour's section; members of a superset that disagree are given the one it shows in.
+ */
+export function fitSection<T extends SectionExercise>(exercises: readonly T[], index: number): T[] {
+  if (!exercises[index]) return [...exercises];
+  const [start, end] = runAt(exercises, index);
+  const shown = workoutSectionsOf(exercises);
+  const own = shown[index] ?? "main";
+  const before = start > 0 ? shown[start - 1] : undefined;
+  const after = end < exercises.length ? shown[end] : undefined;
+  let section = own;
+  if (before && rank(before) > rank(own)) section = before;
+  else if (after && rank(after) < rank(own)) section = after;
+  const chosen = exercises.slice(start, end).map(chosenSection);
+  const settled = section === own && chosen.every((c) => c === chosen[0]);
+  return settled ? [...exercises] : withSection(exercises, [start, end], section);
 }

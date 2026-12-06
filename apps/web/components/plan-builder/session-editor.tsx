@@ -2,6 +2,7 @@
 
 import {
   createSetBatch,
+  fitSection,
   isLinkedToNext,
   isMuscle,
   type LoadUnit,
@@ -77,8 +78,31 @@ function supersetLetter(ordinal: number): string {
   return ordinal < 26 ? letter : `${letter}${Math.floor(ordinal / 26) + 1}`;
 }
 
+/**
+ * Moves or links with sections kept in order: the sections shown before are saved first (so a
+ * move doesn't reshuffle exercises left on the automatic rule), then the moved exercise takes its
+ * neighbours' section when its own no longer fits there.
+ */
+function withSectionsKept(
+  list: PlanExerciseDraft[],
+  id: string | undefined,
+  edit: (list: PlanExerciseDraft[]) => PlanExerciseDraft[],
+): PlanExerciseDraft[] {
+  const shown = workoutSectionsOf(withCategory(list));
+  const next = edit(
+    list.map((ex, i) => (ex.section ? ex : { ...ex, section: shown[i] ?? "main" })),
+  );
+  const index = next.findIndex((ex) => ex.id === id);
+  if (index < 0) return next;
+  const fitted = fitSection(withCategory(next), index);
+  return next.map((ex, i) => {
+    const section = fitted[i]?.section ?? null;
+    return section === ex.section ? ex : { ...ex, section };
+  });
+}
+
 /** The drafts with their library category on top, as the section rules read it. */
-function withCategory(list: readonly PlanExerciseDraft[]) {
+export function withCategory(list: readonly PlanExerciseDraft[]) {
   return list.map((ex) => ({ ...ex, category: ex.exercise.category }));
 }
 
@@ -454,15 +478,24 @@ export function SessionEditor({
   }
 
   function updateExercise(exerciseId: string, next: PlanExerciseDraft) {
-    const previous = exercises.find((ex) => ex.id === exerciseId);
-    if (previous && next.section && next.section !== previous.section) {
+    const index = exercises.findIndex((ex) => ex.id === exerciseId);
+    const previous = exercises[index];
+    // Compare with the section it shows in too: a superset shows one section for all members.
+    const shown = workoutSectionsOf(withCategory(exercises))[index];
+    if (previous && next.section && (next.section !== previous.section || next.section !== shown)) {
       // A new section moves it (with its superset) to the end of that section.
       const section = next.section;
       let moved: PlanExerciseDraft[] = [];
       change((list) => {
-        const index = list.findIndex((ex) => ex.id === exerciseId);
+        const at = list.findIndex((ex) => ex.id === exerciseId);
         const updated = list.map((ex) => (ex.id === exerciseId ? next : ex));
-        moved = index < 0 ? updated : moveToSection(updated, index, section);
+        if (at < 0) return (moved = updated);
+        // Read with categories, then keep the drafts themselves (with their new section).
+        const byId = new Map(updated.map((ex) => [ex.id, ex]));
+        moved = moveToSection(withCategory(updated), at, section).map(({ id, section: s }) => {
+          const ex = byId.get(id)!;
+          return s === ex.section ? ex : { ...ex, section: s };
+        });
         return moved;
       });
       unfoldSectionsOf(moved, [exerciseId]);
@@ -477,7 +510,7 @@ export function SessionEditor({
     let next: PlanExerciseDraft[] = [];
     // Compute from the latest list, so two quick presses both apply.
     change((list) => {
-      next = stepExercise(list, index, direction);
+      next = withSectionsKept(list, item?.id, (l) => stepExercise(l, index, direction));
       return next;
     });
     if (!item) return;
@@ -496,7 +529,7 @@ export function SessionEditor({
     const item = exercises[fromIndex];
     let next: PlanExerciseDraft[] = [];
     change((list) => {
-      next = moveExerciseTo(list, fromIndex, toIndex);
+      next = withSectionsKept(list, item?.id, (l) => moveExerciseTo(l, fromIndex, toIndex));
       return next;
     });
     if (item) unfoldSectionsOf(next, [item.id]);
@@ -505,7 +538,10 @@ export function SessionEditor({
   function linkExercise(index: number, linked: boolean) {
     const name = exercises[index]?.exercise.name ?? "";
     const next = exercises[index + 1]?.exercise.name ?? "";
-    change((list) => setSupersetLink(list, index, linked));
+    // Linked exercises share one section.
+    change((list) =>
+      withSectionsKept(list, list[index]?.id, (l) => setSupersetLink(l, index, linked)),
+    );
     setAnnouncement(
       linked ? t("announceLinked", { name, next }) : t("announceUnlinked", { name, next }),
     );

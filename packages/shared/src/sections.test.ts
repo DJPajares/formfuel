@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SetType } from "./plans";
 import {
+  fitSection,
   groupWorkoutSections,
   moveToSection,
   sectionInsertIndex,
@@ -19,6 +20,11 @@ const ex = (
 ): SectionExercise & { id?: string } => ({ category, sets, supersetGroup, section });
 
 describe("workoutSectionsOf", () => {
+  it("keeps the cardio fallback when another exercise is set to Main", () => {
+    const day = [ex("cardio"), ex("cardio", working, null, "main"), ex("stretching")];
+    expect(workoutSectionsOf(day)).toEqual(["main", "main", "cooldown"]);
+  });
+
   it("uses the section the coach chose, whatever the category", () => {
     expect(
       workoutSectionsOf([
@@ -112,8 +118,9 @@ const named = (
   category: string,
   sets: Sets = working,
   group: number | null = null,
+  section: string | null = null,
 ) => ({
-  ...ex(category, sets, group),
+  ...ex(category, sets, group, section),
   id,
 });
 
@@ -140,5 +147,73 @@ describe("moveToSection", () => {
     const next = moveToSection(day, 2, "warmup");
     expect(next.map((e) => e.id)).toEqual(["b", "c", "a"]);
     expect(next.slice(0, 2).map((e) => e.section)).toEqual(["warmup", "warmup"]);
+  });
+
+  it("only saves the section it already shows in, without moving it", () => {
+    const day = [
+      named("w", "warmup", warmupSets),
+      named("a", "strength"),
+      named("b", "strength"),
+      named("c", "strength"),
+    ];
+    const next = moveToSection(day, 1, "main");
+    expect(next.map((e) => e.id)).toEqual(["w", "a", "b", "c"]);
+    expect(next[1]!.section).toBe("main");
+  });
+
+  it("brings a superset whose members disagree into one section", () => {
+    const day = [
+      named("w", "warmup", warmupSets, 1, "warmup"),
+      named("m", "strength", working, 1, "main"),
+      named("s", "strength"),
+    ];
+    // Both show in Main (a member is set to Main); moving the first to Warm-up moves both.
+    expect(workoutSectionsOf(day)).toEqual(["main", "main", "main"]);
+    const next = moveToSection(day, 0, "warmup");
+    expect(next.map((e) => [e.id, e.section])).toEqual([
+      ["w", "warmup"],
+      ["m", "warmup"],
+      ["s", null],
+    ]);
+  });
+});
+
+describe("fitSection", () => {
+  it("keeps the section when it still fits between its neighbours", () => {
+    const day = [
+      named("a", "strength", working, null, "main"),
+      named("b", "strength", working, null, "main"),
+    ];
+    expect(fitSection(day, 0)).toEqual(day);
+  });
+
+  it("takes the earlier neighbour's section when moved past it", () => {
+    // Main exercise b moved down below cool-down c.
+    const day = [
+      named("a", "strength", working, null, "main"),
+      named("c", "stretching", working, null, "cooldown"),
+      named("b", "strength", working, null, "main"),
+    ];
+    expect(fitSection(day, 2)[2]!.section).toBe("cooldown");
+  });
+
+  it("takes the later neighbour's section when moved above it", () => {
+    // Main exercise s stepped up between two warm-ups.
+    const day = [
+      named("w1", "warmup", warmupSets, null, "warmup"),
+      named("s", "strength", working, null, "main"),
+      named("w2", "warmup", warmupSets, null, "warmup"),
+    ];
+    const next = fitSection(day, 1);
+    expect(next[1]!.section).toBe("warmup");
+    expect(workoutSectionsOf(next)).toEqual(["warmup", "warmup", "warmup"]);
+  });
+
+  it("lines up a superset's members on the section it shows in", () => {
+    const day = [
+      named("a", "warmup", warmupSets, 1, "warmup"),
+      named("b", "strength", working, 1, "main"),
+    ];
+    expect(fitSection(day, 1).map((e) => e.section)).toEqual(["main", "main"]);
   });
 });
