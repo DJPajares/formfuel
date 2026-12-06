@@ -555,4 +555,142 @@ describe("calendar schedule (PRD §8.3)", () => {
       { id: monEntry.id, localDate: TODAY },
     ]);
   });
+
+  it("restores a moved workout's original scheduled date when the started session is cancelled", async () => {
+    const { plan, assignmentId } = await s.calendarPlan();
+    const wedEntry = entry(plan.days[0]!.id, WED);
+    await s.add(COACH_A, [wedEntry]);
+
+    // Client starts Wednesday's workout early on Monday -> moves to Monday.
+    const sessionId = await s.start(assignmentId, plan.days[0]!.id, wedEntry.id, MON);
+    expect((await s.read()).entries.find((e) => e.id === wedEntry.id)).toMatchObject({
+      localDate: MON,
+      startedDate: MON,
+    });
+
+    // Client cancels the session -> restores back to Wednesday and unlocks it.
+    await s.start(
+      assignmentId,
+      plan.days[0]!.id,
+      wedEntry.id,
+      MON,
+      sessionId,
+      `${MON}T09:05:00.000Z`,
+      `${MON}T09:05:00.000Z`,
+    );
+    expect((await s.read()).entries.find((e) => e.id === wedEntry.id)).toMatchObject({
+      localDate: WED,
+      startedDate: null,
+      doneDate: null,
+    });
+
+    // Replaying the cancel sync is idempotent.
+    await s.start(
+      assignmentId,
+      plan.days[0]!.id,
+      wedEntry.id,
+      MON,
+      sessionId,
+      `${MON}T09:05:00.000Z`,
+      `${MON}T09:05:00.000Z`,
+    );
+    expect((await s.read()).entries.find((e) => e.id === wedEntry.id)?.localDate).toBe(WED);
+  });
+
+  it("preserves the original scheduled date across restart and restores it if the restarted session is also cancelled", async () => {
+    const { plan, assignmentId } = await s.calendarPlan();
+    const friEntry = entry(plan.days[0]!.id, FRI);
+    await s.add(COACH_A, [friEntry]);
+
+    // Start Friday's workout on Monday.
+    const firstId = await s.start(assignmentId, plan.days[0]!.id, friEntry.id, MON);
+    expect((await s.read()).entries.find((e) => e.id === friEntry.id)?.localDate).toBe(MON);
+
+    // Restart it on TODAY (new session created, old session discarded).
+    const secondId = await s.start(assignmentId, plan.days[0]!.id, friEntry.id, TODAY);
+    await s.start(
+      assignmentId,
+      plan.days[0]!.id,
+      friEntry.id,
+      MON,
+      firstId,
+      `${TODAY}T09:05:00.000Z`,
+      `${TODAY}T09:05:00.000Z`,
+    );
+    expect((await s.read()).entries.find((e) => e.id === friEntry.id)?.localDate).toBe(TODAY);
+
+    // Cancel the restarted session too -> restores back to Friday (the original date).
+    await s.start(
+      assignmentId,
+      plan.days[0]!.id,
+      friEntry.id,
+      TODAY,
+      secondId,
+      `${TODAY}T09:10:00.000Z`,
+      `${TODAY}T09:10:00.000Z`,
+    );
+    expect((await s.read()).entries.find((e) => e.id === friEntry.id)).toMatchObject({
+      localDate: FRI,
+      startedDate: null,
+      doneDate: null,
+    });
+  });
+
+  it("restores to the coach's moved date after cancel + move + start + cancel, and handles legacy cancels omitting scheduledWorkoutId", async () => {
+    const { plan, assignmentId } = await s.calendarPlan();
+    const wedEntry = entry(plan.days[0]!.id, WED);
+    await s.add(COACH_A, [wedEntry]);
+
+    // 1. Start on MON, then cancel with scheduledWorkoutId omitted (older build) -> restores WED.
+    const firstId = await s.start(assignmentId, plan.days[0]!.id, wedEntry.id, MON);
+    expect((await s.read()).entries.find((e) => e.id === wedEntry.id)?.localDate).toBe(MON);
+    const legacyCancel = await s.call("POST", "/sync", CLIENT_1, {
+      records: [
+        {
+          kind: "workoutSession",
+          id: firstId,
+          localDate: MON,
+          assignmentId,
+          planDayId: plan.days[0]!.id,
+          planDayTitle: "Push",
+          startedAt: `${MON}T09:00:00.000Z`,
+          completedAt: null,
+          updatedAt: `${MON}T09:05:00.000Z`,
+          deletedAt: `${MON}T09:05:00.000Z`,
+        },
+      ],
+    });
+    expect(legacyCancel.status).toBe(200);
+    expect((await s.read()).entries.find((e) => e.id === wedEntry.id)?.localDate).toBe(WED);
+
+    // 2. Stale start replay after cancel does not move the scheduled workout.
+    await s.start(
+      assignmentId,
+      plan.days[0]!.id,
+      wedEntry.id,
+      MON,
+      firstId,
+      null,
+      `${MON}T09:00:00.000Z`,
+    );
+    expect((await s.read()).entries.find((e) => e.id === wedEntry.id)?.localDate).toBe(WED);
+
+    // 3. Coach moves unlocked workout to FRI; client starts on MON then cancels -> restores FRI.
+    expect(
+      (await s.call("PATCH", `${schedulePath()}/${wedEntry.id}`, COACH_A, { localDate: FRI }))
+        .status,
+    ).toBe(204);
+    const secondId = await s.start(assignmentId, plan.days[0]!.id, wedEntry.id, MON);
+    expect((await s.read()).entries.find((e) => e.id === wedEntry.id)?.localDate).toBe(MON);
+    await s.start(
+      assignmentId,
+      plan.days[0]!.id,
+      wedEntry.id,
+      MON,
+      secondId,
+      `${MON}T10:05:00.000Z`,
+      `${MON}T10:05:00.000Z`,
+    );
+    expect((await s.read()).entries.find((e) => e.id === wedEntry.id)?.localDate).toBe(FRI);
+  });
 });
