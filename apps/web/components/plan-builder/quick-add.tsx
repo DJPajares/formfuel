@@ -7,8 +7,9 @@ import {
   isMuscle,
   parseQuickAdd,
   type QuickAddInput,
+  splitSupersetQuery,
 } from "@formfuel/shared";
-import { LayoutGrid, Plus, Sparkles } from "lucide-react";
+import { Layers, LayoutGrid, Plus, Sparkles } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useRef, useState } from "react";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
@@ -26,7 +27,10 @@ import { cn } from "@/lib/utils";
 
 const MAX_RESULTS = 6;
 
-type Option = { kind: "exercise"; exercise: ExerciseOption } | { kind: "create"; name: string };
+type Option =
+  | { kind: "exercise"; exercise: ExerciseOption }
+  | { kind: "create"; name: string }
+  | { kind: "superset"; exercises: ExerciseOption[] };
 
 interface QuickAddProps {
   exercises: ExerciseOption[];
@@ -38,6 +42,10 @@ interface QuickAddProps {
   onCreate: (name: string, scheme: QuickAddInput) => void;
   /** Opens the exercise picker, to browse by muscle and pick several. */
   onBrowse: () => void;
+  /** Opens the picker to pick a new superset's exercises. */
+  onSuperset: () => void;
+  /** "incline press + push-up 3x8-10": the matched exercises as one superset. */
+  onAddSuperset: (exercises: ExerciseOption[], scheme: QuickAddInput) => void;
 }
 
 /**
@@ -52,6 +60,8 @@ export function QuickAdd({
   onAdd,
   onCreate,
   onBrowse,
+  onSuperset,
+  onAddSuperset,
 }: QuickAddProps) {
   const t = useTranslations("PlanBuilder");
   const tMuscle = useTranslations("Muscles");
@@ -65,13 +75,40 @@ export function QuickAdd({
   const parsed = useMemo(() => parseQuickAdd(text), [text]);
   const query = parsed.query.toLowerCase();
 
+  const labels = useMemo(
+    () => ({
+      muscle: (m: string) => (isMuscle(m) ? tMuscle(m) : m),
+      equipment: (e: string) => (isEquipment(e) ? tEquipment(e) : e),
+      category: (c: string) => (isExerciseCategory(c) ? tCategory(c) : tCategory("strength")),
+    }),
+    [tMuscle, tEquipment, tCategory],
+  );
+
+  // "a + b": each name's best match, as one superset; the first name not found, if any.
+  const supersetMatch = useMemo(() => {
+    const names = splitSupersetQuery(parsed.query);
+    if (!names) return null;
+    const picks = names.reduce<(ExerciseOption | null)[]>(
+      (list, name) => [
+        ...list,
+        searchExercises(exercises, name.toLowerCase(), labels).find((ex) => !list.includes(ex)) ??
+          null,
+      ],
+      [],
+    );
+    const missingAt = picks.indexOf(null);
+    if (missingAt >= 0) return { exercises: null, missing: names[missingAt] ?? "" };
+    return { exercises: picks.filter((ex) => ex !== null), missing: null };
+  }, [exercises, parsed.query, labels]);
+
   const options = useMemo<Option[]>(() => {
     if (!query) return [];
-    const matches = searchExercises(exercises, query, {
-      muscle: (m) => (isMuscle(m) ? tMuscle(m) : m),
-      equipment: (e) => (isEquipment(e) ? tEquipment(e) : e),
-      category: (c) => (isExerciseCategory(c) ? tCategory(c) : tCategory("strength")),
-    })
+    if (supersetMatch) {
+      return supersetMatch.exercises
+        ? [{ kind: "superset", exercises: supersetMatch.exercises }]
+        : [];
+    }
+    const matches = searchExercises(exercises, query, labels)
       .slice(0, MAX_RESULTS)
       .map((exercise): Option => ({ kind: "exercise", exercise }));
     const exact = matches.some(
@@ -79,7 +116,7 @@ export function QuickAdd({
     );
     if (exact) return matches;
     return [...matches, { kind: "create", name: nameFromQuery(parsed.query) }];
-  }, [exercises, query, parsed.query, tMuscle, tEquipment, tCategory]);
+  }, [exercises, query, parsed.query, labels, supersetMatch]);
 
   const schemeLabel = [
     parsed.sets !== null && parsed.repMin !== null && parsed.repMax !== null
@@ -90,6 +127,7 @@ export function QuickAdd({
 
   function choose(option: Option) {
     if (option.kind === "exercise") onAdd(option.exercise, parsed);
+    else if (option.kind === "superset") onAddSuperset(option.exercises, parsed);
     else onCreate(option.name, parsed);
     setText("");
     setOpen(false);
@@ -114,13 +152,14 @@ export function QuickAdd({
         }}
         open={open && options.length > 0}
         onOpenChange={setOpen}
-        itemToStringLabel={(o) => (o.kind === "exercise" ? o.exercise.name : o.name)}
-        isItemEqualToValue={(a, b) =>
-          a.kind === b.kind &&
-          (a.kind === "exercise"
-            ? b.kind === "exercise" && a.exercise.id === b.exercise.id
-            : b.kind === "create" && a.name === b.name)
+        itemToStringLabel={(o) =>
+          o.kind === "exercise"
+            ? o.exercise.name
+            : o.kind === "superset"
+              ? o.exercises.map((ex) => ex.name).join(" + ")
+              : o.name
         }
+        isItemEqualToValue={(a, b) => optionKey(a) === optionKey(b)}
         autoHighlight
         disabled={disabled}
       >
@@ -149,6 +188,19 @@ export function QuickAdd({
             variant="ghost"
             className="text-muted-foreground hover:text-foreground h-11 shrink-0 gap-1.5 rounded-xl px-2.5 sm:px-3"
             disabled={disabled}
+            aria-label={t("addSupersetLabel")}
+            onClick={onSuperset}
+          >
+            <Layers className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline" aria-hidden="true">
+              {t("addSuperset")}
+            </span>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground h-11 shrink-0 gap-1.5 rounded-xl px-2.5 sm:px-3"
+            disabled={disabled}
             onClick={onBrowse}
           >
             <LayoutGrid className="size-4" aria-hidden="true" />
@@ -164,7 +216,30 @@ export function QuickAdd({
         >
           <ComboboxList className="flex flex-col gap-0.5 p-2">
             {(option: Option) =>
-              option.kind === "exercise" ? (
+              option.kind === "superset" ? (
+                <ComboboxItem
+                  key="superset"
+                  value={option}
+                  className="data-highlighted:bg-surface-raised min-h-14 gap-3 rounded-xl px-2.5 py-1.5 data-highlighted:text-inherit"
+                >
+                  <span
+                    className="bg-primary/12 text-primary flex h-9 w-12 shrink-0 items-center justify-center rounded-lg"
+                    aria-hidden="true"
+                  >
+                    <Layers className="size-4" />
+                  </span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-sm font-semibold">
+                      {t("quickAddSuperset", {
+                        names: option.exercises.map((ex) => ex.name).join(" + "),
+                      })}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {t("quickAddSupersetHint")}
+                    </span>
+                  </span>
+                </ComboboxItem>
+              ) : option.kind === "exercise" ? (
                 <ComboboxItem
                   key={option.exercise.id}
                   value={option}
@@ -223,9 +298,21 @@ export function QuickAdd({
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
+      {supersetMatch?.missing && (
+        <p className="text-muted-foreground px-1 text-xs" aria-live="polite">
+          {t("quickAddSupersetNoMatch", { name: supersetMatch.missing })}
+        </p>
+      )}
       {disabled && disabledHint && (
         <p className="text-muted-foreground px-1 text-xs">{disabledHint}</p>
       )}
     </div>
   );
+}
+
+function optionKey(option: Option): string {
+  if (option.kind === "exercise") return `exercise:${option.exercise.id}`;
+  if (option.kind === "superset")
+    return `superset:${option.exercises.map((ex) => ex.id).join(",")}`;
+  return `create:${option.name}`;
 }

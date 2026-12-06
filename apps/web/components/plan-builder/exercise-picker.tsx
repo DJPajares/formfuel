@@ -37,11 +37,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import {
+  DEFAULT_SUPERSET_SETUP,
+  SupersetRestField,
+  SupersetSchemeFields,
+  type SupersetSetup,
+} from "@/components/plan-builder/superset-scheme";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { nameFromQuery, searchExercises } from "@/lib/exercise-search";
 import type { ExerciseOption } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
 const ALL = "all";
+/** The most exercises one superset made in the picker holds. */
+export const SUPERSET_MAX = 4;
+
+export type PickerMode = "single" | "superset";
 const EQUIPMENT_GROUP_KEYS = Object.keys(
   EQUIPMENT_FILTER_GROUPS,
 ) as (keyof typeof EQUIPMENT_FILTER_GROUPS)[];
@@ -56,7 +67,15 @@ interface PickerProps {
   unit: LoadUnit;
   clientId: string | null;
   sessionTitle: string;
+  /** One by one, or picked in order as one new superset. */
+  mode: PickerMode;
+  onModeChange: (mode: PickerMode) => void;
+  /** Adding to an existing superset: its letter and how many exercises it has. */
+  target: { letter: string; count: number } | null;
+  /** The letter a new superset gets ("B" when the day has Superset A). */
+  nextLetter: string;
   onAdd: (chosen: ExerciseOption[], scheme: QuickAddInput) => void;
+  onAddSuperset: (chosen: ExerciseOption[], setup: SupersetSetup) => void;
   onCreate: (name: string, scheme: QuickAddInput) => void;
 }
 
@@ -82,7 +101,11 @@ export function ExercisePicker({ open, onOpenChange, sessionTitle, ...props }: P
         className="bg-surface h-[94dvh] gap-0 rounded-t-3xl p-0 md:h-[min(46rem,90dvh)] md:max-w-5xl"
       >
         <SheetTitle className="px-4 pt-4 pr-16 pb-3 text-lg font-bold md:px-5">
-          {t("pickerTitle", { title: sessionTitle })}
+          {props.target
+            ? t("pickerAddToSupersetTitle", { letter: props.target.letter })
+            : props.mode === "superset"
+              ? t("pickerSupersetTitle", { title: sessionTitle })
+              : t("pickerTitle", { title: sessionTitle })}
         </SheetTitle>
         <PickerBody {...props} searchRef={searchRef} />
       </SheetContent>
@@ -96,7 +119,12 @@ function PickerBody({
   room,
   unit,
   clientId,
+  mode,
+  onModeChange,
+  target,
+  nextLetter,
   onAdd,
+  onAddSuperset,
   onCreate,
   searchRef,
 }: Omit<PickerProps, "open" | "onOpenChange" | "sessionTitle"> & {
@@ -116,7 +144,15 @@ function PickerBody({
   /** Picked exercises, in the order picked: they're added in that order. */
   const [picked, setPicked] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [setup, setSetup] = useState<SupersetSetup>(DEFAULT_SUPERSET_SETUP);
   const wide = useWide();
+  const superset = mode === "superset" && target === null;
+  // A superset holds 2 to 4 here; adding to one fills it up to 4.
+  const limit = superset
+    ? Math.min(room, SUPERSET_MAX)
+    : target
+      ? Math.min(room, SUPERSET_MAX - target.count)
+      : room;
 
   const parsed = useMemo(() => parseQuickAdd(text), [text]);
   const query = parsed.query.trim();
@@ -155,7 +191,7 @@ function PickerBody({
   const pickedOptions = picked
     .map((id) => options.find((o) => o.id === id))
     .filter((o): o is ExerciseOption => o !== undefined);
-  const full = picked.length >= room;
+  const full = picked.length >= limit;
   const createName = nameFromQuery(parsed.query);
 
   const muscleItems = [
@@ -179,7 +215,7 @@ function PickerBody({
   function toggle(id: string, on: boolean) {
     setPicked((current) =>
       on
-        ? current.includes(id) || current.length >= room
+        ? current.includes(id) || current.length >= limit
           ? current
           : [...current, id]
         : current.filter((p) => p !== id),
@@ -189,7 +225,15 @@ function PickerBody({
 
   /** Enter adds what's ticked; with nothing ticked it does nothing. */
   function submit() {
-    if (pickedOptions.length > 0) onAdd(pickedOptions, parsed);
+    if (superset) {
+      if (pickedOptions.length >= 2) onAddSuperset(pickedOptions, setup);
+    } else if (pickedOptions.length > 0) onAdd(pickedOptions, parsed);
+  }
+
+  function changeMode(next: PickerMode) {
+    onModeChange(next);
+    // A superset takes up to 4, in the order picked.
+    if (next === "superset") setPicked((current) => current.slice(0, Math.min(room, SUPERSET_MAX)));
   }
 
   function clearFilters() {
@@ -233,6 +277,29 @@ function PickerBody({
   return (
     <>
       <div className="flex flex-col gap-2.5 border-b px-4 pb-3 md:px-5">
+        {target === null && room >= 2 && (
+          <ToggleGroup
+            aria-label={t("pickerModeLabel")}
+            value={[mode]}
+            onValueChange={(value: string[]) => {
+              if (value[0] === "single" || value[0] === "superset") changeMode(value[0]);
+            }}
+            className="bg-background grid w-full grid-cols-2 gap-1 rounded-xl border p-1 md:w-80"
+          >
+            <ToggleGroupItem
+              value="single"
+              className="aria-pressed:bg-primary aria-pressed:text-primary-foreground h-10 rounded-lg text-sm font-semibold lg:h-8"
+            >
+              {t("pickerModeSingle")}
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="superset"
+              className="aria-pressed:bg-primary aria-pressed:text-primary-foreground h-10 rounded-lg text-sm font-semibold lg:h-8"
+            >
+              {t("pickerModeSuperset")}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        )}
         <div className="bg-background focus-within:border-primary focus-within:ring-primary/30 flex h-12 items-center gap-2.5 rounded-xl border px-3 focus-within:ring-3">
           <Search className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
           <Input
@@ -251,7 +318,7 @@ function PickerBody({
               }
             }}
           />
-          {scheme && (
+          {scheme && !superset && (
             <span className="bg-primary/12 text-primary shrink-0 rounded-lg px-2.5 py-1 text-sm font-medium tabular-nums">
               {scheme}
             </span>
@@ -365,6 +432,7 @@ function PickerBody({
               <ul aria-labelledby={`${listId}-${index}`} className="flex flex-col gap-0.5">
                 {section.items.map((option) => {
                   const on = picked.includes(option.id);
+                  const order = picked.indexOf(option.id);
                   const checkboxId = `${listId}-${index}-${option.id}`;
                   return (
                     <li key={option.id}>
@@ -400,6 +468,11 @@ function PickerBody({
                         {option.isCustom && (
                           <span className="text-muted-foreground shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold">
                             {t("pickerYours")}
+                          </span>
+                        )}
+                        {superset && order >= 0 && (
+                          <span className="bg-primary text-primary-foreground shrink-0 rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums">
+                            {t("supersetTag", { letter: nextLetter, position: order + 1 })}
                           </span>
                         )}
                       </label>
@@ -450,7 +523,7 @@ function PickerBody({
                 />
                 {/* Only where the preview shows, so phone taps don't ask for history nobody sees. */}
                 {wide && <LastTimeNote clientId={clientId} exerciseId={active.id} unit={unit} />}
-                {scheme && (
+                {scheme && !superset && (
                   <p className="bg-primary/10 text-primary rounded-xl px-3 py-2 text-sm font-semibold tabular-nums">
                     {t("pickerWillAdd", { scheme })}
                   </p>
@@ -461,22 +534,51 @@ function PickerBody({
         </aside>
       </div>
 
-      <div className="flex items-center gap-3 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-5 md:pb-3">
-        <p className="text-muted-foreground min-w-0 flex-1 text-sm" aria-live="polite">
-          {full && room > 0
-            ? t("pickerFull", { count: room })
-            : scheme
-              ? t("pickerSchemeEach", { scheme })
-              : t("pickerHint")}
-        </p>
-        <Button
-          type="button"
-          className="h-12 shrink-0 px-5 text-base lg:h-10 lg:text-sm"
-          disabled={pickedOptions.length === 0}
-          onClick={() => onAdd(pickedOptions, parsed)}
-        >
-          {t("pickerAdd", { count: pickedOptions.length })}
-        </Button>
+      <div className="flex flex-col gap-3 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-5 md:pb-3">
+        {superset && (
+          <div className="flex flex-col gap-3 md:flex-row md:items-end md:gap-5">
+            <SupersetSchemeFields
+              value={setup}
+              onChange={(next) => setSetup((current) => ({ ...current, ...next }))}
+              className="md:w-80 md:shrink-0"
+            />
+            <SupersetRestField
+              value={setup.restSeconds}
+              onChange={(restSeconds) => setSetup((current) => ({ ...current, restSeconds }))}
+            />
+          </div>
+        )}
+        <div className="flex items-center gap-3">
+          <p className="text-muted-foreground min-w-0 flex-1 text-sm" aria-live="polite">
+            {superset
+              ? full && pickedOptions.length >= 2
+                ? t("pickerSupersetFull", { count: limit })
+                : pickedOptions.length < 2
+                  ? pickedOptions.length === 0
+                    ? t("pickerSupersetHint")
+                    : t("pickerSupersetNeedsMore", { count: 2 - pickedOptions.length })
+                  : t("schemeShared")
+              : target
+                ? t("pickerAddToSupersetHint", { letter: target.letter })
+                : full && room > 0
+                  ? t("pickerFull", { count: room })
+                  : scheme
+                    ? t("pickerSchemeEach", { scheme })
+                    : t("pickerHint")}
+          </p>
+          <Button
+            type="button"
+            className="h-12 shrink-0 px-5 text-base lg:h-10 lg:text-sm"
+            disabled={pickedOptions.length < (superset ? 2 : 1)}
+            onClick={submit}
+          >
+            {superset
+              ? t("pickerSupersetAdd", { count: pickedOptions.length })
+              : target
+                ? t("pickerAddToSuperset", { count: pickedOptions.length, letter: target.letter })
+                : t("pickerAdd", { count: pickedOptions.length })}
+          </Button>
+        </div>
       </div>
     </>
   );
