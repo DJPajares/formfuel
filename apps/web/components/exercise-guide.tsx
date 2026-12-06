@@ -90,7 +90,7 @@ export function ExerciseGuide({
   return (
     <div className="flex flex-col gap-4">
       {/* Clear of the sheet's close button, which sits over this row on phones. */}
-      <div className="flex min-w-0 items-center pr-12 md:hidden">
+      <div className={cn("flex min-w-0 items-center md:hidden", !live && "pr-12")}>
         <Button
           type="button"
           variant="ghost"
@@ -216,11 +216,7 @@ export function ExerciseGuide({
         </ul>
       </section>
 
-      {primaryAction && (
-        <div className="bg-popover/95 sticky bottom-0 -mx-1 px-1 pt-2 pb-1 backdrop-blur-sm md:static md:m-0 md:bg-transparent md:p-0 md:pt-1 md:backdrop-blur-none">
-          {primaryAction}
-        </div>
-      )}
+      {primaryAction}
 
       <div className="flex gap-2.5 pt-1">
         <Button

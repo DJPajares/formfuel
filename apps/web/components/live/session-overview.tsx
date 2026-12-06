@@ -13,20 +13,12 @@ import {
 } from "@formfuel/shared";
 import { ArrowRight, Check, ChevronRight, CirclePlay } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { hasExerciseDemo } from "@/components/exercise-demo";
 import { ExerciseGuide, type GuideExercise, NewBadge } from "@/components/exercise-guide";
-import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { restClock } from "@/components/live/rest-bar";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { SECTION_DOT, SectionHeading, workoutGroups } from "@/components/workout-sections";
 import { cn } from "@/lib/utils";
 import type { WorkoutDay } from "@/lib/workout-day";
@@ -50,12 +42,10 @@ function rowSets(exercise: GuideExercise) {
 }
 
 /**
- * In-session workout overview: estimated time per category (Warm-up, Main, Cool-down), full
- * exercise list with live progress, and peekable cues/demo with one-tap jump to any exercise.
+ * Full-page workout session overview: estimated time per category (Warm-up, Main, Cool-down),
+ * all exercises with live progress and swaps, and inline cues/demo with one-tap jump to sets.
  */
-export function SessionOverviewSheet({
-  open,
-  onOpenChange,
+export function SessionOverview({
   day,
   unit,
   focus,
@@ -64,10 +54,10 @@ export function SessionOverviewSheet({
   previousSets,
   totalSets,
   doneSets,
+  selected,
+  onSelect,
   onGoToExercise,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
   day: WorkoutDay;
   unit: LoadUnit;
   /** Index of the currently active exercise in `day.exercises`. */
@@ -80,7 +70,10 @@ export function SessionOverviewSheet({
   previousSets: readonly PreviousSet[];
   totalSets: number;
   doneSets: number;
-  /** Switches live mode focus to `index` and closes the overview. */
+  /** The exercise open in the guide; null shows the overview list on phones. */
+  selected: number | null;
+  onSelect: (index: number | null) => void;
+  /** Switches live mode to the sets page on `index`. */
   onGoToExercise: (index: number) => void;
 }) {
   const t = useTranslations("Live");
@@ -88,8 +81,6 @@ export function SessionOverviewSheet({
   const tPlan = useTranslations("PlanPage");
   const tSection = useTranslations("WorkoutSections");
 
-  // Exercise open in the guide; null shows the overview list on phones.
-  const [selected, setSelected] = useState<number | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const guideRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -170,15 +161,15 @@ export function SessionOverviewSheet({
 
   const openGuide = (index: number) => {
     if (window.matchMedia(PHONE_QUERY).matches) pendingFocus.current = "heading";
-    setSelected(index);
+    onSelect(index);
   };
   const stepGuide = (index: number) => {
     pendingFocus.current = "heading";
-    setSelected(index);
+    onSelect(index);
   };
   const backToList = () => {
     pendingFocus.current = guideIndex;
-    setSelected(null);
+    onSelect(null);
   };
 
   const renderRow = (ex: GuideExercise, idx: number, start: number) => {
@@ -259,176 +250,163 @@ export function SessionOverviewSheet({
   };
 
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) setSelected(null);
-        onOpenChange(next);
-      }}
-    >
-      <SheetContent
-        side="bottom"
-        desktop="right"
-        scrollable
-        className={cn(FOOD_SHEET_CLASS, "md:max-w-3xl lg:max-w-4xl")}
-        closeLabel={t("overviewClose")}
-        closeClassName="size-12 lg:size-12"
-      >
-        <div className="flex flex-col gap-4 px-4 pt-4">
-          <SheetHeader className={cn("p-0 pr-12 text-left", selected !== null && "max-md:sr-only")}>
-            <SheetDescription className="text-primary text-sm font-semibold tracking-wider uppercase tabular-nums">
-              {t("overviewMeta", { done: doneSets, total: totalSets, minutes: totalMinutes })}
-            </SheetDescription>
-            <SheetTitle className="text-xl font-bold tracking-tight">{day.title}</SheetTitle>
-          </SheetHeader>
+    <section aria-labelledby="session-overview-heading" className="flex flex-col gap-4">
+      <div className={cn("flex flex-col gap-1", selected !== null && "max-md:sr-only")}>
+        <p className="text-primary text-sm font-semibold tracking-wider uppercase tabular-nums">
+          {t("overviewMeta", { done: doneSets, total: totalSets, minutes: totalMinutes })}
+        </p>
+        <h2
+          id="session-overview-heading"
+          tabIndex={-1}
+          className="text-xl font-bold tracking-tight outline-none md:text-2xl"
+        >
+          {t("overviewTitle")}
+        </h2>
+      </div>
 
-          {day.description && (
-            <p
-              className={cn(
-                "text-muted-foreground max-w-prose text-base leading-relaxed whitespace-pre-line md:text-sm",
-                selected !== null && "max-md:hidden",
-              )}
-            >
-              {day.description}
-            </p>
+      {day.description && (
+        <p
+          className={cn(
+            "text-muted-foreground max-w-prose text-base leading-relaxed whitespace-pre-line md:text-sm",
+            selected !== null && "max-md:hidden",
           )}
+        >
+          {day.description}
+        </p>
+      )}
 
-          {/* Time estimate per category (Warm-up, Main, Cool-down) */}
-          {durations.length > 0 && (
-            <ul
-              aria-label={t("overviewBreakdown")}
-              className={cn(
-                "grid grid-cols-1 gap-2",
-                durations.length === 2 && "sm:grid-cols-2",
-                durations.length >= 3 && "sm:grid-cols-3",
-                selected !== null && "max-md:hidden",
-              )}
-            >
-              {durations.map((item) => {
-                const doneInSection = completedBySection.get(item.section) ?? 0;
-                const sectionComplete = doneInSection >= item.exerciseCount;
-                return (
-                  <li
-                    key={item.section}
-                    className="bg-surface-raised flex min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 sm:flex-col sm:items-stretch sm:gap-1"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className={cn("size-2.5 shrink-0 rounded-full", SECTION_DOT[item.section])}
-                      />
-                      <span className="truncate text-sm font-semibold">
-                        {tSection(item.section)}
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 items-baseline justify-between gap-2 text-sm tabular-nums">
-                      <span className="text-foreground font-bold">
-                        {t("overviewSectionMinutes", { minutes: item.minutes })}
-                      </span>
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1 text-sm font-medium",
-                          sectionComplete ? "text-success" : "text-muted-foreground",
-                        )}
-                      >
-                        {sectionComplete && (
-                          <Check className="size-3.5" strokeWidth={2.75} aria-hidden="true" />
-                        )}
-                        <span aria-hidden="true">
-                          {t("overviewSectionProgress", {
-                            done: doneInSection,
-                            total: item.exerciseCount,
-                          })}
-                        </span>
-                        <span className="sr-only">
-                          {t("overviewSectionProgressSr", {
-                            done: doneInSection,
-                            total: item.exerciseCount,
-                          })}
-                        </span>
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+      {/* Time estimate per category (Warm-up, Main, Cool-down) */}
+      {durations.length > 0 && (
+        <ul
+          aria-label={t("overviewBreakdown")}
+          className={cn(
+            "grid grid-cols-1 gap-2",
+            durations.length === 2 && "sm:grid-cols-2",
+            durations.length >= 3 && "sm:grid-cols-3",
+            selected !== null && "max-md:hidden",
           )}
-
-          <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] md:items-start md:gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-            <div className={cn("flex flex-col gap-3", selected !== null && "max-md:hidden")}>
-              <p className="text-muted-foreground text-sm">{t("overviewHint")}</p>
-
-              {sectioned ? (
-                groups.map((group) => (
-                  <section key={group.start} className="flex flex-col gap-2">
-                    <SectionHeading
-                      section={group.section}
-                      count={group.items.length}
-                      minutes={group.minutes}
-                    />
-                    <ol aria-label={tSection(group.section)} className="flex flex-col gap-2.5">
-                      {group.items.map((ex, offset) =>
-                        renderRow(ex, group.start + offset, group.start),
-                      )}
-                    </ol>
-                  </section>
-                ))
-              ) : (
-                <ol aria-label={tGuide("exercises")} className="flex flex-col gap-2.5">
-                  {exercises.map((ex, idx) => renderRow(ex, idx, 0))}
-                </ol>
-              )}
-            </div>
-
-            {guideExercise && (
-              <div
-                ref={guideRef}
-                className={cn(
-                  "scroll-mt-4 md:border-l md:pl-6",
-                  selected === null && "max-md:hidden",
-                )}
+        >
+          {durations.map((item) => {
+            const doneInSection = completedBySection.get(item.section) ?? 0;
+            const sectionComplete = doneInSection >= item.exerciseCount;
+            return (
+              <li
+                key={item.section}
+                className="bg-surface-raised flex min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 sm:flex-col sm:items-stretch sm:gap-1"
               >
-                <ExerciseGuide
-                  key={`${guideIndex}:${guideExercise.exerciseId}`}
-                  exercise={guideExercise}
-                  index={guideIndex}
-                  total={exercises.length}
-                  isNew={isNew[guideIndex] ?? false}
-                  previous={latestSessionSetsFor(previousSets, guideExercise.exerciseId)}
-                  unit={unit}
-                  workoutTitle={day.title}
-                  headingRef={headingRef}
-                  onBack={backToList}
-                  onPrevious={() => stepGuide(Math.max(guideIndex - 1, 0))}
-                  onNext={() => (nextExercise ? stepGuide(guideIndex + 1) : backToList())}
-                  nextName={nextExercise?.name ?? null}
-                  positionLabel={guidePosition}
-                  live
-                  primaryAction={
-                    <Button
-                      type="button"
-                      className="h-12 w-full gap-2 rounded-full text-base font-semibold lg:h-12"
-                      onClick={() => {
-                        setSelected(null);
-                        onGoToExercise(guideIndex);
-                      }}
-                    >
-                      {guideIndex === safeFocus ? (
-                        t("overviewBackToSets")
-                      ) : (
-                        <>
-                          {t("overviewGoToExercise")}
-                          <ArrowRight className="size-4" aria-hidden="true" />
-                        </>
-                      )}
-                    </Button>
-                  }
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={cn("size-2.5 shrink-0 rounded-full", SECTION_DOT[item.section])}
+                  />
+                  <span className="truncate text-sm font-semibold">{tSection(item.section)}</span>
+                </span>
+                <span className="flex shrink-0 items-baseline justify-between gap-2 text-sm tabular-nums">
+                  <span className="text-foreground font-bold">
+                    {t("overviewSectionMinutes", { minutes: item.minutes })}
+                  </span>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 text-sm font-medium",
+                      sectionComplete ? "text-success" : "text-muted-foreground",
+                    )}
+                  >
+                    {sectionComplete && (
+                      <Check className="size-3.5" strokeWidth={2.75} aria-hidden="true" />
+                    )}
+                    <span aria-hidden="true">
+                      {t("overviewSectionProgress", {
+                        done: doneInSection,
+                        total: item.exerciseCount,
+                      })}
+                    </span>
+                    <span className="sr-only">
+                      {t("overviewSectionProgressSr", {
+                        done: doneInSection,
+                        total: item.exerciseCount,
+                      })}
+                    </span>
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:items-start md:gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+        <div className={cn("flex flex-col gap-3", selected !== null && "max-md:hidden")}>
+          <p className="text-muted-foreground text-sm">{t("overviewHint")}</p>
+
+          {sectioned ? (
+            groups.map((group) => (
+              <section key={group.start} className="flex flex-col gap-2">
+                <SectionHeading
+                  section={group.section}
+                  count={group.items.length}
+                  minutes={group.minutes}
                 />
-              </div>
-            )}
-          </div>
+                <ol aria-label={tSection(group.section)} className="flex flex-col gap-2.5">
+                  {group.items.map((ex, offset) =>
+                    renderRow(ex, group.start + offset, group.start),
+                  )}
+                </ol>
+              </section>
+            ))
+          ) : (
+            <ol aria-label={tGuide("exercises")} className="flex flex-col gap-2.5">
+              {exercises.map((ex, idx) => renderRow(ex, idx, 0))}
+            </ol>
+          )}
         </div>
-      </SheetContent>
-    </Sheet>
+
+        {guideExercise && (
+          <div
+            ref={guideRef}
+            className={cn(
+              "scroll-mt-[calc(7rem+env(safe-area-inset-top))] md:border-l md:pl-6",
+              selected === null && "max-md:hidden",
+            )}
+          >
+            <ExerciseGuide
+              key={`${guideIndex}:${guideExercise.exerciseId}`}
+              exercise={guideExercise}
+              index={guideIndex}
+              total={exercises.length}
+              isNew={isNew[guideIndex] ?? false}
+              previous={latestSessionSetsFor(previousSets, guideExercise.exerciseId)}
+              unit={unit}
+              workoutTitle={t("overviewTitle")}
+              headingRef={headingRef}
+              onBack={backToList}
+              onPrevious={() => stepGuide(Math.max(guideIndex - 1, 0))}
+              onNext={() => (nextExercise ? stepGuide(guideIndex + 1) : backToList())}
+              nextName={nextExercise?.name ?? null}
+              positionLabel={guidePosition}
+              live
+              primaryAction={
+                <div className="hidden pt-1 md:block">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="border-primary text-primary h-12 w-full gap-2 rounded-full text-base font-semibold lg:h-12"
+                    onClick={() => onGoToExercise(guideIndex)}
+                  >
+                    {guideIndex === safeFocus && doneSets > 0 ? (
+                      t("overviewBackToSets")
+                    ) : (
+                      <>
+                        {t("overviewGoToExercise")}
+                        <ArrowRight className="size-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </Button>
+                </div>
+              }
+            />
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
