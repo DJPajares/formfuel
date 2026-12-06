@@ -104,7 +104,7 @@ async function setup() {
     days: [
       {
         title: "Push",
-        description: null,
+        description: "Shoulders first, heavy and slow",
         exercises: [
           {
             exerciseId: EX_PRESS,
@@ -190,6 +190,7 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
       assignmentId: s.assignmentId,
       dayId: s.dayId,
       title: "Push",
+      description: "Shoulders first, heavy and slow",
       exercises: [
         {
           exerciseId: EX_PRESS,

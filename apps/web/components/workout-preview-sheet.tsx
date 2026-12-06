@@ -111,6 +111,17 @@ export function WorkoutPreviewSheet({
               </p>
             )}
 
+            {result?.kind === "ready" && result.day.description && (
+              <p
+                className={cn(
+                  "text-muted-foreground max-w-prose text-base leading-relaxed whitespace-pre-line md:text-sm",
+                  selected !== null && "max-md:hidden",
+                )}
+              >
+                {result.day.description}
+              </p>
+            )}
+
             {target.dayId && result === undefined && <LoadingState rows={3} />}
 
             {result && result.kind !== "ready" && (

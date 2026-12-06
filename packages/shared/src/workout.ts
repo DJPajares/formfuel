@@ -87,6 +87,8 @@ export interface WorkoutDayRecord {
   assignmentId: string;
   dayId: string;
   title: string;
+  /** What the workout aims at, as the coach wrote it; null when there is none. */
+  description: string | null;
   exercises: {
     position: number;
     exerciseId: string;

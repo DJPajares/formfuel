@@ -599,7 +599,7 @@ export function ClientTodayDashboard() {
                 </h2>
                 <MuscleTags tags={nextUp.muscleTags} />
                 {nextUp.description && (
-                  <p className="text-muted-foreground max-w-prose text-base md:text-sm">
+                  <p className="text-muted-foreground max-w-prose text-base md:text-sm whitespace-pre-line">
                     {nextUp.description}
                   </p>
                 )}

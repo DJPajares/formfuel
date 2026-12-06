@@ -120,6 +120,7 @@ export const WorkoutDaySchema = z
     assignmentId: z.uuid(),
     dayId: z.uuid(),
     title: z.string(),
+    description: z.string().nullable(),
     exercises: z.array(
       z.object({
         position: z.int().min(0),

@@ -1636,6 +1636,7 @@ export function memoryStore(
         assignmentId: assignment.id,
         dayId: day.id,
         title: day.title,
+        description: day.description,
         exercises: day.exercises.map((pe, index) => ({
           position: pe.position,
           exerciseId: pe.exerciseId,

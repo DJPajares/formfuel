@@ -1,6 +1,6 @@
 "use client";
 
-import { estimateDayMinutes, hardSetCount } from "@formfuel/shared";
+import { DESCRIPTION_MAX, estimateDayMinutes, hardSetCount } from "@formfuel/shared";
 import { RefreshCw } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import {
   type ApiPlanDetail,
@@ -293,15 +294,18 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
               value={draft.title}
               onChange={(event) => mutate((prev) => ({ ...prev, title: event.target.value }))}
             />
-            <Label htmlFor="session-notes" className="sr-only">
+            <Label htmlFor="session-description" className="sr-only">
               {tBuilder("dayDescriptionLabel")}
             </Label>
-            <Input
-              id="session-notes"
-              type="text"
-              maxLength={500}
+            <Textarea
+              id="session-description"
+              rows={2}
+              maxLength={DESCRIPTION_MAX}
               placeholder={tBuilder("dayDescriptionPlaceholder")}
-              className={cn(GHOST_INPUT, "text-muted-foreground h-9 text-base md:text-sm")}
+              className={cn(
+                GHOST_INPUT,
+                "text-muted-foreground min-h-9 resize-none py-1.5 text-base md:text-sm",
+              )}
               value={draft.description}
               onChange={(event) => mutate((prev) => ({ ...prev, description: event.target.value }))}
             />
