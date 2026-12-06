@@ -7,8 +7,10 @@ import {
   type DurationExercise,
   type IsoWeekday,
   isBlockOver,
+  isTrackingMode,
   MAX_QUEUED_BLOCKS,
   nextBlockStart,
+  type TrackingMode,
   uuidv7,
   weeksToEndThisWeek,
   type PlanFrequency,
@@ -98,7 +100,7 @@ export interface ExerciseRecord {
 export interface LastLoggedExerciseRecord {
   /** The client's calendar date of that session. */
   localDate: string;
-  sets: { setType: SetType; reps: number; loadKg: number }[];
+  sets: { setType: SetType; reps: number; loadKg: number; durationSeconds: number | null }[];
 }
 
 /** An exercise in the Exercises list; `isCustom` when it is the caller's own (PRD §7.1). */
@@ -127,6 +129,7 @@ export interface PlanSetRecord {
   repMax: number;
   targetLoadKg: number | null;
   targetRir: number | null;
+  targetDurationSeconds: number | null;
 }
 
 export interface PlanExerciseRecord {
@@ -135,6 +138,7 @@ export interface PlanExerciseRecord {
   exerciseId: string;
   supersetGroup: number | null;
   restSeconds: number;
+  trackingMode: TrackingMode | null;
   cues: string[];
   exercise: ExerciseRecord;
   sets: PlanSetRecord[];
@@ -236,6 +240,7 @@ export interface PlanSaveInput {
       exerciseId: string;
       supersetGroup?: number | null | undefined;
       restSeconds: number;
+      trackingMode?: TrackingMode | null | undefined;
       cues: string[];
       sets: {
         setType: SetType;
@@ -243,6 +248,7 @@ export interface PlanSaveInput {
         repMax: number;
         targetLoadKg: number | null;
         targetRir: number | null;
+        targetDurationSeconds?: number | null | undefined;
       }[];
     }[];
   }[];
@@ -436,7 +442,7 @@ export interface ActiveAssignmentRecord extends AssignmentRecord {
       restSeconds: number;
       supersetGroup: number | null;
       primaryMuscles: string[];
-      sets: { setType: SetType }[];
+      sets: { setType: SetType; targetDurationSeconds?: number | null }[];
     }[];
   }[];
 }
@@ -496,10 +502,13 @@ export interface SessionHistoryRecord {
     setType: SetType;
     reps: number;
     loadKg: number;
+    durationSeconds: number | null;
     prescribedRepMin: number | null;
     prescribedRepMax: number | null;
     prescribedLoadKg: number | null;
     prescribedRir: number | null;
+    prescribedDurationSeconds: number | null;
+    category?: string;
   }[];
 }
 
@@ -942,6 +951,7 @@ function toPlanDayRecord(day: PrismaPlanDetail["days"][number]): PlanDayRecord {
       exerciseId: pe.exerciseId,
       supersetGroup: pe.supersetGroup,
       restSeconds: pe.restSeconds,
+      trackingMode: pe.trackingMode && isTrackingMode(pe.trackingMode) ? pe.trackingMode : null,
       cues: pe.cues,
       exercise: pe.exercise,
       sets: pe.sets.map((s) => ({
@@ -952,6 +962,7 @@ function toPlanDayRecord(day: PrismaPlanDetail["days"][number]): PlanDayRecord {
         repMax: s.repMax,
         targetLoadKg: s.targetLoadKg !== null ? Number(s.targetLoadKg) : null,
         targetRir: s.targetRir,
+        targetDurationSeconds: s.targetDurationSeconds,
       })),
     })),
   };
@@ -966,6 +977,7 @@ function exercisesCreateData(
     exercise: { connect: { id: ex.exerciseId } },
     supersetGroup: ex.supersetGroup ?? null,
     restSeconds: ex.restSeconds,
+    trackingMode: ex.trackingMode ?? null,
     cues: ex.cues,
     sets: {
       create: ex.sets.map((set, setIndex) => ({
@@ -975,6 +987,7 @@ function exercisesCreateData(
         repMax: set.repMax,
         targetLoadKg: set.targetLoadKg,
         targetRir: set.targetRir,
+        targetDurationSeconds: set.targetDurationSeconds ?? null,
       })),
     },
   }));
@@ -1045,6 +1058,7 @@ function dayCopyData(
         exercise: { connect: { id: pe.exerciseId } },
         supersetGroup: pe.supersetGroup,
         restSeconds: pe.restSeconds,
+        trackingMode: pe.trackingMode,
         cues: pe.cues,
         sets: {
           create: pe.sets.map((s) => ({
@@ -1054,6 +1068,7 @@ function dayCopyData(
             repMax: s.repMax,
             targetLoadKg: s.targetLoadKg,
             targetRir: s.targetRir,
+            targetDurationSeconds: s.targetDurationSeconds,
           })),
         },
       })),
@@ -1068,11 +1083,17 @@ type DaySource = Pick<
   exercises: Array<
     Pick<
       PrismaPlanForCopy["days"][number]["exercises"][number],
-      "position" | "exerciseId" | "supersetGroup" | "restSeconds" | "cues"
+      "position" | "exerciseId" | "supersetGroup" | "restSeconds" | "trackingMode" | "cues"
     > & {
       sets: Pick<
         Prisma.PlanSetCreateManyInput,
-        "position" | "setType" | "repMin" | "repMax" | "targetLoadKg" | "targetRir"
+        | "position"
+        | "setType"
+        | "repMin"
+        | "repMax"
+        | "targetLoadKg"
+        | "targetRir"
+        | "targetDurationSeconds"
       >[];
     }
   >;
@@ -1110,11 +1131,12 @@ function dayRows() {
           exerciseId: ex.exerciseId,
           supersetGroup: ex.supersetGroup,
           restSeconds: ex.restSeconds,
+          trackingMode: ex.trackingMode,
           cues: ex.cues,
         });
         for (const set of ex.sets) {
           // Only the target fields: a copy gets its own id.
-          const { setType, repMin, repMax, targetLoadKg, targetRir } = set;
+          const { setType, repMin, repMax, targetLoadKg, targetRir, targetDurationSeconds } = set;
           sets.push({
             planExerciseId,
             position: set.position,
@@ -1123,6 +1145,7 @@ function dayRows() {
             ...(setType !== undefined && { setType }),
             ...(targetLoadKg !== undefined && { targetLoadKg }),
             ...(targetRir !== undefined && { targetRir }),
+            ...(targetDurationSeconds !== undefined && { targetDurationSeconds }),
           });
         }
       }
@@ -1252,7 +1275,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       const sets = await db.loggedSet.findMany({
         where: { sessionId: latest.id, exerciseId, deletedAt: null },
         orderBy: [{ exercisePosition: "asc" }, { position: "asc" }],
-        select: { setType: true, reps: true, loadKg: true },
+        select: { setType: true, reps: true, loadKg: true, durationSeconds: true },
       });
       return {
         localDate: latest.localDate.toISOString().slice(0, 10),
@@ -1358,7 +1381,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
                 select: {
                   supersetGroup: true,
                   restSeconds: true,
-                  sets: { select: { setType: true } },
+                  sets: { select: { setType: true, targetDurationSeconds: true } },
                 },
               },
             },
@@ -1498,6 +1521,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             exerciseId: ex.exerciseId,
             supersetGroup: ex.supersetGroup ?? null,
             restSeconds: ex.restSeconds,
+            trackingMode: ex.trackingMode ?? null,
             cues: ex.cues,
             sets: {
               create: ex.sets.map((s, setIndex) => ({
@@ -1507,6 +1531,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
                 repMax: s.repMax,
                 targetLoadKg: s.targetLoadKg,
                 targetRir: s.targetRir,
+                targetDurationSeconds: s.targetDurationSeconds ?? null,
               })),
             },
           }));
@@ -2459,7 +2484,10 @@ export function prismaAssignmentStore(
                       restSeconds: true,
                       supersetGroup: true,
                       exercise: { select: { primaryMuscles: true } },
-                      sets: { orderBy: { position: "asc" }, select: { setType: true } },
+                      sets: {
+                        orderBy: { position: "asc" },
+                        select: { setType: true, targetDurationSeconds: true },
+                      },
                     },
                   },
                 },
@@ -3223,7 +3251,8 @@ export function prismaAssignmentStore(
               setType: true,
               reps: true,
               loadKg: true,
-              exercise: { select: { name: true } },
+              durationSeconds: true,
+              exercise: { select: { name: true, category: true } },
             },
           },
         },
@@ -3253,6 +3282,7 @@ export function prismaAssignmentStore(
           ...set,
           loadKg: Number(set.loadKg),
           exerciseName: exercise.name,
+          category: exercise.category,
         })),
         painFlags: flags
           .filter((flag) => flag.subjectId === row.id)
@@ -3288,11 +3318,13 @@ export function prismaAssignmentStore(
               setType: true,
               reps: true,
               loadKg: true,
+              durationSeconds: true,
               prescribedRepMin: true,
               prescribedRepMax: true,
               prescribedLoadKg: true,
               prescribedRir: true,
-              exercise: { select: { name: true } },
+              prescribedDurationSeconds: true,
+              exercise: { select: { name: true, category: true } },
               swappedFrom: { select: { name: true } },
             },
           },
@@ -3315,6 +3347,7 @@ export function prismaAssignmentStore(
         sets: row.sets.map(({ exercise, swappedFrom, ...set }) => ({
           ...set,
           exerciseName: exercise.name,
+          category: exercise.category,
           swappedFromName: swappedFrom?.name ?? null,
           loadKg: Number(set.loadKg),
           prescribedLoadKg: toNumber(set.prescribedLoadKg),
@@ -3330,6 +3363,8 @@ export function prismaAssignmentStore(
       const where = {
         exerciseId: { in: [...exerciseIds] },
         setType: "working" as const,
+        durationSeconds: null,
+        exercise: { category: "strength" },
         deletedAt: null,
         session: { clientId, deletedAt: null, completedAt: { lt: before } },
       };
@@ -3545,12 +3580,14 @@ export function prismaWorkoutStore(
               position: true,
               supersetGroup: true,
               restSeconds: true,
+              trackingMode: true,
               cues: true,
               exercise: {
                 select: {
                   id: true,
                   name: true,
                   category: true,
+                  equipment: true,
                   imagePath: true,
                   videoUrl: true,
                   animationClip: true,
@@ -3568,6 +3605,7 @@ export function prismaWorkoutStore(
                   repMax: true,
                   targetLoadKg: true,
                   targetRir: true,
+                  targetDurationSeconds: true,
                 },
               },
             },
@@ -3621,6 +3659,7 @@ export function prismaWorkoutStore(
               setType: true,
               reps: true,
               loadKg: true,
+              durationSeconds: true,
               completedAt: true,
             },
           });
@@ -3640,6 +3679,8 @@ export function prismaWorkoutStore(
         const where = {
           exerciseId: { in: ids },
           setType: "working" as const,
+          durationSeconds: null,
+          exercise: { category: "strength" },
           ...logged,
         };
         const best = (reps: Prisma.IntFilter<"LoggedSet">) =>
@@ -3677,6 +3718,9 @@ export function prismaWorkoutStore(
           position: pe.position,
           exerciseId: pe.exercise.id,
           name: pe.exercise.name,
+          category: pe.exercise.category,
+          equipment: pe.exercise.equipment,
+          trackingMode: pe.trackingMode && isTrackingMode(pe.trackingMode) ? pe.trackingMode : null,
           imagePath: pe.exercise.imagePath,
           videoUrl: pe.exercise.videoUrl,
           animationClip: pe.exercise.animationClip,
@@ -3812,10 +3856,12 @@ export function prismaWorkoutStore(
         setType: record.setType,
         reps: record.reps,
         loadKg: record.loadKg,
+        durationSeconds: record.durationSeconds ?? null,
         prescribedRepMin: record.prescribedRepMin,
         prescribedRepMax: record.prescribedRepMax,
         prescribedLoadKg: record.prescribedLoadKg,
         prescribedRir: record.prescribedRir,
+        prescribedDurationSeconds: record.prescribedDurationSeconds ?? null,
         swappedFromExerciseId: record.swappedFromExerciseId,
         completedAt: new Date(record.completedAt),
         ...syncTimes(record),

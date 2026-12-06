@@ -1,4 +1,4 @@
-import { isMuscle, type Muscle } from "./muscles";
+import { countsForStrengthMetrics, isMuscle, type Muscle } from "./muscles";
 import { normalizeRepRange, type SetType } from "./plans";
 
 /**
@@ -47,6 +47,7 @@ export const MUSCLE_GROUP_OF: Record<Muscle, MuscleGroup> = {
 export const WEEKLY_SETS_BAND = { min: 10, max: 20 } as const;
 
 export interface InsightExercise {
+  category?: string;
   primaryMuscles: readonly string[];
   secondaryMuscles: readonly string[];
   sets: readonly { setType: SetType }[];
@@ -85,8 +86,9 @@ export function allGroupsInBand(sets: Record<MuscleGroup, number>): boolean {
 
 /**
  * Hard sets per muscle group in one pass of the given days. Working and drop sets count, warm-ups
- * never do (PRD §11). An exercise gives each of its primary groups one set per hard set, and each
- * secondary group that isn't also primary half a set.
+ * and non-strength categories (cardio, stretching, warm-up drills) never do (PRD §11). An exercise
+ * gives each of its primary groups one set per hard set, and each secondary group that isn't also
+ * primary half a set.
  */
 export function setsByMuscleGroup(
   days: readonly { exercises: readonly InsightExercise[] }[],
@@ -97,6 +99,7 @@ export function setsByMuscleGroup(
   >;
   for (const day of days) {
     for (const exercise of day.exercises) {
+      if (!countsForStrengthMetrics(exercise.category)) continue;
       const hard = hardSetCount([exercise]);
       const primary = groupsOf(exercise.primaryMuscles);
       for (const group of primary) totals[group] += hard;

@@ -7,6 +7,7 @@
  *   PR, and an exercise with no history has nothing to beat yet, so its first session sets none.
  */
 
+import { countsForStrengthMetrics } from "./muscles";
 import type { SetType } from "./plans";
 
 /** A logged set as the PR and volume rules need it. */
@@ -15,6 +16,8 @@ export interface RecordSet {
   setType: SetType;
   reps: number;
   loadKg: number;
+  durationSeconds?: number | null;
+  category?: string;
 }
 
 /** The most reps the estimated 1RM accepts; higher-rep sets estimate it poorly. */
@@ -34,7 +37,12 @@ export function estimatedOneRepMax(loadKg: number, reps: number): number | null 
 /** A session's volume in kilograms: load x reps over working and drop sets. */
 export function sessionVolumeKg(sets: readonly RecordSet[]): number {
   return sets
-    .filter((set) => set.setType !== "warmup")
+    .filter(
+      (set) =>
+        set.setType !== "warmup" &&
+        set.durationSeconds == null &&
+        countsForStrengthMetrics(set.category),
+    )
     .reduce((sum, set) => sum + set.loadKg * set.reps, 0);
 }
 
@@ -68,7 +76,14 @@ interface Bests {
 function bestsByExercise(sets: readonly RecordSet[]): Map<string, Bests> {
   const result = new Map<string, Bests>();
   for (const set of sets) {
-    if (set.setType !== "working" || set.reps < 1) continue;
+    if (
+      set.setType !== "working" ||
+      set.reps < 1 ||
+      set.durationSeconds != null ||
+      !countsForStrengthMetrics(set.category)
+    ) {
+      continue;
+    }
     let bests = result.get(set.exerciseId);
     if (!bests) {
       bests = { load: -1, e1rm: -1, e1rmSet: null, loadSet: null, reps: new Map() };

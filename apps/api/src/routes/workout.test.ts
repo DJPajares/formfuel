@@ -315,8 +315,8 @@ describe("GET /clients/{clientId}/exercises/{exerciseId}/last", () => {
       last: {
         localDate: TODAY,
         sets: [
-          { setType: "warmup", reps: 8, loadKg: 42.5 },
-          { setType: "working", reps: 7, loadKg: 42.5 },
+          { setType: "warmup", reps: 8, loadKg: 42.5, durationSeconds: null },
+          { setType: "working", reps: 7, loadKg: 42.5, durationSeconds: null },
         ],
       },
     });
@@ -975,6 +975,96 @@ describe("GET /clients/{clientId}/digest", () => {
     expect((await digest(CLIENT_1, COACH_B)).status).toBe(403);
     expect((await digest(CLIENT_1, COACH_A, "this-week")).status).toBe(422);
     expect((await s.call("GET", `/clients/${CLIENT_1}/digest`, COACH_A)).status).toBe(422);
+  });
+});
+
+describe("timed sets (duration tracking mode)", () => {
+  it("persists targetDurationSeconds on plan sets, syncs durationSeconds, and excludes timed sets from PRs", async () => {
+    const { dayId } = s;
+    const created = await s.call("POST", "/plans", COACH_A, {
+      title: "Timed plan",
+      description: null,
+      weeklyTarget: 3,
+    });
+    const plan = (await created.json()) as { id: string };
+    const saved = await s.call("PUT", `/plans/${plan.id}`, COACH_A, {
+      title: "Timed plan",
+      description: null,
+      weeklyTarget: 3,
+      days: [
+        {
+          title: "Mobility",
+          description: null,
+          exercises: [
+            {
+              exerciseId: EX_PRESS,
+              restSeconds: 30,
+              cues: [],
+              sets: [
+                {
+                  setType: "working",
+                  repMin: 0,
+                  repMax: 0,
+                  targetLoadKg: null,
+                  targetRir: null,
+                  targetDurationSeconds: 45,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(saved.status).toBe(200);
+    const savedBody = (await saved.json()) as {
+      days: { exercises: { sets: { targetDurationSeconds: number | null }[] }[] }[];
+    };
+    expect(savedBody.days[0]!.exercises[0]!.sets[0]!.targetDurationSeconds).toBe(45);
+
+    const sid = uuidv7();
+    const setId = uuidv7();
+    const timedSet = loggedSet(0, {
+      id: setId,
+      sessionId: sid,
+      reps: 0,
+      loadKg: 0,
+      durationSeconds: 60,
+      prescribedRepMin: 0,
+      prescribedRepMax: 0,
+      prescribedLoadKg: null,
+      prescribedRir: null,
+      prescribedDurationSeconds: 45,
+    });
+    const synced = await sync(CLIENT_1, [
+      session({ id: sid, completedAt: "2026-11-30T02:00:00.000Z" }),
+      timedSet,
+    ]);
+    expect(synced.status).toBe(200);
+
+    // Replaying the same timed set is idempotent.
+    expect((await sync(CLIENT_1, [timedSet])).status).toBe(200);
+
+    const hist = (await (await history(CLIENT_1, COACH_A)).json()) as {
+      sessions: {
+        volumeKg: number;
+        prs: unknown[];
+        sets: { durationSeconds: number | null; prescribedDurationSeconds: number | null }[];
+      }[];
+    };
+    expect(hist.sessions[0]!.volumeKg).toBe(0);
+    expect(hist.sessions[0]!.prs).toEqual([]);
+    expect(hist.sessions[0]!.sets[0]).toMatchObject({
+      durationSeconds: 60,
+      prescribedDurationSeconds: 45,
+    });
+
+    const dayRes = await s.call("GET", `/clients/${CLIENT_1}/workout-days/${dayId}`, CLIENT_1);
+    const dayBody = (await dayRes.json()) as {
+      previousSets: { durationSeconds: number | null }[];
+      recordSets: unknown[];
+    };
+    expect(dayBody.previousSets[0]!.durationSeconds).toBe(60);
+    expect(dayBody.recordSets).toEqual([]);
   });
 });
 

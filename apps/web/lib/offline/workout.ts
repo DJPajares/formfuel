@@ -32,6 +32,7 @@ export interface PlannedSet {
   repMax: number;
   targetLoadKg: number | null;
   targetRir: number | null;
+  targetDurationSeconds?: number | null;
 }
 
 async function writeSession(session: LocalWorkoutSession) {
@@ -168,6 +169,7 @@ export async function swapExercise(
 export async function finishSession(
   session: LocalWorkoutSession,
   recordSets?: WorkoutDayRecord["recordSets"],
+  categoryByExerciseId?: ReadonlyMap<string, string>,
 ): Promise<boolean> {
   const logged = (await db.loggedSets.where({ sessionId: session.id }).toArray()).filter(
     (row) => row.clientId === session.clientId && row.deletedAt === null,
@@ -176,7 +178,9 @@ export async function finishSession(
     await discardSession(session, { deleteNotes: false });
     return false;
   }
-  const prs = recordSets ? await sessionRecords(session, logged, recordSets) : null;
+  const prs = recordSets
+    ? await sessionRecords(session, logged, recordSets, categoryByExerciseId)
+    : null;
   const now = new Date().toISOString();
   await writeSession({ ...session, completedAt: now, updatedAt: now, prs });
   return true;
@@ -191,11 +195,19 @@ async function sessionRecords(
   session: LocalWorkoutSession,
   logged: readonly LocalLoggedSet[],
   recordSets: WorkoutDayRecord["recordSets"],
+  categoryByExerciseId?: ReadonlyMap<string, string>,
 ): Promise<PersonalRecord[]> {
   // In workout order, so the summary lists exercises as they were done.
-  const sets = logged.toSorted(
-    (a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position,
-  );
+  const sets = logged
+    .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
+    .map((set) => {
+      const category =
+        categoryByExerciseId?.get(set.exerciseId) ??
+        (set.swappedFromExerciseId
+          ? categoryByExerciseId?.get(set.swappedFromExerciseId)
+          : undefined);
+      return category ? { ...set, category } : set;
+    });
   const exerciseIds = [...new Set(sets.map((set) => set.exerciseId))];
   const local = await localRecordSets(session.clientId, exerciseIds, session.id);
   const server = recordSets.map((set) => ({ ...set, setType: "working" as const }));
@@ -348,10 +360,12 @@ export async function completeSet(
       setType: planned.setType,
       reps: values.reps,
       loadKg: values.loadKg,
+      durationSeconds: values.durationSeconds ?? null,
       prescribedRepMin: planned.repMin,
       prescribedRepMax: planned.repMax,
       prescribedLoadKg: planned.targetLoadKg,
       prescribedRir: planned.targetRir,
+      prescribedDurationSeconds: planned.targetDurationSeconds ?? null,
       swappedFromExerciseId: exercise.swappedFromExerciseId,
       completedAt: iso,
       updatedAt: iso,
@@ -395,15 +409,27 @@ export async function localPreviousSets(
     .toArray();
   return rows
     .filter((row) => row.deletedAt === null && live.has(row.sessionId))
-    .map(({ exerciseId, sessionId, position, setType, reps, loadKg, completedAt }) => ({
-      exerciseId,
-      sessionId,
-      position,
-      setType,
-      reps,
-      loadKg,
-      completedAt,
-    }));
+    .map(
+      ({
+        exerciseId,
+        sessionId,
+        position,
+        setType,
+        reps,
+        loadKg,
+        durationSeconds,
+        completedAt,
+      }) => ({
+        exerciseId,
+        sessionId,
+        position,
+        setType,
+        reps,
+        loadKg,
+        durationSeconds: durationSeconds ?? null,
+        completedAt,
+      }),
+    );
 }
 
 /**
@@ -426,6 +452,8 @@ async function localRecordSets(
     .anyOf(exerciseIds.map((exerciseId) => [clientId, exerciseId]))
     .toArray();
   return rows
-    .filter((row) => row.deletedAt === null && finished.has(row.sessionId))
+    .filter(
+      (row) => row.deletedAt === null && row.durationSeconds == null && finished.has(row.sessionId),
+    )
     .map(({ exerciseId, setType, reps, loadKg }) => ({ exerciseId, setType, reps, loadKg }));
 }

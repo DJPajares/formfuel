@@ -1,6 +1,17 @@
 "use client";
 
-import { formatRepRange, type LoadUnit, uuidv7 } from "@formfuel/shared";
+import {
+  defaultPrescription,
+  formatDuration,
+  formatRepRange,
+  isTrackingMode,
+  type LoadUnit,
+  normalizeRepRange,
+  TRACKING_MODES,
+  type TrackingMode,
+  trackingModeOf,
+  uuidv7,
+} from "@formfuel/shared";
 import { Plus, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -21,7 +32,9 @@ const REP_PRESETS = [
   [15, 20],
 ] as const;
 const RIR_PRESETS = [0, 1, 2, 3, 4] as const;
-const REST_PRESETS = [60, 90, 120, 150, 180] as const;
+const REST_PRESETS = [30, 60, 90, 120, 180] as const;
+const SHORT_DURATION_PRESETS = [20, 30, 45, 60, 90, 120] as const;
+const CARDIO_DURATION_PRESETS = [300, 600, 900, 1200, 1800, 2700] as const;
 const MAX_SETS = 50;
 const MAX_CUES = 20;
 
@@ -68,9 +81,8 @@ function focusSoon(selector: string) {
 const HEADING = "text-muted-foreground text-xs font-bold tracking-wider uppercase";
 
 /**
- * Everything about one exercise in a session: every set in view (a table on tablet and desktop,
- * stepper cards on phone), rest, one-tap reps and RIR for all working sets, form cues and the
- * demo. In the desktop side panel, inline on tablet, and in a bottom sheet on phone.
+ * Everything about one exercise in a session: tracking mode, sets (a table on tablet and desktop,
+ * stepper cards on phone), rest, one-tap presets, form cues and the demo.
  */
 export function ExerciseDetails({
   item,
@@ -86,11 +98,21 @@ export function ExerciseDetails({
   const [newCue, setNewCue] = useState("");
   const [restText, setRestText] = useState<string | null>(null);
 
+  const trackingMode = trackingModeOf(item.sets, item.exercise, item.trackingMode);
+
   const working = item.sets.filter((s) => s.setType === "working");
+  const repTargetSets = working.length > 0 ? working : item.sets;
   const repValue = REP_PRESETS.find(([lo, hi]) =>
-    every(working, (s) => s.repMin === lo && s.repMax === hi),
+    every(repTargetSets, (s) => s.repMin === lo && s.repMax === hi),
   );
   const rirValue = RIR_PRESETS.find((n) => every(working, (s) => s.targetRir === n));
+  const durationPresets =
+    item.exercise.category === "cardio" && item.exercise.equipment !== "bodyweight"
+      ? CARDIO_DURATION_PRESETS
+      : SHORT_DURATION_PRESETS;
+  const durationValue = durationPresets.find((secs) =>
+    every(item.sets, (s) => s.targetDurationSeconds === secs),
+  );
   const restId = `rest-${item.id}`;
   const full = item.sets.length >= MAX_SETS;
 
@@ -98,12 +120,61 @@ export function ExerciseDetails({
     onChange({ ...item, sets });
   }
 
+  function switchMode(nextMode: TrackingMode) {
+    if (nextMode === trackingMode) return;
+    const preset = defaultPrescription(item.exercise);
+    if (nextMode === "duration") {
+      const fallbackSeconds = preset.targetDurationSeconds ?? 30;
+      onChange({
+        ...item,
+        trackingMode: nextMode,
+        sets: item.sets.map((s) => ({
+          ...s,
+          setType: "working",
+          repMin: 0,
+          repMax: 0,
+          targetLoadKg: null,
+          targetRir: null,
+          targetDurationSeconds: s.targetDurationSeconds ?? fallbackSeconds,
+        })),
+      });
+      return;
+    }
+    if (nextMode === "reps") {
+      onChange({
+        ...item,
+        trackingMode: nextMode,
+        sets: item.sets.map((s) => ({
+          ...s,
+          ...normalizeRepRange(s.repMin > 0 ? s.repMin : 10, s.repMax > 0 ? s.repMax : 12),
+          targetLoadKg: null,
+          targetRir: null,
+          targetDurationSeconds: null,
+        })),
+      });
+      return;
+    }
+    onChange({
+      ...item,
+      trackingMode: nextMode,
+      sets: item.sets.map((s) => ({
+        ...s,
+        ...normalizeRepRange(s.repMin > 0 ? s.repMin : 8, s.repMax > 0 ? s.repMax : 10),
+        targetDurationSeconds: null,
+      })),
+    });
+  }
+
   function updateSet(id: string, patch: Partial<PlanSetDraft>) {
     setSets(item.sets.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   }
 
   function updateWorking(patch: Partial<PlanSetDraft>) {
-    setSets(item.sets.map((s) => (s.setType === "working" ? { ...s, ...patch } : s)));
+    if (working.length > 0) {
+      setSets(item.sets.map((s) => (s.setType === "working" ? { ...s, ...patch } : s)));
+    } else {
+      setSets(item.sets.map((s) => ({ ...s, ...patch })));
+    }
   }
 
   function added(set: PlanSetDraft, sets: PlanSetDraft[]) {
@@ -116,14 +187,28 @@ export function ExerciseDetails({
   function addSameSet() {
     if (full) return;
     const base = item.sets.at(-1);
-    const copy: PlanSetDraft = {
-      id: uuidv7(),
-      setType: base?.setType ?? "working",
-      repMin: base?.repMin ?? 8,
-      repMax: base?.repMax ?? 12,
-      targetLoadKg: base?.targetLoadKg ?? null,
-      targetRir: base?.targetRir ?? null,
-    };
+    const preset = defaultPrescription(item.exercise);
+    const copy: PlanSetDraft =
+      trackingMode === "duration"
+        ? {
+            id: uuidv7(),
+            setType: "working",
+            repMin: 0,
+            repMax: 0,
+            targetLoadKg: null,
+            targetRir: null,
+            targetDurationSeconds:
+              base?.targetDurationSeconds ?? preset.targetDurationSeconds ?? 30,
+          }
+        : {
+            id: uuidv7(),
+            setType: base?.setType ?? preset.setType,
+            repMin: base?.repMin && base.repMin > 0 ? base.repMin : 8,
+            repMax: base?.repMax && base.repMax > 0 ? base.repMax : 12,
+            targetLoadKg: trackingMode === "reps_load" ? (base?.targetLoadKg ?? null) : null,
+            targetRir: trackingMode === "reps_load" ? (base?.targetRir ?? null) : null,
+            targetDurationSeconds: null,
+          };
     added(copy, [...item.sets, copy]);
   }
 
@@ -137,6 +222,7 @@ export function ExerciseDetails({
       repMax: first?.repMax ?? 10,
       targetLoadKg: null,
       targetRir: null,
+      targetDurationSeconds: null,
     };
     // After any warm-ups already there, before the working sets.
     const at = item.sets.findIndex((s) => s.setType !== "warmup");
@@ -155,6 +241,7 @@ export function ExerciseDetails({
       repMax: reps + 4,
       targetLoadKg: null,
       targetRir: last?.targetRir ?? null,
+      targetDurationSeconds: null,
     };
     added(drop, [...item.sets, drop]);
   }
@@ -189,6 +276,27 @@ export function ExerciseDetails({
       />
       <LastTimeNote clientId={clientId} exerciseId={item.exerciseId} unit={unit} />
 
+      <div className="flex flex-col gap-2">
+        <p id={`mode-head-${item.id}`} className={HEADING}>
+          {t("trackingModeHeading")}
+        </p>
+        <ToggleGroup
+          aria-labelledby={`mode-head-${item.id}`}
+          value={[trackingMode]}
+          onValueChange={(value: string[]) => {
+            const next = value[0];
+            if (next && isTrackingMode(next)) switchMode(next);
+          }}
+          className="flex flex-wrap gap-1.5"
+        >
+          {TRACKING_MODES.map((m) => (
+            <ToggleGroupItem key={m} value={m} className={CHIP_CLASS}>
+              {t(`trackingMode_${m}`)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+
       <section aria-label={t("setsHeading")} className="flex flex-col gap-2">
         {item.sets.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("noSets")}</p>
@@ -200,6 +308,7 @@ export function ExerciseDetails({
                 set={set}
                 index={index}
                 unit={unit}
+                mode={trackingMode}
                 onUpdate={(patch) => updateSet(set.id, patch)}
                 onRemove={() => removeSet(set.id)}
               />
@@ -207,13 +316,14 @@ export function ExerciseDetails({
           </div>
         ) : (
           <div className="flex flex-col gap-1">
-            <SetTableHeader unit={unit} />
+            <SetTableHeader unit={unit} mode={trackingMode} />
             {item.sets.map((set, index) => (
               <SetRow
                 key={set.id}
                 set={set}
                 index={index}
                 unit={unit}
+                mode={trackingMode}
                 onUpdate={(patch) => updateSet(set.id, patch)}
                 onRemove={() => removeSet(set.id)}
               />
@@ -232,26 +342,30 @@ export function ExerciseDetails({
             <Plus className="size-4" aria-hidden="true" />
             {item.sets.length === 0 ? t("addFirstSet") : t("addSameSet")}
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className="text-muted-foreground h-11 gap-2 lg:h-9"
-            disabled={full}
-            onClick={addWarmup}
-          >
-            <span className="bg-set-warmup size-2 rounded-full" aria-hidden="true" />
-            {t("addWarmup")}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className="text-muted-foreground h-11 gap-2 lg:h-9"
-            disabled={full}
-            onClick={addDrop}
-          >
-            <span className="bg-set-drop size-2 rounded-full" aria-hidden="true" />
-            {t("addDrop")}
-          </Button>
+          {trackingMode !== "duration" && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-muted-foreground h-11 gap-2 lg:h-9"
+              disabled={full}
+              onClick={addWarmup}
+            >
+              <span className="bg-set-warmup size-2 rounded-full" aria-hidden="true" />
+              {t("addWarmup")}
+            </Button>
+          )}
+          {trackingMode === "reps_load" && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-muted-foreground h-11 gap-2 lg:h-9"
+              disabled={full}
+              onClick={addDrop}
+            >
+              <span className="bg-set-drop size-2 rounded-full" aria-hidden="true" />
+              {t("addDrop")}
+            </Button>
+          )}
         </div>
       </section>
 
@@ -309,7 +423,31 @@ export function ExerciseDetails({
         )}
       </div>
 
-      {working.length > 0 && (
+      {trackingMode === "duration" && item.sets.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p id={`dur-${item.id}`} className={HEADING}>
+            {t("durationHeading")}
+          </p>
+          <ToggleGroup
+            aria-labelledby={`dur-${item.id}`}
+            value={durationValue === undefined ? [] : [String(durationValue)]}
+            onValueChange={(value: string[]) => {
+              if (value[0] !== undefined) {
+                setSets(item.sets.map((s) => ({ ...s, targetDurationSeconds: Number(value[0]) })));
+              }
+            }}
+            className="flex flex-wrap gap-1.5"
+          >
+            {durationPresets.map((secs) => (
+              <ToggleGroupItem key={secs} value={String(secs)} className={CHIP_CLASS}>
+                {formatDuration(secs)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+      )}
+
+      {trackingMode !== "duration" && item.sets.length > 0 && (
         <div className="grid gap-5 @[40rem]:grid-cols-[auto_auto] @[40rem]:justify-start @[40rem]:gap-x-8">
           <div className="flex flex-col gap-2">
             <p id={`reps-${item.id}`} className={HEADING}>
@@ -332,30 +470,32 @@ export function ExerciseDetails({
             </ToggleGroup>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <p id={`rir-${item.id}`} className={HEADING}>
-              {t("rirHeading")}
-            </p>
-            <ToggleGroup
-              aria-labelledby={`rir-${item.id}`}
-              value={rirValue === undefined ? [] : [String(rirValue)]}
-              onValueChange={(value: string[]) =>
-                updateWorking({ targetRir: value[0] === undefined ? null : Number(value[0]) })
-              }
-              className="flex flex-wrap gap-1.5"
-            >
-              {RIR_PRESETS.map((n) => (
-                <ToggleGroupItem
-                  key={n}
-                  value={String(n)}
-                  aria-label={t("rirOptionLabel", { rir: n })}
-                  className={CHIP_CLASS}
-                >
-                  {n}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
+          {trackingMode === "reps_load" && working.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <p id={`rir-${item.id}`} className={HEADING}>
+                {t("rirHeading")}
+              </p>
+              <ToggleGroup
+                aria-labelledby={`rir-${item.id}`}
+                value={rirValue === undefined ? [] : [String(rirValue)]}
+                onValueChange={(value: string[]) =>
+                  updateWorking({ targetRir: value[0] === undefined ? null : Number(value[0]) })
+                }
+                className="flex flex-wrap gap-1.5"
+              >
+                {RIR_PRESETS.map((n) => (
+                  <ToggleGroupItem
+                    key={n}
+                    value={String(n)}
+                    aria-label={t("rirOptionLabel", { rir: n })}
+                    className={CHIP_CLASS}
+                  >
+                    {n}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+          )}
         </div>
       )}
 

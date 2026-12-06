@@ -46,6 +46,30 @@ describe("setsByMuscleGroup", () => {
     expect(totals.chest).toBe(8);
     expect(Object.values(totals).reduce((a, b) => a + b, 0)).toBe(16);
   });
+
+  it("excludes cardio, stretching, and warm-up exercises from muscle set counts", () => {
+    const cardio = {
+      category: "cardio",
+      primaryMuscles: ["quads"],
+      secondaryMuscles: ["calves"],
+      sets: sets("working", "working"),
+    };
+    const stretch = {
+      category: "stretching",
+      primaryMuscles: ["chest"],
+      secondaryMuscles: [],
+      sets: sets("working", "working"),
+    };
+    const warmup = {
+      category: "warmup",
+      primaryMuscles: ["chest"],
+      secondaryMuscles: [],
+      sets: sets("working"),
+    };
+    const totals = setsByMuscleGroup([{ exercises: [bench, cardio, stretch, warmup] }]);
+    expect(totals.chest).toBe(4);
+    expect(totals.quads).toBe(0);
+  });
 });
 
 const flat = (value: number) =>

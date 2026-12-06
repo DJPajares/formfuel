@@ -107,10 +107,12 @@ async function recordFor(
       const row = mine(await db.loggedSets.get(item.id));
       if (!row) return undefined;
       const { clientId: _c, ...set } = row;
-      // Sets saved before swaps existed have no swap field.
+      // Sets saved before swaps or timed sets existed lack those fields.
       return {
         kind: "loggedSet",
         ...set,
+        durationSeconds: set.durationSeconds ?? null,
+        prescribedDurationSeconds: set.prescribedDurationSeconds ?? null,
         swappedFromExerciseId: set.swappedFromExerciseId ?? null,
       };
     }

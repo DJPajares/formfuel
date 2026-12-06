@@ -1,6 +1,12 @@
 "use client";
 
-import { formatRepRange, type LoadUnit, type PersonalRecord, type SetType } from "@formfuel/shared";
+import {
+  formatDuration,
+  formatRepRange,
+  type LoadUnit,
+  type PersonalRecord,
+  type SetType,
+} from "@formfuel/shared";
 import { Check, ChevronDown, TriangleAlert, Trophy } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -21,10 +27,12 @@ interface LoggedSet {
   setType: SetType;
   reps: number;
   loadKg: number;
+  durationSeconds: number | null;
   prescribedRepMin: number | null;
   prescribedRepMax: number | null;
   prescribedLoadKg: number | null;
   prescribedRir: number | null;
+  prescribedDurationSeconds: number | null;
 }
 
 interface SessionNote {
@@ -333,6 +341,9 @@ function ExerciseSets({ sets, unit }: { sets: LoggedSet[]; unit: LoadUnit }) {
   }
 
   const target = (set: LoggedSet) => {
+    if (set.prescribedDurationSeconds != null) {
+      return t("targetDuration", { duration: formatDuration(set.prescribedDurationSeconds) });
+    }
     if (set.prescribedRepMin === null || set.prescribedRepMax === null) return t("noTarget");
     const reps = formatRepRange(set.prescribedRepMin, set.prescribedRepMax);
     const base =
@@ -375,7 +386,11 @@ function ExerciseSets({ sets, unit }: { sets: LoggedSet[]; unit: LoadUnit }) {
                   >
                     <span className="text-muted-foreground text-sm">{label}</span>
                     <span className="font-medium tabular-nums">
-                      {t("logged", { reps: set.reps, load: load(set.loadKg) })}
+                      {set.durationSeconds != null
+                        ? formatDuration(set.durationSeconds)
+                        : set.loadKg > 0
+                          ? t("logged", { reps: set.reps, load: load(set.loadKg) })
+                          : t("loggedReps", { reps: set.reps })}
                     </span>
                     <span className="text-muted-foreground col-span-2 text-sm tabular-nums">
                       {target(set)}

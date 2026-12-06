@@ -1,6 +1,6 @@
 "use client";
 
-import { type LoadUnit, type SetType, toDisplayLoad } from "@formfuel/shared";
+import { formatDuration, type LoadUnit, type SetType, toDisplayLoad } from "@formfuel/shared";
 import { History } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 interface LastTime {
   localDate: string;
-  sets: { setType: SetType; reps: number; loadKg: number }[];
+  sets: { setType: SetType; reps: number; loadKg: number; durationSeconds: number | null }[];
 }
 
 /** One answer per client and exercise while a session editor is open (it clears this on close). */
@@ -66,12 +66,21 @@ const toDate = (date: string) => {
   return new Date(y, m - 1, d);
 };
 
-/** "3 × 10 @ 26 kg" when every working set matched, else each set ("10, 9, 8 @ 26 kg"). */
+/** "3 × 10 @ 26 kg" or "3 × 45s" when every working set matched, else each set listed. */
 function useSummary(last: LastTime, unit: LoadUnit): string {
   const t = useTranslations("PlanBuilder");
   const format = useFormatter();
   const working = last.sets.filter((s) => s.setType === "working");
   const sets = working.length > 0 ? working : last.sets;
+  if (sets.every((s) => s.durationSeconds != null)) {
+    const durations = [...new Set(sets.map((s) => s.durationSeconds!))];
+    return durations.length === 1
+      ? t("cardScheme", { count: sets.length, reps: formatDuration(durations[0]!) })
+      : format.list(
+          sets.map((s) => formatDuration(s.durationSeconds!)),
+          { type: "unit" },
+        );
+  }
   const loads = [...new Set(sets.map((s) => s.loadKg))];
   const reps = [...new Set(sets.map((s) => s.reps))];
   const load = (kg: number) => format.number(toDisplayLoad(kg, unit), { maximumFractionDigits: 2 });

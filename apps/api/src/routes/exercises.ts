@@ -189,6 +189,7 @@ export const LastLoggedExerciseSchema = z
             setType: z.enum(SET_TYPES),
             reps: z.number().int(),
             loadKg: z.number(),
+            durationSeconds: z.number().int().nullable(),
           }),
         ),
       })

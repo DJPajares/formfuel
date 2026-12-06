@@ -2,6 +2,7 @@
 
 import {
   bestPreviousSet,
+  formatDuration,
   formatRepRange,
   isMuscle,
   type LoadUnit,
@@ -20,13 +21,15 @@ import { cn } from "@/lib/utils";
 export type GuideExercise = WorkoutDayRecord["exercises"][number];
 type PreviousSet = WorkoutDayRecord["previousSets"][number];
 
-/** Sets of an exercise by type, and the working rep range, for one-line summaries. */
+/** Sets of an exercise by type, and the working rep range or duration, for one-line summaries. */
 export function setSummary(exercise: GuideExercise) {
   const warmups = exercise.sets.filter((s) => s.setType === "warmup").length;
   const working = exercise.sets.filter((s) => s.setType === "working");
   const drops = exercise.sets.filter((s) => s.setType === "drop").length;
-  const reps =
-    working.length > 0
+  const timed = working.find((s) => s.targetDurationSeconds != null);
+  const reps = timed
+    ? formatDuration(timed.targetDurationSeconds!)
+    : working.length > 0
       ? formatRepRange(
           Math.min(...working.map((s) => s.repMin)),
           Math.max(...working.map((s) => s.repMax)),
@@ -192,9 +195,11 @@ export function ExerciseGuide({
           )}
           {best && (
             <li className="text-muted-foreground">
-              {best.loadKg > 0
-                ? t("lastTime", { load: formatLoad(format, best.loadKg, unit), reps: best.reps })
-                : t("lastTimeReps", { reps: best.reps })}
+              {best.durationSeconds != null
+                ? t("lastTimeDuration", { duration: formatDuration(best.durationSeconds) })
+                : best.loadKg > 0
+                  ? t("lastTime", { load: formatLoad(format, best.loadKg, unit), reps: best.reps })
+                  : t("lastTimeReps", { reps: best.reps })}
             </li>
           )}
         </ul>

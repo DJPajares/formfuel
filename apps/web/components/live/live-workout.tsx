@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  formatDuration,
   isMuscle,
   latestSetsByExercise,
   nextFocus,
@@ -8,6 +9,7 @@ import {
   restsAfterSet,
   type SetValues,
   toLocalDateString,
+  trackingModeOf,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
@@ -482,19 +484,38 @@ function Session({
   const exerciseNotes = noteCounts?.get(plannedExercise.position) ?? { count: 0, pain: false };
 
   // Completed sets for this exercise only (and same exerciseId, so swaps never carry old loads).
+  const exerciseMode = trackingModeOf(
+    exercise.sets,
+    {
+      category: exercise.category,
+      name: exercise.name,
+    },
+    exercise.trackingMode,
+  );
+
   const completedInExercise = new Map<number, SetValues>();
   for (const planned of exercise.sets) {
     const row = doneRow(exercise.position, planned.position);
     if (row && row.exerciseId === exercise.exerciseId) {
-      completedInExercise.set(planned.position, { reps: row.reps, loadKg: row.loadKg });
+      completedInExercise.set(planned.position, {
+        reps: row.reps,
+        loadKg: row.loadKg,
+        ...(row.durationSeconds != null ? { durationSeconds: row.durationSeconds } : {}),
+      });
     }
   }
 
   const valuesFor = (planned: (typeof exercise.sets)[number]): SetValues => {
     const row = doneRow(exercise.position, planned.position);
-    if (row) return { reps: row.reps, loadKg: row.loadKg };
+    if (row) {
+      return {
+        reps: row.reps,
+        loadKg: row.loadKg,
+        ...(row.durationSeconds != null ? { durationSeconds: row.durationSeconds } : {}),
+      };
+    }
     // A swapped-in exercise with no history starts from the plan's target, like any other.
-    return (
+    const raw =
       drafts[setKey(exercise.position, planned.position)] ??
       prefillSetForSession(
         exercise.sets,
@@ -502,8 +523,18 @@ function Session({
         previous.get(exercise.exerciseId),
         completedInExercise,
         unit,
-      )
-    );
+      );
+    if (exerciseMode === "duration") {
+      return {
+        reps: 0,
+        loadKg: 0,
+        durationSeconds: raw.durationSeconds ?? planned.targetDurationSeconds ?? 30,
+      };
+    }
+    if (exerciseMode === "reps") {
+      return { reps: raw.reps, loadKg: 0 };
+    }
+    return { reps: raw.reps, loadKg: raw.loadKg };
   };
 
   async function toggle(planned: (typeof exercise.sets)[number]) {
@@ -572,8 +603,10 @@ function Session({
   async function finish() {
     busy.current = true;
     // Nothing logged: dropped, so there is nothing to sum up.
-    if (await finishSession(session!, day.recordSets)) onFinished(session!.id);
-    else router.replace(TODAY_HREF);
+    const categoryByExerciseId = new Map(day.exercises.map((ex) => [ex.exerciseId, ex.category]));
+    if (await finishSession(session!, day.recordSets, categoryByExerciseId)) {
+      onFinished(session!.id);
+    } else router.replace(TODAY_HREF);
   }
 
   async function leave() {
@@ -699,9 +732,11 @@ function Session({
     }
     const formattedLoad = formatLoad(format, vals.loadKg, unit);
     const prescription =
-      vals.loadKg > 0
-        ? t("prSet", { load: formattedLoad, reps: vals.reps })
-        : t("prRepsValue", { reps: vals.reps });
+      nextSet.targetDurationSeconds != null
+        ? formatDuration(vals.durationSeconds ?? nextSet.targetDurationSeconds)
+        : vals.loadKg > 0
+          ? t("prSet", { load: formattedLoad, reps: vals.reps })
+          : t("prRepsValue", { reps: vals.reps });
     return {
       exerciseName: targetName,
       setLabel: label,
@@ -1018,6 +1053,7 @@ function Session({
                     id={`set-${key}`}
                     number={setNumbers[index] ?? null}
                     planned={planned}
+                    mode={exerciseMode}
                     values={valuesFor(planned)}
                     previous={prevSet}
                     done={Boolean(row)}
@@ -1221,11 +1257,23 @@ function Session({
                 >
                   <Check className="size-5 shrink-0" strokeWidth={2.75} aria-hidden="true" />
                   <span className="truncate">
-                    {t("completeSetCta", {
-                      name: setLabel(ctaPlanned, ctaIndex),
-                      load: formatLoad(format, ctaValues.loadKg, unit),
-                      reps: ctaValues.reps,
-                    })}
+                    {exerciseMode === "duration"
+                      ? t("completeSetCtaDuration", {
+                          name: setLabel(ctaPlanned, ctaIndex),
+                          duration: formatDuration(
+                            ctaValues.durationSeconds ?? ctaPlanned.targetDurationSeconds ?? 30,
+                          ),
+                        })
+                      : exerciseMode === "reps"
+                        ? t("completeSetCtaReps", {
+                            name: setLabel(ctaPlanned, ctaIndex),
+                            reps: ctaValues.reps,
+                          })
+                        : t("completeSetCta", {
+                            name: setLabel(ctaPlanned, ctaIndex),
+                            load: formatLoad(format, ctaValues.loadKg, unit),
+                            reps: ctaValues.reps,
+                          })}
                   </span>
                 </Button>
               ) : (
