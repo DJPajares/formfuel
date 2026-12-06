@@ -406,4 +406,59 @@ describe("custom exercises API", () => {
     ).toBe(409);
     expect(mem.loggedSets.size).toBe(2);
   });
+
+  it("defaults category to strength, persists category on create/update, and rejects unknown categories", async () => {
+    const { app, a } = await setup();
+
+    const defaultCreated = await create(app, a);
+    expect(defaultCreated.category).toBe("strength");
+
+    const cardioRes = await app.request("/exercises", {
+      method: "POST",
+      headers: a,
+      body: JSON.stringify({
+        name: "Sled Sprint",
+        primaryMuscles: ["quads"],
+        secondaryMuscles: [],
+        equipment: "machine",
+        category: "cardio",
+        defaultCues: ["Drive low"],
+        videoUrl: null,
+      }),
+    });
+    expect(cardioRes.status).toBe(201);
+    const cardio = (await cardioRes.json()) as { id: string; category: string };
+    expect(cardio.category).toBe("cardio");
+
+    const updatedRes = await app.request(`/exercises/${cardio.id}`, {
+      method: "PUT",
+      headers: a,
+      body: JSON.stringify({
+        name: "Sled Sprint",
+        primaryMuscles: ["quads"],
+        secondaryMuscles: [],
+        equipment: "machine",
+        category: "warmup",
+        defaultCues: ["Drive low"],
+        videoUrl: null,
+      }),
+    });
+    expect(updatedRes.status).toBe(200);
+    expect(((await updatedRes.json()) as { category: string }).category).toBe("warmup");
+
+    const badRes = await app.request("/exercises", {
+      method: "POST",
+      headers: a,
+      body: JSON.stringify({
+        name: "Bad Category",
+        primaryMuscles: ["quads"],
+        secondaryMuscles: [],
+        equipment: "bodyweight",
+        category: "invalid-category",
+        defaultCues: [],
+        videoUrl: null,
+      }),
+    });
+    expect(badRes.status).toBe(422);
+  });
 });

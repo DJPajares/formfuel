@@ -1,7 +1,19 @@
 "use client";
 
-import { EQUIPMENT, isEquipment, isMuscle, MUSCLES } from "@formfuel/shared";
-import { Library, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
+import {
+  EQUIPMENT,
+  type EquipmentFilter,
+  EQUIPMENT_FILTER_GROUPS,
+  EXERCISE_CATEGORIES,
+  type ExerciseCategory,
+  isEquipment,
+  isEquipmentFilter,
+  isExerciseCategory,
+  isMuscle,
+  MUSCLE_GROUPS,
+  type MuscleGroup,
+} from "@formfuel/shared";
+import { Library, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import * as m from "motion/react-m";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -18,6 +30,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -29,31 +42,41 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { api } from "@/lib/api";
+import { searchExercises } from "@/lib/exercise-search";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { ExerciseForm } from "./exercise-form";
 import type { LibraryExercise } from "./types";
 
 const ALL = "all";
 type Scope = "all" | "custom";
+const EQUIPMENT_GROUP_KEYS = Object.keys(
+  EQUIPMENT_FILTER_GROUPS,
+) as (keyof typeof EQUIPMENT_FILTER_GROUPS)[];
 
 /**
  * Redesigned Coach Exercises page ("Movement Library", PRD §7.1):
  * - Library Hero with live counts and "+ New exercise" CTA
- * - Calm search + All / My custom pills + horizontal muscle pills + equipment filter
+ * - Calm search + All / My custom pills + Equipment filter (with Free weights & Machines groups)
+ * - Primary Category pills (All / Strength / Cardio / Warm-up / Stretching)
+ * - Focused 6-group Muscle filter pills + one-tap Reset
  * - Visual Exercise Cards grid opening a consistent bottom drawer (Preview / Edit / Delete)
  * - Guided 2-step Exercise Studio bottom drawer for creating and editing custom exercises
  */
 export function ExerciseLibrary() {
   const t = useTranslations("Exercises");
   const tMuscle = useTranslations("Muscles");
+  const tGroup = useTranslations("MuscleGroups");
   const tEquipment = useTranslations("Equipment");
+  const tEquipmentGroup = useTranslations("EquipmentGroups");
+  const tCategory = useTranslations("ExerciseCategories");
 
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [exercises, setExercises] = useState<LibraryExercise[]>([]);
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<Scope>("all");
-  const [muscle, setMuscle] = useState<string>(ALL);
-  const [equipment, setEquipment] = useState<string>(ALL);
+  const [category, setCategory] = useState<ExerciseCategory | null>(null);
+  const [group, setGroup] = useState<MuscleGroup | null>(null);
+  const [equipment, setEquipment] = useState<EquipmentFilter | null>(null);
 
   // The previewed exercise stays rendered while the sheet animates closed (even after a delete).
   const [preview, setPreview] = useState<LibraryExercise | null>(null);
@@ -114,26 +137,37 @@ export function ExerciseLibrary() {
   const customCount = useMemo(() => exercises.filter((ex) => ex.isCustom).length, [exercises]);
   const libraryCount = exercises.length - customCount;
 
+  const muscleLabel = (value: string) => (isMuscle(value) ? tMuscle(value) : value);
+  const equipmentLabel = (value: string) => (isEquipment(value) ? tEquipment(value) : value);
+  const categoryLabel = (value: string) =>
+    isExerciseCategory(value) ? tCategory(value) : tCategory("strength");
+
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return exercises.filter(
-      (ex) =>
-        (scope === "all" || ex.isCustom) &&
-        (!q || ex.name.toLowerCase().includes(q)) &&
-        (muscle === ALL ||
-          ex.primaryMuscles.includes(muscle) ||
-          ex.secondaryMuscles.includes(muscle)) &&
-        (equipment === ALL || ex.equipment === equipment),
-    );
-  }, [exercises, scope, query, muscle, equipment]);
+    const scoped = scope === "all" ? exercises : exercises.filter((ex) => ex.isCustom);
+    return searchExercises(
+      scoped,
+      query,
+      {
+        muscle: (muscleId) => (isMuscle(muscleId) ? tMuscle(muscleId) : muscleId),
+        equipment: (e) => (isEquipment(e) ? tEquipment(e) : e),
+        category: (c) => (isExerciseCategory(c) ? tCategory(c) : tCategory("strength")),
+      },
+      { category, group, equipment },
+    ) as LibraryExercise[];
+  }, [exercises, scope, query, category, group, equipment, tMuscle, tEquipment, tCategory]);
 
   const equipmentItems = [
     { value: ALL, label: t("allEquipment") },
+    ...EQUIPMENT_GROUP_KEYS.map((value) => ({ value, label: tEquipmentGroup(value) })),
     ...EQUIPMENT.map((value) => ({ value, label: tEquipment(value) })),
   ];
 
-  const muscleLabel = (value: string) => (isMuscle(value) ? tMuscle(value) : value);
-  const equipmentLabel = (value: string) => (isEquipment(value) ? tEquipment(value) : value);
+  const hasActiveFilters =
+    query.trim() !== "" ||
+    scope !== "all" ||
+    category !== null ||
+    group !== null ||
+    equipment !== null;
 
   const previewExercise = preview
     ? (exercises.find((ex) => ex.id === preview.id) ?? preview)
@@ -195,8 +229,9 @@ export function ExerciseLibrary() {
   function clearFilters() {
     setQuery("");
     setScope("all");
-    setMuscle(ALL);
-    setEquipment(ALL);
+    setCategory(null);
+    setGroup(null);
+    setEquipment(null);
   }
 
   return (
@@ -299,34 +334,77 @@ export function ExerciseLibrary() {
 
               <Select
                 items={equipmentItems}
-                value={equipment}
-                onValueChange={(value) => setEquipment(value ?? ALL)}
+                value={equipment ?? ALL}
+                onValueChange={(value) =>
+                  setEquipment(value && isEquipmentFilter(value) ? value : null)
+                }
               >
                 <SelectTrigger
                   aria-label={t("equipmentFilter")}
-                  className="bg-surface h-11 w-full rounded-full px-4 text-sm sm:w-44 lg:h-10"
+                  className="bg-surface h-11 w-full rounded-full px-4 text-sm sm:w-48 lg:h-10"
                 >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {equipmentItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
+                  <SelectItem value={ALL}>{t("allEquipment")}</SelectItem>
+                  {EQUIPMENT_GROUP_KEYS.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {tEquipmentGroup(value)}
+                    </SelectItem>
+                  ))}
+                  <SelectSeparator />
+                  {EQUIPMENT.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {tEquipment(value)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-muted-foreground hover:text-foreground h-11 shrink-0 gap-1 rounded-full px-3 text-sm lg:h-9"
+                  onClick={clearFilters}
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  {t("resetFilters")}
+                </Button>
+              )}
             </div>
 
-            {/* Horizontal Muscle Pills */}
-            <ScrollShadow orientation="horizontal" size={32} className="-mx-1 max-w-full px-1 pb-1">
+            {/* Primary Category Pills (Strength / Cardio / Warm-up / Stretching) */}
+            <ScrollShadow orientation="horizontal" size={24} className="-mx-1 max-w-full px-1 py-1">
               <fieldset className="flex w-max items-center gap-1.5 border-0 p-0">
-                <legend className="sr-only">{t("muscleFilterLabel")}</legend>
-                {[ALL, ...MUSCLES].map((item) => {
-                  const active = muscle === item;
+                <legend className="sr-only">{t("categoryFilterLabel")}</legend>
+                {([null, ...EXERCISE_CATEGORIES] as const).map((item) => {
+                  const active = category === item;
                   return (
                     <Button
-                      key={item}
+                      key={item ?? ALL}
+                      type="button"
+                      variant={active ? "default" : "outline"}
+                      aria-pressed={active}
+                      className="h-11 shrink-0 rounded-full px-4 text-sm font-semibold lg:h-9"
+                      onClick={() => setCategory(item)}
+                    >
+                      {item === null ? t("allCategories") : tCategory(item)}
+                    </Button>
+                  );
+                })}
+              </fieldset>
+            </ScrollShadow>
+
+            {/* Focused 6-group Muscle Pills */}
+            <ScrollShadow orientation="horizontal" size={24} className="-mx-1 max-w-full px-1 py-1">
+              <fieldset className="flex w-max items-center gap-1.5 border-0 p-0">
+                <legend className="sr-only">{t("muscleFilterLabel")}</legend>
+                {([null, ...MUSCLE_GROUPS] as const).map((item) => {
+                  const active = group === item;
+                  return (
+                    <Button
+                      key={item ?? ALL}
                       type="button"
                       variant={active ? "secondary" : "outline"}
                       aria-pressed={active}
@@ -335,9 +413,9 @@ export function ExerciseLibrary() {
                           ? "bg-primary/15 text-primary border-primary/40 h-11 shrink-0 rounded-full px-3.5 text-sm font-semibold lg:h-9"
                           : "bg-surface text-muted-foreground h-11 shrink-0 rounded-full px-3.5 text-sm font-medium lg:h-9"
                       }
-                      onClick={() => setMuscle(item)}
+                      onClick={() => setGroup(item)}
                     >
-                      {item === ALL ? t("allMuscles") : muscleLabel(item)}
+                      {item === null ? t("allMuscles") : tGroup(item)}
                     </Button>
                   );
                 })}
@@ -399,6 +477,7 @@ export function ExerciseLibrary() {
                       <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm">
                         <span>
                           {t("cardMeta", {
+                            category: categoryLabel(ex.category),
                             equipment: equipmentLabel(ex.equipment),
                             cues: ex.defaultCues.length,
                           })}
@@ -464,7 +543,10 @@ export function ExerciseLibrary() {
               <SheetHeader className="p-0 pr-12 text-left">
                 <div className="flex flex-wrap items-center gap-2">
                   <SheetDescription className="text-primary text-sm font-semibold tracking-wider uppercase">
-                    {equipmentLabel(previewExercise.equipment)}
+                    {t("previewMeta", {
+                      category: categoryLabel(previewExercise.category),
+                      equipment: equipmentLabel(previewExercise.equipment),
+                    })}
                   </SheetDescription>
                   {previewExercise.isCustom && (
                     <span className="bg-primary/15 text-foreground rounded-full px-2.5 py-0.5 text-sm font-semibold">

@@ -1,4 +1,4 @@
-import type { Equipment, Muscle } from "@formfuel/shared";
+import type { Equipment, ExerciseCategory, Muscle } from "@formfuel/shared";
 
 export interface SeedExercise {
   /** Stable key: also the image file name and the source of the row's fixed id. */
@@ -7,6 +7,8 @@ export interface SeedExercise {
   primary: Muscle[];
   secondary: Muscle[];
   equipment: Equipment;
+  /** Defaults to `"strength"` when omitted. */
+  category?: ExerciseCategory;
   cues: string[];
   /** Optional demo video (PRD §7): a YouTube or Vimeo link, or an https video file. */
   video?: string;
@@ -16,6 +18,10 @@ export interface SeedExercise {
    * git, and their full URLs are never listed here.
    */
   animation?: string;
+}
+
+export function exerciseCategoryOf(exercise: SeedExercise): ExerciseCategory {
+  return exercise.category ?? "strength";
 }
 
 /**
@@ -1195,6 +1201,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["rearDelts", "upperBack"],
     secondary: ["traps"],
     equipment: "band",
+    category: "warmup",
     cues: [
       "Arms straight out at chest height",
       "Pull the band apart until it touches your chest",
@@ -1208,6 +1215,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["frontDelts"],
     secondary: ["chest", "sideDelts", "upperBack"],
     equipment: "band",
+    category: "warmup",
     cues: [
       "Wide grip on a light band",
       "Keep elbows straight as you sweep overhead and back",
@@ -1221,6 +1229,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["rearDelts"],
     secondary: ["upperBack"],
     equipment: "band",
+    category: "warmup",
     cues: [
       "Pin your elbow to your side at 90 degrees",
       "Rotate your forearm outward with control",
@@ -1234,6 +1243,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["lats", "upperBack"],
     secondary: ["traps"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Hang with straight arms",
       "Pull shoulder blades down and back without bending elbows",
@@ -1247,6 +1257,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["sideDelts"],
     secondary: ["frontDelts", "rearDelts", "upperBack"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Stand tall with ribs down",
       "Start with small circles and gradually widen",
@@ -1260,6 +1271,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["lowerBack", "upperBack"],
     secondary: ["abs"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Hands under shoulders, knees under hips",
       "Exhale as you round your spine toward the ceiling",
@@ -1273,6 +1285,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["upperBack"],
     secondary: ["obliques", "chest"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Lie on your side with top knee pinned to the floor",
       "Sweep your top arm open across your body",
@@ -1286,6 +1299,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["glutes", "hamstrings", "upperBack"],
     secondary: ["quads", "adductors", "obliques"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Step into a deep lunge with back knee off the floor",
       "Drop inside elbow toward your front ankle",
@@ -1299,6 +1313,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["hamstrings"],
     secondary: ["glutes", "quads", "adductors", "abductors"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Hold a wall or rack for balance",
       "Swing smoothly front-to-back or side-to-side",
@@ -1312,6 +1327,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["glutes", "adductors", "abductors"],
     secondary: ["hamstrings"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Sit with both knees bent at 90 degrees",
       "Keep your chest tall as you rotate knees to the other side",
@@ -1325,6 +1341,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["glutes"],
     secondary: ["hamstrings", "abs"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Feet hip-width apart near your glutes",
       "Drive through your heels to lift hips",
@@ -1338,6 +1355,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["abductors", "glutes"],
     secondary: ["quads"],
     equipment: "band",
+    category: "warmup",
     cues: [
       "Band just above knees or ankles in a quarter squat",
       "Step sideways while keeping tension on the band",
@@ -1351,6 +1369,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["quads", "glutes"],
     secondary: ["adductors"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Feet shoulder-width, chest tall",
       "Knees track over your toes as you sit down",
@@ -1364,6 +1383,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["hamstrings", "abs"],
     secondary: ["frontDelts", "chest", "calves"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Hinge down with soft knees to place hands on the floor",
       "Walk your hands out to a solid plank",
@@ -1377,6 +1397,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["abs"],
     secondary: ["obliques"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Keep your lower back flat against the floor",
       "Extend opposite arm and leg slowly",
@@ -1390,6 +1411,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["lowerBack"],
     secondary: ["glutes", "abs", "upperBack"],
     equipment: "bodyweight",
+    category: "warmup",
     cues: [
       "Start on hands and knees with a neutral spine",
       "Reach opposite arm and leg straight out",
@@ -1405,6 +1427,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["chest"],
     secondary: ["frontDelts"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Place forearm against a doorway or rack at shoulder height",
       "Step gently forward until you feel a chest stretch",
@@ -1418,6 +1441,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["rearDelts"],
     secondary: ["sideDelts", "upperBack"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Bring one arm straight across your chest",
       "Use your other forearm to gently hug it closer",
@@ -1431,6 +1455,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["triceps"],
     secondary: ["lats"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Reach one hand down between your shoulder blades",
       "Gently guide the elbow with your opposite hand",
@@ -1444,6 +1469,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["lats", "lowerBack"],
     secondary: ["upperBack", "glutes"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Sit your hips back toward your heels",
       "Reach your hands long in front of you",
@@ -1457,6 +1483,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["hamstrings"],
     secondary: ["calves", "lowerBack"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Sit tall with one or both legs extended",
       "Hinge forward from the hips with a long spine",
@@ -1470,6 +1497,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["quads"],
     secondary: [],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Hold a wall or rack for balance",
       "Pull your heel gently toward your glute",
@@ -1483,6 +1511,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["quads"],
     secondary: ["glutes", "abs"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Half-kneeling stance with back knee padded",
       "Tuck your tailbone and squeeze the back glute",
@@ -1496,6 +1525,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["glutes", "abductors"],
     secondary: ["adductors"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Bring one shin forward on the floor with back leg extended",
       "Square your hips toward the floor",
@@ -1509,6 +1539,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["adductors"],
     secondary: ["glutes"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Sit tall with the soles of your feet together",
       "Let your knees relax toward the floor",
@@ -1522,6 +1553,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["glutes", "abductors"],
     secondary: ["hamstrings"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Lie on your back and cross one ankle over the opposite thigh",
       "Draw the bottom thigh gently toward your chest",
@@ -1535,6 +1567,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["calves"],
     secondary: ["hamstrings"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Hands on a wall with back leg straight and heel down",
       "Lean gently forward until you feel the calf stretch",
@@ -1548,6 +1581,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["abs"],
     secondary: ["chest", "lowerBack"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Lie face down with hands under your shoulders",
       "Press your chest gently up while keeping hips on the floor",
@@ -1561,6 +1595,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["obliques", "lowerBack"],
     secondary: ["glutes", "chest"],
     equipment: "bodyweight",
+    category: "stretching",
     cues: [
       "Lie on your back and drop one knee across your body",
       "Keep both shoulders resting toward the floor",
@@ -1576,6 +1611,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["calves", "glutes"],
     secondary: ["quads", "hamstrings"],
     equipment: "machine",
+    category: "cardio",
     cues: [
       "Stand tall with shoulders relaxed and eyes forward",
       "Avoid leaning on the handrails so your legs do the work",
@@ -1589,6 +1625,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["calves", "quads"],
     secondary: ["hamstrings", "glutes", "abs"],
     equipment: "machine",
+    category: "cardio",
     cues: [
       "Keep your torso upright with a slight forward lean from the ankles",
       "Land lightly under your hips rather than overstriding",
@@ -1602,6 +1639,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["quads"],
     secondary: ["hamstrings", "glutes", "calves"],
     equipment: "machine",
+    category: "cardio",
     cues: [
       "Set seat height so your knee stays slightly bent at the bottom",
       "Keep shoulders relaxed and core lightly braced",
@@ -1615,6 +1653,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["quads"],
     secondary: ["glutes", "chest", "upperBack", "frontDelts", "calves"],
     equipment: "machine",
+    category: "cardio",
     cues: [
       "Set seat height around hip level with a slight knee bend at extension",
       "Push and pull the handles in sync with your legs",
@@ -1628,6 +1667,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["lats", "quads"],
     secondary: ["upperBack", "hamstrings", "glutes", "biceps", "abs"],
     equipment: "machine",
+    category: "cardio",
     cues: [
       "Drive legs first, then lean back slightly, then pull to lower ribs",
       "Return in reverse order: arms, torso, then knees",
@@ -1641,6 +1681,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["glutes", "quads"],
     secondary: ["calves", "hamstrings"],
     equipment: "machine",
+    category: "cardio",
     cues: [
       "Place your full foot on each step and drive through the heel",
       "Stay upright and use handrails lightly for balance only",
@@ -1654,6 +1695,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["quads"],
     secondary: ["glutes", "hamstrings", "calves", "frontDelts"],
     equipment: "machine",
+    category: "cardio",
     cues: [
       "Stand tall with core braced and heels grounded on the pedals",
       "Push and pull the moving handles smoothly with your arms",
@@ -1667,6 +1709,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["lats", "abs"],
     secondary: ["triceps", "glutes", "hamstrings"],
     equipment: "machine",
+    category: "cardio",
     cues: [
       "Start tall with arms raised and hinge hips back as you pull down",
       "Keep arms long and drive handles past your thighs",
@@ -1682,6 +1725,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["calves"],
     secondary: ["sideDelts", "quads", "abductors", "adductors"],
     equipment: "bodyweight",
+    category: "cardio",
     cues: [
       "Land softly on the balls of your feet with knees slightly bent",
       "Sweep arms smoothly overhead as your feet jump wide",
@@ -1695,6 +1739,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["quads", "calves"],
     secondary: ["abs", "glutes"],
     equipment: "bodyweight",
+    category: "cardio",
     cues: [
       "Drive knees up toward hip height one at a time",
       "Stay light on the balls of your feet",
@@ -1708,6 +1753,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["abs"],
     secondary: ["quads", "frontDelts", "chest"],
     equipment: "bodyweight",
+    category: "cardio",
     cues: [
       "Start in a strong high plank with hands under shoulders",
       "Drive one knee toward your chest without letting hips bounce",
@@ -1721,6 +1767,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["quads"],
     secondary: ["chest", "abs", "frontDelts", "glutes", "calves"],
     equipment: "bodyweight",
+    category: "cardio",
     cues: [
       "Place hands on the floor and step or jump back into a plank",
       "Keep your core tight as you bring feet back under your hips",
@@ -1734,6 +1781,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["calves"],
     secondary: ["quads", "forearms", "abs"],
     equipment: "bodyweight",
+    category: "cardio",
     cues: [
       "Keep elbows tucked close to your sides and turn the rope with your wrists",
       "Jump just high enough to clear the rope and land softly on the balls of your feet",
@@ -1747,6 +1795,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["quads", "glutes"],
     secondary: ["calves", "hamstrings"],
     equipment: "bodyweight",
+    category: "cardio",
     cues: [
       "Swing your arms and drive hips explosively onto the box",
       "Land softly with both feet flat and knees tracking over toes",
@@ -1760,6 +1809,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["quads", "glutes"],
     secondary: ["calves", "hamstrings"],
     equipment: "bodyweight",
+    category: "cardio",
     cues: [
       "Sit into a controlled squat with chest upright",
       "Explode up through the full foot into a vertical jump",
@@ -1773,6 +1823,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["hamstrings", "calves"],
     secondary: ["quads", "glutes"],
     equipment: "bodyweight",
+    category: "cardio",
     cues: [
       "Jog in place while snapping your heels up toward your glutes",
       "Keep thighs mostly vertical rather than swinging knees forward",
@@ -1786,6 +1837,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["glutes", "abductors"],
     secondary: ["quads", "calves", "adductors"],
     equipment: "bodyweight",
+    category: "cardio",
     cues: [
       "Push off laterally from one foot to land softly on the other",
       "Hinge slightly at the hips and sweep the trailing leg behind",
@@ -1799,6 +1851,7 @@ export const EXERCISES: SeedExercise[] = [
     primary: ["abs"],
     secondary: ["quads", "frontDelts", "chest", "triceps"],
     equipment: "bodyweight",
+    category: "cardio",
     cues: [
       "Hover your knees an inch off the floor with a flat back",
       "Move opposite hand and foot forward in small, controlled steps",

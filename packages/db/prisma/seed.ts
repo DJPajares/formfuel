@@ -6,10 +6,16 @@
  * updates rows in place instead of adding duplicates.
  */
 import { existsSync } from "node:fs";
-import { isEquipment, isLibraryClip, isMuscle, parseExerciseVideo } from "@formfuel/shared";
+import {
+  isEquipment,
+  isExerciseCategory,
+  isLibraryClip,
+  isMuscle,
+  parseExerciseVideo,
+} from "@formfuel/shared";
 import { getDb } from "../src/index";
 import { DEMO_CLIENT, DEMO_COACH, DEMO_PLAN } from "./seed/demo";
-import { EXERCISES } from "./seed/exercises";
+import { exerciseCategoryOf, EXERCISES } from "./seed/exercises";
 import { exerciseIdFor } from "./seed/ids";
 import { exerciseImagePath } from "./seed/images";
 
@@ -67,6 +73,10 @@ function validate(): void {
       if (!isMuscle(m)) throw new Error(`${e.slug}: unknown muscle ${m}`);
     }
     if (!isEquipment(e.equipment)) throw new Error(`${e.slug}: unknown equipment ${e.equipment}`);
+    const category = exerciseCategoryOf(e);
+    if (!isExerciseCategory(category)) {
+      throw new Error(`${e.slug}: unknown category ${category}`);
+    }
     if (e.video !== undefined && !parseExerciseVideo(e.video)) {
       throw new Error(`${e.slug}: video is not a YouTube, Vimeo or https video file link`);
     }
@@ -85,6 +95,7 @@ async function seedExercises(): Promise<void> {
       primaryMuscles: e.primary,
       secondaryMuscles: e.secondary,
       equipment: e.equipment,
+      category: exerciseCategoryOf(e),
       imagePath: exerciseImagePath(e.slug),
       videoUrl: e.video ?? null,
       animationClip: e.animation ?? null,

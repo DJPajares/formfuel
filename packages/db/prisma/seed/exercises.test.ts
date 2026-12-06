@@ -1,7 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
-import { isEquipment, isLibraryClip, isMuscle, parseExerciseVideo } from "@formfuel/shared";
+import {
+  isEquipment,
+  isExerciseCategory,
+  isLibraryClip,
+  isMuscle,
+  parseExerciseVideo,
+} from "@formfuel/shared";
 import { describe, expect, it } from "vitest";
-import { EXERCISES } from "./exercises";
+import { exerciseCategoryOf, EXERCISES } from "./exercises";
 import { exerciseIdFor } from "./ids";
 import { exerciseImagePath } from "./images";
 import { renderMuscleMap } from "./muscle-map";
@@ -26,6 +32,7 @@ describe("seeded exercise library (PRD §7.2)", () => {
     expect(e.cues.length).toBeGreaterThan(0);
     expect([...e.primary, ...e.secondary].every(isMuscle)).toBe(true);
     expect(isEquipment(e.equipment)).toBe(true);
+    expect(isExerciseCategory(exerciseCategoryOf(e))).toBe(true);
   });
 
   it("gives every demo video a link the player can load", () => {

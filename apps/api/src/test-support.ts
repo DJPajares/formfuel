@@ -93,7 +93,8 @@ export interface Link {
   endedAt?: Date | null;
 }
 
-export interface MemoryExercise extends ExerciseRecord {
+export interface MemoryExercise extends Omit<ExerciseRecord, "category"> {
+  category?: string;
   ownerCoachId: string | null;
 }
 
@@ -268,8 +269,10 @@ export function memoryStore(
     );
     weeklyTargets.set(clientId, [...changes, { effectiveFrom, weeklyTarget }]);
   };
-  const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord =>
-    rest;
+  const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord => ({
+    ...rest,
+    category: rest.category ?? "strength",
+  });
   const toListExercise = (exercise: MemoryExercise): ExerciseListRecord => ({
     ...toPublicExercise(exercise),
     isCustom: exercise.ownerCoachId !== null,
@@ -1539,17 +1542,36 @@ export function memoryStore(
       });
       const pool = [...exercises.values()]
         .filter((e) => e.ownerCoachId === null || e.ownerCoachId === clientId)
-        .map(({ id, name, primaryMuscles, imagePath, videoUrl, animationClip, defaultCues }) => ({
-          id,
-          name,
-          primaryMuscles,
-          imagePath,
-          videoUrl,
-          animationClip,
-          defaultCues,
-        }));
+        .map(
+          ({
+            id,
+            name,
+            category,
+            primaryMuscles,
+            imagePath,
+            videoUrl,
+            animationClip,
+            defaultCues,
+          }) => ({
+            id,
+            name,
+            category: category ?? "strength",
+            primaryMuscles,
+            imagePath,
+            videoUrl,
+            animationClip,
+            defaultCues,
+          }),
+        );
       const alternatives = day.exercises.map((pe) =>
-        swapSuggestions({ id: pe.exerciseId, primaryMuscles: pe.exercise.primaryMuscles }, pool),
+        swapSuggestions(
+          {
+            id: pe.exerciseId,
+            primaryMuscles: pe.exercise.primaryMuscles,
+            category: pe.exercise.category,
+          },
+          pool,
+        ).map(({ category: _category, ...option }) => option),
       );
       const ids = new Set([
         ...day.exercises.map((pe) => pe.exerciseId),

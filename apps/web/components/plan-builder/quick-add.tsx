@@ -3,6 +3,7 @@
 import {
   formatRepRange,
   isEquipment,
+  isExerciseCategory,
   isMuscle,
   parseQuickAdd,
   type QuickAddInput,
@@ -41,8 +42,8 @@ interface QuickAddProps {
 
 /**
  * The builder's add bar: type an exercise, optionally with its sets ("incline press 3x8-10 rir2"),
- * and press Enter. Matches names, muscles and equipment in the coach's language. The last option
- * creates a custom exercise (PRD §7.1). Built on the shadcn Combobox.
+ * and press Enter. Matches names, muscles, equipment and category in the coach's language. The last
+ * option creates a custom exercise (PRD §7.1). Built on the shadcn Combobox.
  */
 export function QuickAdd({
   exercises,
@@ -55,6 +56,7 @@ export function QuickAdd({
   const t = useTranslations("PlanBuilder");
   const tMuscle = useTranslations("Muscles");
   const tEquipment = useTranslations("Equipment");
+  const tCategory = useTranslations("ExerciseCategories");
   const format = useFormatter();
   const anchor = useRef<HTMLDivElement | null>(null);
   const [text, setText] = useState("");
@@ -68,6 +70,7 @@ export function QuickAdd({
     const matches = searchExercises(exercises, query, {
       muscle: (m) => (isMuscle(m) ? tMuscle(m) : m),
       equipment: (e) => (isEquipment(e) ? tEquipment(e) : e),
+      category: (c) => (isExerciseCategory(c) ? tCategory(c) : tCategory("strength")),
     })
       .slice(0, MAX_RESULTS)
       .map((exercise): Option => ({ kind: "exercise", exercise }));
@@ -76,7 +79,7 @@ export function QuickAdd({
     );
     if (exact) return matches;
     return [...matches, { kind: "create", name: nameFromQuery(parsed.query) }];
-  }, [exercises, query, parsed.query, tMuscle, tEquipment]);
+  }, [exercises, query, parsed.query, tMuscle, tEquipment, tCategory]);
 
   const schemeLabel = [
     parsed.sets !== null && parsed.repMin !== null && parsed.repMax !== null
@@ -182,7 +185,10 @@ export function QuickAdd({
                       )}
                     </span>
                     <span className="text-muted-foreground truncate text-xs">
-                      {t("exerciseMeta", {
+                      {t("pickerExerciseMeta", {
+                        category: isExerciseCategory(option.exercise.category)
+                          ? tCategory(option.exercise.category)
+                          : tCategory("strength"),
                         muscles: format.list(
                           option.exercise.primaryMuscles.map((m) => (isMuscle(m) ? tMuscle(m) : m)),
                         ),

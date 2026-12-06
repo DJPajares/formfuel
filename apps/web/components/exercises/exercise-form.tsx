@@ -2,8 +2,11 @@
 
 import {
   EQUIPMENT,
+  EXERCISE_CATEGORIES,
+  type ExerciseCategory,
   EXERCISE_LIMITS,
   isEquipment,
+  isExerciseCategory,
   MUSCLES,
   type Muscle,
   parseExerciseVideo,
@@ -46,8 +49,8 @@ const SECONDARY_CHIP_CLASS =
 
 /**
  * Guided 2-Step "Exercise Studio" bottom drawer (PRD §7.1):
- * - Step 1 ("The Movement"): live preview strip, Name, Equipment pills, Primary muscles, and
- *   collapsible Secondary muscles, with both "Save now" and "Add cues & demo →".
+ * - Step 1 ("The Movement"): live preview strip, Name, Category pills, Equipment pills, Primary
+ *   muscles, and collapsible Secondary muscles, with both "Save now" and "Add cues & demo →".
  * - Step 2 ("Cues & Demo"): Coaching cues list + optional Demo video URL.
  * Mount with a `key` per open so each draft starts fresh.
  */
@@ -78,12 +81,16 @@ export function ExerciseForm({
   const t = useTranslations("Exercises");
   const tMuscle = useTranslations("Muscles");
   const tEquipment = useTranslations("Equipment");
+  const tCategory = useTranslations("ExerciseCategories");
   const format = useFormatter();
   const id = useId();
   const nameRef = useRef<HTMLInputElement | null>(null);
 
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState(exercise?.name ?? initialName ?? "");
+  const [category, setCategory] = useState<ExerciseCategory>(
+    exercise && isExerciseCategory(exercise.category) ? exercise.category : "strength",
+  );
   const [primary, setPrimary] = useState<string[]>(exercise?.primaryMuscles ?? []);
   const [secondary, setSecondary] = useState<string[]>(exercise?.secondaryMuscles ?? []);
   const [showSecondary, setShowSecondary] = useState((exercise?.secondaryMuscles.length ?? 0) > 0);
@@ -160,6 +167,7 @@ export function ExerciseForm({
       primaryMuscles: primary as Muscle[],
       secondaryMuscles: secondary.filter((m) => !primary.includes(m)) as Muscle[],
       equipment: equipment as (typeof EQUIPMENT)[number],
+      category,
       defaultCues: cues.map((cue) => cue.text.trim()).filter(Boolean),
       videoUrl: videoUrl.trim() || null,
     };
@@ -242,6 +250,7 @@ export function ExerciseForm({
               </div>
               <div className="text-muted-foreground mt-0.5 truncate text-sm">
                 {t("livePreviewMeta", {
+                  category: tCategory(category),
                   equipment: previewEquipment,
                   muscles: previewMuscles,
                 })}
@@ -302,6 +311,32 @@ export function ExerciseForm({
                   )}
                 </div>
               </div>
+
+              {/* Category pill chips */}
+              <fieldset className="flex flex-col gap-2 border-0 p-0">
+                <legend className="mb-1 text-sm font-medium">{t("categoryLabel")}</legend>
+                <ToggleGroup
+                  id={`${id}-category`}
+                  value={[category]}
+                  onValueChange={(value) => {
+                    const next = value[0];
+                    if (next && isExerciseCategory(next)) setCategory(next);
+                  }}
+                  className="flex w-full flex-wrap gap-2"
+                >
+                  {EXERCISE_CATEGORIES.map((item) => (
+                    <ToggleGroupItem
+                      key={item}
+                      value={item}
+                      variant="outline"
+                      className={CHIP_CLASS}
+                    >
+                      <Check className="hidden size-4 in-aria-pressed:inline" aria-hidden="true" />
+                      {tCategory(item)}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </fieldset>
 
               {/* Equipment pill chips */}
               <fieldset className="flex flex-col gap-2 border-0 p-0">
