@@ -680,6 +680,7 @@ export function memoryStore(
               supersetGroup: ex.supersetGroup ?? null,
               restSeconds: ex.restSeconds,
               trackingMode: ex.trackingMode ?? null,
+              section: ex.section ?? null,
               cues: ex.cues,
               exercise: toPublicExercise(exercises.get(ex.exerciseId)!),
               sets: ex.sets.map((s, setIndex) => ({
@@ -868,6 +869,7 @@ export function memoryStore(
           supersetGroup: ex.supersetGroup ?? null,
           restSeconds: ex.restSeconds,
           trackingMode: ex.trackingMode ?? null,
+          section: ex.section ?? null,
           cues: ex.cues,
           exercise: toPublicExercise(exercises.get(ex.exerciseId)!),
           sets: ex.sets.map((set, setIndex) => ({
@@ -1644,6 +1646,7 @@ export function memoryStore(
           category: pe.exercise.category,
           equipment: pe.exercise.equipment,
           trackingMode: pe.trackingMode ?? null,
+          section: pe.section ?? null,
           imagePath: pe.exercise.imagePath,
           videoUrl: pe.exercise.videoUrl,
           animationClip: pe.exercise.animationClip,

@@ -11,6 +11,9 @@ import {
   type TrackingMode,
   trackingModeOf,
   uuidv7,
+  WORKOUT_SECTIONS,
+  isWorkoutSection,
+  type WorkoutSection,
 } from "@formfuel/shared";
 import { Plus, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -66,6 +69,8 @@ interface ExerciseDetailsProps {
   restMode: "set" | "round" | "none";
   /** The next exercise in the superset, when this one leads straight into it. */
   nextName: string | null;
+  /** The section it shows in: the one chosen, else the one worked out from its place. */
+  section: WorkoutSection;
   /** Phone: each set as a card with steppers. Otherwise a set table. */
   variant: "table" | "phone";
   /** The client this session is for, to show what they did last time. */
@@ -89,11 +94,13 @@ export function ExerciseDetails({
   unit,
   restMode,
   nextName,
+  section,
   variant,
   clientId,
   onChange,
 }: ExerciseDetailsProps) {
   const t = useTranslations("PlanBuilder");
+  const tSection = useTranslations("WorkoutSections");
   const formatRest = useFormatRest();
   const [newCue, setNewCue] = useState("");
   const [restText, setRestText] = useState<string | null>(null);
@@ -275,6 +282,34 @@ export function ExerciseDetails({
         animationClip={item.exercise.animationClip}
       />
       <LastTimeNote clientId={clientId} exerciseId={item.exerciseId} unit={unit} />
+
+      <div className="flex flex-col gap-2">
+        <p id={`section-head-${item.id}`} className={HEADING}>
+          {t("sectionHeading")}
+        </p>
+        <ToggleGroup
+          aria-labelledby={`section-head-${item.id}`}
+          aria-describedby={item.section ? undefined : `section-hint-${item.id}`}
+          value={[section]}
+          onValueChange={(value: string[]) => {
+            // Picking the section it already shows in still saves it, so it stops being a guess.
+            const next = value[0] ?? section;
+            if (isWorkoutSection(next)) onChange({ ...item, section: next });
+          }}
+          className="flex flex-wrap gap-1.5"
+        >
+          {WORKOUT_SECTIONS.map((s) => (
+            <ToggleGroupItem key={s} value={s} className={CHIP_CLASS}>
+              {tSection(s)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        {!item.section && (
+          <p id={`section-hint-${item.id}`} className="text-muted-foreground text-xs">
+            {t("sectionAutoHint")}
+          </p>
+        )}
+      </div>
 
       <div className="flex flex-col gap-2">
         <p id={`mode-head-${item.id}`} className={HEADING}>

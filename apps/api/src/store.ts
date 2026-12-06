@@ -8,9 +8,11 @@ import {
   type IsoWeekday,
   isBlockOver,
   isTrackingMode,
+  isWorkoutSection,
   MAX_QUEUED_BLOCKS,
   nextBlockStart,
   type TrackingMode,
+  type WorkoutSection,
   uuidv7,
   weeksToEndThisWeek,
   type PlanFrequency,
@@ -139,6 +141,7 @@ export interface PlanExerciseRecord {
   supersetGroup: number | null;
   restSeconds: number;
   trackingMode: TrackingMode | null;
+  section: WorkoutSection | null;
   cues: string[];
   exercise: ExerciseRecord;
   sets: PlanSetRecord[];
@@ -241,6 +244,7 @@ export interface PlanSaveInput {
       supersetGroup?: number | null | undefined;
       restSeconds: number;
       trackingMode?: TrackingMode | null | undefined;
+      section?: WorkoutSection | null | undefined;
       cues: string[];
       sets: {
         setType: SetType;
@@ -952,6 +956,7 @@ function toPlanDayRecord(day: PrismaPlanDetail["days"][number]): PlanDayRecord {
       supersetGroup: pe.supersetGroup,
       restSeconds: pe.restSeconds,
       trackingMode: pe.trackingMode && isTrackingMode(pe.trackingMode) ? pe.trackingMode : null,
+      section: isWorkoutSection(pe.section) ? pe.section : null,
       cues: pe.cues,
       exercise: pe.exercise,
       sets: pe.sets.map((s) => ({
@@ -978,6 +983,7 @@ function exercisesCreateData(
     supersetGroup: ex.supersetGroup ?? null,
     restSeconds: ex.restSeconds,
     trackingMode: ex.trackingMode ?? null,
+    section: ex.section ?? null,
     cues: ex.cues,
     sets: {
       create: ex.sets.map((set, setIndex) => ({
@@ -1059,6 +1065,7 @@ function dayCopyData(
         supersetGroup: pe.supersetGroup,
         restSeconds: pe.restSeconds,
         trackingMode: pe.trackingMode,
+        section: pe.section,
         cues: pe.cues,
         sets: {
           create: pe.sets.map((s) => ({
@@ -1083,7 +1090,13 @@ type DaySource = Pick<
   exercises: Array<
     Pick<
       PrismaPlanForCopy["days"][number]["exercises"][number],
-      "position" | "exerciseId" | "supersetGroup" | "restSeconds" | "trackingMode" | "cues"
+      | "position"
+      | "exerciseId"
+      | "supersetGroup"
+      | "restSeconds"
+      | "trackingMode"
+      | "section"
+      | "cues"
     > & {
       sets: Pick<
         Prisma.PlanSetCreateManyInput,
@@ -1132,6 +1145,7 @@ function dayRows() {
           supersetGroup: ex.supersetGroup,
           restSeconds: ex.restSeconds,
           trackingMode: ex.trackingMode,
+          section: ex.section,
           cues: ex.cues,
         });
         for (const set of ex.sets) {
@@ -1522,6 +1536,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             supersetGroup: ex.supersetGroup ?? null,
             restSeconds: ex.restSeconds,
             trackingMode: ex.trackingMode ?? null,
+            section: ex.section ?? null,
             cues: ex.cues,
             sets: {
               create: ex.sets.map((s, setIndex) => ({
@@ -3582,6 +3597,7 @@ export function prismaWorkoutStore(
               supersetGroup: true,
               restSeconds: true,
               trackingMode: true,
+              section: true,
               cues: true,
               exercise: {
                 select: {
@@ -3723,6 +3739,7 @@ export function prismaWorkoutStore(
           category: pe.exercise.category,
           equipment: pe.exercise.equipment,
           trackingMode: pe.trackingMode && isTrackingMode(pe.trackingMode) ? pe.trackingMode : null,
+          section: isWorkoutSection(pe.section) ? pe.section : null,
           imagePath: pe.exercise.imagePath,
           videoUrl: pe.exercise.videoUrl,
           animationClip: pe.exercise.animationClip,

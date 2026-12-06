@@ -5,6 +5,7 @@
 
 import { DURATION_MAX_SECONDS, type TrackingMode } from "./muscles";
 import type { SetType } from "./plans";
+import type { WorkoutSection } from "./sections";
 import { type LoadUnit, toDisplayLoad } from "./units";
 
 /** Input limits for one logged set, shared by the steppers and the sync API. */
@@ -96,6 +97,8 @@ export interface WorkoutDayRecord {
     category: string;
     equipment: string;
     trackingMode: TrackingMode | null;
+    /** Warm-up, main or cool-down as the coach set it; null: worked out from category and place. */
+    section: WorkoutSection | null;
     imagePath: string | null;
     videoUrl: string | null;
     /** A looping library animation clip's file name, shown beside the video. */

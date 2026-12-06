@@ -8,6 +8,7 @@ import {
   SET_LIMITS,
   SET_TYPES,
   TRACKING_MODES,
+  WORKOUT_SECTIONS,
 } from "@formfuel/shared";
 
 // Live workout mode (PRD §9): the day a client is about to train, with what they lifted last
@@ -129,6 +130,7 @@ export const WorkoutDaySchema = z
         category: z.string(),
         equipment: z.string(),
         trackingMode: z.enum(TRACKING_MODES).nullable(),
+        section: z.enum(WORKOUT_SECTIONS).nullable(),
         imagePath: z.string().nullable(),
         videoUrl: z.string().nullable(),
         animationClip: z.string().nullable(),

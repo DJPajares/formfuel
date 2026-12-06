@@ -10,6 +10,8 @@ import {
   lightestMuscleGroup,
   MUSCLE_GROUP_OF,
   moveItem,
+  sectionForCategory,
+  sectionInsertIndex,
   toLocalDateString,
   uuidv7,
   weeklySetsByMuscleGroup,
@@ -41,6 +43,7 @@ import {
   newExerciseEntry,
   SessionEditor,
   UNDO_TOAST_MS,
+  withCategory,
 } from "@/components/plan-builder/session-editor";
 import {
   type WeekSuggestion,
@@ -441,7 +444,14 @@ export function PlanBuilder({ planId }: { planId: string }) {
   function addSuggested(option: ExerciseOption) {
     if (!activeDay || activeDay.exercises.length >= MAX_EXERCISES) return;
     const entry = newExerciseEntry(option);
-    updateDayExercises(activeDay.clientId, (list) => [...list, entry]);
+    // Into its section, like the picker's adds, not after the cool-down.
+    updateDayExercises(activeDay.clientId, (list) => {
+      const at = sectionInsertIndex(
+        withCategory(list),
+        entry.section ?? sectionForCategory(entry.exercise.category),
+      );
+      return [...list.slice(0, at), entry, ...list.slice(at)];
+    });
     toast(t("toastAdded", { name: option.name }));
   }
 

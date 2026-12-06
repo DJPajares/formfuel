@@ -2,12 +2,15 @@
 
 import {
   createSetBatch,
+  fitSection,
   isLinkedToNext,
   isMuscle,
   type LoadUnit,
   moveExerciseTo,
   normalizeSupersetGroups,
   type QuickAddInput,
+  moveToSection,
+  sectionForCategory,
   sectionInsertIndex,
   setSupersetLink,
   stepExercise,
@@ -76,8 +79,31 @@ function supersetLetter(ordinal: number): string {
   return ordinal < 26 ? letter : `${letter}${Math.floor(ordinal / 26) + 1}`;
 }
 
+/**
+ * Moves or links with sections kept in order: the sections shown before are saved first (so a
+ * move doesn't reshuffle exercises left on the automatic rule), then the moved exercise takes its
+ * neighbours' section when its own no longer fits there.
+ */
+function withSectionsKept(
+  list: PlanExerciseDraft[],
+  id: string | undefined,
+  edit: (list: PlanExerciseDraft[]) => PlanExerciseDraft[],
+): PlanExerciseDraft[] {
+  const shown = workoutSectionsOf(withCategory(list));
+  const next = edit(
+    list.map((ex, i) => (ex.section ? ex : { ...ex, section: shown[i] ?? "main" })),
+  );
+  const index = next.findIndex((ex) => ex.id === id);
+  if (index < 0) return next;
+  const fitted = fitSection(withCategory(next), index);
+  return next.map((ex, i) => {
+    const section = fitted[i]?.section ?? null;
+    return section === ex.section ? ex : { ...ex, section };
+  });
+}
+
 /** The drafts with their library category on top, as the section rules read it. */
-function withCategory(list: readonly PlanExerciseDraft[]) {
+export function withCategory(list: readonly PlanExerciseDraft[]) {
   return list.map((ex) => ({ ...ex, category: ex.exercise.category }));
 }
 
@@ -138,6 +164,8 @@ interface ExerciseActionProps {
   unit: LoadUnit;
   restMode: "set" | "round" | "none";
   nextName: string | null;
+  /** The section it shows in: the one chosen, else the one worked out from its place. */
+  section: WorkoutSection;
   linked: boolean;
   followingName: string | null;
   clientId: string | null;
@@ -185,6 +213,7 @@ function ExercisePanel({
           unit={props.unit}
           restMode={props.restMode}
           nextName={props.nextName}
+          section={props.section}
           variant="table"
           clientId={props.clientId}
           onChange={props.onChange}
@@ -280,6 +309,7 @@ function MobileSetsSheet({
                 unit={props.unit}
                 restMode={props.restMode}
                 nextName={props.nextName}
+                section={props.section}
                 variant="phone"
                 clientId={props.clientId}
                 onChange={props.onChange}
@@ -410,7 +440,10 @@ export function SessionEditor({
     change((list) => {
       const next = [...list];
       for (const entry of entries) {
-        const at = sectionInsertIndex(withCategory(next), entry.exercise.category);
+        const at = sectionInsertIndex(
+          withCategory(next),
+          entry.section ?? sectionForCategory(entry.exercise.category),
+        );
         next.splice(at, 0, entry);
       }
       added = next;
@@ -449,6 +482,29 @@ export function SessionEditor({
   }
 
   function updateExercise(exerciseId: string, next: PlanExerciseDraft) {
+    const index = exercises.findIndex((ex) => ex.id === exerciseId);
+    const previous = exercises[index];
+    // Compare with the section it shows in too: a superset shows one section for all members.
+    const shown = workoutSectionsOf(withCategory(exercises))[index];
+    if (previous && next.section && (next.section !== previous.section || next.section !== shown)) {
+      // A new section moves it (with its superset) to the end of that section.
+      const section = next.section;
+      let moved: PlanExerciseDraft[] = [];
+      change((list) => {
+        const at = list.findIndex((ex) => ex.id === exerciseId);
+        const updated = list.map((ex) => (ex.id === exerciseId ? next : ex));
+        if (at < 0) return (moved = updated);
+        // Read with categories, then keep the drafts themselves (with their new section).
+        const byId = new Map(updated.map((ex) => [ex.id, ex]));
+        moved = moveToSection(withCategory(updated), at, section).map(({ id, section: s }) => {
+          const ex = byId.get(id)!;
+          return s === ex.section ? ex : { ...ex, section: s };
+        });
+        return moved;
+      });
+      unfoldSectionsOf(moved, [exerciseId]);
+      return;
+    }
     change((list) => list.map((ex) => (ex.id === exerciseId ? next : ex)));
   }
 
@@ -458,7 +514,7 @@ export function SessionEditor({
     let next: PlanExerciseDraft[] = [];
     // Compute from the latest list, so two quick presses both apply.
     change((list) => {
-      next = stepExercise(list, index, direction);
+      next = withSectionsKept(list, item?.id, (l) => stepExercise(l, index, direction));
       return next;
     });
     if (!item) return;
@@ -477,7 +533,7 @@ export function SessionEditor({
     const item = exercises[fromIndex];
     let next: PlanExerciseDraft[] = [];
     change((list) => {
-      next = moveExerciseTo(list, fromIndex, toIndex);
+      next = withSectionsKept(list, item?.id, (l) => moveExerciseTo(l, fromIndex, toIndex));
       return next;
     });
     if (item) unfoldSectionsOf(next, [item.id]);
@@ -486,7 +542,10 @@ export function SessionEditor({
   function linkExercise(index: number, linked: boolean) {
     const name = exercises[index]?.exercise.name ?? "";
     const next = exercises[index + 1]?.exercise.name ?? "";
-    change((list) => setSupersetLink(list, index, linked));
+    // Linked exercises share one section.
+    change((list) =>
+      withSectionsKept(list, list[index]?.id, (l) => setSupersetLink(l, index, linked)),
+    );
     setAnnouncement(
       linked ? t("announceLinked", { name, next }) : t("announceUnlinked", { name, next }),
     );
@@ -535,8 +594,9 @@ export function SessionEditor({
   }
 
   const supersetSlots = supersetSlotsOf(exercises);
-  // Sections (warm-up, main, cardio, cool-down) follow each exercise's category and place.
-  const groups = workoutGroups(exercises.map((ex) => ({ ...ex, category: ex.exercise.category })));
+  // Sections (warm-up, main, cool-down): the one each exercise has, else worked out from its place.
+  const groups = workoutGroups(withCategory(exercises));
+  const sectionAt = workoutSectionsOf(withCategory(exercises));
   const sectioned = groups.length > 1;
   const groupAt = groups.flatMap((g) => g.items.map(() => g));
   const restModeAt = (index: number): "set" | "round" | "none" => {
@@ -554,6 +614,7 @@ export function SessionEditor({
       unit,
       restMode: restModeAt(index),
       nextName: nextNameAt(index),
+      section: sectionAt[index] ?? "main",
       linked: isLinkedToNext(exercises, index),
       followingName: exercises[index + 1]?.exercise.name ?? null,
       clientId,
@@ -674,6 +735,7 @@ export function SessionEditor({
                       }
                       restMode={restModeAt(idx)}
                       nextName={nextNameAt(idx)}
+                      section={sectionAt[idx] ?? "main"}
                       linked={linked}
                       followingName={exercises[idx + 1]?.exercise.name ?? null}
                       clientId={clientId}

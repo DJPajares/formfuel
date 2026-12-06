@@ -618,6 +618,8 @@
     "durationLabel": "Set {number} duration, such as 30s or 15m",
     "durationPlaceholder": "30s",
     "durationHeading": "Duration, every set",
+    "sectionHeading": "Section",
+    "sectionAutoHint": "Picked from its place in the workout. Choose one to keep it there.",
     "trackingModeHeading": "Track by",
     "trackingMode_reps_load": "Reps + Load",
     "trackingMode_reps": "Reps",
@@ -815,14 +817,13 @@
   "WorkoutSections": {
     "warmup": "Warm-up",
     "main": "Main",
-    "cardio": "Cardio",
     "cooldown": "Cool-down",
     "meta": "{count, plural, one {# exercise} other {# exercises}} · about {minutes} min",
     "position": "{section} · {number} of {count}",
     "positionSuperset": "{section} · {number} of {count} · Superset",
-    "now": "Now: {section, select, warmup {warm-up} main {main work} cardio {cardio} cooldown {cool-down} other {next part}}",
+    "now": "Now: {section, select, warmup {warm-up} main {main work} cooldown {cool-down} other {next part}}",
     "nextSection": "{count, plural, one {# exercise} other {# exercises}}, about {minutes} min",
-    "startSection": "Start {section, select, warmup {warm-up} main {main work} cardio {cardio} cooldown {cool-down} other {next part}}"
+    "startSection": "Start {section, select, warmup {warm-up} main {main work} cooldown {cool-down} other {next part}}"
   },
   "Live": {
     "title": "Workout",
