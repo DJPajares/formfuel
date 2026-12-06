@@ -15,30 +15,40 @@ export interface SectionExercise {
   sets?: readonly { setType: SetType }[];
 }
 
-/** Strength work with at least one set that isn't a warm-up set (or no sets yet). */
-function isStrengthWork(exercise: SectionExercise): boolean {
-  if (exercise.category !== undefined && exercise.category !== "strength") return false;
+/** At least one set that isn't a warm-up set (or no sets yet). Only warm-up sets: easy work. */
+function hasWorkSets(exercise: SectionExercise): boolean {
   const sets = exercise.sets ?? [];
   return sets.length === 0 || sets.some((set) => set.setType !== "warmup");
 }
 
+function isStrengthWork(exercise: SectionExercise): boolean {
+  const strength = exercise.category === undefined || exercise.category === "strength";
+  return strength && hasWorkSets(exercise);
+}
+
+function isCardioWork(exercise: SectionExercise): boolean {
+  return exercise.category === "cardio" && hasWorkSets(exercise);
+}
+
 /**
  * The section of each exercise, in order. The main work is the strength exercises, or the cardio
- * when a workout has no strength. Everything before the first main exercise is the warm-up.
- * Everything from the first to the last main exercise is Main. After the last one, cardio is
- * Cardio and anything else is the cool-down. A workout with no strength or cardio is all Main.
+ * when a workout has no strength. An exercise with only warm-up sets is never main work, so
+ * cardio with warm-up sets is a warm-up before the main work and a cool-down after it.
+ * Everything before the first main exercise is the warm-up. Everything from the first to the
+ * last main exercise is Main. After the last one, cardio is Cardio and anything else is the
+ * cool-down. A workout with no strength or cardio is all Main.
  * A superset stays in one section: Main when any member is main work, else its first member's.
  */
 export function workoutSectionsOf(exercises: readonly SectionExercise[]): WorkoutSection[] {
   let anchors = exercises.map(isStrengthWork);
-  if (!anchors.includes(true)) anchors = exercises.map((e) => e.category === "cardio");
+  if (!anchors.includes(true)) anchors = exercises.map(isCardioWork);
   const first = anchors.indexOf(true);
   const last = anchors.lastIndexOf(true);
   const sections = exercises.map((exercise, i): WorkoutSection => {
     if (first === -1) return "main";
     if (i < first) return "warmup";
     if (i <= last) return "main";
-    return exercise.category === "cardio" ? "cardio" : "cooldown";
+    return isCardioWork(exercise) ? "cardio" : "cooldown";
   });
   // A superset is done as one block: Main when any member is main work, else its first
   // member's section.
