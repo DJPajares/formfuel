@@ -8,9 +8,12 @@ import {
   moveExerciseTo,
   normalizeSupersetGroups,
   type QuickAddInput,
+  sectionInsertIndex,
   setSupersetLink,
   stepExercise,
   uuidv7,
+  type WorkoutSection,
+  workoutSectionsOf,
 } from "@formfuel/shared";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -36,6 +39,7 @@ import { QuickAdd } from "@/components/plan-builder/quick-add";
 import { Button } from "@/components/ui/button";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { SectionHeading, workoutGroups } from "@/components/workout-sections";
 import { closeMatch } from "@/lib/exercise-search";
 import { createExerciseDraft, type ExerciseOption, type PlanExerciseDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
@@ -69,6 +73,11 @@ export function supersetSlotsOf(exercises: readonly PlanExerciseDraft[]) {
 function supersetLetter(ordinal: number): string {
   const letter = String.fromCharCode(65 + (ordinal % 26));
   return ordinal < 26 ? letter : `${letter}${Math.floor(ordinal / 26) + 1}`;
+}
+
+/** The drafts with their library category on top, as the section rules read it. */
+function withCategory(list: readonly PlanExerciseDraft[]) {
+  return list.map((ex) => ({ ...ex, category: ex.exercise.category }));
 }
 
 /** Phone opens a sheet for an exercise; wider screens edit it in place. */
@@ -368,6 +377,8 @@ export function SessionEditor({
   const mode: EditorMode = !wide ? "phone" : width >= PANEL_MIN_WIDTH ? "panel" : "inline";
   /** Polite screen-reader message for changes that aren't visible where focus is. */
   const [announcement, setAnnouncement] = useState("");
+  // Sections folded away in this editor; adding to one opens it again.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<WorkoutSection>>(new Set());
   /** The exercise open in place (tablet) or in the side panel (desktop). */
   const [openExerciseId, setOpenExerciseId] = useState<string | null>(null);
   const [mobileSetsExerciseId, setMobileSetsExerciseId] = useState<string | null>(null);
@@ -390,13 +401,47 @@ export function SessionEditor({
     const entries = chosen.slice(0, Math.max(0, room)).map((o) => newExerciseEntry(o, scheme));
     const first = entries[0];
     if (!first) return;
-    change((list) => [...list, ...entries]);
+    // Each lands at the end of its section: a warm-up move with the warm-up, a stretch last.
+    let added: PlanExerciseDraft[] = [];
+    change((list) => {
+      const next = [...list];
+      for (const entry of entries) {
+        const at = sectionInsertIndex(withCategory(next), entry.exercise.category);
+        next.splice(at, 0, entry);
+      }
+      added = next;
+      return next;
+    });
+    unfoldSectionsOf(
+      added,
+      entries.map((entry) => entry.id),
+    );
     if (wide) setOpenExerciseId(first.id);
     toast(
       entries.length === 1
         ? t("toastAdded", { name: first.exercise.name })
         : t("toastAddedMany", { count: entries.length }),
     );
+  }
+
+  /** Unfolds the sections the given exercises sit in, so a just added or moved one shows. */
+  function unfoldSectionsOf(list: readonly PlanExerciseDraft[], ids: readonly string[]) {
+    const sections = workoutSectionsOf(withCategory(list));
+    const shown = new Set(
+      list.flatMap((ex, index) => (ids.includes(ex.id) ? [sections[index]!] : [])),
+    );
+    setCollapsed((current) => {
+      if (![...shown].some((section) => current.has(section))) return current;
+      return new Set([...current].filter((section) => !shown.has(section)));
+    });
+  }
+
+  function toggleSection(section: WorkoutSection) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (!next.delete(section)) next.add(section);
+      return next;
+    });
   }
 
   function updateExercise(exerciseId: string, next: PlanExerciseDraft) {
@@ -413,6 +458,7 @@ export function SessionEditor({
       return next;
     });
     if (!item) return;
+    unfoldSectionsOf(next, [item.id]);
     const position = next.findIndex((ex) => ex.id === item.id);
     const name = item.exercise.name;
     setAnnouncement(
@@ -424,7 +470,13 @@ export function SessionEditor({
 
   /** Drag and drop: joins a superset when dropped inside one (see `moveExerciseTo`). */
   function dropExercise(fromIndex: number, toIndex: number) {
-    change((list) => moveExerciseTo(list, fromIndex, toIndex));
+    const item = exercises[fromIndex];
+    let next: PlanExerciseDraft[] = [];
+    change((list) => {
+      next = moveExerciseTo(list, fromIndex, toIndex);
+      return next;
+    });
+    if (item) unfoldSectionsOf(next, [item.id]);
   }
 
   function linkExercise(index: number, linked: boolean) {
@@ -479,6 +531,10 @@ export function SessionEditor({
   }
 
   const supersetSlots = supersetSlotsOf(exercises);
+  // Sections (warm-up, main, cardio, cool-down) follow each exercise's category and place.
+  const groups = workoutGroups(exercises.map((ex) => ({ ...ex, category: ex.exercise.category })));
+  const sectioned = groups.length > 1;
+  const groupAt = groups.flatMap((g) => g.items.map(() => g));
   const restModeAt = (index: number): "set" | "round" | "none" => {
     if (supersetSlots[index] == null) return "set";
     return isLinkedToNext(exercises, index) ? "none" : "round";
@@ -504,10 +560,18 @@ export function SessionEditor({
     };
   };
   const mobileSetsIndex = exercises.findIndex((e) => e.id === mobileSetsExerciseId);
-  // Desktop always shows one exercise in the panel: the one picked, else the first.
+  // Desktop always shows one exercise in the panel: the one picked, else the first one shown
+  // (one in a folded section isn't).
+  const shownAt = (index: number) => {
+    const group = sectioned ? groupAt[index] : undefined;
+    return !group || !collapsed.has(group.section);
+  };
+  const pickedIndex = exercises.findIndex((e) => e.id === openExerciseId);
   const panelIndex = Math.max(
     0,
-    exercises.findIndex((e) => e.id === openExerciseId),
+    pickedIndex >= 0 && shownAt(pickedIndex)
+      ? pickedIndex
+      : exercises.findIndex((_, index) => shownAt(index)),
   );
   const panelExercise = mode === "panel" ? (exercises[panelIndex] ?? null) : null;
   const panelActions = panelExercise ? actionsAt(panelIndex) : null;
@@ -527,59 +591,83 @@ export function SessionEditor({
         {exercises.map((item, idx) => {
           const slot = supersetSlots[idx] ?? null;
           const linked = isLinkedToNext(exercises, idx);
-          // One flat list keyed by exercise, so reordering and linking keep focus. A superset is
-          // drawn as a group: a label over its first exercise and a rail down its side.
+          const group = sectioned ? groupAt[idx] : undefined;
+          const startsGroup = group?.start === idx;
+          const folded = group ? collapsed.has(group.section) : false;
+          if (folded && !startsGroup) return null;
+          const heading = group && startsGroup && (
+            <SectionHeading
+              section={group.section}
+              count={group.items.length}
+              minutes={group.minutes}
+              collapsed={folded}
+              names={group.items.map((ex) => ex.exercise.name)}
+              onToggle={() => toggleSection(group.section)}
+              className={cn("px-1", idx > 0 && "mt-3")}
+            />
+          );
+          // One flat list keyed by exercise, so reordering and linking keep focus. The heading
+          // keeps one place whether its section is folded or not, so its button keeps focus. A
+          // superset is drawn as a group: a label over its first exercise and a rail down its side.
           return (
-            <li key={item.id} className={cn("relative flex flex-col", slot && "pl-4")}>
-              {slot?.first && (
-                <div className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1.5">
-                  <p className="text-primary text-xs font-bold tracking-wider uppercase">
-                    {t("supersetLabel", { letter: slot.letter })}
-                  </p>
-                  <p className="text-muted-foreground text-xs">{t("supersetHint")}</p>
+            <li key={item.id} className="flex flex-col">
+              {heading && <div>{heading}</div>}
+              {!folded && (
+                <div className={cn("relative flex flex-col", slot && "pl-4")}>
+                  {slot?.first && (
+                    <div className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1.5">
+                      <p className="text-primary text-xs font-bold tracking-wider uppercase">
+                        {t("supersetLabel", { letter: slot.letter })}
+                      </p>
+                      <p className="text-muted-foreground text-xs">{t("supersetHint")}</p>
+                    </div>
+                  )}
+                  {slot && (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "bg-primary absolute left-1 w-1 rounded-full",
+                        slot.first ? "top-7" : "top-0",
+                        linked ? "-bottom-2" : "bottom-3",
+                      )}
+                    />
+                  )}
+                  <ExerciseCard
+                    item={item}
+                    supersetTag={slot?.tag ?? null}
+                    index={idx}
+                    number={group ? idx - group.start + 1 : undefined}
+                    total={exercises.length}
+                    unit={unit}
+                    mode={mode}
+                    open={
+                      mode === "panel" ? panelExercise?.id === item.id : openExerciseId === item.id
+                    }
+                    restMode={restModeAt(idx)}
+                    nextName={nextNameAt(idx)}
+                    linked={linked}
+                    followingName={exercises[idx + 1]?.exercise.name ?? null}
+                    clientId={clientId}
+                    onToggle={() => toggleExercise(item.id)}
+                    onChange={(nextItem) => updateExercise(item.id, nextItem)}
+                    onMove={(direction) => stepActiveExercise(idx, direction)}
+                    onLink={(next) => linkExercise(idx, next)}
+                    onRemove={() => removeExercise(item.id)}
+                    onDragStart={(from) => {
+                      dragExerciseIndex.current = from;
+                    }}
+                    onDragEnd={() => {
+                      dragExerciseIndex.current = null;
+                    }}
+                    onDropOn={(to) => {
+                      if (dragExerciseIndex.current !== null && dragExerciseIndex.current !== to) {
+                        dropExercise(dragExerciseIndex.current, to);
+                      }
+                      dragExerciseIndex.current = null;
+                    }}
+                  />
                 </div>
               )}
-              {slot && (
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "bg-primary absolute left-1 w-1 rounded-full",
-                    slot.first ? "top-7" : "top-0",
-                    linked ? "-bottom-2" : "bottom-3",
-                  )}
-                />
-              )}
-              <ExerciseCard
-                item={item}
-                supersetTag={slot?.tag ?? null}
-                index={idx}
-                total={exercises.length}
-                unit={unit}
-                mode={mode}
-                open={mode === "panel" ? panelExercise?.id === item.id : openExerciseId === item.id}
-                restMode={restModeAt(idx)}
-                nextName={nextNameAt(idx)}
-                linked={linked}
-                followingName={exercises[idx + 1]?.exercise.name ?? null}
-                clientId={clientId}
-                onToggle={() => toggleExercise(item.id)}
-                onChange={(nextItem) => updateExercise(item.id, nextItem)}
-                onMove={(direction) => stepActiveExercise(idx, direction)}
-                onLink={(next) => linkExercise(idx, next)}
-                onRemove={() => removeExercise(item.id)}
-                onDragStart={(from) => {
-                  dragExerciseIndex.current = from;
-                }}
-                onDragEnd={() => {
-                  dragExerciseIndex.current = null;
-                }}
-                onDropOn={(to) => {
-                  if (dragExerciseIndex.current !== null && dragExerciseIndex.current !== to) {
-                    dropExercise(dragExerciseIndex.current, to);
-                  }
-                  dragExerciseIndex.current = null;
-                }}
-              />
             </li>
           );
         })}

@@ -30,6 +30,8 @@ export type EditorMode = "phone" | "inline" | "panel";
 interface ExerciseCardProps {
   item: PlanExerciseDraft;
   index: number;
+  /** The number shown on the card: its place in its section. Defaults to `index + 1`. */
+  number?: number;
   total: number;
   unit: LoadUnit;
   mode: EditorMode;
@@ -198,6 +200,7 @@ export function ExerciseActions({
 export function ExerciseCard({
   item,
   index,
+  number,
   total,
   unit,
   mode,
@@ -229,7 +232,7 @@ export function ExerciseCard({
     { type: "unit" },
   );
   const detailsId = `details-${item.id}`;
-  const tag = supersetTag ?? String(index + 1);
+  const tag = supersetTag ?? String(number ?? index + 1);
   // Beside the side panel the list is narrow: the scheme goes under the name, without the
   // muscle map or the scheme column, so the name keeps its room.
   const narrow = mode === "panel";

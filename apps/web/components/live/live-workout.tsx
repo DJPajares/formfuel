@@ -67,6 +67,7 @@ import {
 import { unlockAudio } from "@/lib/rest-alert";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import { type DayLoad, loadWorkoutDay, type WorkoutDay } from "@/lib/workout-day";
+import { SECTION_DOT, SECTION_TEXT, workoutGroups } from "@/components/workout-sections";
 import { cn } from "@/lib/utils";
 
 const TODAY_HREF = "/today";
@@ -351,6 +352,7 @@ function Session({
   const [noteOpen, setNoteOpen] = useState(false);
   const [cuesOpen, setCuesOpen] = useState(false);
   const tDemo = useTranslations("ExerciseDemo");
+  const tSection = useTranslations("WorkoutSections");
   // The exercise whose demo is playing, so moving to another exercise closes it.
   const [demoFor, setDemoFor] = useState<string | null>(null);
 
@@ -476,6 +478,37 @@ function Session({
       }
     : plannedExercise;
   const inSuperset = exercise.supersetGroup !== null;
+  // Warm-up, main, cardio and cool-down, when the workout has more than one.
+  const groups = workoutGroups(day.exercises);
+  const sectioned = groups.length > 1;
+  const groupOf = (index: number) =>
+    groups.find((g) => index >= g.start && index < g.start + g.items.length) ?? groups[0]!;
+  const group = groupOf(focus);
+  // Starting a new section: say what it holds before its first set.
+  const enteringSection =
+    sectioned && group.start === focus && focus > 0 && focusExercises[focus]!.doneCount === 0;
+  const segmentAt = (index: number) => {
+    const ex = focusExercises[index]!;
+    const pct = ex.setCount > 0 ? Math.round((ex.doneCount / ex.setCount) * 100) : 0;
+    const isCurrent = index === focus;
+    return (
+      <div
+        key={day.exercises[index]!.position}
+        className={cn(
+          "bg-surface-raised h-1.5 flex-1 overflow-hidden rounded-full",
+          isCurrent && "ring-primary/50 ring-1",
+        )}
+      >
+        <div
+          className={cn(
+            "h-full rounded-full transition-[width] duration-200",
+            pct === 100 ? "bg-success" : "bg-primary",
+          )}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    );
+  };
   // The readiness pulse shows until it's answered or skipped, or the first set is done (PRD §16).
   const showPulse =
     !session.pulseSkipped &&
@@ -681,6 +714,11 @@ function Session({
   const ctaPlanned = ctaIndex >= 0 ? exercise.sets[ctaIndex] : undefined;
   const ctaValues = ctaPlanned ? valuesFor(ctaPlanned) : null;
   const firstIncompleteExerciseIndex = focusExercises.findIndex((ex) => ex.doneCount < ex.setCount);
+  // Where "Next exercise" goes: the first exercise with sets left, else the one after this.
+  const nextTarget =
+    firstIncompleteExerciseIndex >= 0
+      ? firstIncompleteExerciseIndex
+      : Math.min(day.exercises.length - 1, focus + 1);
   const restNextSet = (() => {
     const targetPlanned =
       firstIncompleteIndex >= 0
@@ -819,28 +857,28 @@ function Session({
             max={Math.max(1, totalSets)}
             aria-label={t("progress", { done: doneSets, total: totalSets })}
           />
-          <div aria-hidden="true" className="flex gap-1.5">
-            {focusExercises.map((ex, index) => {
-              const pct = ex.setCount > 0 ? Math.round((ex.doneCount / ex.setCount) * 100) : 0;
-              const isCurrent = index === focus;
-              return (
-                <div
-                  key={day.exercises[index]!.position}
-                  className={cn(
-                    "bg-surface-raised h-1.5 flex-1 overflow-hidden rounded-full",
-                    isCurrent && "ring-primary/50 ring-1",
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "h-full rounded-full transition-[width] duration-200",
-                      pct === 100 ? "bg-success" : "bg-primary",
-                    )}
-                    style={{ width: `${pct}%` }}
-                  />
+          <div aria-hidden="true" className={cn("flex", sectioned ? "gap-3" : "gap-1.5")}>
+            {groups.map((g) => (
+              <div
+                key={g.start}
+                className="flex min-w-0 flex-col gap-1"
+                style={{ flexGrow: Math.max(g.items.length, 2), flexBasis: 0 }}
+              >
+                <div className="flex gap-1.5">
+                  {g.items.map((_, offset) => segmentAt(g.start + offset))}
                 </div>
-              );
-            })}
+                {sectioned && (
+                  <span
+                    className={cn(
+                      "truncate text-xs",
+                      g === group ? "text-foreground font-semibold" : "text-muted-foreground",
+                    )}
+                  >
+                    {tSection(g.section)}
+                  </span>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       </header>
@@ -871,6 +909,23 @@ function Session({
               onPick={(field, value) => void setReadiness(session, field, value)}
               onSkip={() => void skipPulse(session.id)}
             />
+          </div>
+        )}
+
+        {enteringSection && (
+          <div className="bg-surface-raised mb-4 flex items-center gap-3 rounded-2xl p-3.5">
+            <span
+              aria-hidden="true"
+              className={cn("size-3 shrink-0 rounded-full", SECTION_DOT[group.section])}
+            />
+            <p className="flex min-w-0 flex-col">
+              <span className="text-base font-bold">
+                {tSection("now", { section: group.section })}
+              </span>
+              <span className="text-muted-foreground text-sm">
+                {tSection("nextSection", { count: group.items.length, minutes: group.minutes })}
+              </span>
+            </p>
           </div>
         )}
 
@@ -913,12 +968,22 @@ function Session({
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-muted-foreground text-sm font-medium">
-                    {t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
-                      number: focus + 1,
-                      count: day.exercises.length,
-                    })}
-                  </span>
+                  {sectioned ? (
+                    <span className={cn("text-sm font-semibold", SECTION_TEXT[group.section])}>
+                      {tSection(inSuperset ? "positionSuperset" : "position", {
+                        section: tSection(group.section),
+                        number: focus - group.start + 1,
+                        count: group.items.length,
+                      })}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground text-sm font-medium">
+                      {t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
+                        number: focus + 1,
+                        count: day.exercises.length,
+                      })}
+                    </span>
+                  )}
                   {muscleLabels.slice(0, 2).map((muscle) => (
                     <span
                       key={muscle}
@@ -1280,15 +1345,11 @@ function Session({
                 <Button
                   type="button"
                   className="h-14 flex-1 gap-2 rounded-2xl text-base font-bold"
-                  onClick={() =>
-                    switchExercise(
-                      firstIncompleteExerciseIndex >= 0
-                        ? firstIncompleteExerciseIndex
-                        : Math.min(day.exercises.length - 1, focus + 1),
-                    )
-                  }
+                  onClick={() => switchExercise(nextTarget)}
                 >
-                  {t("nextExercise")}
+                  {sectioned && groupOf(nextTarget) !== group
+                    ? tSection("startSection", { section: groupOf(nextTarget).section })
+                    : t("nextExercise")}
                   <ChevronRight className="size-5" aria-hidden="true" />
                 </Button>
               )}

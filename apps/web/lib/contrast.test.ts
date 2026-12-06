@@ -25,6 +25,7 @@ const text = [
   "set-warmup",
   "set-working",
   "set-drop",
+  "section-cardio",
   "pr",
   "danger",
   "success",

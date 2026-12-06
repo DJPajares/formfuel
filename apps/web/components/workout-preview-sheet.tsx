@@ -1,10 +1,11 @@
 "use client";
 
+import { formatDuration, formatRepRange, type WorkoutSection } from "@formfuel/shared";
 import { BookOpen, ChevronRight, CirclePlay, Play } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ExerciseGuide, NewBadge, setSummary } from "@/components/exercise-guide";
+import { ExerciseGuide, NewBadge } from "@/components/exercise-guide";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { restClock } from "@/components/live/rest-bar";
 import { useMe } from "@/components/me-provider";
@@ -18,6 +19,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { SectionHeading, workoutGroups } from "@/components/workout-sections";
 import { cn } from "@/lib/utils";
 import { type DayLoad, loadWorkoutDay, type WorkoutDay } from "@/lib/workout-day";
 
@@ -177,6 +179,25 @@ export function WorkoutPreviewSheet({
 
 const PHONE_QUERY = "(max-width: 767.98px)";
 
+/**
+ * A row's set count and target: its working sets, or its warm-up sets when it has only those
+ * (a warm-up move or a stretch), so every row says what to do.
+ */
+function rowSets(exercise: WorkoutDay["exercises"][number]) {
+  const working = exercise.sets.filter((s) => s.setType === "working");
+  const sets = working.length > 0 ? working : exercise.sets;
+  const timed = sets.find((s) => s.targetDurationSeconds != null);
+  const reps = timed
+    ? formatDuration(timed.targetDurationSeconds!)
+    : sets.length > 0
+      ? formatRepRange(
+          Math.min(...sets.map((s) => s.repMin)),
+          Math.max(...sets.map((s) => s.repMax)),
+        )
+      : null;
+  return { count: sets.length, reps };
+}
+
 /** The exercise list and its guide: one at a time on phones, side by side from tablets up. */
 function WorkoutExercises({
   day,
@@ -192,6 +213,7 @@ function WorkoutExercises({
 }) {
   const t = useTranslations("WorkoutGuide");
   const tPlan = useTranslations("PlanPage");
+  const tSection = useTranslations("WorkoutSections");
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -199,6 +221,10 @@ function WorkoutExercises({
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // Where focus goes once the view changes on a phone, so it never drops to the page.
   const pendingFocus = useRef<"heading" | number | null>(null);
+  // The warm-up and cool-down start folded to one line, so the main work leads.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<WorkoutSection>>(
+    () => new Set<WorkoutSection>(["warmup", "cooldown"]),
+  );
 
   // Runs after each render; it only acts when a view change asked for focus.
   useEffect(() => {
@@ -216,23 +242,110 @@ function WorkoutExercises({
     (ex) => !day.previousSets.some((set) => set.exerciseId === ex.exerciseId),
   );
   const newCount = isNew.filter(Boolean).length;
-  const guideIndex = Math.min(selected ?? 0, exercises.length - 1);
+  const groups = workoutGroups(exercises);
+  const sectioned = groups.length > 1;
+  // Beside the list (tablets up) the guide starts on the first exercise shown, not a folded one.
+  const firstShown = sectioned ? (groups.find((g) => !collapsed.has(g.section))?.start ?? 0) : 0;
+  const guideIndex = Math.min(selected ?? firstShown, exercises.length - 1);
+  const guideGroup = sectioned
+    ? groups.find((g) => guideIndex >= g.start && guideIndex < g.start + g.items.length)
+    : undefined;
+  const guidePosition = guideGroup
+    ? tSection("position", {
+        section: tSection(guideGroup.section),
+        number: guideIndex - guideGroup.start + 1,
+        count: guideGroup.items.length,
+      })
+    : undefined;
   const exercise = exercises[guideIndex]!;
   const next = exercises[guideIndex + 1];
 
+  // Opening an exercise in the guide unfolds its section, so its row is there to come back to.
+  const unfoldAt = (index: number) => {
+    const group = groups.find((g) => index >= g.start && index < g.start + g.items.length);
+    if (!group || !collapsed.has(group.section)) return;
+    setCollapsed((current) => {
+      const updated = new Set(current);
+      updated.delete(group.section);
+      return updated;
+    });
+  };
   const open = (index: number) => {
+    unfoldAt(index);
     // On phones the guide replaces the list; from tablets up the list stays where it is.
     if (window.matchMedia(PHONE_QUERY).matches) pendingFocus.current = "heading";
     onSelect(index);
   };
   // The guide is rebuilt for each exercise, so Previous and Next would drop focus: keep it on it.
   const step = (index: number) => {
+    unfoldAt(index);
     pendingFocus.current = "heading";
     onSelect(index);
   };
   const back = () => {
     pendingFocus.current = guideIndex;
     onSelect(null);
+  };
+
+  const toggleSection = (section: WorkoutSection) =>
+    setCollapsed((current) => {
+      const updated = new Set(current);
+      if (!updated.delete(section)) updated.add(section);
+      return updated;
+    });
+
+  const renderRow = (ex: (typeof exercises)[number], idx: number, start: number) => {
+    const sets = rowSets(ex);
+    const active = idx === guideIndex;
+    return (
+      <li key={`${ex.exerciseId}:${ex.position}`}>
+        <Button
+          type="button"
+          variant="ghost"
+          ref={(el) => {
+            rowRefs.current[idx] = el;
+          }}
+          onClick={() => open(idx)}
+          aria-current={selected !== null && active ? "true" : undefined}
+          className={cn(
+            "bg-surface hover:bg-surface-raised dark:hover:bg-surface-raised h-auto w-full justify-start gap-3 rounded-xl border-border p-2.5 text-left font-normal whitespace-normal",
+            active && "md:border-primary md:bg-surface-raised",
+          )}
+        >
+          <ExerciseThumb
+            primary={ex.primaryMuscles}
+            secondary={ex.secondaryMuscles}
+            className="h-14 w-[4.5rem] md:h-12 md:w-16"
+          />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-base font-semibold break-words md:text-sm">
+                {tPlan("exerciseRow", { index: idx - start + 1, name: ex.name })}
+              </span>
+              {isNew[idx] && <NewBadge />}
+            </span>
+            <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 text-sm tabular-nums">
+              {sets.count > 0 && sets.reps && (
+                <span>{t("setsShort", { count: sets.count, reps: sets.reps })}</span>
+              )}
+              {ex.restSeconds > 0 && (
+                <span>{tPlan("restShort", { time: restClock(ex.restSeconds) })}</span>
+              )}
+              {(ex.videoUrl || ex.animationClip) && (
+                <span className="text-primary inline-flex items-center gap-1">
+                  <CirclePlay className="size-3.5" aria-hidden="true" />
+                  {t("demo")}
+                </span>
+              )}
+            </span>
+          </span>
+          <ChevronRight
+            className="text-muted-foreground size-5 shrink-0 md:hidden"
+            aria-hidden="true"
+          />
+        </Button>
+      </li>
+    );
   };
 
   return (
@@ -261,61 +374,34 @@ function WorkoutExercises({
           </Button>
         </div>
 
-        <ol aria-label={t("exercises")} className="flex flex-col gap-2.5">
-          {exercises.map((ex, idx) => {
-            const sets = setSummary(ex);
-            const active = idx === guideIndex;
+        {sectioned ? (
+          groups.map((group) => {
+            const folded = collapsed.has(group.section);
             return (
-              <li key={`${ex.exerciseId}:${ex.position}`}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  ref={(el) => {
-                    rowRefs.current[idx] = el;
-                  }}
-                  onClick={() => open(idx)}
-                  aria-current={selected !== null && active ? "true" : undefined}
-                  className={cn(
-                    "bg-surface hover:bg-surface-raised dark:hover:bg-surface-raised h-auto w-full justify-start gap-3 rounded-xl border-border p-2.5 text-left font-normal whitespace-normal",
-                    active && "md:border-primary md:bg-surface-raised",
-                  )}
-                >
-                  <ExerciseThumb
-                    primary={ex.primaryMuscles}
-                    secondary={ex.secondaryMuscles}
-                    className="h-14 w-[4.5rem] md:h-12 md:w-16"
-                  />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-base font-semibold break-words md:text-sm">
-                        {tPlan("exerciseRow", { index: idx + 1, name: ex.name })}
-                      </span>
-                      {isNew[idx] && <NewBadge />}
-                    </span>
-                    <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 text-sm tabular-nums">
-                      {sets.working > 0 && sets.reps && (
-                        <span>{t("setsShort", { count: sets.working, reps: sets.reps })}</span>
-                      )}
-                      {ex.restSeconds > 0 && (
-                        <span>{tPlan("restShort", { time: restClock(ex.restSeconds) })}</span>
-                      )}
-                      {(ex.videoUrl || ex.animationClip) && (
-                        <span className="text-primary inline-flex items-center gap-1">
-                          <CirclePlay className="size-3.5" aria-hidden="true" />
-                          {t("demo")}
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    className="text-muted-foreground size-5 shrink-0 md:hidden"
-                    aria-hidden="true"
-                  />
-                </Button>
-              </li>
+              <section key={group.start} className="flex flex-col gap-2">
+                <SectionHeading
+                  section={group.section}
+                  count={group.items.length}
+                  minutes={group.minutes}
+                  collapsed={folded}
+                  names={group.items.map((ex) => ex.name)}
+                  onToggle={() => toggleSection(group.section)}
+                />
+                {!folded && (
+                  <ol aria-label={tSection(group.section)} className="flex flex-col gap-2.5">
+                    {group.items.map((ex, offset) =>
+                      renderRow(ex, group.start + offset, group.start),
+                    )}
+                  </ol>
+                )}
+              </section>
             );
-          })}
-        </ol>
+          })
+        ) : (
+          <ol aria-label={t("exercises")} className="flex flex-col gap-2.5">
+            {exercises.map((ex, idx) => renderRow(ex, idx, 0))}
+          </ol>
+        )}
       </div>
 
       <div
@@ -336,6 +422,7 @@ function WorkoutExercises({
           onPrevious={() => step(Math.max(guideIndex - 1, 0))}
           onNext={() => (next ? step(guideIndex + 1) : back())}
           nextName={next?.name ?? null}
+          positionLabel={guidePosition}
         />
       </div>
     </div>
