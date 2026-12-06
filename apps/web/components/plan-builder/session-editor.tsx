@@ -14,6 +14,7 @@ import {
   sectionInsertIndex,
   setSupersetLink,
   stepExercise,
+  supersetSlotsOf,
   uuidv7,
   type WorkoutSection,
   workoutSectionsOf,
@@ -52,32 +53,6 @@ import { cn } from "@/lib/utils";
 export const UNDO_TOAST_MS = 10_000;
 /** The most exercises one session holds. */
 export const MAX_EXERCISES = 40;
-
-/**
- * For each exercise in a superset: its superset letter, its tag within it (A1, A2...) and whether
- * it starts the superset. Null for an exercise that is not in a superset.
- */
-export function supersetSlotsOf(exercises: readonly PlanExerciseDraft[]) {
-  let ordinal = -1;
-  let position = 0;
-  return exercises.map((item, index) => {
-    if (item.supersetGroup === null) return null;
-    const first = exercises[index - 1]?.supersetGroup !== item.supersetGroup;
-    if (first) {
-      ordinal++;
-      position = 0;
-    }
-    position++;
-    const letter = supersetLetter(ordinal);
-    return { first, letter, tag: `${letter}${position}` };
-  });
-}
-
-/** Superset A, B, C... in day order, so coaches and clients can refer to them. */
-function supersetLetter(ordinal: number): string {
-  const letter = String.fromCharCode(65 + (ordinal % 26));
-  return ordinal < 26 ? letter : `${letter}${Math.floor(ordinal / 26) + 1}`;
-}
 
 /**
  * Moves or links with sections kept in order: the sections shown before are saved first (so a

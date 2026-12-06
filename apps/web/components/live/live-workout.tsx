@@ -7,7 +7,11 @@ import {
   nextFocus,
   prefillSetForSession,
   restsAfterSet,
+  toDisplayLoad,
   type SetValues,
+  supersetRangeOf,
+  supersetRounds,
+  supersetSlotsOf,
   type SwapOption,
   toLocalDateString,
   trackingModeOf,
@@ -41,6 +45,7 @@ import { ReadinessPulse } from "@/components/live/readiness-pulse";
 import { RestBar, restClock } from "@/components/live/rest-bar";
 import { SessionOverview } from "@/components/live/session-overview";
 import { SetRow } from "@/components/live/set-row";
+import { SupersetCard, type SupersetCardCell } from "@/components/live/superset-card";
 import { SwapSheet } from "@/components/live/swap-sheet";
 import { WorkoutSummary } from "@/components/live/workout-summary";
 import { useMe } from "@/components/me-provider";
@@ -394,6 +399,8 @@ function Session({
   const tSection = useTranslations("WorkoutSections");
   // The exercise whose demo is playing, so moving to another exercise closes it.
   const [demoFor, setDemoFor] = useState<string | null>(null);
+  // After a superset set with no rest: the member to go straight into, shown until the next tap.
+  const [straightInto, setStraightInto] = useState<{ focus: number; name: string } | null>(null);
 
   // Set while starting (once, even when effects run twice) and while leaving, so finishing or
   // leaving never starts a new session as the old one closes.
@@ -533,7 +540,16 @@ function Session({
         cues: swap.defaultCues,
       }
     : plannedExercise;
-  const inSuperset = exercise.supersetGroup !== null;
+  // Supersets: A1, A2... tags, and the run the shown exercise belongs to.
+  const supersetSlots = supersetSlotsOf(day.exercises);
+  const supersetRange = supersetRangeOf(day.exercises, focus);
+  const inSuperset = supersetRange !== null;
+  const supersetTag = supersetSlots[focus]?.tag ?? "";
+  /** A set label with its superset tag in front ("A1 · Set 2"), for exercises in a superset. */
+  const tagged = (label: string, index: number) => {
+    const slot = supersetRangeOf(day.exercises, index) ? supersetSlots[index] : null;
+    return slot ? t("taggedSet", { tag: slot.tag, set: label }) : label;
+  };
   // Warm-up, main, cardio and cool-down, when the workout has more than one.
   const groups = workoutGroups(day.exercises);
   const sectioned = groups.length > 1;
@@ -543,17 +559,32 @@ function Session({
   // Starting a new section: say what it holds before its first set.
   const enteringSection =
     sectioned && group.start === focus && focus > 0 && focusExercises[focus]!.doneCount === 0;
-  const segmentAt = (index: number) => {
-    const ex = focusExercises[index]!;
-    const pct = ex.setCount > 0 ? Math.round((ex.doneCount / ex.setCount) * 100) : 0;
-    const isCurrent = index === focus;
+  // One segment per exercise, and one wider segment per superset (its members go together).
+  const segmentsOf = (start: number, length: number) => {
+    const runs: { from: number; to: number }[] = [];
+    let index = start;
+    while (index < start + length) {
+      const range = supersetRangeOf(day.exercises, index);
+      const to = range ? Math.min(range.end, start + length - 1) : index;
+      runs.push({ from: index, to });
+      index = to + 1;
+    }
+    return runs;
+  };
+  const segmentAt = ({ from, to }: { from: number; to: number }) => {
+    const run = focusExercises.slice(from, to + 1);
+    const setCount = run.reduce((sum, ex) => sum + ex.setCount, 0);
+    const doneCount = run.reduce((sum, ex) => sum + ex.doneCount, 0);
+    const pct = setCount > 0 ? Math.round((doneCount / setCount) * 100) : 0;
+    const isCurrent = focus >= from && focus <= to;
     return (
       <div
-        key={day.exercises[index]!.position}
+        key={day.exercises[from]!.position}
         className={cn(
-          "bg-surface-raised h-1.5 flex-1 overflow-hidden rounded-full",
+          "bg-surface-raised h-1.5 overflow-hidden rounded-full",
           isCurrent && "ring-primary/50 ring-1",
         )}
+        style={{ flexGrow: to - from + 1, flexBasis: 0 }}
       >
         <div
           className={cn(
@@ -629,6 +660,7 @@ function Session({
   async function toggle(planned: (typeof exercise.sets)[number]) {
     // This tap lets the browser play the rest alert later.
     unlockAudio();
+    setStraightInto(null);
     const row = doneRow(exercise.position, planned.position);
     if (row) return undoSet(row);
     const performed = {
@@ -654,11 +686,22 @@ function Session({
     );
     const upNext = upcoming ? { exercisePosition: nextExercise.position } : null;
     // Rest after the set, or after the round in a superset.
-    await startRest(
-      session!.id,
-      restsAfterSet(after, focus, next) ? exercise.restSeconds : 0,
-      upNext,
-    );
+    const rests = restsAfterSet(after, focus, next);
+    await startRest(session!.id, rests ? exercise.restSeconds : 0, upNext);
+    // Within a superset round: say there's no rest, and name the exercise to go into.
+    if (
+      !rests &&
+      next !== focus &&
+      supersetRange &&
+      next >= supersetRange.start &&
+      next <= supersetRange.end
+    ) {
+      const into = session!.swaps?.[nextExercise.position]?.name ?? nextExercise.name;
+      setStraightInto({
+        focus: next,
+        name: t("taggedSet", { tag: supersetSlots[next]?.tag ?? "", set: into }),
+      });
+    }
     // Bring the next set to do into view, above the rest bar.
     if (next === focus) {
       if (upcoming) {
@@ -696,6 +739,7 @@ function Session({
 
   function switchExercise(nextIndex: number) {
     setSelectedSetKey(null);
+    setStraightInto(null);
     void setFocus(session!.id, nextIndex);
   }
 
@@ -873,6 +917,7 @@ function Session({
         : targetMode === "reps" || vals.loadKg <= 0
           ? t("prRepsValue", { reps: vals.reps })
           : t("prSet", { load: formatLoad(format, vals.loadKg, unit), reps: vals.reps });
+    label = tagged(label, day.exercises.indexOf(targetPlanned));
     return {
       exerciseName: targetName,
       setLabel: label,
@@ -882,6 +927,106 @@ function Session({
         name: label,
         prescription,
       }),
+    };
+  })();
+
+  // The superset the shown exercise is in: its members, the round in progress and every round's
+  // sets, so its exercises read as one block done back to back (PRD §9.1).
+  const superset = (() => {
+    if (!supersetRange) return null;
+    const indexes = Array.from(
+      { length: supersetRange.end - supersetRange.start + 1 },
+      (_, k) => supersetRange.start + k,
+    );
+    const members = indexes.map((index) => {
+      const planned = day.exercises[index]!;
+      const name = session.swaps?.[planned.position]?.name ?? planned.name;
+      return {
+        index,
+        planned,
+        name,
+        mode: trackingModeOf(
+          planned.sets,
+          { category: planned.category, name },
+          planned.trackingMode,
+        ),
+        done: planned.sets.map((set) => Boolean(doneRow(planned.position, set.position))),
+      };
+    });
+    const rounds = supersetRounds(members.map((member) => member.done));
+    const current = rounds.current;
+    const openNow = (k: number) =>
+      current !== null && current < members[k]!.done.length && !members[k]!.done[current];
+    // Up now: the shown member's set this round, else the first member with this round's set left.
+    const shown = focus - supersetRange.start;
+    const upNow = openNow(shown) ? shown : members.findIndex((_, k) => openNow(k));
+    const last = members[members.length - 1]!.planned;
+    return {
+      letter: supersetSlots[supersetRange.start]?.letter ?? "",
+      rest: last.restSeconds > 0 ? formatDuration(last.restSeconds) : null,
+      round: current,
+      roundCount: rounds.count,
+      members: members.map((member, k) => ({
+        index: member.index,
+        tag: supersetSlots[member.index]?.tag ?? "",
+        name: member.name,
+        shown: member.index === focus,
+        doneThisRound: current !== null && member.done[current] === true,
+        upNow: k === upNow,
+      })),
+      rounds: rounds.complete.map((complete, round) => ({
+        complete,
+        cells: members.map((member, k): SupersetCardCell => {
+          const set = member.planned.sets[round];
+          const key = set ? setKey(member.planned.position, set.position) : `${member.index}:none`;
+          if (!set) return { key, state: "none", value: null, label: "", onSelect: () => {} };
+          const row = doneRow(member.planned.position, set.position);
+          const value = !row
+            ? null
+            : member.mode === "duration"
+              ? formatDuration(row.durationSeconds ?? 0)
+              : member.mode === "reps" || row.loadKg <= 0
+                ? t("prRepsValue", { reps: row.reps })
+                : // The unit is known from the rest of the screen; the cell stays short.
+                  t("supersetCellValue", {
+                    load: format.number(toDisplayLoad(row.loadKg, unit), {
+                      maximumFractionDigits: 1,
+                    }),
+                    reps: row.reps,
+                  });
+          const state = row ? "done" : round === current && k === upNow ? "next" : "todo";
+          return {
+            key,
+            state,
+            value,
+            label: t("supersetCellLabel", {
+              round: round + 1,
+              tag: supersetSlots[member.index]?.tag ?? "",
+              name: member.name,
+              status:
+                state === "done"
+                  ? (value ?? "")
+                  : state === "next"
+                    ? t("supersetUpNow")
+                    : t("supersetNotYetLabel"),
+            }),
+            // Shows this set below, ready to log or change, and brings it into view.
+            onSelect: () => {
+              if (member.index !== focus) {
+                skipFocusScroll.current = true;
+                switchExercise(member.index);
+              }
+              setSelectedSetKey(key);
+              requestAnimationFrame(() => {
+                const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                document
+                  .getElementById(`set-${key}`)
+                  ?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+              });
+            },
+          };
+        }),
+      })),
     };
   })();
 
@@ -916,6 +1061,13 @@ function Session({
     viewState && viewState.sessionId === session.id
       ? viewState.view
       : readLiveView(session.id, doneSets);
+
+  const showStraightInto =
+    straightInto !== null &&
+    straightInto.focus === focus &&
+    view === "sets" &&
+    !session.rest &&
+    !confirm;
 
   const setView = (next: LiveView) => {
     pendingViewFocus.current = next;
@@ -1003,7 +1155,7 @@ function Session({
                 style={{ flexGrow: Math.max(g.items.length, 2), flexBasis: 0 }}
               >
                 <div className="flex gap-1.5">
-                  {g.items.map((_, offset) => segmentAt(g.start + offset))}
+                  {segmentsOf(g.start, g.items.length).map(segmentAt)}
                 </div>
                 {sectioned && (
                   <span
@@ -1028,7 +1180,9 @@ function Session({
           "relative z-10 mx-auto w-full max-w-[1200px] flex-1 px-4 pt-4 outline-none md:px-6",
           session.rest
             ? "pb-[calc(17rem+env(safe-area-inset-bottom))] sm:pb-[calc(13.5rem+env(safe-area-inset-bottom))]"
-            : "pb-[calc(7rem+env(safe-area-inset-bottom))]",
+            : showStraightInto
+              ? "pb-[calc(12rem+env(safe-area-inset-bottom))]"
+              : "pb-[calc(7rem+env(safe-area-inset-bottom))]",
         )}
       >
         {/* Announces the exercise when it changes on the sets page. */}
@@ -1085,8 +1239,24 @@ function Session({
               </div>
             )}
 
+            {superset && (
+              <div id="exercise-top" className="mb-4 scroll-mt-24">
+                <SupersetCard
+                  letter={superset.letter}
+                  rest={superset.rest}
+                  round={superset.round}
+                  roundCount={superset.roundCount}
+                  members={superset.members}
+                  rounds={superset.rounds}
+                  onSelectMember={(index) => {
+                    if (index !== focus) switchExercise(index);
+                  }}
+                />
+              </div>
+            )}
+
             <section
-              id="exercise-top"
+              id={superset ? undefined : "exercise-top"}
               aria-labelledby="exercise-name"
               className="grid scroll-mt-24 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-6"
             >
@@ -1132,6 +1302,7 @@ function Session({
                         <span className={cn("text-sm font-semibold", SECTION_TEXT[group.section])}>
                           {tSection(inSuperset ? "positionSuperset" : "position", {
                             section: tSection(group.section),
+                            tag: supersetTag,
                             number: focus - group.start + 1,
                             count: group.items.length,
                           })}
@@ -1139,6 +1310,7 @@ function Session({
                       ) : (
                         <span className="text-muted-foreground text-sm font-medium">
                           {t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
+                            tag: supersetTag,
                             number: focus + 1,
                             count: day.exercises.length,
                           })}
@@ -1344,7 +1516,11 @@ function Session({
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-2 px-4 py-3 md:px-6">
           {/* Read out when rest starts or is extended; the bar itself announces the end. */}
           <p className="sr-only" aria-live="polite">
-            {session.rest ? t("restStarted", { time: restClock(session.rest.seconds) }) : ""}
+            {session.rest
+              ? t("restStarted", { time: restClock(session.rest.seconds) })
+              : showStraightInto
+                ? `${t("supersetStraightInto", { name: straightInto?.name ?? "" })}. ${t("supersetStraightIntoHint")}`
+                : ""}
           </p>
           {session.rest && !confirm && (
             <RestBar
@@ -1358,6 +1534,24 @@ function Session({
                 document.getElementById("main")?.focus();
               }}
             />
+          )}
+          {showStraightInto && (
+            <div
+              aria-hidden="true"
+              className="bg-primary/10 border-primary/50 flex items-center gap-3 rounded-2xl border p-3"
+            >
+              <span className="bg-primary text-primary-foreground grid size-10 shrink-0 place-items-center rounded-full">
+                <ArrowRight className="size-5" aria-hidden="true" />
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span className="line-clamp-2 text-base leading-tight font-bold">
+                  {t("supersetStraightInto", { name: straightInto?.name ?? "" })}
+                </span>
+                <span className="text-muted-foreground text-sm">
+                  {t("supersetStraightIntoHint")}
+                </span>
+              </span>
+            </div>
           )}
           {confirm ? (
             confirm === "restart" ? (
@@ -1547,21 +1741,21 @@ function Session({
                   onClick={() => void toggle(ctaPlanned)}
                 >
                   <Check className="size-5 shrink-0" strokeWidth={2.75} aria-hidden="true" />
-                  <span className="truncate">
+                  <span className="line-clamp-2 text-left leading-tight whitespace-normal">
                     {exerciseMode === "duration"
                       ? t("completeSetCtaDuration", {
-                          name: setLabel(ctaPlanned, ctaIndex),
+                          name: tagged(setLabel(ctaPlanned, ctaIndex), focus),
                           duration: formatDuration(
                             ctaValues.durationSeconds ?? ctaPlanned.targetDurationSeconds ?? 30,
                           ),
                         })
                       : exerciseMode === "reps"
                         ? t("completeSetCtaReps", {
-                            name: setLabel(ctaPlanned, ctaIndex),
+                            name: tagged(setLabel(ctaPlanned, ctaIndex), focus),
                             reps: ctaValues.reps,
                           })
                         : t("completeSetCta", {
-                            name: setLabel(ctaPlanned, ctaIndex),
+                            name: tagged(setLabel(ctaPlanned, ctaIndex), focus),
                             load: formatLoad(format, ctaValues.loadKg, unit),
                             reps: ctaValues.reps,
                           })}
