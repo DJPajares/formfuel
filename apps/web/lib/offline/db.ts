@@ -24,6 +24,11 @@ export interface RestTimer {
   endsAt: number;
   /** The full rest, for the progress bar. */
   seconds: number;
+  /**
+   * The set to do after this rest, picked when the rest started, so looking at another exercise
+   * while resting doesn't change what the alarm names. Absent on rests started by older builds.
+   */
+  upNext?: { exercisePosition: number; setPosition: number } | null;
 }
 
 /**

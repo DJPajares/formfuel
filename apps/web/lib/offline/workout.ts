@@ -120,9 +120,13 @@ export async function setFocus(sessionId: string, focus: number): Promise<void> 
 }
 
 /** Starts the rest timer. Its end time is stored, so a reload or a locked screen keeps it right. */
-export async function startRest(sessionId: string, seconds: number): Promise<void> {
+export async function startRest(
+  sessionId: string,
+  seconds: number,
+  upNext: RestTimer["upNext"] = null,
+): Promise<void> {
   const rest: RestTimer | null =
-    seconds > 0 ? { endsAt: Date.now() + seconds * 1000, seconds } : null;
+    seconds > 0 ? { endsAt: Date.now() + seconds * 1000, seconds, upNext } : null;
   await db.workoutSessions.update(sessionId, { rest });
 }
 
@@ -132,6 +136,7 @@ export async function extendRest(sessionId: string, rest: RestTimer): Promise<vo
   const left = Math.max(0, rest.endsAt - now);
   await db.workoutSessions.update(sessionId, {
     rest: {
+      ...rest,
       endsAt: now + left + REST_EXTEND_SECONDS * 1000,
       seconds: Math.max(rest.seconds, Math.ceil(left / 1000) + REST_EXTEND_SECONDS),
     },
