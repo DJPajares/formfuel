@@ -53,6 +53,7 @@ export function ExerciseGuide({
   onNext,
   nextName,
   positionLabel,
+  restNote,
   primaryAction,
   live = false,
 }: {
@@ -72,6 +73,8 @@ export function ExerciseGuide({
   nextName: string | null;
   /** Where it sits, such as "Main · 2 of 6"; defaults to its place in the whole workout. */
   positionLabel?: string;
+  /** Replaces the "Rest between sets" line, such as the rest of a superset round. */
+  restNote?: string;
   /** Optional primary CTA rendered above the Previous/Next navigation (e.g. jump to exercise in live mode). */
   primaryAction?: ReactNode;
   /** Keeps all interactive controls at least 48 x 48 px across every breakpoint (live mode). */
@@ -199,10 +202,14 @@ export function ExerciseGuide({
               {tPlan("dropSets", { count: sets.drops })}
             </li>
           )}
-          {exercise.restSeconds > 0 && (
-            <li className="text-muted-foreground">
-              {t("restBetween", { time: restClock(exercise.restSeconds) })}
-            </li>
+          {restNote ? (
+            <li className="text-muted-foreground">{restNote}</li>
+          ) : (
+            exercise.restSeconds > 0 && (
+              <li className="text-muted-foreground">
+                {t("restBetween", { time: restClock(exercise.restSeconds) })}
+              </li>
+            )
           )}
           {best && (
             <li className="text-muted-foreground">
