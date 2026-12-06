@@ -90,6 +90,11 @@ export function PlanCard({
                   when: format.relativeTime(new Date(plan.updatedAt), now),
                 })}
           </p>
+          {plan.description && (
+            <p className="text-muted-foreground mt-2 line-clamp-2 text-sm leading-relaxed whitespace-pre-line">
+              {plan.description}
+            </p>
+          )}
         </div>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger

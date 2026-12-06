@@ -3566,6 +3566,7 @@ export function prismaWorkoutStore(
         select: {
           id: true,
           title: true,
+          description: true,
           plan: {
             select: {
               assignments: {
@@ -3714,6 +3715,7 @@ export function prismaWorkoutStore(
         assignmentId: assignment.id,
         dayId: day.id,
         title: day.title,
+        description: day.description,
         exercises: day.exercises.map((pe, index) => ({
           position: pe.position,
           exerciseId: pe.exercise.id,

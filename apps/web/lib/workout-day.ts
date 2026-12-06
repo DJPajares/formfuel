@@ -29,10 +29,12 @@ async function fetchDay(clientId: string, dayId: string): Promise<DayLoad | unde
   }
 }
 
-/** A saved day in today's shape: days saved before secondary muscles were sent have none. */
+/** A saved day in today's shape: days saved before secondary muscles or descriptions were sent
+ *  have none. */
 function fromCache(day: WorkoutDay): WorkoutDay {
   return {
     ...day,
+    description: day.description ?? null,
     exercises: day.exercises.map((ex) => ({ ...ex, secondaryMuscles: ex.secondaryMuscles ?? [] })),
   };
 }

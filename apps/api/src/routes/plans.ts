@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
+  DESCRIPTION_MAX,
   MAX_WEEKLY_TARGET,
   MIN_WEEKLY_TARGET,
   PLAN_FREQUENCIES,
@@ -146,7 +147,7 @@ export const PlanDayInputSchema = z
   .object({
     id: z.uuid().optional(),
     title: z.string().trim().min(1).max(120),
-    description: z.string().trim().max(500).nullable(),
+    description: z.string().trim().max(DESCRIPTION_MAX).nullable(),
     exercises: z.array(PlanExerciseInputSchema).max(40),
   })
   .strict();
@@ -154,7 +155,7 @@ export const PlanDayInputSchema = z
 export const PlanCreateSchema = z
   .object({
     title: z.string().trim().min(1).max(120),
-    description: z.string().trim().max(500).nullable().optional(),
+    description: z.string().trim().max(DESCRIPTION_MAX).nullable().optional(),
     weeklyTarget: z.int().min(MIN_WEEKLY_TARGET).max(MAX_WEEKLY_TARGET).nullable().optional(),
   })
   .strict()
@@ -163,7 +164,7 @@ export const PlanCreateSchema = z
 export const PlanSaveSchema = z
   .object({
     title: z.string().trim().min(1).max(120),
-    description: z.string().trim().max(500).nullable(),
+    description: z.string().trim().max(DESCRIPTION_MAX).nullable(),
     weeklyTarget: z.int().min(MIN_WEEKLY_TARGET).max(MAX_WEEKLY_TARGET).nullable(),
     // Block settings (PRD §6.1). Left out: kept as they are.
     frequency: z.enum(PLAN_FREQUENCIES).optional(),

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  DESCRIPTION_MAX,
   estimateDayMinutes,
   isMuscle,
   MAX_WEEKLY_TARGET,
@@ -52,6 +53,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import {
@@ -527,12 +529,15 @@ export function PlanBuilder({ planId }: { planId: string }) {
           <Label htmlFor="plan-description" className="sr-only">
             {t("planDescriptionLabel")}
           </Label>
-          <Input
+          <Textarea
             id="plan-description"
-            type="text"
-            maxLength={500}
+            rows={2}
+            maxLength={DESCRIPTION_MAX}
             placeholder={t("planDescriptionPlaceholder")}
-            className={cn(GHOST_INPUT, "text-muted-foreground h-9 text-base md:text-sm")}
+            className={cn(
+              GHOST_INPUT,
+              "text-muted-foreground min-h-9 resize-none py-1.5 text-base md:text-sm",
+            )}
             value={draft.description}
             onChange={(event) =>
               mutateDraft((prev) => ({ ...prev, description: event.target.value }))
@@ -763,12 +768,15 @@ export function PlanBuilder({ planId }: { planId: string }) {
                 <Label htmlFor={`day-desc-${activeDay.clientId}`} className="sr-only">
                   {t("dayDescriptionLabel")}
                 </Label>
-                <Input
+                <Textarea
                   id={`day-desc-${activeDay.clientId}`}
-                  type="text"
-                  maxLength={500}
+                  rows={2}
+                  maxLength={DESCRIPTION_MAX}
                   placeholder={t("dayDescriptionPlaceholder")}
-                  className={cn(GHOST_INPUT, "text-muted-foreground h-8 text-base md:text-sm")}
+                  className={cn(
+                    GHOST_INPUT,
+                    "text-muted-foreground min-h-8 resize-none py-1 text-base md:text-sm",
+                  )}
                   value={activeDay.description}
                   onChange={(event) =>
                     updateActiveDay((day) => ({ ...day, description: event.target.value }))
