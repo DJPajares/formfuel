@@ -1573,13 +1573,15 @@
     "done": "Back to the workout"
   },
   "AccountMenu": {
-    "open": "Account: {name}, {view} view",
+    "open": "Account: {name}, {view} view{count, plural, =0 {} one {, # new notification} other {, # new notifications}}",
     "you": "You",
     "viewLabel": "View",
     "dark": "Dark",
     "light": "Light",
     "settings": "Settings",
-    "themeTile": "{current, select, light {Light} other {Dark}}, switch to {current, select, light {dark} other {light}}"
+    "themeTile": "{current, select, light {Light} other {Dark}}, switch to {current, select, light {dark} other {light}}",
+    "inbox": "Inbox",
+    "inboxTile": "Inbox{count, plural, =0 {} one {, # new} other {, # new}}"
   },
   "ThemeSection": {
     "title": "Theme",
@@ -1587,5 +1589,21 @@
     "dark": "Dark",
     "light": "Light",
     "hint": "Auto follows your device's setting. Your choice is saved on this device."
+  },
+  "Inbox": {
+    "title": "Inbox",
+    "back": "Back",
+    "loading": "Loading…",
+    "failed": "Couldn't load notifications. Check your connection.",
+    "empty": "You're all caught up.",
+    "new": "New: ",
+    "someone": "Someone",
+    "workoutFinished": "{name} finished {title}",
+    "workoutFinishedUntitled": "{name} finished a workout",
+    "painFlag": "{name} flagged pain",
+    "note": "{name} left a note",
+    "inviteAccepted": "{name} accepted your invite",
+    "workoutsScheduled": "{name} added {count, plural, one {# workout} other {# workouts}} to your calendar",
+    "meta": "{view} · {time}"
   }
 }

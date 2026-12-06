@@ -37,6 +37,8 @@ import {
   MAX_LIBRARY_PLAN_DAYS,
   type ExerciseListRecord,
   type ExerciseRecord,
+  type InboxEventRecord,
+  mergeInbox,
   type NutritionTargetRecord,
   type PlanDetailRecord,
   type ScheduledWorkoutInput,
@@ -118,6 +120,8 @@ export interface MemorySession {
   planDayId?: string | null;
   scheduledWorkoutId?: string | null;
   completedAt?: string | null;
+  /** When the server stored the completion; tests may leave it out, as migrated rows read completedAt. */
+  completedReceivedAt?: string | null;
 }
 
 export interface MemoryAssignment {
@@ -146,6 +150,8 @@ export interface MemoryScheduled {
   dayTitle: string;
   localDate: string;
   originalLocalDate?: string | null;
+  /** When it was added; tests set it to put it in the inbox (the database always has one). */
+  createdAt?: Date;
 }
 
 /** The same last-write-wins rule as the Prisma store. */
@@ -186,6 +192,7 @@ export function memoryStore(
     const user = users.get(id);
     return user && { selfCoached: false, trainingDaysPerWeek: null, ...user };
   };
+  const userName = (id: string) => readUser(id)?.displayName ?? "";
   const exercises = new Map<string, MemoryExercise>(initialExercises.map((e) => [e.id, e]));
   const plans = new Map<string, StoredPlan>();
   const sessions: MemorySession[] = [...initialSessions];
@@ -392,7 +399,99 @@ export function memoryStore(
       });
     }
   };
+  const inboxSeen = new Map<string, Date>();
   const store: Store = {
+    async inboxSeenAt(userId) {
+      return inboxSeen.get(userId) ?? null;
+    },
+    async markInboxSeen(userId, upTo) {
+      inboxSeen.set(userId, upTo);
+    },
+    async inboxEvents(userId, since, limit) {
+      const clientIds = links
+        .filter((l) => l.coachId === userId && l.status === "active")
+        .map((l) => l.clientId);
+      const coachLink = links.find((l) => l.clientId === userId && l.status === "active");
+      const events: InboxEventRecord[] = [];
+      for (const x of sessions) {
+        if (!clientIds.includes(x.clientId) || x.deletedAt || !x.completedAt) continue;
+        const at = new Date(x.completedReceivedAt ?? x.completedAt);
+        if (at < since) continue;
+        events.push({
+          id: `workoutFinished:${x.id ?? `${x.clientId}:${x.localDate}`}`,
+          kind: "workoutFinished",
+          view: "coach",
+          at,
+          personId: x.clientId,
+          personName: userName(x.clientId),
+          title: x.record?.planDayTitle ?? null,
+          count: null,
+        });
+      }
+      for (const n of notes.values()) {
+        if (!clientIds.includes(n.authorId) || n.deletedAt) continue;
+        if (n.noteKind !== "note" && n.noteKind !== "pain") continue;
+        if (!CLIENT_NOTE_SUBJECTS.includes(n.subject)) continue;
+        const at = new Date(n.createdAt);
+        if (at < since) continue;
+        const kind = n.noteKind === "pain" ? "painFlag" : "note";
+        events.push({
+          id: `${kind}:${n.id}`,
+          kind,
+          view: "coach",
+          at,
+          personId: n.authorId,
+          personName: userName(n.authorId),
+          title: null,
+          count: null,
+        });
+      }
+      for (const i of invites) {
+        if (i.coachId !== userId || !i.acceptedAt || i.acceptedAt < since) continue;
+        if (!i.acceptedByUserId || !clientIds.includes(i.acceptedByUserId)) continue;
+        events.push({
+          id: `inviteAccepted:${i.id}`,
+          kind: "inviteAccepted",
+          view: "coach",
+          at: i.acceptedAt,
+          personId: i.acceptedByUserId,
+          personName: userName(i.acceptedByUserId),
+          title: null,
+          count: null,
+        });
+      }
+      if (coachLink) {
+        const from =
+          coachLink.createdAt && coachLink.createdAt > since ? coachLink.createdAt : since;
+        const groups = new Map<string, { assignmentId: string; at: Date; count: number }>();
+        for (const row of scheduledOf(userId, null)) {
+          if (!row.createdAt || row.createdAt < from) continue;
+          const assignment = assignments.find((a) => a.id === row.assignmentId);
+          if (plans.get(assignment?.planId ?? "")?.ownerId !== coachLink.coachId) continue;
+          const key = `${row.assignmentId}:${row.createdAt.getTime()}`;
+          const group = groups.get(key) ?? {
+            assignmentId: row.assignmentId,
+            at: row.createdAt,
+            count: 0,
+          };
+          group.count += 1;
+          groups.set(key, group);
+        }
+        for (const [key, group] of groups) {
+          events.push({
+            id: `workoutsScheduled:${key}`,
+            kind: "workoutsScheduled",
+            view: "client",
+            at: group.at,
+            personId: coachLink.coachId,
+            personName: userName(coachLink.coachId),
+            title: null,
+            count: group.count,
+          });
+        }
+      }
+      return mergeInbox(events, limit);
+    },
     async ensureUser(id, { displayName }) {
       const user = readUser(id) ?? {
         id,
@@ -1714,6 +1813,10 @@ export function memoryStore(
         planDayId: stored.planDayId,
         scheduledWorkoutId: stored.scheduledWorkoutId,
         completedAt: record.completedAt,
+        completedReceivedAt:
+          record.completedAt === null
+            ? null
+            : (existing?.completedReceivedAt ?? new Date().toISOString()),
       };
       if (existing) Object.assign(existing, row);
       else sessions.push(row);

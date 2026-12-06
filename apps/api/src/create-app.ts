@@ -13,6 +13,7 @@ import {
   requireCoach,
   requireSelf,
 } from "./auth/access";
+import { getInboxRoute, INBOX_DAYS, INBOX_LIMIT, markInboxSeenRoute } from "./routes/inbox";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
 import type { SyncStatus } from "./store";
@@ -225,6 +226,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   app.use("/me", signedIn);
   app.use("/me/coach", signedIn);
   app.use("/me/stats", signedIn);
+  app.use("/me/inbox", signedIn);
+  app.use("/me/inbox/seen", signedIn);
   app.use("/invites", signedIn);
   app.use("/invites/accept", signedIn);
   app.use("/coach/clients/*", signedIn);
@@ -278,6 +281,31 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         ...(input.selfCoached && { isCoach: true as const }),
       });
       return c.json(await meBody(user), 200);
+    })
+    .openapi(getInboxRoute, async (c) => {
+      // Only the caller's own inbox: no ids in the request (PRD §3.6).
+      const user = c.get("user");
+      const at = now();
+      const since = new Date(at.getTime() - INBOX_DAYS * 24 * 60 * 60 * 1000);
+      const [events, seenAt] = await Promise.all([
+        store.inboxEvents(user.id, since, INBOX_LIMIT),
+        store.inboxSeenAt(user.id),
+      ]);
+      const items = events.map((event) => ({
+        ...event,
+        at: event.at.toISOString(),
+        // `at` is when the server got it (a late offline sync is still new).
+        unread: seenAt === null || event.at > seenAt,
+      }));
+      const unread = { coach: 0, client: 0 };
+      for (const item of items) if (item.unread) unread[item.view] += 1;
+      return c.json({ items, unread }, 200);
+    })
+    .openapi(markInboxSeenRoute, async (c) => {
+      const upTo = new Date(c.req.valid("json").upTo);
+      const at = now();
+      await store.markInboxSeen(c.get("user").id, upTo > at ? at : upTo);
+      return c.body(null, 204);
     })
     .openapi(getMeStatsRoute, async (c) => {
       // Only the caller's own counts: no ids in the request, so nobody else's data can be asked for.
