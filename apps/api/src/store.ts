@@ -77,7 +77,6 @@ export interface UserUpdate {
   trainingDaysPerWeek?: number | null | undefined;
 }
 
-/** What anyone holding an invite link may see before accepting it. */
 /** A coach's Profile, as people they invite and their clients see it. Empty fields are null. */
 export interface CoachProfileRecord {
   headline: string | null;
@@ -92,6 +91,7 @@ export interface CoachProfileRecord {
   takingClients: boolean;
 }
 
+/** What anyone holding an invite link may see before accepting it. */
 export interface InviteRecord {
   id: string;
   coachId: string;

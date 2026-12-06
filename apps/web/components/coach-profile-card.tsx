@@ -108,9 +108,12 @@ export function CoachProfileCard({
           {where && <p className="text-muted-foreground text-sm wrap-anywhere">{where}</p>}
         </div>
       </div>
-      <div>
-        <TakingClientsBadge taking={profile.takingClients} />
-      </div>
+      {/* Only the good news: someone holding the coach's own invite shouldn't read "not taking". */}
+      {profile.takingClients && (
+        <div>
+          <TakingClientsBadge taking />
+        </div>
+      )}
       <CoachProfileDetails profile={profile} />
     </section>
   );

@@ -16,7 +16,7 @@ export default async function Page() {
   return (
     <>
       <PageHeader title={t("title")} />
-      <ProfileLayout card={<ProfileCard view="client" />}>
+      <ProfileLayout card={<ProfileCard />}>
         <CoachSection />
       </ProfileLayout>
     </>

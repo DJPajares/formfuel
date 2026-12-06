@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Profile and Settings: the profile card, then the rest. One column on phone; side by side from
+/** Both Profile pages: the profile card, then the rest. One column on phone; side by side from
  * tablet up (PRD §4.3). */
 export function ProfileLayout({ card, children }: { card: ReactNode; children: ReactNode }) {
   return (

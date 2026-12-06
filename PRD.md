@@ -214,8 +214,9 @@ No feature is phone-only or desktop-only.
 ## 4.4 Navigation
 
 - Client destinations: Today (Next up), Plan, Nutrition, Profile.
-- Coach destinations: Clients, Plans, Exercises, Profile. Settings (units, theme, solo mode,
-  account) open from the account menu in both views; they hold settings only.
+- Coach destinations: Clients, Plans, Exercises, Profile. Settings open from the account menu
+  and hold settings only: units, theme and account in both views, plus solo mode in the coach
+  view.
 - The same destinations appear on every layout: bottom navigation on phone, a navigation rail on
   tablet, a sidebar on desktop. A coach-client view switch sits in the same place when a user has
   both capabilities.

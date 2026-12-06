@@ -6,7 +6,7 @@ import { SectionHeading } from "@/components/section-heading";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { setThemePref, THEME_PREFS, type ThemePref, useTheme } from "@/lib/theme";
 
-/** Auto, Dark or Light for this device, on Profile and Settings (PRD §4.1). */
+/** Auto, Dark or Light for this device, on Settings (PRD §4.1). */
 export function ThemeSection() {
   const t = useTranslations("ThemeSection");
   const id = useId();

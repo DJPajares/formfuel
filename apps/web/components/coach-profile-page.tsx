@@ -3,7 +3,15 @@
 import { COACH_PROFILE_LIMITS as L, COACHING_FORMATS, type CoachingFormat } from "@formfuel/shared";
 import { ArrowLeft, Eye, Pencil, Plus, UserRound, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import {
   CoachProfileCard,
   TakingClientsBadge,
@@ -13,7 +21,8 @@ import { DisplayNameForm } from "@/components/display-name-form";
 import { ErrorNotice } from "@/components/error-notice";
 import { InviteClient } from "@/components/invite-client";
 import { useMe } from "@/components/me-provider";
-import { initialsOf } from "@/components/profile-card";
+import { initialsOf, ProfileNumbers } from "@/components/profile-card";
+import { useMeStats } from "@/components/profile-stats";
 import { ProfileLayout } from "@/components/profile-layout";
 import { SectionHeading } from "@/components/section-heading";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -28,6 +37,8 @@ import { api } from "@/lib/api";
 import { type CoachProfile, EMPTY_COACH_PROFILE, hasCoachDetails } from "@/lib/coach-profile";
 
 type Section = "intro" | "about" | "specialties" | "how";
+/** What takes focus next, after the control the user pressed goes away. */
+type FocusTarget = Section | "previewBack" | "seeAsClient" | null;
 type Save = (patch: Partial<CoachProfile>) => Promise<boolean>;
 
 /** Moves focus into what just opened. */
@@ -67,30 +78,53 @@ export function CoachProfilePage() {
   const [profile, setProfile] = useState<CoachProfile | "failed" | undefined>(undefined);
   const [editing, setEditing] = useState(false);
   const [preview, setPreview] = useState(false);
-  const [open, setOpen] = useState<Section | null>(null);
+  const [open, setOpenSection] = useState<Section | null>(null);
+  const [focus, setFocus] = useState<FocusTarget>(null);
+  // The latest saved Profile, and the saves waiting their turn. Saves run one at a time, each
+  // on top of the one before, so the switch and an editor saved together never undo each other.
+  const latest = useRef<CoachProfile | null>(null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+
+  const loaded = useCallback((next: CoachProfile | "failed") => {
+    latest.current = next === "failed" ? null : next;
+    setProfile(next);
+  }, []);
 
   useEffect(() => {
-    void fetchProfile().then(setProfile);
-  }, []);
+    void fetchProfile().then(loaded);
+  }, [loaded]);
 
   const retry = useCallback(async () => {
     setProfile(undefined);
-    setProfile(await fetchProfile());
-  }, []);
+    loaded(await fetchProfile());
+  }, [loaded]);
 
-  const save: Save = useCallback(
-    async (patch) => {
-      if (typeof profile !== "object") return false;
+  const save: Save = useCallback((patch) => {
+    const run = queue.current.then(async () => {
+      const base = latest.current;
+      if (!base) return false;
       try {
-        const res = await api.me["coach-profile"].$put({ json: { ...profile, ...patch } });
+        const res = await api.me["coach-profile"].$put({ json: { ...base, ...patch } });
         if (!res.ok) return false;
-        setProfile((await res.json()).profile ?? EMPTY_COACH_PROFILE);
+        const saved = (await res.json()).profile ?? EMPTY_COACH_PROFILE;
+        latest.current = saved;
+        setProfile(saved);
         return true;
       } catch {
         return false;
       }
+    });
+    queue.current = run;
+    return run;
+  }, []);
+
+  /** Opens one part for editing, or closes it and puts focus back on its pencil. */
+  const setOpen = useCallback(
+    (section: Section | null) => {
+      if (section === null && open) setFocus(open);
+      setOpenSection(section);
     },
-    [profile],
+    [open],
   );
 
   if (state.kind !== "ready") return null;
@@ -114,17 +148,33 @@ export function CoachProfilePage() {
       </div>
     );
   } else {
-    const shared = { profile, editing, open, setOpen, save };
-    const empty = !hasCoachDetails(profile);
+    const shared = { profile, editing, open, setOpen, save, focus };
+    // Turning "Taking new clients" off is a choice too, so it counts as filled in.
+    const empty = profile.takingClients && !hasCoachDetails(profile);
     body = (
       <ProfileLayout
-        card={<IntroCard name={name} {...shared} onPreview={() => setPreview(true)} />}
+        card={
+          <IntroCard
+            name={name}
+            {...shared}
+            onPreview={() => {
+              setFocus("previewBack");
+              setPreview(true);
+            }}
+          />
+        }
       >
         {empty && !editing ? (
           <div className="bg-card flex flex-col items-start gap-3 rounded-2xl border p-5">
             <h2 className="text-lg font-semibold">{t("emptyTitle")}</h2>
             <p className="text-muted-foreground">{t("emptyBody")}</p>
-            <Button className="h-11" onClick={() => setEditing(true)}>
+            <Button
+              className="h-11"
+              onClick={() => {
+                setFocus("intro");
+                setEditing(true);
+              }}
+            >
               {t("emptyAction")}
             </Button>
           </div>
@@ -147,11 +197,15 @@ export function CoachProfilePage() {
         <div className="flex min-w-0 items-center gap-1">
           {preview && (
             <Button
+              ref={focus === "previewBack" ? focusOnMount : undefined}
               variant="ghost"
               size="icon"
               className="-ml-2 size-11"
               aria-label={t("previewBack")}
-              onClick={() => setPreview(false)}
+              onClick={() => {
+                setFocus("seeAsClient");
+                setPreview(false);
+              }}
             >
               <ArrowLeft className="size-5" aria-hidden="true" />
             </Button>
@@ -164,10 +218,10 @@ export function CoachProfilePage() {
           <Button
             variant={editing ? "default" : "outline"}
             className="h-10 rounded-full px-4"
-            aria-pressed={editing}
             onClick={() => {
               setEditing(!editing);
-              setOpen(null);
+              setOpenSection(null);
+              setFocus(null);
             }}
           >
             {editing ? t("done") : t("edit")}
@@ -185,12 +239,23 @@ interface SectionProps {
   open: Section | null;
   setOpen: (section: Section | null) => void;
   save: Save;
+  focus: FocusTarget;
 }
 
 /** A pencil that opens one part of the Profile for editing. */
-function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
+function EditButton({
+  label,
+  takeFocus,
+  onClick,
+}: {
+  label: string;
+  /** Takes focus when it appears, after its editor closes. */
+  takeFocus: boolean;
+  onClick: () => void;
+}) {
   return (
     <Button
+      ref={takeFocus ? focusOnMount : undefined}
       variant="ghost"
       size="icon"
       className="text-primary bg-surface-raised size-10 shrink-0 rounded-full"
@@ -284,12 +349,22 @@ function IntroCard({
   open,
   setOpen,
   save,
+  focus,
   onPreview,
 }: SectionProps & { name: string; onPreview: () => void }) {
   const t = useTranslations("CoachProfile");
   const online = useOnline();
   const where = useCoachWhere(profile);
-  const [naming, setNaming] = useState(false);
+  const stats = useMeStats();
+  const [nameOpen, setNameOpen] = useState(false);
+  // After the name form closes, its pencil takes focus back.
+  const [nameClosed, setNameClosed] = useState(false);
+  const setNaming = (next: boolean) => {
+    setNameOpen(next);
+    setNameClosed(!next);
+  };
+  // The name form closes with edit mode.
+  const naming = nameOpen && editing;
   const [toggle, setToggle] = useState<"idle" | "saving" | "failed">("idle");
   const named = name.trim() !== "";
 
@@ -331,7 +406,13 @@ function IntroCard({
           <h2 id="coach-name" className="text-2xl font-semibold wrap-anywhere">
             {name}
           </h2>
-          {editing && <EditButton label={t("editName")} onClick={() => setNaming(true)} />}
+          {editing && (
+            <EditButton
+              label={t("editName")}
+              takeFocus={nameClosed}
+              onClick={() => setNaming(true)}
+            />
+          )}
         </div>
       )}
 
@@ -345,7 +426,12 @@ function IntroCard({
             <p className="text-muted-foreground text-sm">{t("introEmpty")}</p>
           )}
           {editing && (
-            <Button variant="ghost" className="text-primary h-10" onClick={() => setOpen("intro")}>
+            <Button
+              ref={focus === "intro" ? focusOnMount : undefined}
+              variant="ghost"
+              className="text-primary h-10"
+              onClick={() => setOpen("intro")}
+            >
               <Pencil className="size-4" aria-hidden="true" />
               {t("editIntro")}
             </Button>
@@ -368,15 +454,27 @@ function IntroCard({
       ) : (
         <TakingClientsBadge taking={profile.takingClients} />
       )}
+      {editing && !online && <p className="text-muted-foreground text-sm">{t("offline")}</p>}
       {toggle === "failed" && <ErrorNotice>{t("saveFailed")}</ErrorNotice>}
 
       {!editing && (
         <div className="flex w-full flex-col gap-2 lg:flex-row">
           <InviteClient className="h-11 w-full lg:w-auto lg:flex-1" />
-          <Button variant="outline" className="h-11 w-full lg:w-auto lg:flex-1" onClick={onPreview}>
+          <Button
+            ref={focus === "seeAsClient" ? focusOnMount : undefined}
+            variant="outline"
+            className="h-11 w-full lg:w-auto lg:flex-1"
+            onClick={onPreview}
+          >
             <Eye className="size-4" aria-hidden="true" />
             {t("seeAsClient")}
           </Button>
+        </div>
+      )}
+      {/* The coach's own numbers, as on their old Settings card; clients never see them. */}
+      {!editing && (
+        <div className="-mx-5 -mt-3 -mb-5 self-stretch">
+          <ProfileNumbers view="coach" stats={stats} />
         </div>
       )}
     </section>
@@ -453,7 +551,7 @@ function IntroEditor({
   );
 }
 
-function AboutSection({ profile, editing, open, setOpen, save }: SectionProps) {
+function AboutSection({ profile, editing, open, setOpen, save, focus }: SectionProps) {
   const t = useTranslations("CoachProfile");
   const id = useId();
   const [bio, setBio] = useState("");
@@ -470,6 +568,7 @@ function AboutSection({ profile, editing, open, setOpen, save }: SectionProps) {
         open !== "about" && (
           <EditButton
             label={t("editAbout")}
+            takeFocus={focus === "about"}
             onClick={() => {
               setBio(profile.bio ?? "");
               setOpen("about");
@@ -507,7 +606,7 @@ function AboutSection({ profile, editing, open, setOpen, save }: SectionProps) {
   );
 }
 
-function SpecialtiesSection({ profile, editing, open, setOpen, save }: SectionProps) {
+function SpecialtiesSection({ profile, editing, open, setOpen, save, focus }: SectionProps) {
   const t = useTranslations("CoachProfile");
   const id = useId();
   const [list, setList] = useState<string[]>([]);
@@ -535,6 +634,7 @@ function SpecialtiesSection({ profile, editing, open, setOpen, save }: SectionPr
         open !== "specialties" && (
           <EditButton
             label={t("editSpecialties")}
+            takeFocus={focus === "specialties"}
             onClick={() => {
               setList(profile.specialties);
               setDraft("");
@@ -648,7 +748,7 @@ function SpecialtiesSection({ profile, editing, open, setOpen, save }: SectionPr
   );
 }
 
-function HowSection({ profile, editing, open, setOpen, save }: SectionProps) {
+function HowSection({ profile, editing, open, setOpen, save, focus }: SectionProps) {
   const t = useTranslations("CoachProfile");
   const id = useId();
   const [years, setYears] = useState("");
@@ -710,6 +810,7 @@ function HowSection({ profile, editing, open, setOpen, save }: SectionProps) {
         open !== "how" && (
           <EditButton
             label={t("editHow")}
+            takeFocus={focus === "how"}
             onClick={() => {
               setYears(profile.experienceYears === null ? "" : String(profile.experienceYears));
               setCheckIns(profile.checkIns ?? "");

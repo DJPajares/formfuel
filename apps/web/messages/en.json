@@ -1615,7 +1615,7 @@
     "loadFailedTitle": "Your profile didn't load",
     "loadFailed": "Check your connection and try again.",
     "previewTitle": "As a client sees it",
-    "previewHint": "People you invite see this before they accept, and your clients see it under Your coach.",
+    "previewHint": "People you invite see this before they accept. Your clients see the same details under Your coach.",
     "previewBack": "Back to your profile",
     "seeAsClient": "See as a client",
     "emptyTitle": "Tell people how you coach",

@@ -8,25 +8,33 @@ const error = (description: string) => ({
 });
 
 /**
- * One line of text: trimmed, no control or invisible format characters, and blank saved as
- * null so an empty section stays hidden.
+ * One line of text: trimmed, no control or invisible format characters (except the zero-width
+ * joiner that builds emoji such as 🏋️‍♀️), and blank saved as null so an empty part stays hidden.
  */
+const ONE_LINE = /^(?:[^\p{Cc}\p{Cf}]|\u200D)*$/u;
 const line = (max: number) =>
   z
     .string()
     .trim()
     .max(max)
-    .regex(/^[^\p{Cc}\p{Cf}]*$/u)
+    .regex(ONE_LINE)
     .transform((value) => value || null)
     .nullable();
 
-/** The bio keeps its line breaks; other control and format characters are refused. */
+/**
+ * The bio keeps its line breaks (Windows ones made plain); a pasted tab becomes a space. Other
+ * hidden characters fail.
+ */
 const paragraph = (max: number) =>
   z
     .string()
-    .trim()
-    .max(max)
-    .regex(/^(?:[^\p{Cc}\p{Cf}]|\n)*$/u)
+    .transform((value) => value.replaceAll("\r\n", "\n").replaceAll("\t", " ").trim())
+    .pipe(
+      z
+        .string()
+        .max(max)
+        .regex(/^(?:[^\p{Cc}\p{Cf}]|\n|\u200D)*$/u),
+    )
     .transform((value) => value || null)
     .nullable();
 
@@ -53,14 +61,7 @@ export const CoachProfileUpdateSchema = z
     location: line(L.locationMax),
     format: z.enum(COACHING_FORMATS).nullable(),
     specialties: z
-      .array(
-        z
-          .string()
-          .trim()
-          .min(1)
-          .max(L.specialtyMax)
-          .regex(/^[^\p{Cc}\p{Cf}]+$/u),
-      )
+      .array(z.string().trim().min(1).max(L.specialtyMax).regex(ONE_LINE))
       .max(L.specialtiesMax)
       // The same specialty twice is kept once, first spelling wins.
       .transform((list) =>

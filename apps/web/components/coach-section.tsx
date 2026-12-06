@@ -202,12 +202,11 @@ function CoachAbout({ profile }: { profile: CoachProfile }) {
         />
         {open ? t("hideProfile") : t("showProfile")}
       </Button>
-      {open && (
-        <div id={id} className="flex flex-col gap-3 pt-1">
-          {where && <p className="text-muted-foreground text-sm">{where}</p>}
-          <CoachProfileDetails profile={profile} />
-        </div>
-      )}
+      {/* Kept in the page while hidden, so aria-controls always points at it. */}
+      <div id={id} hidden={!open} className="flex flex-col gap-3 pt-1">
+        {where && <p className="text-muted-foreground text-sm">{where}</p>}
+        <CoachProfileDetails profile={profile} />
+      </div>
     </div>
   );
 }

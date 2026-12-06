@@ -68,6 +68,23 @@ describe("a coach's own Profile", () => {
     expect(await after.json()).toEqual({ profile: expected });
   });
 
+  it("keeps emoji built with joiners, and turns a pasted tab or Windows line break plain", async () => {
+    const res = await s.call("PUT", "/me/coach-profile", COACH_A, {
+      ...PROFILE,
+      headline: "Lifter 🏋️\u200d♀️",
+      bio: "Strong\tsteady\r\nEvery week",
+      specialties: ["Family 👨\u200d👩\u200d👧"],
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      profile: {
+        headline: "Lifter 🏋️\u200d♀️",
+        bio: "Strong steady\nEvery week",
+        specialties: ["Family 👨\u200d👩\u200d👧"],
+      },
+    });
+  });
+
   it("is only the caller's own: another coach's stays separate", async () => {
     await s.call("PUT", "/me/coach-profile", COACH_A, PROFILE);
     const other = await s.call("GET", "/me/coach-profile", COACH_B);
@@ -87,6 +104,7 @@ describe("a coach's own Profile", () => {
       { ...PROFILE, bio: "x".repeat(601) },
       { ...PROFILE, headline: "Hi​there" },
       { ...PROFILE, location: "Line\nbreak" },
+      { ...PROFILE, bio: "Hidden\u200bspace" },
       { ...PROFILE, specialties: Array.from({ length: 9 }, (_, i) => `S${i}`) },
       { ...PROFILE, specialties: [" "] },
       { ...PROFILE, experienceYears: 61 },
