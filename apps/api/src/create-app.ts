@@ -33,7 +33,7 @@ import {
   targetChangeDate,
   weeklyProgress,
   weekOf,
-  suggestedWeekdays,
+  planTrainingWeekdays,
 } from "@formfuel/shared";
 
 import { hashInviteToken, newInviteToken } from "./invite-token";
@@ -870,10 +870,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       }
       // A calendar block needs training days: the plan's suggestion when none were picked.
       if (input.scheduleMode === "calendar" && input.weekdays.length === 0) {
-        input.weekdays =
-          plan.suggestedWeekdays.length > 0
-            ? plan.suggestedWeekdays
-            : suggestedWeekdays(plan.weeklyTarget ?? Math.max(1, plan.days.length));
+        input.weekdays = planTrainingWeekdays({ ...plan, dayCount: plan.days.length });
       }
       const result = await store.addBlock(user.id, clientId, input, now(), localDate);
       if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
