@@ -1591,7 +1591,7 @@
     "hint": "Auto follows your device's setting. Your choice is saved on this device."
   },
   "Inbox": {
-    "title": "Notifications",
+    "title": "Inbox",
     "back": "Back",
     "loading": "Loading…",
     "failed": "Couldn't load notifications. Check your connection.",
@@ -1603,6 +1603,7 @@
     "painFlag": "{name} flagged pain",
     "note": "{name} left a note",
     "inviteAccepted": "{name} accepted your invite",
-    "workoutsScheduled": "{name} added {count, plural, one {# workout} other {# workouts}} to your calendar"
+    "workoutsScheduled": "{name} added {count, plural, one {# workout} other {# workouts}} to your calendar",
+    "meta": "{view} · {time}"
   }
 }

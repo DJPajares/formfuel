@@ -3,8 +3,8 @@
 import { Bell, Moon, Settings, Sun, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
-import { InboxPanel, useInbox } from "@/components/inbox";
+import { useRef, useState } from "react";
+import { type Inbox, InboxPanel } from "@/components/inbox";
 import { type Me, type View, VIEW_HOME, viewsFor } from "@/components/me-provider";
 import { initialsOf } from "@/components/profile-card";
 import { Button } from "@/components/ui/button";
@@ -39,17 +39,20 @@ export function AccountMenu({
   me,
   view,
   placement,
+  inbox,
 }: {
   me: Me;
   view: View;
   placement: "header" | "sidebar";
+  /** One inbox for the shell, shared by the header and sidebar copies of this menu. */
+  inbox: Inbox;
 }) {
   const t = useTranslations("AccountMenu");
   const tNav = useTranslations("Nav");
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<"menu" | "inbox">("menu");
-  const inbox = useInbox();
+  const backToMenu = useRef(false);
   const count = inbox.unreadTotal;
   const views = viewsFor(me);
   const canSwitch = views.length > 1;
@@ -104,15 +107,15 @@ export function AccountMenu({
         className="bg-card w-72 gap-3 rounded-3xl p-2 shadow-xl"
       >
         {panel === "inbox" ? (
-          <>
-            <PopoverTitle className="sr-only">{t("inbox")}</PopoverTitle>
-            <InboxPanel
-              state={inbox.state}
-              showView={canSwitch}
-              onBack={() => setPanel("menu")}
-              onNavigate={() => setOpen(false)}
-            />
-          </>
+          <InboxPanel
+            state={inbox.state}
+            showView={canSwitch}
+            onBack={() => {
+              backToMenu.current = true;
+              setPanel("menu");
+            }}
+            onNavigate={() => setOpen(false)}
+          />
         ) : (
           <>
             <div className="flex items-center gap-3 px-2 pt-2">
@@ -144,9 +147,18 @@ export function AccountMenu({
                 variant="secondary"
                 className={cn(tile, "relative")}
                 aria-label={t("inboxTile", { count })}
+                ref={(element) => {
+                  // Coming back from the inbox, focus returns to the tile that opened it.
+                  if (element && backToMenu.current) {
+                    backToMenu.current = false;
+                    element.focus();
+                  }
+                }}
                 onClick={() => {
                   setPanel("inbox");
-                  if (count > 0) void inbox.markSeen();
+                  if (count > 0 && inbox.state.kind === "ready") {
+                    void inbox.markSeen(inbox.state.items);
+                  }
                 }}
               >
                 <Bell className="size-5" aria-hidden="true" />

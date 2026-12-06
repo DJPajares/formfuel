@@ -880,8 +880,6 @@ export interface Store {
     before: Date | null,
     limit: number,
   ): Promise<SessionHistoryRecord[]>;
-  /** The best working sets of these exercises (most reps at each load, overall and within the
-   *  estimated-1RM range) from the client's sessions finished before `before`: enough for PRs. */
   /**
    * Inbox activity since `since`, newest first: for a coach, their active clients' finished
    * workouts, notes and pain flags, and accepted invites; for a client with an active coach,
@@ -889,7 +887,10 @@ export interface Store {
    */
   inboxEvents(userId: string, since: Date, limit: number): Promise<InboxEventRecord[]>;
   inboxSeenAt(userId: string): Promise<Date | null>;
-  markInboxSeen(userId: string, now: Date): Promise<void>;
+  /** Marks read everything received up to `upTo`. */
+  markInboxSeen(userId: string, upTo: Date): Promise<void>;
+  /** The best working sets of these exercises (most reps at each load, overall and within the
+   *  estimated-1RM range) from the client's sessions finished before `before`: enough for PRs. */
   listWorkingSetsBefore(
     clientId: string,
     exerciseIds: readonly string[],
@@ -1228,8 +1229,8 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       });
       return row?.inboxSeenAt ?? null;
     },
-    async markInboxSeen(userId, now) {
-      await getDb().user.update({ where: { id: userId }, data: { inboxSeenAt: now } });
+    async markInboxSeen(userId, upTo) {
+      await getDb().user.update({ where: { id: userId }, data: { inboxSeenAt: upTo } });
     },
     async inboxEvents(userId, since, limit) {
       const db = getDb();
@@ -1250,10 +1251,10 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         clientIds.length === 0
           ? []
           : db.workoutSession.findMany({
-              where: { clientId: { in: clientIds }, deletedAt: null, completedAt: after },
-              orderBy: { completedAt: "desc" },
+              where: { clientId: { in: clientIds }, deletedAt: null, completedReceivedAt: after },
+              orderBy: { completedReceivedAt: "desc" },
               take: limit,
-              select: { id: true, clientId: true, completedAt: true, planDayTitle: true },
+              select: { id: true, clientId: true, completedReceivedAt: true, planDayTitle: true },
             }),
         clientIds.length === 0
           ? []
@@ -1280,7 +1281,8 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           ? db.scheduledWorkout.groupBy({
               by: ["assignmentId", "createdAt"],
               where: {
-                assignment: { clientId: userId },
+                // Only the coach's own plans: not a block the client queued while solo.
+                assignment: { clientId: userId, plan: { ownerId: coachLink.coach.id } },
                 // Only what the coach added, not workouts planned before they started coaching.
                 createdAt: { gte: since > coachLink.createdAt ? since : coachLink.createdAt },
               },
@@ -1294,7 +1296,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             id: `workoutFinished:${row.id}`,
             kind: "workoutFinished" as const,
             view: "coach" as const,
-            at: row.completedAt!,
+            at: row.completedReceivedAt!,
             personId: row.clientId,
             personName: names.get(row.clientId) ?? "",
             title: row.planDayTitle,
@@ -2034,7 +2036,6 @@ export function prismaRelationshipStore(
   };
 }
 
-/** A client's pain flag the coach hasn't acknowledged (add the author). */
 /** Newest first, at most `limit`; ties by id so the order is stable. */
 export function mergeInbox(events: InboxEventRecord[], limit: number): InboxEventRecord[] {
   return events
@@ -2042,6 +2043,7 @@ export function mergeInbox(events: InboxEventRecord[], limit: number): InboxEven
     .slice(0, limit);
 }
 
+/** A client's pain flag the coach hasn't acknowledged (add the author). */
 const openPainFlagWhere = {
   kind: "pain" as const,
   subject: { in: [...CLIENT_NOTE_SUBJECTS] },
@@ -3940,6 +3942,8 @@ export function prismaWorkoutStore(
         planDayTitle: record.planDayTitle,
         startedAt: new Date(record.startedAt),
         completedAt: record.completedAt === null ? null : new Date(record.completedAt),
+        // A cancelled completion clears it, so finishing again counts as new.
+        ...(record.completedAt === null && { completedReceivedAt: null }),
         ...definedFields({
           readinessEnergy: record.readinessEnergy,
           readinessSoreness: record.readinessSoreness,
@@ -3961,6 +3965,13 @@ export function prismaWorkoutStore(
             select: { clientId: true, updatedAt: true },
           }),
       });
+      if (outcome === "applied" && record.completedAt !== null) {
+        // The first time the server stores the completion, for the coach's inbox.
+        await db.workoutSession.updateMany({
+          where: { id: record.id, clientId, completedAt: { not: null }, completedReceivedAt: null },
+          data: { completedReceivedAt: new Date() },
+        });
+      }
       // Reconcile the linked scheduled workout's date from current DB state inside a transaction:
       // - Active session exists -> move `localDate` to the earliest active session's date and
       //   remember `originalLocalDate` if not already saved.

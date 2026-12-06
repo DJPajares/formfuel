@@ -78,6 +78,8 @@ async function setup() {
     acceptedAt: new Date("2026-12-05T09:00:00.000Z"),
     acceptedByUserId: CLIENT_1,
   });
+  // COACH_B's own plan, assigned to CLIENT_2.
+  mem.plans.set("p-1", { ownerId: COACH_B, detail: {} as never });
   mem.assignments.push({
     id: ASSIGNMENT,
     planId: "p-1",
@@ -106,8 +108,12 @@ async function setup() {
     as ? { Authorization: `Bearer ${await keys.sign(as)}` } : {};
   const get = async (as: string | null) => app.request("/me/inbox", { headers: await auth(as) });
   const inbox = async (as: string) => (await (await get(as)).json()) as Inbox;
-  const seen = async (as: string | null) =>
-    app.request("/me/inbox/seen", { method: "POST", headers: await auth(as) });
+  const seen = async (as: string | null, upTo = NOW.toISOString()) =>
+    app.request("/me/inbox/seen", {
+      method: "POST",
+      headers: { ...(await auth(as)), "Content-Type": "application/json" },
+      body: JSON.stringify({ upTo }),
+    });
   return { mem, get, seen, inbox };
 }
 
@@ -177,5 +183,45 @@ describe("GET /me/inbox", () => {
     expect(body.items.every((i) => !i.unread)).toBe(true);
     // Only the caller's own marker moves.
     expect((await s.inbox(COACH_B)).unread.coach).toBe(2);
+  });
+
+  it("keeps a workout synced late, after the inbox was read, as new", async () => {
+    await s.seen(COACH_A);
+    // Finished offline in the morning, received by the server after the coach looked.
+    s.mem.sessions.push({
+      id: "s-late",
+      clientId: CLIENT_1,
+      localDate: "2026-12-06",
+      completedAt: "2026-12-06T08:00:00.000Z",
+      completedReceivedAt: "2026-12-06T12:30:00.000Z",
+    });
+    const body = await s.inbox(COACH_A);
+    expect(body.items[0]).toMatchObject({ id: "workoutFinished:s-late", unread: true });
+    expect(body.unread.coach).toBe(1);
+  });
+
+  it("only marks read up to the newest line shown, never past now", async () => {
+    await s.seen(COACH_A, "2026-12-06T09:05:30.000Z");
+    expect((await s.inbox(COACH_A)).unread.coach).toBe(1); // The 09:06 note.
+    await s.seen(COACH_A, "2030-01-01T00:00:00.000Z");
+    expect((await s.inbox(COACH_A)).unread.coach).toBe(0);
+    expect((await s.seen(COACH_A, "yesterday")).status).toBe(422);
+  });
+
+  it("shows a client nothing once their coach relationship ends", async () => {
+    s.mem.links.find((l) => l.clientId === CLIENT_2 && l.coachId === COACH_B)!.status = "ended";
+    expect((await s.inbox(CLIENT_2)).items).toEqual([]);
+  });
+
+  it("leaves out workouts added before the coach, or from a plan the coach doesn't own", async () => {
+    s.mem.links.find((l) => l.clientId === CLIENT_2 && l.coachId === COACH_B)!.createdAt = new Date(
+      "2026-12-06T11:00:00.000Z",
+    );
+    expect((await s.inbox(CLIENT_2)).items).toEqual([]);
+    s.mem.links.find((l) => l.clientId === CLIENT_2 && l.coachId === COACH_B)!.createdAt = new Date(
+      OLD,
+    );
+    s.mem.plans.set("p-1", { ownerId: CLIENT_2, detail: {} as never });
+    expect((await s.inbox(CLIENT_2)).items).toEqual([]);
   });
 });

@@ -378,6 +378,9 @@ model WorkoutSession {
   localDate          DateTime  @db.Date
   startedAt          DateTime  @db.Timestamptz(3)
   completedAt        DateTime? @db.Timestamptz(3)
+  /// When the server first stored the completion (`completedAt` is the device's clock and can
+  /// sync late, offline). The coach's inbox orders and marks new by this.
+  completedReceivedAt DateTime? @db.Timestamptz(3)
   readinessEnergy    Int?      @db.SmallInt
   readinessSoreness  Int?      @db.SmallInt
   createdAt          DateTime  @default(now()) @db.Timestamptz(3)
@@ -392,6 +395,7 @@ model WorkoutSession {
 
   @@index([clientId, startedAt])
   @@index([clientId, localDate])
+  @@index([clientId, completedReceivedAt])
   @@index([assignmentId])
   @@index([planDayId])
   @@index([scheduledWorkoutId])

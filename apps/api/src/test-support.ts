@@ -120,6 +120,8 @@ export interface MemorySession {
   planDayId?: string | null;
   scheduledWorkoutId?: string | null;
   completedAt?: string | null;
+  /** When the server stored the completion; tests may leave it out, as migrated rows read completedAt. */
+  completedReceivedAt?: string | null;
 }
 
 export interface MemoryAssignment {
@@ -402,8 +404,8 @@ export function memoryStore(
     async inboxSeenAt(userId) {
       return inboxSeen.get(userId) ?? null;
     },
-    async markInboxSeen(userId, now) {
-      inboxSeen.set(userId, now);
+    async markInboxSeen(userId, upTo) {
+      inboxSeen.set(userId, upTo);
     },
     async inboxEvents(userId, since, limit) {
       const clientIds = links
@@ -413,7 +415,7 @@ export function memoryStore(
       const events: InboxEventRecord[] = [];
       for (const x of sessions) {
         if (!clientIds.includes(x.clientId) || x.deletedAt || !x.completedAt) continue;
-        const at = new Date(x.completedAt);
+        const at = new Date(x.completedReceivedAt ?? x.completedAt);
         if (at < since) continue;
         events.push({
           id: `workoutFinished:${x.id ?? `${x.clientId}:${x.localDate}`}`,
@@ -464,6 +466,8 @@ export function memoryStore(
         const groups = new Map<string, { assignmentId: string; at: Date; count: number }>();
         for (const row of scheduledOf(userId, null)) {
           if (!row.createdAt || row.createdAt < from) continue;
+          const assignment = assignments.find((a) => a.id === row.assignmentId);
+          if (plans.get(assignment?.planId ?? "")?.ownerId !== coachLink.coachId) continue;
           const key = `${row.assignmentId}:${row.createdAt.getTime()}`;
           const group = groups.get(key) ?? {
             assignmentId: row.assignmentId,
@@ -1809,6 +1813,10 @@ export function memoryStore(
         planDayId: stored.planDayId,
         scheduledWorkoutId: stored.scheduledWorkoutId,
         completedAt: record.completedAt,
+        completedReceivedAt:
+          record.completedAt === null
+            ? null
+            : (existing?.completedReceivedAt ?? new Date().toISOString()),
       };
       if (existing) Object.assign(existing, row);
       else sessions.push(row);

@@ -55,10 +55,20 @@ export const markInboxSeenRoute = createRoute({
   method: "post",
   path: "/me/inbox/seen",
   tags: ["Account"],
-  summary: "Mark every line in the inbox as read",
+  summary: "Mark the inbox read up to the newest line the user saw",
+  description:
+    "`upTo` is the newest `at` shown, so anything that arrived after the inbox loaded stays new. " +
+    "A time in the future counts as now.",
   security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: z.object({ upTo: z.iso.datetime() }).strict() } },
+    },
+  },
   responses: {
     204: { description: "Marked read" },
     401: errorResponse,
+    422: { ...errorResponse, description: "The request is not valid" },
   },
 });

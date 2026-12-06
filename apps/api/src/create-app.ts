@@ -294,6 +294,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const items = events.map((event) => ({
         ...event,
         at: event.at.toISOString(),
+        // `at` is when the server got it (a late offline sync is still new).
         unread: seenAt === null || event.at > seenAt,
       }));
       const unread = { coach: 0, client: 0 };
@@ -301,7 +302,9 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       return c.json({ items, unread }, 200);
     })
     .openapi(markInboxSeenRoute, async (c) => {
-      await store.markInboxSeen(c.get("user").id, now());
+      const upTo = new Date(c.req.valid("json").upTo);
+      const at = now();
+      await store.markInboxSeen(c.get("user").id, upTo > at ? at : upTo);
       return c.body(null, 204);
     })
     .openapi(getMeStatsRoute, async (c) => {

@@ -6,6 +6,7 @@ import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { View } from "@/components/me-provider";
 import { Button } from "@/components/ui/button";
+import { PopoverTitle } from "@/components/ui/popover";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,8 @@ export type InboxState =
  * The signed-in user's notifications (GET /me/inbox). Loads when the shell mounts and when the
  * app comes back to the foreground; `markSeen` clears the count on the server.
  */
+export type Inbox = ReturnType<typeof useInbox>;
+
 export function useInbox() {
   const [state, setState] = useState<InboxState>({ kind: "loading" });
   const latest = useRef(0);
@@ -48,13 +51,20 @@ export function useInbox() {
     }
   }, []);
 
-  /** Clears the counts at once; each line keeps its "new" mark until the next load. */
-  const markSeen = useCallback(async () => {
+  /**
+   * Marks the shown lines read: the server stores the newest line's time, so anything that
+   * arrives later stays unread. Counts clear at once; each line keeps its mark until the next load.
+   */
+  const markSeen = useCallback(async (items: InboxItem[]) => {
+    const newest = items[0]?.at;
+    if (!newest) return;
+    // A load already in flight would bring the old counts back; let this one win.
+    latest.current += 1;
     setState((prev) =>
       prev.kind === "ready" ? { ...prev, unread: { coach: 0, client: 0 } } : prev,
     );
     try {
-      await api.me.inbox.seen.$post();
+      await api.me.inbox.seen.$post({ json: { upTo: newest } });
     } catch {
       // The next load shows the count again; nothing is lost.
     }
@@ -73,6 +83,8 @@ export function useInbox() {
   const unreadTotal = state.kind === "ready" ? state.unread.coach + state.unread.client : 0;
   return { state, unreadTotal, reload, markSeen };
 }
+
+const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
 const hrefFor = (item: InboxItem) =>
   item.view === "coach" ? `/coach/clients?client=${item.personId}` : "/plan/calendar";
@@ -98,10 +110,18 @@ export function InboxPanel({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon" aria-label={t("back")} onClick={onBack}>
+        {/* Focus starts here, since the Inbox tile that had it is gone. */}
+        <Button
+          ref={focusOnMount}
+          variant="ghost"
+          size="icon"
+          className="size-11"
+          aria-label={t("back")}
+          onClick={onBack}
+        >
           <ChevronLeft aria-hidden="true" />
         </Button>
-        <h3 className="text-base font-semibold">{t("title")}</h3>
+        <PopoverTitle className="text-base font-semibold">{t("title")}</PopoverTitle>
       </div>
       {state.kind === "loading" && (
         <p className="text-muted-foreground px-2 py-6 text-center text-sm">{t("loading")}</p>
@@ -143,8 +163,12 @@ export function InboxPanel({
                     )}
                   </span>
                   <span className="text-muted-foreground text-xs">
-                    {showView && `${tNav(item.view === "coach" ? "coachLabel" : "clientLabel")} · `}
-                    {format.relativeTime(new Date(item.at), now)}
+                    {showView
+                      ? t("meta", {
+                          view: tNav(item.view === "coach" ? "coachLabel" : "clientLabel"),
+                          time: format.relativeTime(new Date(item.at), now),
+                        })
+                      : format.relativeTime(new Date(item.at), now)}
                   </span>
                 </span>
               </Link>

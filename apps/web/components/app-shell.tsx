@@ -26,6 +26,7 @@ import {
 } from "@/components/me-provider";
 import { AccountMenu } from "@/components/account-menu";
 import { BrandMark } from "@/components/brand-mark";
+import { useInbox } from "@/components/inbox";
 import { NamePrompt } from "@/components/name-prompt";
 import { ErrorState, LoadingState } from "@/components/states";
 import { OfflineStatus, useOnline } from "@/components/sync-status";
@@ -87,6 +88,8 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
   }, [redirectTo, router, state.kind, view]);
 
   const me = state.kind === "ready" && !redirectTo ? state.me : undefined;
+  // One inbox for both copies of the account menu (header on phone, sidebar from tablet up).
+  const inbox = useInbox();
   // Live workout mode takes the whole screen (PRD §9.1): no navigation, its own header and main.
   const fullscreen = view === "client" && pathname.startsWith("/workout/");
 
@@ -140,7 +143,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         </span>
         <div className="flex items-center gap-3">
           <OfflineStatus short />
-          {me && <AccountMenu me={me} view={view} placement="header" />}
+          {me && <AccountMenu me={me} view={view} placement="header" inbox={inbox} />}
         </div>
       </header>
 
@@ -181,7 +184,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         </ul>
         {me && (
           <div className="hidden md:mt-auto md:flex md:px-2 lg:px-0">
-            <AccountMenu me={me} view={view} placement="sidebar" />
+            <AccountMenu me={me} view={view} placement="sidebar" inbox={inbox} />
           </div>
         )}
       </nav>
