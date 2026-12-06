@@ -32,6 +32,10 @@ if (envFile) {
   }
 }
 
+if (process.env.SEED_DEMO === "1" && envFile?.includes("production")) {
+  throw new Error("Refusing to seed demo data when PRISMA_ENV_FILE targets production.");
+}
+
 /** A fixed UUIDv7-shaped id for demo rows: `group` keeps them apart from library rows. */
 function fixedId(group: number, n: number): string {
   const g = group.toString(16).padStart(2, "0");
