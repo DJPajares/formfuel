@@ -719,9 +719,12 @@ function Session({
     firstIncompleteExerciseIndex >= 0
       ? firstIncompleteExerciseIndex
       : Math.min(day.exercises.length - 1, focus + 1);
+  // What the rest bar and its alarm name as up next: the set the user picked here (or the first
+  // one left), else the exercise "Next exercise" goes to. It follows the current exercise and set,
+  // so jumping to another exercise or set mid-rest updates it.
   const restNextSet = (() => {
     const targetPlanned =
-      firstIncompleteIndex >= 0
+      ctaIndex >= 0
         ? plannedExercise
         : firstIncompleteExerciseIndex >= 0
           ? day.exercises[firstIncompleteExerciseIndex]!
@@ -732,7 +735,7 @@ function Session({
     const targetExerciseId = targetSwap?.id ?? targetPlanned.exerciseId;
     const targetName = targetSwap?.name ?? targetPlanned.name;
     const nextIdx = isCurrent
-      ? firstIncompleteIndex
+      ? ctaIndex
       : targetPlanned.sets.findIndex((set) => !doneRow(targetPlanned.position, set.position));
     if (nextIdx < 0) return null;
     const nextSet = targetPlanned.sets[nextIdx]!;
@@ -746,7 +749,11 @@ function Session({
       for (const s of targetPlanned.sets) {
         const row = doneRow(targetPlanned.position, s.position);
         if (row && row.exerciseId === targetExerciseId) {
-          completedInTarget.set(s.position, { reps: row.reps, loadKg: row.loadKg });
+          completedInTarget.set(s.position, {
+            reps: row.reps,
+            loadKg: row.loadKg,
+            ...(row.durationSeconds != null ? { durationSeconds: row.durationSeconds } : {}),
+          });
         }
       }
       vals =
@@ -768,13 +775,20 @@ function Session({
             ? t("dropSet", { number: num })
             : t("setNumber", { number: num });
     }
-    const formattedLoad = formatLoad(format, vals.loadKg, unit);
+    // Worded like the Log button: a time, reps only, or load x reps, by how the exercise is tracked.
+    const targetMode = isCurrent
+      ? exerciseMode
+      : trackingModeOf(
+          targetPlanned.sets,
+          { category: targetPlanned.category, name: targetName },
+          targetPlanned.trackingMode,
+        );
     const prescription =
-      nextSet.targetDurationSeconds != null
-        ? formatDuration(vals.durationSeconds ?? nextSet.targetDurationSeconds)
-        : vals.loadKg > 0
-          ? t("prSet", { load: formattedLoad, reps: vals.reps })
-          : t("prRepsValue", { reps: vals.reps });
+      targetMode === "duration"
+        ? formatDuration(vals.durationSeconds ?? nextSet.targetDurationSeconds ?? 30)
+        : targetMode === "reps" || vals.loadKg <= 0
+          ? t("prRepsValue", { reps: vals.reps })
+          : t("prSet", { load: formatLoad(format, vals.loadKg, unit), reps: vals.reps });
     return {
       exerciseName: targetName,
       setLabel: label,
