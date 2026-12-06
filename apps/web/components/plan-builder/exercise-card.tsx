@@ -248,9 +248,13 @@ export function ExerciseCard({
     <div
       onDragOver={(event) => {
         event.preventDefault();
-        setDragOver(true);
+        if (!dragging) setDragOver(true);
       }}
-      onDragLeave={() => setDragOver(false)}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setDragOver(false);
+        }
+      }}
       onDrop={(event) => {
         event.preventDefault();
         setDragOver(false);
@@ -261,7 +265,7 @@ export function ExerciseCard({
         supersetTag && "bg-primary/6",
         expanded && "shadow-xl shadow-black/20",
         selected && "border-primary ring-primary/40 ring-1",
-        dragOver && "border-primary ring-primary/40 ring-2",
+        dragOver && !dragging && "border-primary ring-primary/40 ring-2",
         dragging && "opacity-50",
       )}
     >

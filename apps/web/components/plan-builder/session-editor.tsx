@@ -395,7 +395,7 @@ export function SessionEditor({
   const [reordering, setReordering] = useState(false);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const dragExerciseIndex = useRef<number | null>(null);
-  const isReordering = reordering && exercises.length > 1;
+  const isReordering = !wide && reordering && exercises.length > 1;
 
   const change = (updater: (list: PlanExerciseDraft[]) => PlanExerciseDraft[]) =>
     update(sessionKey, updater);
@@ -600,11 +600,9 @@ export function SessionEditor({
               className="h-11 gap-2 rounded-xl px-3.5 text-sm font-semibold"
               aria-pressed={isReordering}
               onClick={() => {
-                setReordering((current) => {
-                  const next = !current;
-                  if (next) setCollapsed(new Set());
-                  return next;
-                });
+                const next = !isReordering;
+                setReordering(next);
+                if (next) setCollapsed(new Set());
               }}
             >
               {isReordering ? (
