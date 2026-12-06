@@ -2,14 +2,12 @@
 
 import { Moon, Settings, Sun, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { type Me, type View, VIEW_HOME, viewsFor } from "@/components/me-provider";
 import { initialsOf } from "@/components/profile-card";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { setThemePref, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -47,7 +45,6 @@ export function AccountMenu({
 }) {
   const t = useTranslations("AccountMenu");
   const tNav = useTranslations("Nav");
-  const router = useRouter();
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const views = viewsFor(me);
@@ -55,12 +52,6 @@ export function AccountMenu({
   const name = me.displayName.trim();
   const viewName = tNav(view === "coach" ? "coachLabel" : "clientLabel");
   const nextTheme = theme === "dark" ? "light" : "dark";
-
-  function switchTo(next: View) {
-    if (next === view) return;
-    setOpen(false);
-    router.push(VIEW_HOME[next]);
-  }
 
   const tile =
     "bg-surface-raised hover:bg-surface-raised/70 focus-visible:ring-ring flex h-16 flex-col items-center justify-center gap-1.5 rounded-2xl text-sm font-medium outline-none focus-visible:ring-3";
@@ -97,31 +88,28 @@ export function AccountMenu({
           </PopoverTitle>
         </div>
         {canSwitch && (
-          <ToggleGroup
+          <nav
             aria-label={t("viewLabel")}
-            value={[view]}
-            onValueChange={(value) => {
-              const next = value[0] as View | undefined;
-              if (next) switchTo(next);
-            }}
             className="bg-surface-raised grid h-13 w-full grid-cols-2 gap-1 rounded-full p-1"
           >
             {VIEWS.map((option) => (
-              <ToggleGroupItem
+              <Link
                 key={option}
-                value={option}
-                className="text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:text-foreground h-full rounded-full text-sm font-semibold transition-colors lg:h-full"
+                href={VIEW_HOME[option]}
+                aria-current={option === view ? "page" : undefined}
+                onClick={() => setOpen(false)}
+                className="text-muted-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground hover:text-foreground focus-visible:ring-ring flex items-center justify-center rounded-full text-sm font-semibold transition-colors outline-none focus-visible:ring-3"
               >
                 {tNav(option === "coach" ? "coachLabel" : "clientLabel")}
-              </ToggleGroupItem>
+              </Link>
             ))}
-          </ToggleGroup>
+          </nav>
         )}
         <div className="grid grid-cols-2 gap-1.5 px-1 pb-1">
           <Button
             variant="secondary"
-            className={cn(tile, "h-16")}
-            aria-label={t(nextTheme === "light" ? "toLight" : "toDark")}
+            className={tile}
+            aria-label={t("themeTile", { current: theme })}
             onClick={() => setThemePref(nextTheme)}
           >
             {theme === "dark" ? (

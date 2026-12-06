@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { MeProvider } from "@/components/me-provider";
 import { MotionProvider } from "@/components/motion-provider";
+import { ThemeSync } from "@/components/theme-sync";
 import { PwaProvider } from "@/components/pwa-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { locale } from "@/i18n/request";
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="bg-background text-foreground flex min-h-full flex-col">
+        <ThemeSync />
         <NextIntlClientProvider>
           <MotionProvider>
             <PwaProvider>

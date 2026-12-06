@@ -2,7 +2,7 @@
 
 Dark-mode first, glanceable, one-thumb. This doc sets the tokens and rules; components come from
 shadcn/ui and are themed with these tokens in `apps/web`. The color values live in
-`apps/web/app/globals.css` (dark by default, light when the system asks for it), and
+`apps/web/app/globals.css` (dark by default; each device picks Auto, which follows the system, Dark or Light), and
 `apps/web/lib/contrast.test.ts` fails `pnpm test` (and CI) if any text or control token drops below WCAG 2.2 AA.
 
 ## Principles

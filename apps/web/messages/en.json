@@ -1573,14 +1573,13 @@
     "done": "Back to the workout"
   },
   "AccountMenu": {
-    "open": "Account menu: {name}, {view} view",
+    "open": "Account: {name}, {view} view",
     "you": "You",
     "viewLabel": "View",
-    "toLight": "Switch to the light theme",
-    "toDark": "Switch to the dark theme",
     "dark": "Dark",
     "light": "Light",
-    "settings": "Settings"
+    "settings": "Settings",
+    "themeTile": "{current, select, light {Light} other {Dark}}, switch to {current, select, light {dark} other {light}}"
   },
   "ThemeSection": {
     "title": "Theme",

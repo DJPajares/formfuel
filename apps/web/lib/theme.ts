@@ -13,12 +13,15 @@ const CHANGE = "formfuel:theme-change";
 /** The browser bar colors, matching `--background` in globals.css. */
 const BAR = { dark: "#0b1120", light: "#f8fafc" } as const;
 
+/** The choice when storage is blocked (strict private modes), so it holds until a reload. */
+let unsaved: ThemePref = "auto";
+
 export function readThemePref(): ThemePref {
   try {
     const saved = localStorage.getItem(THEME_KEY);
     return saved === "dark" || saved === "light" ? saved : "auto";
   } catch {
-    return "auto";
+    return unsaved;
   }
 }
 
@@ -28,7 +31,7 @@ function resolve(pref: ThemePref): Theme {
 }
 
 /** Puts the theme on <html> and the browser bar (the status bar in the installed app). */
-function applyTheme(pref: ThemePref): void {
+export function applyTheme(pref: ThemePref): void {
   const theme = resolve(pref);
   document.documentElement.dataset.theme = theme;
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
@@ -39,6 +42,7 @@ function applyTheme(pref: ThemePref): void {
 }
 
 export function setThemePref(pref: ThemePref): void {
+  unsaved = pref;
   try {
     if (pref === "auto") localStorage.removeItem(THEME_KEY);
     else localStorage.setItem(THEME_KEY, pref);
@@ -49,22 +53,29 @@ export function setThemePref(pref: ThemePref): void {
   window.dispatchEvent(new Event(CHANGE));
 }
 
-function subscribe(onChange: () => void): () => void {
+/**
+ * Keeps the theme in step app-wide: Auto follows the system as it changes (for example at
+ * sunset), and another tab's choice applies here too. Mounted once, by <ThemeSync />.
+ */
+export function syncTheme(): () => void {
   const media = window.matchMedia(LIGHT_QUERY);
-  // Auto follows the system as it changes, for example at sunset.
-  // Another tab's choice (storage) applies here too.
   const onOutside = () => {
     applyTheme(readThemePref());
-    onChange();
+    window.dispatchEvent(new Event(CHANGE));
   };
-  window.addEventListener(CHANGE, onChange);
+  // The pre-paint script sets data-theme only; this also paints the browser bar.
+  applyTheme(readThemePref());
   window.addEventListener("storage", onOutside);
   media.addEventListener("change", onOutside);
   return () => {
-    window.removeEventListener(CHANGE, onChange);
     window.removeEventListener("storage", onOutside);
     media.removeEventListener("change", onOutside);
   };
+}
+
+function subscribe(onChange: () => void): () => void {
+  window.addEventListener(CHANGE, onChange);
+  return () => window.removeEventListener(CHANGE, onChange);
 }
 
 /** The saved choice and the theme on screen now. On the server both are the dark defaults. */
