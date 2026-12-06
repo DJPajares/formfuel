@@ -2,7 +2,6 @@
 
 import {
   Apple,
-  ArrowLeftRight,
   CircleUser,
   ClipboardList,
   CloudOff,
@@ -25,6 +24,7 @@ import {
   VIEW_HOME,
   viewsFor,
 } from "@/components/me-provider";
+import { AccountMenu } from "@/components/account-menu";
 import { BrandMark } from "@/components/brand-mark";
 import { NamePrompt } from "@/components/name-prompt";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -52,31 +52,12 @@ const NAV: Record<View, { key: NavKey; href: string; icon: LucideIcon }[]> = {
   ],
 };
 
-const OTHER: Record<View, View> = { client: "coach", coach: "client" };
-
 /** Where the user may be: `ok`, or where to send them instead. */
 function access(view: View, me: Me): { ok: true } | { ok: false; to: string } {
   const views = viewsFor(me);
   if (views.length === 0) return { ok: false, to: "/welcome" };
   if (!views.includes(view)) return { ok: false, to: VIEW_HOME[views[0]!] };
   return { ok: true };
-}
-
-/** Moves between coach and client views; only shown to users with both capabilities. */
-function ViewSwitch({ to, className }: { to: View; className?: string }) {
-  const t = useTranslations("Nav");
-  return (
-    <Link
-      href={VIEW_HOME[to]}
-      className={cn(
-        "text-muted-foreground hover:text-foreground hover:bg-surface-raised focus-visible:ring-ring flex items-center gap-2 rounded-lg text-sm font-medium outline-none focus-visible:ring-3",
-        className,
-      )}
-    >
-      <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />
-      {t(to === "coach" ? "switchToCoach" : "switchToClient")}
-    </Link>
-  );
 }
 
 /** Pages whose account section edits the name, so the name prompt stays off them. */
@@ -105,7 +86,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
     else if (state.kind === "ready") rememberView(view);
   }, [redirectTo, router, state.kind, view]);
 
-  const canSwitch = state.kind === "ready" && viewsFor(state.me).includes(OTHER[view]);
+  const me = state.kind === "ready" && !redirectTo ? state.me : undefined;
   // Live workout mode takes the whole screen (PRD §9.1): no navigation, its own header and main.
   const fullscreen = view === "client" && pathname.startsWith("/workout/");
 
@@ -152,14 +133,14 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         {t("skip")}
       </a>
 
-      <header className="bg-background/95 sticky top-0 z-20 flex min-h-(--shell-top) items-center justify-between gap-3 border-b px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
+      <header className="bg-background/95 sticky top-0 z-20 flex min-h-(--shell-top) items-center justify-between gap-3 border-b ps-4 pe-2 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
         <span className="flex items-center gap-2 font-semibold">
           <BrandMark className="h-5" />
           {tApp("name")}
         </span>
         <div className="flex items-center gap-3">
           <OfflineStatus short />
-          {canSwitch && <ViewSwitch to={OTHER[view]} className="min-h-11 px-2" />}
+          {me && <AccountMenu me={me} view={view} placement="header" />}
         </div>
       </header>
 
@@ -172,12 +153,6 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
             <BrandMark className="h-7 lg:h-6" />
             <span className="hidden lg:inline">{tApp("name")}</span>
           </span>
-          {canSwitch && (
-            <ViewSwitch
-              to={OTHER[view]}
-              className="min-h-11 flex-col justify-center p-2 text-center lg:flex-row lg:justify-start lg:px-3 lg:text-left"
-            />
-          )}
           <OfflineStatus className="px-1 lg:px-0" />
         </div>
         <ul className="grid grid-cols-4 md:flex md:flex-col md:gap-1 md:px-2 lg:px-0">
@@ -204,6 +179,11 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
             );
           })}
         </ul>
+        {me && (
+          <div className="hidden md:mt-auto md:flex md:px-2 lg:px-0">
+            <AccountMenu me={me} view={view} placement="sidebar" />
+          </div>
+        )}
       </nav>
 
       <main

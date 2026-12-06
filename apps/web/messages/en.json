@@ -128,9 +128,7 @@
     "clients": "Clients",
     "plans": "Plans",
     "exercises": "Exercises",
-    "settings": "Settings",
-    "switchToCoach": "Coach view",
-    "switchToClient": "Client view"
+    "settings": "Settings"
   },
   "States": {
     "loading": "Loading…",
@@ -1573,5 +1571,22 @@
     "previous": "Previous exercise",
     "next": "Next: {name}",
     "done": "Back to the workout"
+  },
+  "AccountMenu": {
+    "open": "Account menu: {name}, {view} view",
+    "you": "You",
+    "viewLabel": "View",
+    "toLight": "Switch to the light theme",
+    "toDark": "Switch to the dark theme",
+    "dark": "Dark",
+    "light": "Light",
+    "settings": "Settings"
+  },
+  "ThemeSection": {
+    "title": "Theme",
+    "auto": "Auto",
+    "dark": "Dark",
+    "light": "Light",
+    "hint": "Auto follows your device's setting. Your choice is saved on this device."
   }
 }

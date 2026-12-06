@@ -7,6 +7,7 @@ import { MotionProvider } from "@/components/motion-provider";
 import { PwaProvider } from "@/components/pwa-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { locale } from "@/i18n/request";
+import { THEME_SCRIPT } from "@/lib/theme-script";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -29,8 +30,8 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-// Dark first; the light theme follows the system setting (PRD §4.1). The colors match the
-// `--background` tokens in globals.css.
+// Dark first; by default the light theme follows the system setting, and a choice saved on the
+// device overrides it (PRD §4.1, lib/theme.ts). The colors match `--background` in globals.css.
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
@@ -42,10 +43,17 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
+    // The theme script sets data-theme before the first paint, so <html> differs from the server.
     <html
       lang={locale}
+      data-theme="dark"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        {/* oxlint-disable-next-line react/no-danger -- a fixed script from lib/theme-script.ts, no user input */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="bg-background text-foreground flex min-h-full flex-col">
         <NextIntlClientProvider>
           <MotionProvider>
