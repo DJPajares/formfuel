@@ -5,6 +5,7 @@
  * Safe to run any number of times: every row has a fixed id and is upserted, so a second run
  * updates rows in place instead of adding duplicates.
  */
+import { existsSync } from "node:fs";
 import { isEquipment, isLibraryClip, isMuscle, parseExerciseVideo } from "@formfuel/shared";
 import { getDb } from "../src/index";
 import { DEMO_CLIENT, DEMO_COACH, DEMO_PLAN } from "./seed/demo";
@@ -12,10 +13,27 @@ import { EXERCISES } from "./seed/exercises";
 import { exerciseIdFor } from "./seed/ids";
 import { exerciseImagePath } from "./seed/images";
 
-try {
-  process.loadEnvFile(new URL("../.env", import.meta.url));
-} catch {
-  // No local .env (CI): variables come from the environment.
+const envFile = process.env.PRISMA_ENV_FILE;
+if (envFile) {
+  const candidates = [
+    new URL(`../${envFile}`, import.meta.url),
+    new URL(`../../../${envFile}`, import.meta.url),
+  ];
+  const found = candidates.find((url) => existsSync(url));
+  if (!found) {
+    throw new Error(`Missing ${envFile} (checked packages/db/${envFile} and ${envFile}).`);
+  }
+  process.loadEnvFile(found);
+} else {
+  try {
+    process.loadEnvFile(new URL("../.env", import.meta.url));
+  } catch {
+    // No local .env (CI): variables come from the environment.
+  }
+}
+
+if (process.env.SEED_DEMO === "1" && envFile?.includes("production")) {
+  throw new Error("Refusing to seed demo data when PRISMA_ENV_FILE targets production.");
 }
 
 /** A fixed UUIDv7-shaped id for demo rows: `group` keeps them apart from library rows. */
