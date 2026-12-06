@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/compone
 import { setThemePref, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-const SETTINGS_HREF: Record<View, string> = { client: "/profile", coach: "/coach/settings" };
+const SETTINGS_HREF: Record<View, string> = { client: "/settings", coach: "/coach/settings" };
 const VIEWS: View[] = ["client", "coach"];
 
 function Avatar({ name, className }: { name: string; className?: string }) {

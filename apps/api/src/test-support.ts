@@ -40,6 +40,7 @@ import {
   type InboxEventRecord,
   mergeInbox,
   type NutritionTargetRecord,
+  type CoachProfileRecord,
   type PlanDetailRecord,
   type ScheduledWorkoutInput,
   type ScheduledWorkoutRecord,
@@ -197,6 +198,7 @@ export function memoryStore(
   const plans = new Map<string, StoredPlan>();
   const sessions: MemorySession[] = [...initialSessions];
   const nutritionTargets = new Map<string, NutritionTargetRecord[]>();
+  const coachProfiles = new Map<string, CoachProfileRecord>();
   const assignments: MemoryAssignment[] = [];
   const scheduled: MemoryScheduled[] = [];
   /** A scheduled workout as the Prisma store reads it: a deleted day reads as null (PRD §8.3). */
@@ -506,6 +508,14 @@ export function memoryStore(
     },
     async trainingDaysOf(id) {
       return readUser(id)?.trainingDaysPerWeek ?? null;
+    },
+    async coachProfile(userId) {
+      const profile = coachProfiles.get(userId);
+      return profile ? { ...profile, specialties: [...profile.specialties] } : null;
+    },
+    async saveCoachProfile(userId, profile) {
+      coachProfiles.set(userId, { ...profile, specialties: [...profile.specialties] });
+      return { ...profile, specialties: [...profile.specialties] };
     },
     async updateUser(id, update) {
       const user = { ...readUser(id)!, ...definedFields(update) };

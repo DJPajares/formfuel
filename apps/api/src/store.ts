@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from "@formfuel/db";
 import {
   addDays,
+  type CoachingFormat,
   countSupersets,
   type DayType,
   blockCalendar,
@@ -77,6 +78,20 @@ export interface UserUpdate {
 }
 
 /** What anyone holding an invite link may see before accepting it. */
+/** A coach's Profile, as people they invite and their clients see it. Empty fields are null. */
+export interface CoachProfileRecord {
+  headline: string | null;
+  bio: string | null;
+  location: string | null;
+  format: CoachingFormat | null;
+  specialties: string[];
+  experienceYears: number | null;
+  checkIns: string | null;
+  languages: string | null;
+  certifications: string | null;
+  takingClients: boolean;
+}
+
 export interface InviteRecord {
   id: string;
   coachId: string;
@@ -603,6 +618,10 @@ export interface Store {
   listClients(coachId: string): Promise<ClientSummary[]>;
   /** The client's active coach, if any. */
   findCoach(clientId: string): Promise<CoachSummary | null>;
+  /** The coach's Profile, or null when they haven't written one. */
+  coachProfile(userId: string): Promise<CoachProfileRecord | null>;
+  /** Replaces the coach's Profile with `profile`, creating it on the first save. */
+  saveCoachProfile(userId: string, profile: CoachProfileRecord): Promise<CoachProfileRecord>;
   /**
    * Ends the active relationship between them, and the client's active assignment of a plan the
    * coach owns. Logged sessions don't change, so the client's history stays theirs. Returns
@@ -1216,6 +1235,19 @@ function roundMacro(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+const coachProfileSelect = {
+  headline: true,
+  bio: true,
+  location: true,
+  format: true,
+  specialties: true,
+  experienceYears: true,
+  checkIns: true,
+  languages: true,
+  certifications: true,
+  takingClients: true,
+} as const;
+
 export function prismaStore(getDb: () => PrismaClient): Store {
   return {
     ...prismaRelationshipStore(getDb),
@@ -1359,6 +1391,19 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         where: { id },
         data: definedFields(update),
         select: userSelect,
+      });
+    },
+
+    coachProfile(userId) {
+      return getDb().coachProfile.findUnique({ where: { userId }, select: coachProfileSelect });
+    },
+
+    saveCoachProfile(userId, profile) {
+      return getDb().coachProfile.upsert({
+        where: { userId },
+        create: { userId, ...profile },
+        update: profile,
+        select: coachProfileSelect,
       });
     },
 
