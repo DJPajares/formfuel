@@ -6,6 +6,9 @@ import {
   normalizeSupersetGroups,
   setSupersetLink,
   stepExercise,
+  supersetRangeOf,
+  supersetRounds,
+  supersetSlotsOf,
 } from "./supersets";
 
 type Item = { id: string; supersetGroup: number | null };
@@ -116,5 +119,64 @@ describe("countSupersets", () => {
   });
   it("is zero for a day without supersets", () => {
     expect(countSupersets([])).toBe(0);
+  });
+});
+
+describe("supersetSlotsOf", () => {
+  it("letters supersets in order and tags their members", () => {
+    expect(supersetSlotsOf(items("a1 b1 c- d2 e2 f2"))).toEqual([
+      { first: true, letter: "A", tag: "A1" },
+      { first: false, letter: "A", tag: "A2" },
+      null,
+      { first: true, letter: "B", tag: "B1" },
+      { first: false, letter: "B", tag: "B2" },
+      { first: false, letter: "B", tag: "B3" },
+    ]);
+  });
+});
+
+describe("supersetRangeOf", () => {
+  it("finds the run around an exercise", () => {
+    const list = items("a- b1 c1 d1 e-");
+    expect(supersetRangeOf(list, 2)).toEqual({ start: 1, end: 3 });
+    expect(supersetRangeOf(list, 1)).toEqual({ start: 1, end: 3 });
+    expect(supersetRangeOf(list, 0)).toBeNull();
+  });
+
+  it("treats a lone grouped exercise as no superset", () => {
+    expect(supersetRangeOf(items("a1 b- c2 d2"), 0)).toBeNull();
+  });
+});
+
+describe("supersetRounds", () => {
+  it("starts at the first round with a set left", () => {
+    expect(
+      supersetRounds([
+        [true, false, false],
+        [true, false, false],
+      ]),
+    ).toEqual({ count: 3, current: 1, complete: [true, false, false] });
+  });
+
+  it("stays on a round until every member has done its set", () => {
+    expect(
+      supersetRounds([
+        [true, true, false],
+        [true, false, false],
+      ]).current,
+    ).toBe(1);
+  });
+
+  it("counts the longest member, and shorter members have no set in later rounds", () => {
+    expect(
+      supersetRounds([
+        [true, true, true, false],
+        [true, true, true],
+      ]),
+    ).toEqual({ count: 4, current: 3, complete: [true, true, true, false] });
+  });
+
+  it("has no current round once everything is done", () => {
+    expect(supersetRounds([[true], [true]]).current).toBeNull();
   });
 });

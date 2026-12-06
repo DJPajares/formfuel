@@ -165,3 +165,65 @@ export function countSupersets(items: readonly SupersetMember[]): number {
       .filter((group) => group !== null && group !== undefined),
   ).size;
 }
+
+/** Superset A, B, C... in day order, so coaches and clients can refer to them. */
+function supersetLetter(ordinal: number): string {
+  const letter = String.fromCharCode(65 + (ordinal % 26));
+  return ordinal < 26 ? letter : `${letter}${Math.floor(ordinal / 26) + 1}`;
+}
+
+/**
+ * For each exercise in a superset: its superset letter, its tag within it (A1, A2...) and whether
+ * it starts the superset. Null for an exercise that is not in a superset.
+ */
+export function supersetSlotsOf(items: readonly SupersetMember[]) {
+  let ordinal = -1;
+  let position = 0;
+  return items.map((item, index) => {
+    if (item.supersetGroup === null) return null;
+    const first = items[index - 1]?.supersetGroup !== item.supersetGroup;
+    if (first) {
+      ordinal++;
+      position = 0;
+    }
+    position++;
+    const letter = supersetLetter(ordinal);
+    return { first, letter, tag: `${letter}${position}` };
+  });
+}
+
+/**
+ * The superset the exercise at `index` belongs to, as indexes `start` to `end` (inclusive), or
+ * null when it is not in one.
+ */
+export function supersetRangeOf(
+  items: readonly SupersetMember[],
+  index: number,
+): { start: number; end: number } | null {
+  const group = items[index]?.supersetGroup ?? null;
+  if (group === null) return null;
+  let start = index;
+  while (start > 0 && items[start - 1]!.supersetGroup === group) start--;
+  let end = index;
+  while (end < items.length - 1 && items[end + 1]!.supersetGroup === group) end++;
+  return end > start ? { start, end } : null;
+}
+
+/**
+ * Rounds of a superset in live mode (PRD §9.1): round N is each member's Nth set, done back to
+ * back. `done` lists, per member, whether each of its sets is logged. The current round is the
+ * earliest one with a set left (null once every set is done); members with fewer sets simply
+ * have none in the later rounds.
+ */
+export function supersetRounds(done: readonly (readonly boolean[])[]): {
+  count: number;
+  current: number | null;
+  complete: boolean[];
+} {
+  const count = Math.max(0, ...done.map((sets) => sets.length));
+  const complete = Array.from({ length: count }, (_, round) =>
+    done.every((sets) => round >= sets.length || sets[round] === true),
+  );
+  const firstOpen = complete.indexOf(false);
+  return { count, current: firstOpen >= 0 ? firstOpen : null, complete };
+}
