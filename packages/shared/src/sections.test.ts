@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SetType } from "./plans";
-import {
-  groupWorkoutSections,
-  hasSections,
-  sectionInsertIndex,
-  workoutSectionsOf,
-} from "./sections";
+import { groupWorkoutSections, sectionInsertIndex, workoutSectionsOf } from "./sections";
 
 type Sets = readonly { setType: SetType }[];
 const working: Sets = [{ setType: "working" }];
@@ -72,6 +67,12 @@ describe("workoutSectionsOf", () => {
     expect(workoutSectionsOf([])).toEqual([]);
   });
 
+  it("puts a superset with any main work in Main", () => {
+    expect(
+      workoutSectionsOf([ex("warmup", warmupSets, 1), ex("strength", working, 1), ex("strength")]),
+    ).toEqual(["main", "main", "main"]);
+  });
+
   it("keeps a superset in the section of its first member", () => {
     expect(
       workoutSectionsOf([ex("strength"), ex("cardio", working, 1), ex("stretching", working, 1)]),
@@ -87,11 +88,6 @@ describe("groupWorkoutSections", () => {
       ["main", 1, 2],
       ["cooldown", 3, 1],
     ]);
-  });
-
-  it("knows when a workout has sections worth showing", () => {
-    expect(hasSections([ex("strength"), ex("strength")])).toBe(false);
-    expect(hasSections([ex("warmup"), ex("strength")])).toBe(true);
   });
 });
 

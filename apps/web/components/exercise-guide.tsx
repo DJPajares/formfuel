@@ -52,6 +52,7 @@ export function ExerciseGuide({
   onPrevious,
   onNext,
   nextName,
+  positionLabel,
 }: {
   exercise: GuideExercise;
   index: number;
@@ -67,6 +68,8 @@ export function ExerciseGuide({
   onNext: () => void;
   /** The next exercise's name, or null on the last one. */
   nextName: string | null;
+  /** Where it sits, such as "Main · 2 of 6"; defaults to its place in the whole workout. */
+  positionLabel?: string;
 }) {
   const t = useTranslations("WorkoutGuide");
   const tPlan = useTranslations("PlanPage");
@@ -95,7 +98,7 @@ export function ExerciseGuide({
 
       <div className="flex flex-col gap-2">
         <p className="text-muted-foreground text-base tabular-nums md:text-sm">
-          {t("position", { index: index + 1, total })}
+          {positionLabel ?? t("position", { index: index + 1, total })}
         </p>
         <div className="flex gap-1" aria-hidden="true">
           {Array.from({ length: total }, (_, i) => (

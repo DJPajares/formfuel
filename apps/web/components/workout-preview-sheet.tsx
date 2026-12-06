@@ -247,16 +247,38 @@ function WorkoutExercises({
   // Beside the list (tablets up) the guide starts on the first exercise shown, not a folded one.
   const firstShown = sectioned ? (groups.find((g) => !collapsed.has(g.section))?.start ?? 0) : 0;
   const guideIndex = Math.min(selected ?? firstShown, exercises.length - 1);
+  const guideGroup = sectioned
+    ? groups.find((g) => guideIndex >= g.start && guideIndex < g.start + g.items.length)
+    : undefined;
+  const guidePosition = guideGroup
+    ? tSection("position", {
+        section: tSection(guideGroup.section),
+        number: guideIndex - guideGroup.start + 1,
+        count: guideGroup.items.length,
+      })
+    : undefined;
   const exercise = exercises[guideIndex]!;
   const next = exercises[guideIndex + 1];
 
+  // Opening an exercise in the guide unfolds its section, so its row is there to come back to.
+  const unfoldAt = (index: number) => {
+    const group = groups.find((g) => index >= g.start && index < g.start + g.items.length);
+    if (!group || !collapsed.has(group.section)) return;
+    setCollapsed((current) => {
+      const updated = new Set(current);
+      updated.delete(group.section);
+      return updated;
+    });
+  };
   const open = (index: number) => {
+    unfoldAt(index);
     // On phones the guide replaces the list; from tablets up the list stays where it is.
     if (window.matchMedia(PHONE_QUERY).matches) pendingFocus.current = "heading";
     onSelect(index);
   };
   // The guide is rebuilt for each exercise, so Previous and Next would drop focus: keep it on it.
   const step = (index: number) => {
+    unfoldAt(index);
     pendingFocus.current = "heading";
     onSelect(index);
   };
@@ -354,12 +376,7 @@ function WorkoutExercises({
 
         {sectioned ? (
           groups.map((group) => {
-            // The section of the exercise open in the guide stays open, so its row shows.
-            const holdsGuide =
-              selected !== null &&
-              guideIndex >= group.start &&
-              guideIndex < group.start + group.items.length;
-            const folded = collapsed.has(group.section) && !holdsGuide;
+            const folded = collapsed.has(group.section);
             return (
               <section key={group.start} className="flex flex-col gap-2">
                 <SectionHeading
@@ -405,6 +422,7 @@ function WorkoutExercises({
           onPrevious={() => step(Math.max(guideIndex - 1, 0))}
           onNext={() => (next ? step(guideIndex + 1) : back())}
           nextName={next?.name ?? null}
+          positionLabel={guidePosition}
         />
       </div>
     </div>

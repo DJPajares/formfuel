@@ -8,12 +8,12 @@ import {
   moveExerciseTo,
   normalizeSupersetGroups,
   type QuickAddInput,
-  sectionForCategory,
   sectionInsertIndex,
   setSupersetLink,
   stepExercise,
   uuidv7,
   type WorkoutSection,
+  workoutSectionsOf,
 } from "@formfuel/shared";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -73,6 +73,11 @@ export function supersetSlotsOf(exercises: readonly PlanExerciseDraft[]) {
 function supersetLetter(ordinal: number): string {
   const letter = String.fromCharCode(65 + (ordinal % 26));
   return ordinal < 26 ? letter : `${letter}${Math.floor(ordinal / 26) + 1}`;
+}
+
+/** The drafts with their library category on top, as the section rules read it. */
+function withCategory(list: readonly PlanExerciseDraft[]) {
+  return list.map((ex) => ({ ...ex, category: ex.exercise.category }));
 }
 
 /** Phone opens a sheet for an exercise; wider screens edit it in place. */
@@ -397,28 +402,38 @@ export function SessionEditor({
     const first = entries[0];
     if (!first) return;
     // Each lands at the end of its section: a warm-up move with the warm-up, a stretch last.
+    let added: PlanExerciseDraft[] = [];
     change((list) => {
       const next = [...list];
       for (const entry of entries) {
-        const at = sectionInsertIndex(
-          next.map((ex) => ({ ...ex, category: ex.exercise.category })),
-          entry.exercise.category,
-        );
+        const at = sectionInsertIndex(withCategory(next), entry.exercise.category);
         next.splice(at, 0, entry);
       }
+      added = next;
       return next;
     });
-    setCollapsed((current) => {
-      const next = new Set(current);
-      for (const entry of entries) next.delete(sectionForCategory(entry.exercise.category));
-      return next.size === current.size ? current : next;
-    });
+    unfoldSectionsOf(
+      added,
+      entries.map((entry) => entry.id),
+    );
     if (wide) setOpenExerciseId(first.id);
     toast(
       entries.length === 1
         ? t("toastAdded", { name: first.exercise.name })
         : t("toastAddedMany", { count: entries.length }),
     );
+  }
+
+  /** Unfolds the sections the given exercises sit in, so a just added or moved one shows. */
+  function unfoldSectionsOf(list: readonly PlanExerciseDraft[], ids: readonly string[]) {
+    const sections = workoutSectionsOf(withCategory(list));
+    const shown = new Set(
+      list.flatMap((ex, index) => (ids.includes(ex.id) ? [sections[index]!] : [])),
+    );
+    setCollapsed((current) => {
+      if (![...shown].some((section) => current.has(section))) return current;
+      return new Set([...current].filter((section) => !shown.has(section)));
+    });
   }
 
   function toggleSection(section: WorkoutSection) {
@@ -443,6 +458,7 @@ export function SessionEditor({
       return next;
     });
     if (!item) return;
+    unfoldSectionsOf(next, [item.id]);
     const position = next.findIndex((ex) => ex.id === item.id);
     const name = item.exercise.name;
     setAnnouncement(
@@ -454,7 +470,13 @@ export function SessionEditor({
 
   /** Drag and drop: joins a superset when dropped inside one (see `moveExerciseTo`). */
   function dropExercise(fromIndex: number, toIndex: number) {
-    change((list) => moveExerciseTo(list, fromIndex, toIndex));
+    const item = exercises[fromIndex];
+    let next: PlanExerciseDraft[] = [];
+    change((list) => {
+      next = moveExerciseTo(list, fromIndex, toIndex);
+      return next;
+    });
+    if (item) unfoldSectionsOf(next, [item.id]);
   }
 
   function linkExercise(index: number, linked: boolean) {
@@ -584,68 +606,68 @@ export function SessionEditor({
               className={cn("px-1", idx > 0 && "mt-3")}
             />
           );
-          if (folded) {
-            return (
-              <li key={item.id} className="flex flex-col">
-                {heading}
-              </li>
-            );
-          }
-          // One flat list keyed by exercise, so reordering and linking keep focus. A superset is
-          // drawn as a group: a label over its first exercise and a rail down its side.
+          // One flat list keyed by exercise, so reordering and linking keep focus. The heading
+          // keeps one place whether its section is folded or not, so its button keeps focus. A
+          // superset is drawn as a group: a label over its first exercise and a rail down its side.
           return (
-            <li key={item.id} className={cn("relative flex flex-col", slot && "pl-4")}>
-              {heading && <div className={cn(slot && "-ml-4")}>{heading}</div>}
-              {slot?.first && (
-                <div className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1.5">
-                  <p className="text-primary text-xs font-bold tracking-wider uppercase">
-                    {t("supersetLabel", { letter: slot.letter })}
-                  </p>
-                  <p className="text-muted-foreground text-xs">{t("supersetHint")}</p>
+            <li key={item.id} className="flex flex-col">
+              {heading && <div>{heading}</div>}
+              {!folded && (
+                <div className={cn("relative flex flex-col", slot && "pl-4")}>
+                  {slot?.first && (
+                    <div className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1.5">
+                      <p className="text-primary text-xs font-bold tracking-wider uppercase">
+                        {t("supersetLabel", { letter: slot.letter })}
+                      </p>
+                      <p className="text-muted-foreground text-xs">{t("supersetHint")}</p>
+                    </div>
+                  )}
+                  {slot && (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "bg-primary absolute left-1 w-1 rounded-full",
+                        slot.first ? "top-7" : "top-0",
+                        linked ? "-bottom-2" : "bottom-3",
+                      )}
+                    />
+                  )}
+                  <ExerciseCard
+                    item={item}
+                    supersetTag={slot?.tag ?? null}
+                    index={idx}
+                    number={group ? idx - group.start + 1 : undefined}
+                    total={exercises.length}
+                    unit={unit}
+                    mode={mode}
+                    open={
+                      mode === "panel" ? panelExercise?.id === item.id : openExerciseId === item.id
+                    }
+                    restMode={restModeAt(idx)}
+                    nextName={nextNameAt(idx)}
+                    linked={linked}
+                    followingName={exercises[idx + 1]?.exercise.name ?? null}
+                    clientId={clientId}
+                    onToggle={() => toggleExercise(item.id)}
+                    onChange={(nextItem) => updateExercise(item.id, nextItem)}
+                    onMove={(direction) => stepActiveExercise(idx, direction)}
+                    onLink={(next) => linkExercise(idx, next)}
+                    onRemove={() => removeExercise(item.id)}
+                    onDragStart={(from) => {
+                      dragExerciseIndex.current = from;
+                    }}
+                    onDragEnd={() => {
+                      dragExerciseIndex.current = null;
+                    }}
+                    onDropOn={(to) => {
+                      if (dragExerciseIndex.current !== null && dragExerciseIndex.current !== to) {
+                        dropExercise(dragExerciseIndex.current, to);
+                      }
+                      dragExerciseIndex.current = null;
+                    }}
+                  />
                 </div>
               )}
-              {slot && (
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "bg-primary absolute left-1 w-1 rounded-full",
-                    slot.first ? "top-7" : "top-0",
-                    linked ? "-bottom-2" : "bottom-3",
-                  )}
-                />
-              )}
-              <ExerciseCard
-                item={item}
-                supersetTag={slot?.tag ?? null}
-                index={idx}
-                number={group ? idx - group.start + 1 : undefined}
-                total={exercises.length}
-                unit={unit}
-                mode={mode}
-                open={mode === "panel" ? panelExercise?.id === item.id : openExerciseId === item.id}
-                restMode={restModeAt(idx)}
-                nextName={nextNameAt(idx)}
-                linked={linked}
-                followingName={exercises[idx + 1]?.exercise.name ?? null}
-                clientId={clientId}
-                onToggle={() => toggleExercise(item.id)}
-                onChange={(nextItem) => updateExercise(item.id, nextItem)}
-                onMove={(direction) => stepActiveExercise(idx, direction)}
-                onLink={(next) => linkExercise(idx, next)}
-                onRemove={() => removeExercise(item.id)}
-                onDragStart={(from) => {
-                  dragExerciseIndex.current = from;
-                }}
-                onDragEnd={() => {
-                  dragExerciseIndex.current = null;
-                }}
-                onDropOn={(to) => {
-                  if (dragExerciseIndex.current !== null && dragExerciseIndex.current !== to) {
-                    dropExercise(dragExerciseIndex.current, to);
-                  }
-                  dragExerciseIndex.current = null;
-                }}
-              />
             </li>
           );
         })}

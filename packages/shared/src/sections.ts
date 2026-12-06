@@ -27,7 +27,7 @@ function isStrengthWork(exercise: SectionExercise): boolean {
  * when a workout has no strength. Everything before the first main exercise is the warm-up.
  * Everything from the first to the last main exercise is Main. After the last one, cardio is
  * Cardio and anything else is the cool-down. A workout with no strength or cardio is all Main.
- * The members of a superset always share the section of its first member.
+ * A superset stays in one section: Main when any member is main work, else its first member's.
  */
 export function workoutSectionsOf(exercises: readonly SectionExercise[]): WorkoutSection[] {
   let anchors = exercises.map(isStrengthWork);
@@ -40,11 +40,19 @@ export function workoutSectionsOf(exercises: readonly SectionExercise[]): Workou
     if (i <= last) return "main";
     return exercise.category === "cardio" ? "cardio" : "cooldown";
   });
-  for (let i = 1; i < exercises.length; i++) {
-    const group = exercises[i]?.supersetGroup ?? null;
-    if (group !== null && exercises[i - 1]?.supersetGroup === group) {
-      sections[i] = sections[i - 1] ?? "main";
+  // A superset is done as one block: Main when any member is main work, else its first
+  // member's section.
+  let start = 0;
+  while (start < exercises.length) {
+    const group = exercises[start]?.supersetGroup ?? null;
+    let end = start + 1;
+    if (group !== null) {
+      while (end < exercises.length && exercises[end]?.supersetGroup === group) end++;
     }
+    const run = sections.slice(start, end);
+    const section = run.includes("main") ? "main" : (run[0] ?? "main");
+    for (let i = start; i < end; i++) sections[i] = section;
+    start = end;
   }
   return sections;
 }
@@ -58,7 +66,7 @@ export interface SectionGroup<T> {
 
 /**
  * The workout split into runs of adjacent exercises in the same section, in order. Show section
- * headers only when there is more than one group (`hasSections`).
+ * headers only when there is more than one group.
  */
 export function groupWorkoutSections<T extends SectionExercise>(
   exercises: readonly T[],
@@ -72,11 +80,6 @@ export function groupWorkoutSections<T extends SectionExercise>(
     else groups.push({ section, start: i, items: [exercise] });
   });
   return groups;
-}
-
-/** Whether a workout splits into more than one section, so headers are worth showing. */
-export function hasSections(exercises: readonly SectionExercise[]): boolean {
-  return new Set(workoutSectionsOf(exercises)).size > 1;
 }
 
 const rank = (section: WorkoutSection) => WORKOUT_SECTIONS.indexOf(section);

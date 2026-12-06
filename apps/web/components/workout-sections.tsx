@@ -9,7 +9,7 @@ import {
   type WorkoutSection,
 } from "@formfuel/shared";
 import { ChevronDown } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -65,6 +65,7 @@ export function SectionHeading({
   className?: string;
 }) {
   const t = useTranslations("WorkoutSections");
+  const format = useFormatter();
   const content = (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       <span className="flex items-center gap-2.5">
@@ -88,7 +89,7 @@ export function SectionHeading({
       </span>
       {collapsed && names && names.length > 0 && (
         <span className="text-muted-foreground truncate pl-5 text-sm font-normal">
-          {names.join(" · ")}
+          {format.list(names, { type: "unit" })}
         </span>
       )}
     </span>
