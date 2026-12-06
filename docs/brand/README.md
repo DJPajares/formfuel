@@ -83,9 +83,11 @@ Sources are in `logo/`:
 | `favicon.svg`           | Favicon tile with the mark at 120%, the source of `favicon.ico`       |
 
 `apps/web/app/icon.svg` is the browser favicon and swaps to a white tile in a light browser theme.
-In the app, use `BrandMark` (`components/brand-mark.tsx`), which takes `foreground` and `primary`
-so it follows the theme. Keep clear space of at least half the mark's height around it, don't
-recolor the bar outside the brand accents, and don't use the mark below 16 px.
+In the app, use `BrandMark` (`components/brand-mark.tsx`). It is filled with the `foreground` and
+`primary` tokens, so it follows the theme. Next to the app name, leave a gap of about 40% of the
+mark's height; elsewhere, keep clear space of at least half its height. Don't recolor the bar outside
+the brand accents, and in the app don't show the mark smaller than 20 px tall (favicons are the
+exception).
 
 To re-export the PNGs, render each SVG at its size in a browser (for example Playwright with
 `omitBackground: true`), then build `favicon.ico` from the 16, 32 and 48 px renders of `favicon.svg`.
