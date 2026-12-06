@@ -1,6 +1,12 @@
 "use client";
 
-import { formatDuration, formatRepRange, isMuscle, type LoadUnit } from "@formfuel/shared";
+import {
+  formatDuration,
+  formatRepRange,
+  isMuscle,
+  type LoadUnit,
+  type WorkoutSection,
+} from "@formfuel/shared";
 import {
   ArrowDown,
   ArrowUp,
@@ -41,6 +47,8 @@ interface ExerciseCardProps {
   /** Position in its superset ("A1", "A2"), or null when not in one. */
   supersetTag: string | null;
   nextName: string | null;
+  /** The section it shows in: the one chosen, else the one worked out from its place. */
+  section: WorkoutSection;
   /** Whether it runs straight into the next exercise as a superset. */
   linked: boolean;
   /** The next exercise, which this one can be linked with, or null for the last. */
@@ -208,6 +216,7 @@ export function ExerciseCard({
   restMode,
   supersetTag,
   nextName,
+  section,
   linked,
   followingName,
   clientId,
@@ -361,6 +370,7 @@ export function ExerciseCard({
             unit={unit}
             restMode={restMode}
             nextName={nextName}
+            section={section}
             variant="table"
             clientId={clientId}
             onChange={onChange}

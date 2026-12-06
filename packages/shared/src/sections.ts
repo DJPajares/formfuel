@@ -1,18 +1,28 @@
 /**
- * Workout sections: Warm-up, Main, Cardio and Cool-down. They are worked out from each exercise's
- * library category and its place in the workout, so nothing extra is stored. Pure functions: no
- * framework or database imports.
+ * Workout sections: Warm-up, Main and Cool-down. The coach sets each exercise's section; an
+ * exercise without one (planned before sections existed) gets one worked out from its library
+ * category and its place in the workout. Pure functions: no framework or database imports.
  */
 import type { SetType } from "./plans";
 
-export const WORKOUT_SECTIONS = ["warmup", "main", "cardio", "cooldown"] as const;
+export const WORKOUT_SECTIONS = ["warmup", "main", "cooldown"] as const;
 export type WorkoutSection = (typeof WORKOUT_SECTIONS)[number];
 
+export function isWorkoutSection(value: unknown): value is WorkoutSection {
+  return (WORKOUT_SECTIONS as readonly unknown[]).includes(value);
+}
+
 export interface SectionExercise {
+  /** The section the coach chose; null or missing: worked out automatically. */
+  section?: string | null;
   /** The library category: strength, warmup, stretching or cardio. Missing counts as strength. */
   category?: string;
   supersetGroup?: number | null;
   sets?: readonly { setType: SetType }[];
+}
+
+function chosenSection(exercise: SectionExercise): WorkoutSection | null {
+  return isWorkoutSection(exercise.section) ? exercise.section : null;
 }
 
 /** At least one set that isn't a warm-up set (or no sets yet). Only warm-up sets: easy work. */
@@ -21,10 +31,7 @@ function hasWorkSets(exercise: SectionExercise): boolean {
   return sets.length === 0 || sets.some((set) => set.setType !== "warmup");
 }
 
-/**
- * Strength work with work sets. A warm-up move (such as Dead Bug) given Working sets counts too:
- * the coach is using it as main work.
- */
+/** Strength work (a warm-up move given Working sets counts too). */
 function isStrengthWork(exercise: SectionExercise): boolean {
   const strength =
     exercise.category === undefined ||
@@ -38,28 +45,33 @@ function isCardioWork(exercise: SectionExercise): boolean {
 }
 
 /**
- * The section of each exercise, in order. The main work is the strength exercises, or the cardio
- * when a workout has no strength; a warm-up move with Working sets counts as strength. An
- * exercise with only warm-up sets is never main work, so
- * cardio with warm-up sets is a warm-up before the main work and a cool-down after it.
- * Everything before the first main exercise is the warm-up. Everything from the first to the
- * last main exercise is Main. After the last one, cardio is Cardio and anything else is the
- * cool-down. A workout with no strength or cardio is all Main.
- * A superset stays in one section: Main when any member is main work, else its first member's.
+ * The section of each exercise, in order. A section the coach chose always wins. For the rest,
+ * the main work is the exercises set to Main plus the strength work (or, with no strength, the
+ * cardio). Before the first main exercise is the warm-up, from the first to the last is Main,
+ * and after the last, cardio is Main (a finisher) and anything else is the cool-down. A workout
+ * with no main work is all Main. An exercise with only warm-up sets is never main work.
+ * A superset stays in one section: the first one chosen for a member, else Main when any member
+ * is main work, else its first member's.
  */
 export function workoutSectionsOf(exercises: readonly SectionExercise[]): WorkoutSection[] {
-  let anchors = exercises.map(isStrengthWork);
-  if (!anchors.includes(true)) anchors = exercises.map(isCardioWork);
+  const chosen = exercises.map(chosenSection);
+  let anchors = exercises.map(
+    (exercise, i) => chosen[i] === "main" || (chosen[i] === null && isStrengthWork(exercise)),
+  );
+  if (!anchors.includes(true)) {
+    anchors = exercises.map((exercise, i) => chosen[i] === null && isCardioWork(exercise));
+  }
   const first = anchors.indexOf(true);
   const last = anchors.lastIndexOf(true);
   const sections = exercises.map((exercise, i): WorkoutSection => {
+    const own = chosen[i];
+    if (own) return own;
     if (first === -1) return "main";
     if (i < first) return "warmup";
     if (i <= last) return "main";
-    return isCardioWork(exercise) ? "cardio" : "cooldown";
+    return isCardioWork(exercise) ? "main" : "cooldown";
   });
-  // A superset is done as one block: Main when any member is main work, else its first
-  // member's section.
+
   let start = 0;
   while (start < exercises.length) {
     const group = exercises[start]?.supersetGroup ?? null;
@@ -68,7 +80,8 @@ export function workoutSectionsOf(exercises: readonly SectionExercise[]): Workou
       while (end < exercises.length && exercises[end]?.supersetGroup === group) end++;
     }
     const run = sections.slice(start, end);
-    const section = run.includes("main") ? "main" : (run[0] ?? "main");
+    const picked = chosen.slice(start, end).find((section) => section !== null);
+    const section = picked ?? (run.includes("main") ? "main" : (run[0] ?? "main"));
     for (let i = start; i < end; i++) sections[i] = section;
     start = end;
   }
@@ -102,28 +115,26 @@ export function groupWorkoutSections<T extends SectionExercise>(
 
 const rank = (section: WorkoutSection) => WORKOUT_SECTIONS.indexOf(section);
 
-/** The section a newly added exercise of this category belongs to. */
+/** The section a newly added exercise of this category starts in. */
 export function sectionForCategory(category?: string): WorkoutSection {
   if (category === "warmup") return "warmup";
-  if (category === "cardio") return "cardio";
   if (category === "stretching") return "cooldown";
   return "main";
 }
 
 /**
- * Where a newly added exercise goes, so it lands in its section: right after the last exercise
- * of its own or an earlier section, and never inside a superset. A warm-up move goes to the end
- * of the warm-up, strength to the end of the main work, cardio after it and a stretch at the end.
+ * Where an exercise of `section` goes: right after the last exercise in its own or an earlier
+ * section, and never inside a superset.
  */
 export function sectionInsertIndex(
   exercises: readonly SectionExercise[],
-  category?: string,
+  section: WorkoutSection,
 ): number {
-  const target = rank(sectionForCategory(category));
+  const target = rank(section);
   const sections = workoutSectionsOf(exercises);
   let index = 0;
-  sections.forEach((section, i) => {
-    if (rank(section) <= target) index = i + 1;
+  sections.forEach((current, i) => {
+    if (rank(current) <= target) index = i + 1;
   });
   while (
     index > 0 &&
@@ -134,4 +145,34 @@ export function sectionInsertIndex(
     index++;
   }
   return index;
+}
+
+/**
+ * Sets the section of the exercise at `index`, and of the rest of its superset, and moves them
+ * to the end of that section.
+ */
+export function moveToSection<T extends SectionExercise>(
+  exercises: readonly T[],
+  index: number,
+  section: WorkoutSection,
+): T[] {
+  if (!exercises[index]) return [...exercises];
+  const group = exercises[index]?.supersetGroup ?? null;
+  let start = index;
+  let end = index + 1;
+  if (group !== null) {
+    while (start > 0 && exercises[start - 1]?.supersetGroup === group) start--;
+    while (end < exercises.length && exercises[end]?.supersetGroup === group) end++;
+  }
+  const run = exercises.map((_, i) => i).filter((i) => i >= start && i < end);
+  const rest = exercises.map((_, i) => i).filter((i) => i < start || i >= end);
+  // Place it against the sections the others show now.
+  const shown = workoutSectionsOf(exercises);
+  const at = sectionInsertIndex(
+    rest.map((i) => ({ ...exercises[i]!, section: shown[i]! })),
+    section,
+  );
+  return [...rest.slice(0, at), ...run, ...rest.slice(at)].map((i) =>
+    i >= start && i < end ? { ...exercises[i]!, section } : exercises[i]!,
+  );
 }

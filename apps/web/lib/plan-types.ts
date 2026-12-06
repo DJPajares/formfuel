@@ -5,9 +5,11 @@ import {
   normalizeRepRange,
   normalizeSupersetGroups,
   type PlanFrequency,
+  sectionForCategory,
   type SetType,
   type TrackingMode,
   uuidv7,
+  type WorkoutSection,
 } from "@formfuel/shared";
 
 export interface ExerciseOption {
@@ -42,6 +44,8 @@ export interface PlanExerciseDraft {
   supersetGroup: number | null;
   restSeconds: number;
   trackingMode: TrackingMode | null;
+  /** Warm-up, main or cool-down as the coach set it; null: worked out from category and place. */
+  section: WorkoutSection | null;
   cues: string[];
   exercise: ExerciseOption;
   sets: PlanSetDraft[];
@@ -114,6 +118,7 @@ export interface ApiPlanDetail {
       supersetGroup: number | null;
       restSeconds: number;
       trackingMode: TrackingMode | null;
+      section: WorkoutSection | null;
       cues: string[];
       exercise: ExerciseOption;
       sets: {
@@ -143,6 +148,7 @@ export function toDayDraft(day: ApiPlanDetail["days"][number]): PlanDayDraft {
       supersetGroup: ex.supersetGroup,
       restSeconds: ex.restSeconds,
       trackingMode: ex.trackingMode ?? null,
+      section: ex.section ?? null,
       cues: [...ex.cues],
       exercise: ex.exercise,
       sets: ex.sets.map((s) => ({
@@ -169,6 +175,7 @@ export function toDaySavePayload(day: PlanDayDraft) {
       supersetGroup: ex.supersetGroup,
       restSeconds: Math.max(0, Math.min(3600, Math.trunc(ex.restSeconds || 0))),
       trackingMode: ex.trackingMode ?? null,
+      section: ex.section ?? null,
       cues: ex.cues.map((c) => c.trim()).filter(Boolean),
       sets: ex.sets.map((s) => {
         const duration =
@@ -245,6 +252,7 @@ export function createExerciseDraft(exercise: ExerciseOption): PlanExerciseDraft
     supersetGroup: null,
     restSeconds: preset.restSeconds,
     trackingMode: preset.mode,
+    section: sectionForCategory(exercise.category),
     cues: [...exercise.defaultCues],
     exercise,
     sets: Array.from({ length: preset.setCount }, () => ({
@@ -300,6 +308,7 @@ export function readLocalDraft(planId: string): PlanDraft | null {
           ...ex,
           supersetGroup: ex.supersetGroup ?? null,
           trackingMode: ex.trackingMode ?? null,
+          section: ex.section ?? null,
           sets: ex.sets.map((s) => ({
             ...s,
             targetDurationSeconds: s.targetDurationSeconds ?? null,

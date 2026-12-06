@@ -17,7 +17,6 @@ import { cn } from "@/lib/utils";
 export const SECTION_DOT: Record<WorkoutSection, string> = {
   warmup: "bg-set-warmup",
   main: "bg-set-working",
-  cardio: "bg-section-cardio",
   cooldown: "bg-muted-foreground",
 };
 
@@ -25,7 +24,6 @@ export const SECTION_DOT: Record<WorkoutSection, string> = {
 export const SECTION_TEXT: Record<WorkoutSection, string> = {
   warmup: "text-set-warmup",
   main: "text-set-working",
-  cardio: "text-section-cardio",
   cooldown: "text-muted-foreground",
 };
 

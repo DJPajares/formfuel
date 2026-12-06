@@ -255,6 +255,8 @@ model PlanExercise {
   supersetGroup Int?     @db.SmallInt
   restSeconds   Int      @db.SmallInt
   trackingMode  String?
+  /// warmup, main or cooldown (checked in SQL); null: worked out from category and place.
+  section       String?
   cues          String[]
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @db.Timestamptz(3)

@@ -26,19 +26,18 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 
 ## Tokens
 
-| Token                                     | Purpose                                                                        |
-| ----------------------------------------- | ------------------------------------------------------------------------------ |
-| `background`, `surface`, `surface-raised` | Navy base and two elevation steps (dark); snow and white equivalents (light)   |
-| `foreground`, `muted-foreground`          | Primary and secondary text; both AA on every surface                           |
-| `primary` / `primary-foreground`          | The one accent: start workout, complete set, save                              |
-| `set-warmup`, `set-working`, `set-drop`   | Set-type labels; always paired with a text label                               |
-| `section-cardio`                          | Cardio section marker (warm-up and main use the set-type colors); with a label |
-| `pr`                                      | PR highlights in summaries and history                                         |
-| `danger`                                  | Pain flags and destructive actions                                             |
-| `success`, `warning`                      | Sync status, targets met or exceeded                                           |
-| `muscle-primary`, `muscle-secondary`      | Muscle indicator fills on body diagrams                                        |
-| `muscle-body`, `muscle-idle`              | The body diagram's figure and its muscles that aren't worked                   |
-| `radius`                                  | 12 px cards, 999 px pills                                                      |
+| Token                                     | Purpose                                                                      |
+| ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `background`, `surface`, `surface-raised` | Navy base and two elevation steps (dark); snow and white equivalents (light) |
+| `foreground`, `muted-foreground`          | Primary and secondary text; both AA on every surface                         |
+| `primary` / `primary-foreground`          | The one accent: start workout, complete set, save                            |
+| `set-warmup`, `set-working`, `set-drop`   | Set-type labels; always paired with a text label                             |
+| `pr`                                      | PR highlights in summaries and history                                       |
+| `danger`                                  | Pain flags and destructive actions                                           |
+| `success`, `warning`                      | Sync status, targets met or exceeded                                         |
+| `muscle-primary`, `muscle-secondary`      | Muscle indicator fills on body diagrams                                      |
+| `muscle-body`, `muscle-idle`              | The body diagram's figure and its muscles that aren't worked                 |
+| `radius`                                  | 12 px cards, 999 px pills                                                    |
 
 ## Palette: Cobalt & Cyan
 
@@ -58,7 +57,6 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 | `set-warmup`, `warning` | `#FBBF24` | `#9A4A0A` |
 | `set-working`           | `#A78BFA` | `#6D28D9` |
 | `set-drop`              | `#F472B6` | `#BE185D` |
-| `section-cardio`        | `#2DD4BF` | `#0F766E` |
 | `pr`                    | `#FACC15` | `#8A5A06` |
 | `success`               | `#34D399` | `#047857` |
 | `danger`                | `#F87171` | `#B91C1C` |

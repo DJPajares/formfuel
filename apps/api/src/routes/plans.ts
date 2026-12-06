@@ -7,6 +7,7 @@ import {
   SET_LIMITS,
   SET_TYPES,
   TRACKING_MODES,
+  WORKOUT_SECTIONS,
 } from "@formfuel/shared";
 import { ExerciseSummarySchema } from "./exercises";
 
@@ -60,6 +61,9 @@ export const PlanExerciseSchema = z
     }),
     restSeconds: z.int().min(0),
     trackingMode: z.enum(TRACKING_MODES).nullable(),
+    section: z.enum(WORKOUT_SECTIONS).nullable().openapi({
+      description: "Warm-up, main or cool-down; null: worked out from category and place.",
+    }),
     cues: z.array(z.string()),
     exercise: ExerciseSummarySchema,
     sets: z.array(PlanSetSchema),
@@ -138,6 +142,7 @@ export const PlanExerciseInputSchema = z
     supersetGroup: z.int().min(1).max(40).nullable().optional(),
     restSeconds: z.int().min(0).max(3600),
     trackingMode: z.enum(TRACKING_MODES).nullable().default(null),
+    section: z.enum(WORKOUT_SECTIONS).nullable().default(null),
     cues: z.array(z.string().trim().min(1).max(200)).max(20),
     sets: z.array(PlanSetInputSchema).max(50),
   })

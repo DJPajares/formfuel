@@ -31,7 +31,6 @@
   --color-set-warmup: var(--set-warmup);
   --color-set-working: var(--set-working);
   --color-set-drop: var(--set-drop);
-  --color-section-cardio: var(--section-cardio);
   --color-muscle-primary: var(--muscle-primary);
   --color-muscle-secondary: var(--muscle-secondary);
   --color-border: var(--border);
@@ -66,7 +65,6 @@
   --set-warmup: oklch(0.837 0.164 84.4); /* #FBBF24 */
   --set-working: oklch(0.709 0.159 293.5); /* #A78BFA */
   --set-drop: oklch(0.725 0.175 349.8); /* #F472B6 */
-  --section-cardio: oklch(0.785 0.133 181.9); /* #2DD4BF */
   --pr: oklch(0.861 0.173 91.9); /* #FACC15 */
   --danger: oklch(0.711 0.166 22.2); /* #F87171 */
   --success: oklch(0.773 0.153 163.2); /* #34D399 */
@@ -93,7 +91,6 @@
     --set-warmup: oklch(0.502 0.126 51.1); /* #9A4A0A */
     --set-working: oklch(0.491 0.241 292.6); /* #6D28D9 */
     --set-drop: oklch(0.525 0.199 4); /* #BE185D */
-    --section-cardio: oklch(0.511 0.086 186.4); /* #0F766E */
     --pr: oklch(0.508 0.106 72.6); /* #8A5A06 */
     --danger: oklch(0.505 0.19 27.5); /* #B91C1C */
     --success: oklch(0.508 0.105 165.6); /* #047857 */

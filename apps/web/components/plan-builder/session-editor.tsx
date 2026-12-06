@@ -8,6 +8,8 @@ import {
   moveExerciseTo,
   normalizeSupersetGroups,
   type QuickAddInput,
+  moveToSection,
+  sectionForCategory,
   sectionInsertIndex,
   setSupersetLink,
   stepExercise,
@@ -137,6 +139,8 @@ interface ExerciseActionProps {
   unit: LoadUnit;
   restMode: "set" | "round" | "none";
   nextName: string | null;
+  /** The section it shows in: the one chosen, else the one worked out from its place. */
+  section: WorkoutSection;
   linked: boolean;
   followingName: string | null;
   clientId: string | null;
@@ -184,6 +188,7 @@ function ExercisePanel({
           unit={props.unit}
           restMode={props.restMode}
           nextName={props.nextName}
+          section={props.section}
           variant="table"
           clientId={props.clientId}
           onChange={props.onChange}
@@ -279,6 +284,7 @@ function MobileSetsSheet({
                 unit={props.unit}
                 restMode={props.restMode}
                 nextName={props.nextName}
+                section={props.section}
                 variant="phone"
                 clientId={props.clientId}
                 onChange={props.onChange}
@@ -406,7 +412,10 @@ export function SessionEditor({
     change((list) => {
       const next = [...list];
       for (const entry of entries) {
-        const at = sectionInsertIndex(withCategory(next), entry.exercise.category);
+        const at = sectionInsertIndex(
+          withCategory(next),
+          entry.section ?? sectionForCategory(entry.exercise.category),
+        );
         next.splice(at, 0, entry);
       }
       added = next;
@@ -445,6 +454,20 @@ export function SessionEditor({
   }
 
   function updateExercise(exerciseId: string, next: PlanExerciseDraft) {
+    const previous = exercises.find((ex) => ex.id === exerciseId);
+    if (previous && next.section && next.section !== previous.section) {
+      // A new section moves it (with its superset) to the end of that section.
+      const section = next.section;
+      let moved: PlanExerciseDraft[] = [];
+      change((list) => {
+        const index = list.findIndex((ex) => ex.id === exerciseId);
+        const updated = list.map((ex) => (ex.id === exerciseId ? next : ex));
+        moved = index < 0 ? updated : moveToSection(updated, index, section);
+        return moved;
+      });
+      unfoldSectionsOf(moved, [exerciseId]);
+      return;
+    }
     change((list) => list.map((ex) => (ex.id === exerciseId ? next : ex)));
   }
 
@@ -531,8 +554,9 @@ export function SessionEditor({
   }
 
   const supersetSlots = supersetSlotsOf(exercises);
-  // Sections (warm-up, main, cardio, cool-down) follow each exercise's category and place.
-  const groups = workoutGroups(exercises.map((ex) => ({ ...ex, category: ex.exercise.category })));
+  // Sections (warm-up, main, cool-down): the one each exercise has, else worked out from its place.
+  const groups = workoutGroups(withCategory(exercises));
+  const sectionAt = workoutSectionsOf(withCategory(exercises));
   const sectioned = groups.length > 1;
   const groupAt = groups.flatMap((g) => g.items.map(() => g));
   const restModeAt = (index: number): "set" | "round" | "none" => {
@@ -550,6 +574,7 @@ export function SessionEditor({
       unit,
       restMode: restModeAt(index),
       nextName: nextNameAt(index),
+      section: sectionAt[index] ?? "main",
       linked: isLinkedToNext(exercises, index),
       followingName: exercises[index + 1]?.exercise.name ?? null,
       clientId,
@@ -645,6 +670,7 @@ export function SessionEditor({
                     }
                     restMode={restModeAt(idx)}
                     nextName={nextNameAt(idx)}
+                    section={sectionAt[idx] ?? "main"}
                     linked={linked}
                     followingName={exercises[idx + 1]?.exercise.name ?? null}
                     clientId={clientId}

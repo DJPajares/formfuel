@@ -1,46 +1,58 @@
 import { describe, expect, it } from "vitest";
 import type { SetType } from "./plans";
-import { groupWorkoutSections, sectionInsertIndex, workoutSectionsOf } from "./sections";
+import {
+  groupWorkoutSections,
+  moveToSection,
+  sectionInsertIndex,
+  type SectionExercise,
+  workoutSectionsOf,
+} from "./sections";
 
 type Sets = readonly { setType: SetType }[];
 const working: Sets = [{ setType: "working" }];
 const warmupSets: Sets = [{ setType: "warmup" }];
-const ex = (category: string, sets: Sets = working, supersetGroup: number | null = null) => ({
-  category,
-  sets,
-  supersetGroup,
-});
+const ex = (
+  category: string,
+  sets: Sets = working,
+  supersetGroup: number | null = null,
+  section: string | null = null,
+): SectionExercise & { id?: string } => ({ category, sets, supersetGroup, section });
 
 describe("workoutSectionsOf", () => {
-  it("splits a full workout into warm-up, main, cardio and cool-down", () => {
+  it("uses the section the coach chose, whatever the category", () => {
+    expect(
+      workoutSectionsOf([
+        ex("strength", working, null, "warmup"),
+        ex("cardio", working, null, "warmup"),
+        ex("strength"),
+        ex("warmup", working, null, "cooldown"),
+      ]),
+    ).toEqual(["warmup", "warmup", "main", "cooldown"]);
+  });
+
+  it("works out a section for exercises without one", () => {
     const day = [
-      ex("cardio"),
-      ex("warmup", warmupSets),
+      ex("cardio", warmupSets),
       ex("warmup", warmupSets),
       ex("strength"),
       ex("strength"),
       ex("cardio"),
-      ex("stretching"),
       ex("stretching"),
     ];
     expect(workoutSectionsOf(day)).toEqual([
       "warmup",
       "warmup",
-      "warmup",
       "main",
       "main",
-      "cardio",
-      "cooldown",
+      "main",
       "cooldown",
     ]);
   });
 
-  it("keeps non-strength exercises between strength ones in Main", () => {
-    expect(workoutSectionsOf([ex("strength"), ex("stretching"), ex("strength")])).toEqual([
-      "main",
-      "main",
-      "main",
-    ]);
+  it("anchors the automatic ones on exercises set to Main", () => {
+    expect(
+      workoutSectionsOf([ex("stretching"), ex("stretching", working, null, "main"), ex("cardio")]),
+    ).toEqual(["warmup", "main", "main"]);
   });
 
   it("counts a warm-up move with Working sets as main work", () => {
@@ -49,54 +61,23 @@ describe("workoutSectionsOf", () => {
     ).toEqual(["warmup", "main", "main"]);
   });
 
-  it("treats strength with only warm-up sets before the main work as warm-up", () => {
-    expect(workoutSectionsOf([ex("strength", warmupSets), ex("strength")])).toEqual([
-      "warmup",
-      "main",
-    ]);
-  });
-
-  it("counts a missing category and an exercise with no sets as strength", () => {
-    expect(workoutSectionsOf([ex("warmup", warmupSets), { sets: [] }])).toEqual(["warmup", "main"]);
-  });
-
-  it("treats cardio with only warm-up sets as warm-up or cool-down, never main", () => {
-    expect(
-      workoutSectionsOf([
-        ex("warmup", warmupSets),
-        ex("cardio", warmupSets),
-        ex("cardio"),
-        ex("cardio", warmupSets),
-      ]),
-    ).toEqual(["warmup", "warmup", "main", "cooldown"]);
-    expect(
-      workoutSectionsOf([ex("cardio", warmupSets), ex("strength"), ex("cardio", warmupSets)]),
-    ).toEqual(["warmup", "main", "cooldown"]);
-  });
-
-  it("anchors on cardio when there is no strength", () => {
+  it("anchors on cardio when there is no strength, and is all Main with neither", () => {
     expect(workoutSectionsOf([ex("warmup", warmupSets), ex("cardio"), ex("stretching")])).toEqual([
       "warmup",
       "main",
       "cooldown",
     ]);
-  });
-
-  it("is all Main with no strength or cardio, and empty for no exercises", () => {
     expect(workoutSectionsOf([ex("stretching"), ex("stretching")])).toEqual(["main", "main"]);
     expect(workoutSectionsOf([])).toEqual([]);
   });
 
-  it("puts a superset with any main work in Main", () => {
+  it("keeps a superset in one section", () => {
     expect(
       workoutSectionsOf([ex("warmup", warmupSets, 1), ex("strength", working, 1), ex("strength")]),
     ).toEqual(["main", "main", "main"]);
-  });
-
-  it("keeps a superset in the section of its first member", () => {
     expect(
-      workoutSectionsOf([ex("strength"), ex("cardio", working, 1), ex("stretching", working, 1)]),
-    ).toEqual(["main", "cardio", "cardio"]);
+      workoutSectionsOf([ex("strength", working, 1), ex("strength", working, 1, "warmup")]),
+    ).toEqual(["warmup", "warmup"]);
   });
 });
 
@@ -112,32 +93,52 @@ describe("groupWorkoutSections", () => {
 });
 
 describe("sectionInsertIndex", () => {
-  const day = [
-    ex("warmup", warmupSets),
-    ex("strength"),
-    ex("strength"),
-    ex("cardio"),
-    ex("stretching"),
-  ];
+  const day = [ex("warmup", warmupSets), ex("strength"), ex("strength"), ex("stretching")];
 
-  it("puts each category at the end of its section", () => {
+  it("puts each section's exercise at its end", () => {
     expect(sectionInsertIndex(day, "warmup")).toBe(1);
-    expect(sectionInsertIndex(day, "strength")).toBe(3);
-    expect(sectionInsertIndex(day, "cardio")).toBe(4);
-    expect(sectionInsertIndex(day, "stretching")).toBe(5);
+    expect(sectionInsertIndex(day, "main")).toBe(3);
+    expect(sectionInsertIndex(day, "cooldown")).toBe(4);
+    expect(sectionInsertIndex([], "main")).toBe(0);
   });
 
-  it("appends to a workout with no sections yet, but puts a warm-up first", () => {
-    const plain = [ex("strength"), ex("strength")];
-    expect(sectionInsertIndex(plain, "strength")).toBe(2);
-    expect(sectionInsertIndex(plain, "stretching")).toBe(2);
-    expect(sectionInsertIndex(plain, "warmup")).toBe(0);
-    expect(sectionInsertIndex([], "cardio")).toBe(0);
+  it("puts a warm-up first in a workout with no sections yet", () => {
+    expect(sectionInsertIndex([ex("strength"), ex("strength")], "warmup")).toBe(0);
+  });
+});
+
+const named = (
+  id: string,
+  category: string,
+  sets: Sets = working,
+  group: number | null = null,
+) => ({
+  ...ex(category, sets, group),
+  id,
+});
+
+describe("moveToSection", () => {
+  it("stores the section and moves the exercise to the end of it", () => {
+    const day = [
+      named("a", "warmup", warmupSets),
+      named("b", "strength"),
+      named("c", "cardio"),
+      named("d", "strength"),
+    ];
+    const next = moveToSection(day, 2, "warmup");
+    expect(next.map((e) => e.id)).toEqual(["a", "c", "b", "d"]);
+    expect(next[1]!.section).toBe("warmup");
+    expect(workoutSectionsOf(next)).toEqual(["warmup", "warmup", "main", "main"]);
   });
 
-  it("keeps a superset whole", () => {
-    const linked = [ex("strength", working, 1), ex("cardio", working, 1), ex("stretching")];
-    expect(sectionInsertIndex(linked, "strength")).toBe(2);
-    expect(sectionInsertIndex(linked, "warmup")).toBe(0);
+  it("moves a whole superset", () => {
+    const day = [
+      named("a", "strength"),
+      named("b", "strength", working, 1),
+      named("c", "strength", working, 1),
+    ];
+    const next = moveToSection(day, 2, "warmup");
+    expect(next.map((e) => e.id)).toEqual(["b", "c", "a"]);
+    expect(next.slice(0, 2).map((e) => e.section)).toEqual(["warmup", "warmup"]);
   });
 });
