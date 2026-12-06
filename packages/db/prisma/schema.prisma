@@ -104,6 +104,8 @@ model User {
   selfCoached    Boolean        @default(false)
   /// Days a week the person can train (1 to 7), for the block fit check (PRD §8.5). Null: no check.
   trainingDaysPerWeek Int?     @db.SmallInt
+  /// When the user last opened their inbox; activity after it shows as new. Null: never opened.
+  inboxSeenAt    DateTime?      @db.Timestamptz(3)
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
 

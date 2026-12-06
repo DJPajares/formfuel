@@ -51,6 +51,23 @@ export interface UserRecord {
   trainingDaysPerWeek: number | null;
 }
 
+/** One line in the notifications inbox, read from activity that is already stored. */
+export interface InboxEventRecord {
+  /** Stable across reads: the kind and the row it comes from. */
+  id: string;
+  kind: "workoutFinished" | "painFlag" | "note" | "inviteAccepted" | "workoutsScheduled";
+  /** Which view it belongs to: a coach's client activity, or the client's own plan. */
+  view: "coach" | "client";
+  at: Date;
+  /** The client (coach view) or the coach (client view) it is about. */
+  personId: string;
+  personName: string;
+  /** The workout's day title, when there is one. Never a note's or pain flag's text. */
+  title: string | null;
+  /** How many workouts, for workoutsScheduled. */
+  count: number | null;
+}
+
 export interface UserUpdate {
   displayName?: string | undefined;
   unitPreference?: "kg" | "lb" | undefined;
@@ -865,6 +882,14 @@ export interface Store {
   ): Promise<SessionHistoryRecord[]>;
   /** The best working sets of these exercises (most reps at each load, overall and within the
    *  estimated-1RM range) from the client's sessions finished before `before`: enough for PRs. */
+  /**
+   * Inbox activity since `since`, newest first: for a coach, their active clients' finished
+   * workouts, notes and pain flags, and accepted invites; for a client with an active coach,
+   * workouts that coach added to their calendar.
+   */
+  inboxEvents(userId: string, since: Date, limit: number): Promise<InboxEventRecord[]>;
+  inboxSeenAt(userId: string): Promise<Date | null>;
+  markInboxSeen(userId: string, now: Date): Promise<void>;
   listWorkingSetsBefore(
     clientId: string,
     exerciseIds: readonly string[],
@@ -1196,6 +1221,119 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     ...prismaAssignmentStore(getDb),
     ...prismaFoodStore(getDb),
     ...prismaWorkoutStore(getDb),
+    async inboxSeenAt(userId) {
+      const row = await getDb().user.findUnique({
+        where: { id: userId },
+        select: { inboxSeenAt: true },
+      });
+      return row?.inboxSeenAt ?? null;
+    },
+    async markInboxSeen(userId, now) {
+      await getDb().user.update({ where: { id: userId }, data: { inboxSeenAt: now } });
+    },
+    async inboxEvents(userId, since, limit) {
+      const db = getDb();
+      const [clientLinks, coachLink] = await Promise.all([
+        db.coachClient.findMany({
+          where: { coachId: userId, status: "active" },
+          select: { client: { select: { id: true, displayName: true } } },
+        }),
+        db.coachClient.findFirst({
+          where: { clientId: userId, status: "active" },
+          select: { createdAt: true, coach: { select: { id: true, displayName: true } } },
+        }),
+      ]);
+      const names = new Map(clientLinks.map(({ client }) => [client.id, client.displayName]));
+      const clientIds = [...names.keys()];
+      const after = { gte: since };
+      const [finished, notes, invites, scheduled] = await Promise.all([
+        clientIds.length === 0
+          ? []
+          : db.workoutSession.findMany({
+              where: { clientId: { in: clientIds }, deletedAt: null, completedAt: after },
+              orderBy: { completedAt: "desc" },
+              take: limit,
+              select: { id: true, clientId: true, completedAt: true, planDayTitle: true },
+            }),
+        clientIds.length === 0
+          ? []
+          : db.note.findMany({
+              where: {
+                authorId: { in: clientIds },
+                kind: { in: ["note", "pain"] },
+                subject: { in: [...CLIENT_NOTE_SUBJECTS] },
+                deletedAt: null,
+                createdAt: after,
+              },
+              orderBy: { createdAt: "desc" },
+              take: limit,
+              // Never the note's text or what it is about: the inbox only points to it.
+              select: { id: true, authorId: true, kind: true, createdAt: true },
+            }),
+        db.invite.findMany({
+          where: { coachId: userId, acceptedAt: after, acceptedByUserId: { in: clientIds } },
+          orderBy: { acceptedAt: "desc" },
+          take: limit,
+          select: { id: true, acceptedAt: true, acceptedByUserId: true },
+        }),
+        coachLink
+          ? db.scheduledWorkout.groupBy({
+              by: ["assignmentId", "createdAt"],
+              where: {
+                assignment: { clientId: userId },
+                // Only what the coach added, not workouts planned before they started coaching.
+                createdAt: { gte: since > coachLink.createdAt ? since : coachLink.createdAt },
+              },
+              _count: { _all: true },
+            })
+          : [],
+      ]);
+      return mergeInbox(
+        [
+          ...finished.map((row) => ({
+            id: `workoutFinished:${row.id}`,
+            kind: "workoutFinished" as const,
+            view: "coach" as const,
+            at: row.completedAt!,
+            personId: row.clientId,
+            personName: names.get(row.clientId) ?? "",
+            title: row.planDayTitle,
+            count: null,
+          })),
+          ...notes.map((row) => ({
+            id: `${row.kind === "pain" ? "painFlag" : "note"}:${row.id}`,
+            kind: row.kind === "pain" ? ("painFlag" as const) : ("note" as const),
+            view: "coach" as const,
+            at: row.createdAt,
+            personId: row.authorId,
+            personName: names.get(row.authorId) ?? "",
+            title: null,
+            count: null,
+          })),
+          ...invites.map((row) => ({
+            id: `inviteAccepted:${row.id}`,
+            kind: "inviteAccepted" as const,
+            view: "coach" as const,
+            at: row.acceptedAt!,
+            personId: row.acceptedByUserId!,
+            personName: names.get(row.acceptedByUserId!) ?? "",
+            title: null,
+            count: null,
+          })),
+          ...scheduled.map((row) => ({
+            id: `workoutsScheduled:${row.assignmentId}:${row.createdAt.getTime()}`,
+            kind: "workoutsScheduled" as const,
+            view: "client" as const,
+            at: row.createdAt,
+            personId: coachLink!.coach.id,
+            personName: coachLink!.coach.displayName,
+            title: null,
+            count: row._count._all,
+          })),
+        ],
+        limit,
+      );
+    },
     async ensureUser(id, { displayName }) {
       const db = getDb();
       const existing = await db.user.findUnique({ where: { id }, select: userSelect });
@@ -1897,6 +2035,13 @@ export function prismaRelationshipStore(
 }
 
 /** A client's pain flag the coach hasn't acknowledged (add the author). */
+/** Newest first, at most `limit`; ties by id so the order is stable. */
+export function mergeInbox(events: InboxEventRecord[], limit: number): InboxEventRecord[] {
+  return events
+    .toSorted((a, b) => b.at.getTime() - a.at.getTime() || a.id.localeCompare(b.id))
+    .slice(0, limit);
+}
+
 const openPainFlagWhere = {
   kind: "pain" as const,
   subject: { in: [...CLIENT_NOTE_SUBJECTS] },
