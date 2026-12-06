@@ -8,9 +8,12 @@ import {
   moveExerciseTo,
   normalizeSupersetGroups,
   type QuickAddInput,
+  sectionForCategory,
+  sectionInsertIndex,
   setSupersetLink,
   stepExercise,
   uuidv7,
+  type WorkoutSection,
 } from "@formfuel/shared";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -36,6 +39,7 @@ import { QuickAdd } from "@/components/plan-builder/quick-add";
 import { Button } from "@/components/ui/button";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { SectionHeading, workoutGroups } from "@/components/workout-sections";
 import { closeMatch } from "@/lib/exercise-search";
 import { createExerciseDraft, type ExerciseOption, type PlanExerciseDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
@@ -368,6 +372,8 @@ export function SessionEditor({
   const mode: EditorMode = !wide ? "phone" : width >= PANEL_MIN_WIDTH ? "panel" : "inline";
   /** Polite screen-reader message for changes that aren't visible where focus is. */
   const [announcement, setAnnouncement] = useState("");
+  // Sections folded away in this editor; adding to one opens it again.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<WorkoutSection>>(new Set());
   /** The exercise open in place (tablet) or in the side panel (desktop). */
   const [openExerciseId, setOpenExerciseId] = useState<string | null>(null);
   const [mobileSetsExerciseId, setMobileSetsExerciseId] = useState<string | null>(null);
@@ -390,13 +396,37 @@ export function SessionEditor({
     const entries = chosen.slice(0, Math.max(0, room)).map((o) => newExerciseEntry(o, scheme));
     const first = entries[0];
     if (!first) return;
-    change((list) => [...list, ...entries]);
+    // Each lands at the end of its section: a warm-up move with the warm-up, a stretch last.
+    change((list) => {
+      const next = [...list];
+      for (const entry of entries) {
+        const at = sectionInsertIndex(
+          next.map((ex) => ({ ...ex, category: ex.exercise.category })),
+          entry.exercise.category,
+        );
+        next.splice(at, 0, entry);
+      }
+      return next;
+    });
+    setCollapsed((current) => {
+      const next = new Set(current);
+      for (const entry of entries) next.delete(sectionForCategory(entry.exercise.category));
+      return next.size === current.size ? current : next;
+    });
     if (wide) setOpenExerciseId(first.id);
     toast(
       entries.length === 1
         ? t("toastAdded", { name: first.exercise.name })
         : t("toastAddedMany", { count: entries.length }),
     );
+  }
+
+  function toggleSection(section: WorkoutSection) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (!next.delete(section)) next.add(section);
+      return next;
+    });
   }
 
   function updateExercise(exerciseId: string, next: PlanExerciseDraft) {
@@ -479,6 +509,10 @@ export function SessionEditor({
   }
 
   const supersetSlots = supersetSlotsOf(exercises);
+  // Sections (warm-up, main, cardio, cool-down) follow each exercise's category and place.
+  const groups = workoutGroups(exercises.map((ex) => ({ ...ex, category: ex.exercise.category })));
+  const sectioned = groups.length > 1;
+  const groupAt = groups.flatMap((g) => g.items.map(() => g));
   const restModeAt = (index: number): "set" | "round" | "none" => {
     if (supersetSlots[index] == null) return "set";
     return isLinkedToNext(exercises, index) ? "none" : "round";
@@ -504,10 +538,18 @@ export function SessionEditor({
     };
   };
   const mobileSetsIndex = exercises.findIndex((e) => e.id === mobileSetsExerciseId);
-  // Desktop always shows one exercise in the panel: the one picked, else the first.
+  // Desktop always shows one exercise in the panel: the one picked, else the first one shown
+  // (one in a folded section isn't).
+  const shownAt = (index: number) => {
+    const group = sectioned ? groupAt[index] : undefined;
+    return !group || !collapsed.has(group.section);
+  };
+  const pickedIndex = exercises.findIndex((e) => e.id === openExerciseId);
   const panelIndex = Math.max(
     0,
-    exercises.findIndex((e) => e.id === openExerciseId),
+    pickedIndex >= 0 && shownAt(pickedIndex)
+      ? pickedIndex
+      : exercises.findIndex((_, index) => shownAt(index)),
   );
   const panelExercise = mode === "panel" ? (exercises[panelIndex] ?? null) : null;
   const panelActions = panelExercise ? actionsAt(panelIndex) : null;
@@ -527,10 +569,33 @@ export function SessionEditor({
         {exercises.map((item, idx) => {
           const slot = supersetSlots[idx] ?? null;
           const linked = isLinkedToNext(exercises, idx);
+          const group = sectioned ? groupAt[idx] : undefined;
+          const startsGroup = group?.start === idx;
+          const folded = group ? collapsed.has(group.section) : false;
+          if (folded && !startsGroup) return null;
+          const heading = group && startsGroup && (
+            <SectionHeading
+              section={group.section}
+              count={group.items.length}
+              minutes={group.minutes}
+              collapsed={folded}
+              names={group.items.map((ex) => ex.exercise.name)}
+              onToggle={() => toggleSection(group.section)}
+              className={cn("px-1", idx > 0 && "mt-3")}
+            />
+          );
+          if (folded) {
+            return (
+              <li key={item.id} className="flex flex-col">
+                {heading}
+              </li>
+            );
+          }
           // One flat list keyed by exercise, so reordering and linking keep focus. A superset is
           // drawn as a group: a label over its first exercise and a rail down its side.
           return (
             <li key={item.id} className={cn("relative flex flex-col", slot && "pl-4")}>
+              {heading && <div className={cn(slot && "-ml-4")}>{heading}</div>}
               {slot?.first && (
                 <div className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1.5">
                   <p className="text-primary text-xs font-bold tracking-wider uppercase">
@@ -553,6 +618,7 @@ export function SessionEditor({
                 item={item}
                 supersetTag={slot?.tag ?? null}
                 index={idx}
+                number={group ? idx - group.start + 1 : undefined}
                 total={exercises.length}
                 unit={unit}
                 mode={mode}

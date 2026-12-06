@@ -809,6 +809,18 @@
     "muscles": "Target muscles",
     "nextUpDay": "Next up · Day {position} of {count}"
   },
+  "WorkoutSections": {
+    "warmup": "Warm-up",
+    "main": "Main",
+    "cardio": "Cardio",
+    "cooldown": "Cool-down",
+    "meta": "{count, plural, one {# exercise} other {# exercises}} · about {minutes} min",
+    "position": "{section} · {number} of {count}",
+    "positionSuperset": "{section} · {number} of {count} · Superset",
+    "now": "Now: {section, select, warmup {warm-up} main {main work} cardio {cardio} cooldown {cool-down} other {next part}}",
+    "nextSection": "{count, plural, one {# exercise} other {# exercises}}, about {minutes} min",
+    "startSection": "Start {section, select, warmup {warm-up} main {main work} cardio {cardio} cooldown {cool-down} other {next part}}"
+  },
   "Live": {
     "title": "Workout",
     "progress": "{done} of {total} sets done",
