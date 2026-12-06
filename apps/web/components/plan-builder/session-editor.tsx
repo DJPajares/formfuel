@@ -15,6 +15,7 @@ import {
   type WorkoutSection,
   workoutSectionsOf,
 } from "@formfuel/shared";
+import { ArrowUpDown, Check } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
@@ -391,7 +392,10 @@ export function SessionEditor({
   const closeMobileSets = useCallback(() => setMobileSetsOpen(false), []);
   // "Last time" is kept while this session is open; the next one asks again, so it's never stale.
   useEffect(() => () => clearLastTimeCache(), []);
+  const [reordering, setReordering] = useState(false);
+  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const dragExerciseIndex = useRef<number | null>(null);
+  const isReordering = !wide && reordering && exercises.length > 1;
 
   const change = (updater: (list: PlanExerciseDraft[]) => PlanExerciseDraft[]) =>
     update(sessionKey, updater);
@@ -587,91 +591,125 @@ export function SessionEditor({
         </p>
       </div>
     ) : (
-      <ol className="flex flex-col gap-2">
-        {exercises.map((item, idx) => {
-          const slot = supersetSlots[idx] ?? null;
-          const linked = isLinkedToNext(exercises, idx);
-          const group = sectioned ? groupAt[idx] : undefined;
-          const startsGroup = group?.start === idx;
-          const folded = group ? collapsed.has(group.section) : false;
-          if (folded && !startsGroup) return null;
-          const heading = group && startsGroup && (
-            <SectionHeading
-              section={group.section}
-              count={group.items.length}
-              minutes={group.minutes}
-              collapsed={folded}
-              names={group.items.map((ex) => ex.exercise.name)}
-              onToggle={() => toggleSection(group.section)}
-              className={cn("px-1", idx > 0 && "mt-3")}
-            />
-          );
-          // One flat list keyed by exercise, so reordering and linking keep focus. The heading
-          // keeps one place whether its section is folded or not, so its button keeps focus. A
-          // superset is drawn as a group: a label over its first exercise and a rail down its side.
-          return (
-            <li key={item.id} className="flex flex-col">
-              {heading && <div>{heading}</div>}
-              {!folded && (
-                <div className={cn("relative flex flex-col", slot && "pl-4")}>
-                  {slot?.first && (
-                    <div className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1.5">
-                      <p className="text-primary text-xs font-bold tracking-wider uppercase">
-                        {t("supersetLabel", { letter: slot.letter })}
-                      </p>
-                      <p className="text-muted-foreground text-xs">{t("supersetHint")}</p>
-                    </div>
-                  )}
-                  {slot && (
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "bg-primary absolute left-1 w-1 rounded-full",
-                        slot.first ? "top-7" : "top-0",
-                        linked ? "-bottom-2" : "bottom-3",
-                      )}
-                    />
-                  )}
-                  <ExerciseCard
-                    item={item}
-                    supersetTag={slot?.tag ?? null}
-                    index={idx}
-                    number={group ? idx - group.start + 1 : undefined}
-                    total={exercises.length}
-                    unit={unit}
-                    mode={mode}
-                    open={
-                      mode === "panel" ? panelExercise?.id === item.id : openExerciseId === item.id
-                    }
-                    restMode={restModeAt(idx)}
-                    nextName={nextNameAt(idx)}
-                    linked={linked}
-                    followingName={exercises[idx + 1]?.exercise.name ?? null}
-                    clientId={clientId}
-                    onToggle={() => toggleExercise(item.id)}
-                    onChange={(nextItem) => updateExercise(item.id, nextItem)}
-                    onMove={(direction) => stepActiveExercise(idx, direction)}
-                    onLink={(next) => linkExercise(idx, next)}
-                    onRemove={() => removeExercise(item.id)}
-                    onDragStart={(from) => {
-                      dragExerciseIndex.current = from;
-                    }}
-                    onDragEnd={() => {
-                      dragExerciseIndex.current = null;
-                    }}
-                    onDropOn={(to) => {
-                      if (dragExerciseIndex.current !== null && dragExerciseIndex.current !== to) {
-                        dropExercise(dragExerciseIndex.current, to);
-                      }
-                      dragExerciseIndex.current = null;
-                    }}
-                  />
-                </div>
+      <div className="flex flex-col gap-2">
+        {exercises.length > 1 && (
+          <div className="flex justify-end md:hidden">
+            <Button
+              type="button"
+              variant={isReordering ? "secondary" : "ghost"}
+              className="h-11 gap-2 rounded-xl px-3.5 text-sm font-semibold"
+              aria-pressed={isReordering}
+              onClick={() => {
+                const next = !isReordering;
+                setReordering(next);
+                if (next) setCollapsed(new Set());
+              }}
+            >
+              {isReordering ? (
+                <Check className="size-4" aria-hidden="true" />
+              ) : (
+                <ArrowUpDown className="size-4" aria-hidden="true" />
               )}
-            </li>
-          );
-        })}
-      </ol>
+              {isReordering ? t("reorderDone") : t("reorderExercises")}
+            </Button>
+          </div>
+        )}
+        <ol className="flex flex-col gap-2">
+          {exercises.map((item, idx) => {
+            const slot = supersetSlots[idx] ?? null;
+            const linked = isLinkedToNext(exercises, idx);
+            const group = sectioned ? groupAt[idx] : undefined;
+            const startsGroup = group?.start === idx;
+            const folded = group ? collapsed.has(group.section) : false;
+            if (folded && !startsGroup) return null;
+            const heading = group && startsGroup && (
+              <SectionHeading
+                section={group.section}
+                count={group.items.length}
+                minutes={group.minutes}
+                collapsed={folded}
+                names={group.items.map((ex) => ex.exercise.name)}
+                onToggle={() => toggleSection(group.section)}
+                className={cn("px-1", idx > 0 && "mt-3")}
+              />
+            );
+            // One flat list keyed by exercise, so reordering and linking keep focus. The heading
+            // keeps one place whether its section is folded or not, so its button keeps focus. A
+            // superset is drawn as a group: a label over its first exercise and a rail down its side.
+            return (
+              <li key={item.id} className="flex flex-col">
+                {heading && <div>{heading}</div>}
+                {!folded && (
+                  <div className={cn("relative flex flex-col", slot && "pl-4")}>
+                    {slot?.first && (
+                      <div className="flex flex-wrap items-baseline gap-x-2 px-1.5 pb-1.5">
+                        <p className="text-primary text-xs font-bold tracking-wider uppercase">
+                          {t("supersetLabel", { letter: slot.letter })}
+                        </p>
+                        <p className="text-muted-foreground text-xs">{t("supersetHint")}</p>
+                      </div>
+                    )}
+                    {slot && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "bg-primary absolute left-1 w-1 rounded-full",
+                          slot.first ? "top-7" : "top-0",
+                          linked ? "-bottom-2" : "bottom-3",
+                        )}
+                      />
+                    )}
+                    <ExerciseCard
+                      item={item}
+                      supersetTag={slot?.tag ?? null}
+                      index={idx}
+                      number={group ? idx - group.start + 1 : undefined}
+                      total={exercises.length}
+                      unit={unit}
+                      mode={mode}
+                      open={
+                        mode === "panel"
+                          ? panelExercise?.id === item.id
+                          : openExerciseId === item.id
+                      }
+                      restMode={restModeAt(idx)}
+                      nextName={nextNameAt(idx)}
+                      linked={linked}
+                      followingName={exercises[idx + 1]?.exercise.name ?? null}
+                      clientId={clientId}
+                      reordering={isReordering}
+                      dragging={draggingIndex === idx}
+                      onToggle={() => toggleExercise(item.id)}
+                      onChange={(nextItem) => updateExercise(item.id, nextItem)}
+                      onMove={(direction) => stepActiveExercise(idx, direction)}
+                      onLink={(next) => linkExercise(idx, next)}
+                      onRemove={() => removeExercise(item.id)}
+                      onDragStart={(from) => {
+                        dragExerciseIndex.current = from;
+                        setDraggingIndex(from);
+                      }}
+                      onDragEnd={() => {
+                        dragExerciseIndex.current = null;
+                        setDraggingIndex(null);
+                      }}
+                      onDropOn={(to) => {
+                        if (
+                          dragExerciseIndex.current !== null &&
+                          dragExerciseIndex.current !== to
+                        ) {
+                          dropExercise(dragExerciseIndex.current, to);
+                        }
+                        dragExerciseIndex.current = null;
+                        setDraggingIndex(null);
+                      }}
+                    />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     );
 
   return (
