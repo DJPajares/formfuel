@@ -152,7 +152,7 @@ export function SessionOverview({
     ? groups.find((g) => guideIndex >= g.start && guideIndex < g.start + g.items.length)
     : undefined;
   // A1, A2... for exercises in a superset, and the guide's position and rest lines.
-  const supersets = useSupersets(day.exercises);
+  const supersets = useSupersets(exercises);
   const tagOf = supersets.tagOf;
   const guidePosition = supersets.positionOf(
     guideIndex,
@@ -260,7 +260,7 @@ export function SessionOverview({
   /** Rows from `start` for `count` exercises, with each superset's members in one block. */
   const renderRows = (start: number, count: number, numberFrom: number) => (
     <SupersetRows
-      exercises={day.exercises}
+      exercises={exercises}
       start={start}
       count={count}
       idPrefix={listId}
