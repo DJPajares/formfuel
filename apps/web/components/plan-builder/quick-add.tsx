@@ -42,6 +42,8 @@ interface QuickAddProps {
   onCreate: (name: string, scheme: QuickAddInput) => void;
   /** Opens the exercise picker, to browse by muscle and pick several. */
   onBrowse: () => void;
+  /** How many more exercises the session can hold. */
+  room: number;
   /** Opens the picker to pick a new superset's exercises. */
   onSuperset: () => void;
   /** "incline press + push-up 3x8-10": the matched exercises as one superset. */
@@ -60,6 +62,7 @@ export function QuickAdd({
   onAdd,
   onCreate,
   onBrowse,
+  room,
   onSuperset,
   onAddSuperset,
 }: QuickAddProps) {
@@ -104,7 +107,8 @@ export function QuickAdd({
   const options = useMemo<Option[]>(() => {
     if (!query) return [];
     if (supersetMatch) {
-      return supersetMatch.exercises
+      // Offered only when the session has room for all of them.
+      return supersetMatch.exercises && supersetMatch.exercises.length <= room
         ? [{ kind: "superset", exercises: supersetMatch.exercises }]
         : [];
     }
@@ -116,13 +120,14 @@ export function QuickAdd({
     );
     if (exact) return matches;
     return [...matches, { kind: "create", name: nameFromQuery(parsed.query) }];
-  }, [exercises, query, parsed.query, labels, supersetMatch]);
+  }, [exercises, query, parsed.query, labels, supersetMatch, room]);
 
   const schemeLabel = [
     parsed.sets !== null && parsed.repMin !== null && parsed.repMax !== null
       ? t("cardScheme", { count: parsed.sets, reps: formatRepRange(parsed.repMin, parsed.repMax) })
       : null,
-    parsed.rir !== null ? t("cardRir", { rir: parsed.rir }) : null,
+    // A superset shares rounds and reps; effort stays each exercise's own.
+    parsed.rir !== null && !supersetMatch ? t("cardRir", { rir: parsed.rir }) : null,
   ].filter((p) => p !== null);
 
   function choose(option: Option) {
@@ -187,7 +192,7 @@ export function QuickAdd({
             type="button"
             variant="ghost"
             className="text-muted-foreground hover:text-foreground h-11 shrink-0 gap-1.5 rounded-xl px-2.5 sm:px-3"
-            disabled={disabled}
+            disabled={disabled || room < 2}
             aria-label={t("addSupersetLabel")}
             onClick={onSuperset}
           >
@@ -298,11 +303,14 @@ export function QuickAdd({
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
-      {supersetMatch?.missing && (
-        <p className="text-muted-foreground px-1 text-xs" aria-live="polite">
-          {t("quickAddSupersetNoMatch", { name: supersetMatch.missing })}
-        </p>
-      )}
+      {/* Always mounted, so screen readers announce the message when it appears. */}
+      <p className="text-muted-foreground px-1 text-xs empty:hidden" aria-live="polite">
+        {supersetMatch?.missing
+          ? t("quickAddSupersetNoMatch", { name: supersetMatch.missing })
+          : supersetMatch?.exercises && supersetMatch.exercises.length > room
+            ? t("quickAddSupersetNoRoom", { count: room })
+            : null}
+      </p>
       {disabled && disabledHint && (
         <p className="text-muted-foreground px-1 text-xs">{disabledHint}</p>
       )}

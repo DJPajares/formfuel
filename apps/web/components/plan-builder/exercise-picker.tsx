@@ -146,7 +146,8 @@ function PickerBody({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [setup, setSetup] = useState<SupersetSetup>(DEFAULT_SUPERSET_SETUP);
   const wide = useWide();
-  const superset = mode === "superset" && target === null;
+  // A superset needs room for two.
+  const superset = mode === "superset" && target === null && room >= 2;
   // A superset holds 2 to 4 here; adding to one fills it up to 4.
   const limit = superset
     ? Math.min(room, SUPERSET_MAX)

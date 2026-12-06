@@ -238,30 +238,40 @@ export interface SupersetScheme {
 interface SchemeSet {
   repMin: number;
   repMax: number;
+  /** A timed set (a plank, a cardio block) has no reps to share. */
+  targetDurationSeconds?: number | null | undefined;
 }
+
+const isTimed = (set: SchemeSet) =>
+  set.targetDurationSeconds !== null && set.targetDurationSeconds !== undefined;
 
 /**
  * The sets every member of a superset shares, or null when they differ: the same number of sets
- * (rounds) and one rep range for all of them. Loads and set types stay each exercise's own.
+ * (rounds) and one rep range for all of them. Timed sets share rounds only. Loads and set types
+ * stay each exercise's own.
  */
 export function sharedSupersetScheme(
   members: readonly { sets: readonly SchemeSet[] }[],
 ): SupersetScheme | null {
-  const first = members[0]?.sets[0];
-  if (!first) return null;
-  const rounds = members[0]!.sets.length;
+  const rounds = members[0]?.sets.length ?? 0;
+  if (rounds === 0) return null;
+  const reference = members.flatMap((member) => member.sets).find((set) => !isTimed(set));
   const same = members.every(
     (member) =>
       member.sets.length === rounds &&
-      member.sets.every((set) => set.repMin === first.repMin && set.repMax === first.repMax),
+      member.sets.every(
+        (set) =>
+          isTimed(set) || (set.repMin === reference?.repMin && set.repMax === reference?.repMax),
+      ),
   );
-  return same ? { rounds, repMin: first.repMin, repMax: first.repMax } : null;
+  if (!same) return null;
+  return { rounds, repMin: reference?.repMin ?? 8, repMax: reference?.repMax ?? 12 };
 }
 
 /**
- * The member's sets reshaped to the shared scheme: `rounds` sets, each with the shared reps. Sets
- * it already has keep their type, load and effort; new ones copy its last set (or `template` when
- * it has none).
+ * The member's sets reshaped to the shared scheme: `rounds` sets, each with the shared reps (timed
+ * sets keep theirs). Sets it already has keep their type, load, effort and time; new ones copy its
+ * last set (or `template` when it has none).
  */
 export function applySupersetScheme<S extends SchemeSet & { id: string }>(
   sets: readonly S[],
@@ -273,6 +283,7 @@ export function applySupersetScheme<S extends SchemeSet & { id: string }>(
   return Array.from({ length: rounds }, (_, index) => {
     const own = sets[index];
     const base = own ?? { ...(sets.at(-1) ?? template), id: createId() };
+    if (isTimed(base)) return base as S;
     return { ...base, repMin: scheme.repMin, repMax: scheme.repMax } as S;
   });
 }

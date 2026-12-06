@@ -202,6 +202,20 @@ describe("sharedSupersetScheme", () => {
     expect(sharedSupersetScheme([{ sets: sets(3, 8, 10) }, { sets: sets(3, 6, 8) }])).toBeNull();
     expect(sharedSupersetScheme([{ sets: [] }])).toBeNull();
   });
+
+  it("compares rounds only for timed sets", () => {
+    const plank = Array.from({ length: 3 }, () => ({
+      repMin: 0,
+      repMax: 0,
+      targetDurationSeconds: 45,
+    }));
+    expect(sharedSupersetScheme([{ sets: plank }, { sets: sets(3, 8, 10) }])).toEqual({
+      rounds: 3,
+      repMin: 8,
+      repMax: 10,
+    });
+    expect(sharedSupersetScheme([{ sets: plank }, { sets: sets(2, 8, 10) }])).toBeNull();
+  });
 });
 
 describe("applySupersetScheme", () => {
@@ -224,6 +238,15 @@ describe("applySupersetScheme", () => {
     ]);
     expect(next[0]!.id).toBe("a");
     expect(new Set(next.map((s) => s.id)).size).toBe(3);
+  });
+
+  it("keeps a timed set's own reps and time", () => {
+    const timed = [{ id: "t", repMin: 0, repMax: 0, load: null, targetDurationSeconds: 45 }];
+    const next = applySupersetScheme(timed, { rounds: 2, repMin: 8, repMax: 10 }, timed[0]!, id);
+    expect(next.map((s) => [s.repMin, s.targetDurationSeconds])).toEqual([
+      [0, 45],
+      [0, 45],
+    ]);
   });
 
   it("drops sets past the rounds and starts from the template when empty", () => {

@@ -423,6 +423,9 @@ export function SessionEditor({
   const [pickerTarget, setPickerTarget] = useState<string | null>(null);
   /** The superset whose settings sheet is open: the id of its first exercise. */
   const [supersetSheetId, setSupersetSheetId] = useState<string | null>(null);
+  const [supersetSheetOpen, setSupersetSheetOpen] = useState(false);
+  /** Starts the sheet afresh each time it opens. */
+  const [supersetSheetKey, setSupersetSheetKey] = useState(0);
   /** The custom exercise form, opened from the add bar or the picker with the typed name. */
   const [create, setCreate] = useState<{ name: string; scheme: QuickAddInput; key: number } | null>(
     null,
@@ -472,14 +475,9 @@ export function SessionEditor({
   /** Adds a new superset in one step: its exercises in order, sharing rounds, reps and rest. */
   function addSuperset(chosen: readonly ExerciseOption[], setup: SupersetSetup) {
     if (chosen.length < 2 || chosen.length > MAX_EXERCISES - exercises.length) return;
-    const scheme = {
-      query: "",
-      sets: setup.rounds,
-      repMin: setup.repMin,
-      repMax: setup.repMax,
-      rir: null,
-    };
-    const entries = chosen.map((o) => newExerciseEntry(o, scheme));
+    const scheme = { rounds: setup.rounds, repMin: setup.repMin, repMax: setup.repMax };
+    // Each keeps its own set types, loads and times; only rounds and reps are shared.
+    const entries = chosen.map((o) => withScheme(createExerciseDraft(o), scheme));
     const first = entries[0]!;
     const section = first.section ?? sectionForCategory(first.exercise.category);
     let added: PlanExerciseDraft[] = [];
@@ -576,7 +574,9 @@ export function SessionEditor({
         ),
       );
     });
-    setSupersetSheetId(null);
+    setSupersetSheetOpen(false);
+    // The superset's Edit button is gone: focus its first exercise.
+    focusSoon(`[data-exercise-header="${firstId}"]`);
     toast(t("supersetSplitToast", { letter }));
   }
 
@@ -791,9 +791,20 @@ export function SessionEditor({
         count: targetRange.end - targetRange.start + 1,
       }
     : null;
-  const nextLetter = String.fromCharCode(
-    65 + Math.min(25, supersetSlots.filter((slot) => slot?.first).length),
-  );
+  // The letter a new superset gets: tried at the end of Main, where most supersets go.
+  const nextLetter = (() => {
+    const trial = withCategory(exercises).map((ex, i) => ({ ...ex, key: i }));
+    const at = sectionInsertIndex(trial, "main");
+    const group = freeSupersetGroup(exercises);
+    const probe = { supersetGroup: group, key: -1 };
+    const slots = supersetSlotsOf([
+      ...trial.slice(0, at),
+      probe,
+      { ...probe, key: -2 },
+      ...trial.slice(at),
+    ]);
+    return slots[at]?.letter ?? "A";
+  })();
 
   const list =
     exercises.length === 0 ? (
@@ -868,7 +879,11 @@ export function SessionEditor({
                             variant="ghost"
                             className="text-muted-foreground hover:text-foreground h-11 shrink-0 gap-1.5 rounded-xl px-3 text-sm lg:h-8"
                             aria-label={t("supersetEditLabel", { letter: slot.letter })}
-                            onClick={() => setSupersetSheetId(item.id)}
+                            onClick={() => {
+                              setSupersetSheetId(item.id);
+                              setSupersetSheetKey((k) => k + 1);
+                              setSupersetSheetOpen(true);
+                            }}
                           >
                             <Settings2 className="size-4" aria-hidden="true" />
                             {t("supersetEdit")}
@@ -881,7 +896,7 @@ export function SessionEditor({
                         aria-hidden="true"
                         className={cn(
                           "bg-primary absolute left-1 w-1 rounded-full",
-                          slot.first ? "top-7" : "top-0",
+                          slot.first ? "top-13 lg:top-10" : "top-0",
                           linked ? "-bottom-2" : "bottom-3",
                         )}
                       />
@@ -976,6 +991,7 @@ export function SessionEditor({
             onAdd={(exercise, scheme) => addExercises([exercise], scheme)}
             onCreate={(name, scheme) => setCreate({ name, scheme, key: Date.now() })}
             onBrowse={() => openPicker("single")}
+            room={MAX_EXERCISES - exercises.length}
             onSuperset={() => openPicker("superset")}
             onAddSuperset={(chosen, scheme) =>
               addSuperset(chosen, {
@@ -1043,10 +1059,9 @@ export function SessionEditor({
 
       {/* One superset's shared sets, rest, order and split */}
       <SupersetSheet
-        open={sheetRange !== null}
-        onOpenChange={(open) => {
-          if (!open) setSupersetSheetId(null);
-        }}
+        open={supersetSheetOpen && sheetRange !== null}
+        onOpenChange={setSupersetSheetOpen}
+        resetKey={supersetSheetKey}
         letter={sheetLetter}
         members={sheetMembers}
         canAdd={!full && sheetMembers.length < SUPERSET_MAX}
@@ -1057,13 +1072,14 @@ export function SessionEditor({
           supersetSheetId && changeSuperset(supersetSheetId, (ex) => ({ ...ex, restSeconds }))
         }
         onEditMember={(exerciseId) => {
-          setSupersetSheetId(null);
-          toggleExercise(exerciseId);
+          setSupersetSheetOpen(false);
+          // Open it, never fold it away: tablet cards toggle on a tap.
+          if (mode === "phone") toggleExercise(exerciseId);
+          else setOpenExerciseId(exerciseId);
         }}
         onAddExercise={() => {
-          const target = supersetSheetId;
-          setSupersetSheetId(null);
-          openPicker("single", target);
+          setSupersetSheetOpen(false);
+          openPicker("single", supersetSheetId);
         }}
         onSplit={() => supersetSheetId && splitSuperset(supersetSheetId, sheetLetter)}
       />

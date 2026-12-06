@@ -14,6 +14,8 @@ import type { PlanExerciseDraft } from "@/lib/plan-types";
 
 interface SupersetSheetProps {
   open: boolean;
+  /** Changes each time the sheet opens, so "same sets" starts from the members as they are. */
+  resetKey: number;
   onOpenChange: (open: boolean) => void;
   letter: string;
   members: readonly { item: PlanExerciseDraft; tag: string }[];
@@ -30,20 +32,36 @@ interface SupersetSheetProps {
  * One superset's settings: its exercises in order, the sets they share (rounds and reps changed
  * once for all), rest after each round, and splitting it back into single exercises.
  */
-export function SupersetSheet({ open, onOpenChange, letter, ...props }: SupersetSheetProps) {
+export function SupersetSheet({
+  open,
+  onOpenChange,
+  resetKey,
+  letter,
+  members,
+  ...props
+}: SupersetSheetProps) {
   const t = useTranslations("PlanBuilder");
+  // Keep showing the last superset while the sheet slides away (after a split it's gone).
+  const [shown, setShown] = useState({ letter, members });
+  if (members.length > 0 && (members !== shown.members || letter !== shown.letter)) {
+    setShown({ letter, members });
+  }
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        closeLabel={t("supersetSheetClose", { letter })}
+        closeLabel={t("supersetSheetClose", { letter: shown.letter })}
         className="bg-surface max-h-[92dvh] gap-0 rounded-t-3xl p-0 md:max-w-lg"
       >
         <SheetTitle className="px-4 pt-4 pr-16 pb-3 text-lg font-bold md:px-5">
-          {t("supersetSheetTitle", { letter })}
+          {t("supersetSheetTitle", { letter: shown.letter })}
         </SheetTitle>
-        {/* Mounted only while open, so "same sets" starts from the members as they are now. */}
-        {open && <SupersetSheetBody letter={letter} {...props} />}
+        <SupersetSheetBody
+          key={resetKey}
+          letter={shown.letter}
+          members={shown.members}
+          {...props}
+        />
       </SheetContent>
     </Sheet>
   );
@@ -58,7 +76,7 @@ function SupersetSheetBody({
   onEditMember,
   onAddExercise,
   onSplit,
-}: Omit<SupersetSheetProps, "open" | "onOpenChange">) {
+}: Omit<SupersetSheetProps, "open" | "onOpenChange" | "resetKey">) {
   const t = useTranslations("PlanBuilder");
   const id = useId();
   const shared = sharedSupersetScheme(members.map((m) => m.item));

@@ -27,7 +27,8 @@ export const DEFAULT_SUPERSET_SETUP: SupersetSetup = {
   restSeconds: 90,
 };
 
-const MAX_ROUNDS = 10;
+/** As many as a typed scheme allows ("row + curl 12x10"). */
+const MAX_ROUNDS = 20;
 const HEADING = "text-muted-foreground text-xs font-bold tracking-wider uppercase";
 
 /** Rounds and reps, set once for every exercise in a superset. */
@@ -43,6 +44,7 @@ export function SupersetSchemeFields({
   const t = useTranslations("PlanBuilder");
   const id = useId();
   const [repsText, setRepsText] = useState<string | null>(null);
+  const [roundsText, setRoundsText] = useState<string | null>(null);
   const rounds = (next: number) =>
     onChange({ ...value, rounds: Math.max(1, Math.min(MAX_ROUNDS, next)) });
 
@@ -69,11 +71,13 @@ export function SupersetSchemeFields({
             type="text"
             inputMode="numeric"
             className="h-full min-w-0 rounded-none border-0 bg-transparent px-0 text-center text-base font-bold tabular-nums shadow-none focus-visible:ring-0 dark:bg-transparent"
-            value={String(value.rounds)}
+            value={roundsText ?? String(value.rounds)}
             onChange={(event) => {
+              setRoundsText(event.target.value);
               const next = Number.parseInt(event.target.value, 10);
-              if (!Number.isNaN(next)) rounds(next);
+              if (!Number.isNaN(next) && next >= 1) rounds(next);
             }}
+            onBlur={() => setRoundsText(null)}
           />
           <Button
             type="button"
@@ -126,7 +130,11 @@ export function SupersetRestField({
   const t = useTranslations("PlanBuilder");
   const formatRest = useFormatRest();
   const id = useId();
-  const presets: readonly number[] = REST_PRESETS;
+  // A rest set elsewhere (75 s) shows as its own chip, so the value is never hidden.
+  const known: readonly number[] = REST_PRESETS;
+  const presets = known.includes(value)
+    ? known
+    : [...REST_PRESETS, value].toSorted((a, b) => a - b);
   return (
     <div className="flex flex-col gap-1.5">
       <p id={id} className={HEADING}>
@@ -134,13 +142,13 @@ export function SupersetRestField({
       </p>
       <ToggleGroup
         aria-labelledby={id}
-        value={presets.includes(value) ? [String(value)] : []}
+        value={[String(value)]}
         onValueChange={(next: string[]) => {
           if (next[0] !== undefined) onChange(Number(next[0]));
         }}
         className="flex flex-wrap gap-1.5"
       >
-        {REST_PRESETS.map((n) => (
+        {presets.map((n) => (
           <ToggleGroupItem key={n} value={String(n)} className={CHIP_CLASS}>
             {formatRest(n)}
           </ToggleGroupItem>

@@ -695,7 +695,8 @@
     "toastSupersetAdded": "Added Superset {letter}: {names}",
     "quickAddSuperset": "Add superset: {names}",
     "quickAddSupersetHint": "Done back to back, rest after each round",
-    "quickAddSupersetNoMatch": "Couldn't find “{name}”. Check its spelling."
+    "quickAddSupersetNoMatch": "Couldn't find “{name}”. Check its spelling.",
+    "quickAddSupersetNoRoom": "{count, plural, =0 {This session is full.} one {This session has room for one more exercise.} other {This session has room for # more exercises.}}"
   },
   "Exercises": {
     "title": "Exercises",
