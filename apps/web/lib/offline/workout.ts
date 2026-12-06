@@ -64,6 +64,7 @@ export async function startSession(
   clientId: string,
   day: SessionStart,
   localDate: string,
+  initialFocus = 0,
 ): Promise<string> {
   const now = new Date();
   const iso = now.toISOString();
@@ -83,7 +84,7 @@ export async function startSession(
     readinessSoreness: null,
     updatedAt: iso,
     deletedAt: null,
-    focus: 0,
+    focus: initialFocus,
   });
   return id;
 }
