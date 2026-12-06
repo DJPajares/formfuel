@@ -395,9 +395,16 @@ function Session({
   // The exercise whose demo is playing, so moving to another exercise closes it.
   const [demoFor, setDemoFor] = useState<string | null>(null);
 
-  // Set while starting or leaving, so double-taps never create duplicate sessions.
+  // Set while finishing/leaving/restarting/cancelling.
   const busy = useRef(false);
+  // Set while startSession is in flight (until Dexie delivers the new session).
+  const startBusy = useRef(false);
   const [starting, setStarting] = useState(false);
+  const [prevSession, setPrevSession] = useState(session);
+  if (session !== prevSession) {
+    setPrevSession(session);
+    if (session && starting) setStarting(false);
+  }
   // Started from a calendar date (PRD §8.3): pressing Start workout moves it to today's date.
   const scheduledWorkoutId = useSearchParams().get("scheduled");
 
@@ -469,9 +476,8 @@ function Session({
   }, [shownFocus]);
 
   // Clear the in-flight start lock once the new session arrives from Dexie.
-  const isStarting = starting && session === null;
   useEffect(() => {
-    if (session && busy.current) busy.current = false;
+    if (session && startBusy.current) startBusy.current = false;
   }, [session]);
 
   // Move keyboard/SR focus to the new view's heading when switching between Overview and Sets.
@@ -751,7 +757,7 @@ function Session({
   // Leaving before starting just goes back without creating or touching a session; with sets
   // logged, ask whether to finish, leave open, restart, or cancel.
   const close = () => {
-    if (busy.current) return;
+    if (busy.current || startBusy.current) return;
     if (!session) router.push(TODAY_HREF);
     else if (doneSets === 0) void leave();
     else setConfirm("leave");
@@ -938,8 +944,8 @@ function Session({
 
   const goToExercise = async (index: number) => {
     if (!session) {
-      if (busy.current) return;
-      busy.current = true;
+      if (startBusy.current) return;
+      startBusy.current = true;
       setStarting(true);
       try {
         const id = await startSession(
@@ -959,7 +965,7 @@ function Session({
         writeLiveView(id, "sets");
         window.scrollTo({ top: 0 });
       } catch {
-        busy.current = false;
+        startBusy.current = false;
         setStarting(false);
         setStartFailed(true);
       }
@@ -1107,7 +1113,7 @@ function Session({
             onSelect={setOverviewSelected}
             onGoToExercise={(index) => void goToExercise(index)}
             started={session !== null}
-            starting={isStarting}
+            starting={starting}
           />
         ) : (
           <>
@@ -1533,7 +1539,7 @@ function Session({
                   {overviewSelected !== null && (
                     <Button
                       type="button"
-                      disabled={isStarting}
+                      disabled={starting}
                       className="h-14 flex-1 gap-2 rounded-2xl text-base font-bold md:hidden"
                       onClick={() => void goToExercise(overviewSelected)}
                     >
@@ -1549,7 +1555,7 @@ function Session({
                   )}
                   <Button
                     type="button"
-                    disabled={isStarting}
+                    disabled={starting}
                     className={cn(
                       "h-14 flex-1 gap-2 rounded-2xl text-base font-bold",
                       overviewSelected !== null && "hidden md:inline-flex",
@@ -1659,24 +1665,26 @@ function Session({
         }
       />
       {session && (
-        <NoteSheet
-          key={session.id}
-          open={noteOpen}
-          onOpenChange={setNoteOpen}
-          clientId={clientId}
-          sessionId={session.id}
-          exercisePosition={plannedExercise.position}
-          title={exercise.name}
-        />
+        <>
+          <NoteSheet
+            key={session.id}
+            open={noteOpen}
+            onOpenChange={setNoteOpen}
+            clientId={clientId}
+            sessionId={session.id}
+            exercisePosition={plannedExercise.position}
+            title={exercise.name}
+          />
+          <SwapSheet
+            open={swapOpen}
+            onOpenChange={setSwapOpen}
+            planned={plannedExercise}
+            current={swap}
+            options={plannedExercise.alternatives ?? []}
+            onPick={pickSwap}
+          />
+        </>
       )}
-      <SwapSheet
-        open={swapOpen}
-        onOpenChange={setSwapOpen}
-        planned={plannedExercise}
-        current={swap}
-        options={plannedExercise.alternatives ?? []}
-        onPick={pickSwap}
-      />
     </div>
   );
 }
