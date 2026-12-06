@@ -588,17 +588,15 @@ function Session({
     );
     const next = nextFocus(after, focus);
     if (next !== focus) await setFocus(session!.id, next);
-    // The set to do after the rest, kept with the timer so the alarm names it even if the user
-    // looks at another exercise meanwhile.
+    // The exercise to do after the rest, kept with the timer so the alarm names it even if the
+    // user looks at another exercise meanwhile.
     const nextExercise = day.exercises[next]!;
     const upcoming = nextExercise.sets.find(
       (set) =>
         !(next === focus && set.position === planned.position) &&
         !doneRow(nextExercise.position, set.position),
     );
-    const upNext = upcoming
-      ? { exercisePosition: nextExercise.position, setPosition: upcoming.position }
-      : null;
+    const upNext = upcoming ? { exercisePosition: nextExercise.position } : null;
     // Rest after the set, or after the round in a superset.
     await startRest(
       session!.id,
@@ -731,10 +729,10 @@ function Session({
     firstIncompleteExerciseIndex >= 0
       ? firstIncompleteExerciseIndex
       : Math.min(day.exercises.length - 1, focus + 1);
-  // What the rest bar and its alarm name as up next: the set picked when the rest started (still
-  // to do), so looking at another exercise mid-rest doesn't change it. In that exercise, a set the
-  // user picks wins, as on the Log button. Without one: the current exercise's set, else the
-  // exercise "Next exercise" goes to.
+  // What the rest bar and its alarm name as up next: the exercise picked when the rest started
+  // (while it has sets left), so looking at another exercise mid-rest doesn't change it. In that
+  // exercise, a set the user picks wins, as on the Log button. Without one: the current
+  // exercise's set, else the exercise "Next exercise" goes to.
   const restNextSet = (() => {
     const pinned = session.rest?.upNext ?? null;
     const pinnedPlanned = pinned
@@ -755,17 +753,9 @@ function Session({
     const targetSwap = session.swaps?.[targetPlanned.position] ?? null;
     const targetExerciseId = targetSwap?.id ?? targetPlanned.exerciseId;
     const targetName = targetSwap?.name ?? targetPlanned.name;
-    const pinnedIdx = pinnedLeft
-      ? targetPlanned.sets.findIndex(
-          (set) =>
-            set.position === pinned!.setPosition && !doneRow(targetPlanned.position, set.position),
-        )
-      : -1;
     const nextIdx = isCurrent
       ? ctaIndex
-      : pinnedIdx >= 0
-        ? pinnedIdx
-        : targetPlanned.sets.findIndex((set) => !doneRow(targetPlanned.position, set.position));
+      : targetPlanned.sets.findIndex((set) => !doneRow(targetPlanned.position, set.position));
     if (nextIdx < 0) return null;
     const nextSet = targetPlanned.sets[nextIdx]!;
     let vals: SetValues;
