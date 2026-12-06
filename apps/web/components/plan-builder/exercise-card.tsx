@@ -46,6 +46,10 @@ interface ExerciseCardProps {
   /** The next exercise, which this one can be linked with, or null for the last. */
   followingName: string | null;
   clientId: string | null;
+  /** Phone reorder mode: shows one-thumb up/down buttons directly on each card. */
+  reordering?: boolean;
+  /** True while this card is being dragged. */
+  dragging?: boolean;
   onToggle: () => void;
   onChange: (next: PlanExerciseDraft) => void;
   onMove: (direction: -1 | 1) => void;
@@ -211,6 +215,8 @@ export function ExerciseCard({
   linked,
   followingName,
   clientId,
+  reordering = false,
+  dragging = false,
   onToggle,
   onChange,
   onMove,
@@ -236,6 +242,7 @@ export function ExerciseCard({
   // Beside the side panel the list is narrow: the scheme goes under the name, without the
   // muscle map or the scheme column, so the name keeps its room.
   const narrow = mode === "panel";
+  const canReorder = total > 1;
 
   return (
     <div
@@ -250,26 +257,30 @@ export function ExerciseCard({
         onDropOn(index);
       }}
       className={cn(
-        "bg-card min-w-0 rounded-2xl border transition-[border-color,box-shadow] motion-reduce:transition-none",
+        "bg-card min-w-0 rounded-2xl border transition-[border-color,box-shadow,opacity] motion-reduce:transition-none",
         supersetTag && "bg-primary/6",
         expanded && "shadow-xl shadow-black/20",
         selected && "border-primary ring-primary/40 ring-1",
-        dragOver && "border-primary",
+        dragOver && "border-primary ring-primary/40 ring-2",
+        dragging && "opacity-50",
       )}
     >
       <div className="flex items-center gap-1 pr-2">
-        <span
-          draggable
-          onDragStart={() => onDragStart(index)}
-          onDragEnd={() => {
-            setDragOver(false);
-            onDragEnd();
-          }}
-          className="text-muted-foreground/70 hidden cursor-grab self-stretch pl-2 md:flex md:items-center"
-          aria-hidden="true"
-        >
-          <GripVertical className="size-4" />
-        </span>
+        {canReorder && (
+          <span
+            draggable
+            onDragStart={() => onDragStart(index)}
+            onDragEnd={() => {
+              setDragOver(false);
+              onDragEnd();
+            }}
+            title={t("dragToReorder", { name: item.exercise.name })}
+            className="text-muted-foreground/70 hover:text-foreground hidden cursor-grab self-stretch pl-2.5 active:cursor-grabbing md:flex md:items-center"
+            aria-hidden="true"
+          >
+            <GripVertical className="size-4" />
+          </span>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -323,7 +334,10 @@ export function ExerciseCard({
               )}
             </span>
           </span>
-          <span className="flex items-end gap-0.5 self-center" aria-hidden="true">
+          <span
+            className={cn("flex items-end gap-0.5 self-center", reordering && "hidden md:flex")}
+            aria-hidden="true"
+          >
             {item.sets.map((set) => (
               <span
                 key={set.id}
@@ -348,10 +362,50 @@ export function ExerciseCard({
               aria-hidden="true"
             />
           )}
-          {mode === "phone" && (
+          {mode === "phone" && !reordering && (
             <ChevronRight className="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
           )}
         </Button>
+
+        {canReorder && (
+          <div
+            className={cn(
+              "shrink-0 items-center gap-0.5",
+              reordering ? "flex" : "hidden md:flex lg:flex-col lg:gap-0",
+            )}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className={cn(
+                "text-muted-foreground hover:text-foreground",
+                reordering ? "size-11" : "size-11 lg:size-8",
+              )}
+              focusableWhenDisabled
+              disabled={index <= 0}
+              aria-label={t("moveExerciseUp", { name: item.exercise.name })}
+              onClick={() => onMove(-1)}
+            >
+              <ArrowUp className="size-4" aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className={cn(
+                "text-muted-foreground hover:text-foreground",
+                reordering ? "size-11" : "size-11 lg:size-8",
+              )}
+              focusableWhenDisabled
+              disabled={index >= total - 1}
+              aria-label={t("moveExerciseDown", { name: item.exercise.name })}
+              onClick={() => onMove(1)}
+            >
+              <ArrowDown className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        )}
       </div>
 
       {expanded && (
