@@ -663,6 +663,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             completedAt: row.completedAt.toISOString(),
             volumeKg: sessionVolumeKg(row.sets),
             prs: prs[index]!,
+            sets: row.sets.map(({ category: _category, ...set }) => set),
             notes: row.notes.map((note) => ({
               ...note,
               createdAt: note.createdAt.toISOString(),

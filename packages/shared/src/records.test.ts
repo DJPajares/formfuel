@@ -146,6 +146,23 @@ describe("newPersonalRecords", () => {
       ).map((record) => `${record.exerciseId}:${record.kind}`),
     ).toEqual(["squat:load", "squat:e1rm"]);
   });
+
+  it("excludes timed sets and non-strength categories from PRs and volume", () => {
+    const timed = { ...working(0, 10, "plank"), durationSeconds: 60 };
+    const cardio = { ...working(20, 15, "sled"), category: "cardio" };
+    const stretch = { ...working(0, 12, "stretch"), category: "stretching" };
+    expect(sessionVolumeKg([timed, cardio, stretch, working(50, 5, "row")])).toBe(250);
+    expect(
+      newPersonalRecords(
+        [timed, cardio, stretch],
+        [
+          { ...working(0, 5, "plank"), durationSeconds: 30 },
+          { ...working(10, 10, "sled"), category: "cardio" },
+          { ...working(0, 8, "stretch"), category: "stretching" },
+        ],
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe("personalRecordsBySession", () => {

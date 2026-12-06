@@ -3,11 +3,16 @@
  * Pure functions shared by the API and the web app. Loads are kilograms.
  */
 
+import { DURATION_MAX_SECONDS } from "./muscles";
 import type { SetType } from "./plans";
 import { type LoadUnit, toDisplayLoad } from "./units";
 
 /** Input limits for one logged set, shared by the steppers and the sync API. */
-export const SET_LIMITS = { repsMax: 999, loadKgMax: 2000 } as const;
+export const SET_LIMITS = {
+  repsMax: 999,
+  loadKgMax: 2000,
+  durationMax: DURATION_MAX_SECONDS,
+} as const;
 
 /** A workout session as the device and the API exchange it (PRD §20.1). */
 export interface WorkoutSessionRecord {
@@ -48,10 +53,13 @@ export interface LoggedSetRecord {
   setType: SetType;
   reps: number;
   loadKg: number;
+  /** For timed sets (stretches, holds, cardio): logged duration in seconds, or null. */
+  durationSeconds?: number | null;
   prescribedRepMin: number | null;
   prescribedRepMax: number | null;
   prescribedLoadKg: number | null;
   prescribedRir: number | null;
+  prescribedDurationSeconds?: number | null;
   /** When the exercise was swapped for this session: the plan's exercise. `exerciseId` is the one
    *  performed, so PRs and volume go to it (PRD §9.1). */
   swappedFromExerciseId: string | null;
@@ -70,6 +78,7 @@ export interface PreviousSet {
   setType: SetType;
   reps: number;
   loadKg: number;
+  durationSeconds?: number | null;
   completedAt: string;
 }
 
@@ -82,6 +91,9 @@ export interface WorkoutDayRecord {
     position: number;
     exerciseId: string;
     name: string;
+    category: string;
+    equipment: string;
+    trackingMode: string | null;
     imagePath: string | null;
     videoUrl: string | null;
     /** A looping library animation clip's file name, shown beside the video. */
@@ -102,10 +114,11 @@ export interface WorkoutDayRecord {
       repMax: number;
       targetLoadKg: number | null;
       targetRir: number | null;
+      targetDurationSeconds: number | null;
     }[];
   }[];
   /** For each exercise, the sets of the last finished session that logged it. */
-  previousSets: PreviousSet[];
+  previousSets: (PreviousSet & { durationSeconds: number | null })[];
   /**
    * The best working sets of the day's exercises and their swap options, from finished sessions:
    * the most reps at each load, and the most within the estimated-1RM range. What PRs are measured
@@ -128,6 +141,7 @@ export interface SwapOption {
 export interface SetValues {
   reps: number;
   loadKg: number;
+  durationSeconds?: number | null;
 }
 
 /**
@@ -149,19 +163,37 @@ export function latestSetsByExercise(
     if (latestSession.get(set.exerciseId)?.sessionId !== set.sessionId) continue;
     let byPosition = result.get(set.exerciseId);
     if (!byPosition) result.set(set.exerciseId, (byPosition = new Map()));
-    byPosition.set(set.position, { reps: set.reps, loadKg: set.loadKg });
+    byPosition.set(set.position, {
+      reps: set.reps,
+      loadKg: set.loadKg,
+      ...(set.durationSeconds != null ? { durationSeconds: set.durationSeconds } : {}),
+    });
   }
   return result;
 }
 
 /**
- * Pre-fill (PRD §9.1): the last logged reps and load for the same exercise and set position, or
- * else the plan's target: the bottom of the rep range and the target load (0 when none).
+ * Pre-fill (PRD §9.1): the last logged reps, load (or duration) for the same exercise and set
+ * position, or else the plan's target.
  */
 export function prefillSet(
-  target: { repMin: number; targetLoadKg: number | null },
+  target: {
+    repMin: number;
+    targetLoadKg: number | null;
+    targetDurationSeconds?: number | null;
+  },
   previous: SetValues | undefined,
 ): SetValues {
+  if (target.targetDurationSeconds != null && target.targetDurationSeconds > 0) {
+    return {
+      reps: 0,
+      loadKg: 0,
+      durationSeconds:
+        previous?.durationSeconds != null && previous.durationSeconds > 0
+          ? previous.durationSeconds
+          : target.targetDurationSeconds,
+    };
+  }
   return previous ?? { reps: target.repMin, loadKg: target.targetLoadKg ?? 0 };
 }
 
@@ -178,6 +210,7 @@ export function prefillSetForSession(
     setType: SetType;
     repMin: number;
     targetLoadKg: number | null;
+    targetDurationSeconds?: number | null;
   }[],
   targetPosition: number,
   previousByPosition: ReadonlyMap<number, SetValues> | undefined,
@@ -188,6 +221,7 @@ export function prefillSetForSession(
   const target = sets[index];
   if (!target) return { reps: 0, loadKg: 0 };
   const base = prefillSet(target, previousByPosition?.get(target.position));
+  if (target.targetDurationSeconds != null && target.targetDurationSeconds > 0) return base;
 
   for (let i = index - 1; i >= 0; i--) {
     const prevPlanned = sets[i]!;
@@ -305,13 +339,21 @@ export function swapSuggestions<
  * heaviest, then the most reps. Warm-ups never count (PRD §11); a set without a type counts as
  * working. Null when there is no such set.
  */
-export function bestPreviousSet<T extends { setType?: SetType; reps: number; loadKg: number }>(
-  sets: readonly T[],
-): T | null {
+export function bestPreviousSet<
+  T extends { setType?: SetType; reps: number; loadKg: number; durationSeconds?: number | null },
+>(sets: readonly T[]): T | null {
   let best: T | null = null;
   for (const set of sets) {
     if (set.setType === "warmup") continue;
-    if (!best || set.loadKg > best.loadKg || (set.loadKg === best.loadKg && set.reps > best.reps)) {
+    if (!best) {
+      best = set;
+      continue;
+    }
+    if (set.durationSeconds != null || best.durationSeconds != null) {
+      if ((set.durationSeconds ?? 0) > (best.durationSeconds ?? 0)) best = set;
+      continue;
+    }
+    if (set.loadKg > best.loadKg || (set.loadKg === best.loadKg && set.reps > best.reps)) {
       best = set;
     }
   }

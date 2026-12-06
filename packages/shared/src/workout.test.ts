@@ -56,6 +56,26 @@ describe("prefillSet", () => {
       loadKg: 0,
     });
   });
+
+  it("prefills durationSeconds from previous set or plan targetDurationSeconds", () => {
+    expect(
+      prefillSet({ repMin: 0, targetLoadKg: null, targetDurationSeconds: 45 }, undefined),
+    ).toEqual({
+      reps: 0,
+      loadKg: 0,
+      durationSeconds: 45,
+    });
+    expect(
+      prefillSet(
+        { repMin: 0, targetLoadKg: null, targetDurationSeconds: 45 },
+        { reps: 0, loadKg: 0, durationSeconds: 60 },
+      ),
+    ).toEqual({
+      reps: 0,
+      loadKg: 0,
+      durationSeconds: 60,
+    });
+  });
 });
 
 describe("prefillSetForSession", () => {

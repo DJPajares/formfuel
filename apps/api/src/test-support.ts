@@ -524,7 +524,12 @@ export function memoryStore(
         sets: sets
           .filter((set) => set.sessionId === latest.id)
           .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
-          .map(({ setType, reps, loadKg }) => ({ setType, reps, loadKg })),
+          .map(({ setType, reps, loadKg, durationSeconds }) => ({
+            setType,
+            reps,
+            loadKg,
+            durationSeconds: durationSeconds ?? null,
+          })),
       };
     },
     async createExercise(coachId, input) {
@@ -674,6 +679,7 @@ export function memoryStore(
               exerciseId: ex.exerciseId,
               supersetGroup: ex.supersetGroup ?? null,
               restSeconds: ex.restSeconds,
+              trackingMode: ex.trackingMode ?? null,
               cues: ex.cues,
               exercise: toPublicExercise(exercises.get(ex.exerciseId)!),
               sets: ex.sets.map((s, setIndex) => ({
@@ -684,6 +690,7 @@ export function memoryStore(
                 repMax: s.repMax,
                 targetLoadKg: s.targetLoadKg,
                 targetRir: s.targetRir,
+                targetDurationSeconds: s.targetDurationSeconds ?? null,
               })),
             })),
           };
@@ -860,9 +867,15 @@ export function memoryStore(
           exerciseId: ex.exerciseId,
           supersetGroup: ex.supersetGroup ?? null,
           restSeconds: ex.restSeconds,
+          trackingMode: ex.trackingMode ?? null,
           cues: ex.cues,
           exercise: toPublicExercise(exercises.get(ex.exerciseId)!),
-          sets: ex.sets.map((set, setIndex) => ({ id: uuidv7(), position: setIndex, ...set })),
+          sets: ex.sets.map((set, setIndex) => ({
+            id: uuidv7(),
+            position: setIndex,
+            ...set,
+            targetDurationSeconds: set.targetDurationSeconds ?? null,
+          })),
         })),
       };
       // As the Prisma store: a workout shared with other dates is split off first.
@@ -1213,7 +1226,10 @@ export function memoryStore(
             restSeconds: pe.restSeconds,
             supersetGroup: pe.supersetGroup,
             primaryMuscles: pe.exercise.primaryMuscles,
-            sets: pe.sets.map((s) => ({ setType: s.setType })),
+            sets: pe.sets.map((s) => ({
+              setType: s.setType,
+              targetDurationSeconds: s.targetDurationSeconds,
+            })),
           })),
         })),
       };
@@ -1293,12 +1309,14 @@ export function memoryStore(
           sets: [...loggedSets.values()]
             .filter((set) => set.sessionId === x.id && !set.deletedAt)
             .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
-            .map(({ exerciseId, setType, reps, loadKg }) => ({
+            .map(({ exerciseId, setType, reps, loadKg, durationSeconds }) => ({
               exerciseId,
               setType,
               reps,
               loadKg,
+              durationSeconds: durationSeconds ?? null,
               exerciseName: nameOf(exerciseId),
+              category: exercises.get(exerciseId)?.category ?? "strength",
             })),
           painFlags: [...notes.values()]
             .filter(
@@ -1361,10 +1379,13 @@ export function memoryStore(
               setType: set.setType,
               reps: set.reps,
               loadKg: set.loadKg,
+              durationSeconds: set.durationSeconds ?? null,
               prescribedRepMin: set.prescribedRepMin,
               prescribedRepMax: set.prescribedRepMax,
               prescribedLoadKg: set.prescribedLoadKg,
               prescribedRir: set.prescribedRir,
+              prescribedDurationSeconds: set.prescribedDurationSeconds ?? null,
+              category: exercises.get(set.exerciseId)?.category ?? "strength",
             })),
         }));
     },
@@ -1380,6 +1401,8 @@ export function memoryStore(
           (set) =>
             !set.deletedAt &&
             set.setType === "working" &&
+            set.durationSeconds == null &&
+            (exercises.get(set.exerciseId)?.category ?? "strength") === "strength" &&
             ids.has(set.exerciseId) &&
             (finished.get(set.sessionId) ?? Infinity) < before.getTime(),
         )
@@ -1530,15 +1553,27 @@ export function memoryStore(
         const latest = sets.toSorted((a, b) => b.completedAt.localeCompare(a.completedAt))[0];
         return sets
           .filter((set) => set.sessionId === latest?.sessionId)
-          .map(({ exerciseId, sessionId, position, setType, reps, loadKg, completedAt }) => ({
-            exerciseId,
-            sessionId,
-            position,
-            setType,
-            reps,
-            loadKg,
-            completedAt,
-          }));
+          .map(
+            ({
+              exerciseId,
+              sessionId,
+              position,
+              setType,
+              reps,
+              loadKg,
+              durationSeconds,
+              completedAt,
+            }) => ({
+              exerciseId,
+              sessionId,
+              position,
+              setType,
+              reps,
+              loadKg,
+              durationSeconds: durationSeconds ?? null,
+              completedAt,
+            }),
+          );
       });
       const pool = [...exercises.values()]
         .filter((e) => e.ownerCoachId === null || e.ownerCoachId === clientId)
@@ -1581,7 +1616,14 @@ export function memoryStore(
       const best = new Map<string, { exerciseId: string; loadKg: number; reps: number }>();
       for (const set of loggedSets.values()) {
         if (set.deletedAt || !mine.has(set.sessionId) || !ids.has(set.exerciseId)) continue;
-        if (set.setType !== "working" || set.reps < 1) continue;
+        if (
+          set.setType !== "working" ||
+          set.reps < 1 ||
+          set.durationSeconds != null ||
+          (exercises.get(set.exerciseId)?.category ?? "strength") !== "strength"
+        ) {
+          continue;
+        }
         for (const cap of [Infinity, E1RM_MAX_REPS]) {
           if (set.reps > cap) continue;
           const key = `${set.exerciseId}:${set.loadKg}:${cap}`;
@@ -1598,6 +1640,9 @@ export function memoryStore(
           position: pe.position,
           exerciseId: pe.exerciseId,
           name: pe.exercise.name,
+          category: pe.exercise.category,
+          equipment: pe.exercise.equipment,
+          trackingMode: pe.trackingMode ?? null,
           imagePath: pe.exercise.imagePath,
           videoUrl: pe.exercise.videoUrl,
           animationClip: pe.exercise.animationClip,

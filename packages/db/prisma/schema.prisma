@@ -254,6 +254,7 @@ model PlanExercise {
   exerciseId    String   @db.Uuid
   supersetGroup Int?     @db.SmallInt
   restSeconds   Int      @db.SmallInt
+  trackingMode  String?
   cues          String[]
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @db.Timestamptz(3)
@@ -268,16 +269,17 @@ model PlanExercise {
 }
 
 model PlanSet {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  planExerciseId String   @db.Uuid
-  position       Int      @db.SmallInt
-  setType        SetType  @default(working)
-  repMin         Int      @db.SmallInt
-  repMax         Int      @db.SmallInt
-  targetLoadKg   Decimal? @db.Decimal(7, 3)
-  targetRir      Int?     @db.SmallInt
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  planExerciseId        String   @db.Uuid
+  position              Int      @db.SmallInt
+  setType               SetType  @default(working)
+  repMin                Int      @db.SmallInt
+  repMax                Int      @db.SmallInt
+  targetLoadKg          Decimal? @db.Decimal(7, 3)
+  targetRir             Int?     @db.SmallInt
+  targetDurationSeconds Int?     @db.SmallInt
+  createdAt             DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(3)
 
   planExercise PlanExercise @relation(fields: [planExerciseId], references: [id], onDelete: Cascade)
 
@@ -399,13 +401,15 @@ model LoggedSet {
   exercisePosition      Int       @db.SmallInt
   position              Int       @db.SmallInt
   setType               SetType
-  reps                  Int       @db.SmallInt
-  loadKg                Decimal   @db.Decimal(7, 3)
-  prescribedRepMin      Int?      @db.SmallInt
-  prescribedRepMax      Int?      @db.SmallInt
-  prescribedLoadKg      Decimal?  @db.Decimal(7, 3)
-  prescribedRir         Int?      @db.SmallInt
-  completedAt           DateTime  @db.Timestamptz(3)
+  reps                      Int       @db.SmallInt
+  loadKg                    Decimal   @db.Decimal(7, 3)
+  durationSeconds           Int?      @db.SmallInt
+  prescribedRepMin          Int?      @db.SmallInt
+  prescribedRepMax          Int?      @db.SmallInt
+  prescribedLoadKg          Decimal?  @db.Decimal(7, 3)
+  prescribedRir             Int?      @db.SmallInt
+  prescribedDurationSeconds Int?      @db.SmallInt
+  completedAt               DateTime  @db.Timestamptz(3)
   createdAt             DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime  @db.Timestamptz(3)
   deletedAt             DateTime? @db.Timestamptz(3)

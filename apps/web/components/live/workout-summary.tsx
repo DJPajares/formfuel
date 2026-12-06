@@ -154,7 +154,17 @@ export function WorkoutSummary({
     }
   };
 
-  const volume = formatVolume(format, sessionVolumeKg(sets), unit);
+  const categoryByExerciseId = new Map(day.exercises.map((ex) => [ex.exerciseId, ex.category]));
+  const volume = formatVolume(
+    format,
+    sessionVolumeKg(
+      sets.map((set) => {
+        const category = categoryByExerciseId.get(set.exerciseId);
+        return category ? { ...set, category } : set;
+      }),
+    ),
+    unit,
+  );
   const stats = [
     { label: t("summaryDuration"), value: duration, highlight: false },
     {

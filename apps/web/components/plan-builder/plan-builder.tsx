@@ -449,6 +449,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const weekSets = weeklySetsByMuscleGroup(
     draft.days.map((day) => ({
       exercises: day.exercises.map((e) => ({
+        category: e.exercise.category,
         primaryMuscles: e.exercise.primaryMuscles,
         secondaryMuscles: e.exercise.secondaryMuscles,
         sets: e.sets,
@@ -462,7 +463,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
     minutes: durationOf(d),
   }));
 
-  // One suggestion for the lightest group: a library exercise for it that the open day lacks.
+  // One suggestion for the lightest group: a library strength exercise for it that the open day lacks.
   let suggestion: WeekSuggestion | null = null;
   const planHasExercises = draft.days.some((d) => d.exercises.length > 0);
   const lightest = lightestMuscleGroup(weekSets);
@@ -471,6 +472,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
     const candidates = exercises.filter(
       (ex) =>
         !ex.isCustom &&
+        ex.category === "strength" &&
         !inDay.has(ex.id) &&
         ex.primaryMuscles.some((m) => isMuscle(m) && MUSCLE_GROUP_OF[m] === lightest),
     );

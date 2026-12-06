@@ -169,6 +169,19 @@ describe("estimateDaySeconds and estimateDayMinutes (PRD §8 formula)", () => {
       estimateDayMinutes([{ restSeconds: 30, supersetGroup: null, sets: sets("working") }]),
     ).toBe(0);
   });
+
+  it("uses targetDurationSeconds directly for timed sets", () => {
+    const cardio: DurationExercise[] = [
+      {
+        restSeconds: 0,
+        supersetGroup: null,
+        sets: [{ setType: "working", targetDurationSeconds: 900 }],
+      },
+    ];
+    // 60 setup + 900 timed set + 0 rest = 960 s → 15 min
+    expect(estimateDaySeconds(cardio)).toBe(960);
+    expect(estimateDayMinutes(cardio)).toBe(15);
+  });
 });
 
 describe("dayMuscleTags", () => {

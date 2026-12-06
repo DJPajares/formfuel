@@ -311,6 +311,7 @@ export function newExerciseEntry(
         repMax: scheme.repMax ?? 12,
         targetLoadKg: null,
         targetRir: scheme.rir,
+        targetDurationSeconds: null,
       },
       scheme.sets ?? base.sets.length,
       uuidv7,

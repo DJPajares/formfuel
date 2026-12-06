@@ -1,15 +1,19 @@
 "use client";
 
 import {
+  formatDuration,
   formatRepRange,
   type LoadUnit,
   normalizeRepRange,
+  parseDurationSeconds,
   SET_LIMITS,
   SET_TYPES,
   type SetType,
+  stepDurationSeconds,
   stepLoadKg,
   toDisplayLoad,
   toStoredKg,
+  type TrackingMode,
 } from "@formfuel/shared";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -36,11 +40,13 @@ const REPS_MAX = 500;
 const RIR_MAX = 10;
 
 /**
- * The set table's columns (set, type, reps, load, RIR, remove), once its container is wide
- * enough; narrower, each set wraps onto two lines.
+ * The set table's columns, adapting cleanly to the exercise's tracking mode.
  */
-const SET_GRID =
+const SET_GRID_FULL =
   "grid grid-cols-[2rem_minmax(0,1fr)_2.75rem] gap-x-1.5 gap-y-2 @[26rem]:grid-cols-[2rem_7.5rem_minmax(0,1fr)_minmax(0,1fr)_3.5rem_2.75rem] @[26rem]:items-center";
+const SET_GRID_REPS =
+  "grid grid-cols-[2rem_7.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-1.5 gap-y-2";
+const SET_GRID_DURATION = "grid grid-cols-[2rem_minmax(0,1fr)_2.75rem] items-center gap-x-1.5";
 
 /** "8", "8-10" or "8–10" as a rep range, or null when it isn't one. */
 export function parseRepRange(text: string): { repMin: number; repMax: number } | null {
@@ -100,6 +106,7 @@ function useSetFields(set: PlanSetDraft, unit: LoadUnit, onUpdate: SetRowProps["
   const [repsText, setRepsText] = useState<string | null>(null);
   const [loadText, setLoadText] = useState<string | null>(null);
   const [rirText, setRirText] = useState<string | null>(null);
+  const [durationText, setDurationText] = useState<string | null>(null);
   const load = set.targetLoadKg !== null ? String(toDisplayLoad(set.targetLoadKg, unit)) : "";
 
   return {
@@ -149,6 +156,21 @@ function useSetFields(set: PlanSetDraft, unit: LoadUnit, onUpdate: SetRowProps["
       },
       onBlur: () => setRirText(null),
     },
+    duration: {
+      value:
+        durationText ??
+        (set.targetDurationSeconds != null ? formatDuration(set.targetDurationSeconds) : ""),
+      onChange: (raw: string) => {
+        setDurationText(raw);
+        const seconds = parseDurationSeconds(raw);
+        if (seconds !== null) onUpdate({ targetDurationSeconds: seconds });
+      },
+      onBlur: () => {
+        const seconds = durationText === null ? null : parseDurationSeconds(durationText);
+        if (seconds !== null) onUpdate({ targetDurationSeconds: seconds });
+        setDurationText(null);
+      },
+    },
   };
 }
 
@@ -156,16 +178,36 @@ interface SetRowProps {
   set: PlanSetDraft;
   index: number;
   unit: LoadUnit;
+  mode: TrackingMode;
   onUpdate: (patch: Partial<PlanSetDraft>) => void;
   onRemove: () => void;
 }
 
-/** The set table's column headings, shown once the table is wide enough for columns. */
-export function SetTableHeader({ unit }: { unit: LoadUnit }) {
+/** The set table's column headings, adapted to the exercise's tracking mode. */
+export function SetTableHeader({ unit, mode }: { unit: LoadUnit; mode: TrackingMode }) {
   const t = useTranslations("PlanBuilder");
   const head = "text-muted-foreground text-xs font-bold tracking-wider uppercase";
+  if (mode === "duration") {
+    return (
+      <div aria-hidden="true" className={cn(SET_GRID_DURATION, "px-1")}>
+        <span className={head}>{t("setColSet")}</span>
+        <span className={head}>{t("setColDuration")}</span>
+        <span />
+      </div>
+    );
+  }
+  if (mode === "reps") {
+    return (
+      <div aria-hidden="true" className={cn(SET_GRID_REPS, "px-1")}>
+        <span className={head}>{t("setColSet")}</span>
+        <span className={head}>{t("setColType")}</span>
+        <span className={head}>{t("setColReps")}</span>
+        <span />
+      </div>
+    );
+  }
   return (
-    <div aria-hidden="true" className={cn(SET_GRID, "hidden px-1 @[26rem]:grid")}>
+    <div aria-hidden="true" className={cn(SET_GRID_FULL, "hidden px-1 @[26rem]:grid")}>
       <span className={head}>{t("setColSet")}</span>
       <span className={head}>{t("setColType")}</span>
       <span className={head}>{t("setColReps")}</span>
@@ -177,17 +219,75 @@ export function SetTableHeader({ unit }: { unit: LoadUnit }) {
 }
 
 /**
- * One row of the set table (tablet and desktop): type, reps ("8–10"), load and RIR, always in
- * view. Fields keep what the coach types and commit a clean value on blur.
+ * One row of the set table (tablet and desktop), showing only the fields that make sense for the
+ * exercise's tracking mode.
  */
-export function SetRow({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
+export function SetRow({ set, index, unit, mode, onUpdate, onRemove }: SetRowProps) {
   const t = useTranslations("PlanBuilder");
   const fields = useSetFields(set, unit, onUpdate);
   const number = index + 1;
   const field = "h-11 px-2 text-base tabular-nums lg:h-9 lg:text-sm";
 
+  if (mode === "duration") {
+    return (
+      <div data-set-row={set.id} className={cn(SET_GRID_DURATION, "rounded-lg px-1 py-1")}>
+        <span className="text-muted-foreground text-sm font-medium tabular-nums">{number}</span>
+        <Input
+          type="text"
+          inputMode="text"
+          aria-label={t("durationLabel", { number })}
+          placeholder={t("durationPlaceholder")}
+          className={field}
+          {...bind(fields.duration)}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:text-danger size-11 justify-self-end lg:size-9"
+          aria-label={t("removeSet", { number })}
+          onClick={onRemove}
+        >
+          <Trash2 className="size-4" aria-hidden="true" />
+        </Button>
+      </div>
+    );
+  }
+
+  if (mode === "reps") {
+    return (
+      <div data-set-row={set.id} className={cn(SET_GRID_REPS, "rounded-lg px-1 py-1")}>
+        <span className="text-muted-foreground text-sm font-medium tabular-nums">{number}</span>
+        <SetTypeSelect
+          set={set}
+          number={number}
+          onUpdate={onUpdate}
+          className="h-11 w-full rounded-md lg:h-9"
+        />
+        <Input
+          type="text"
+          inputMode="text"
+          aria-label={t("repsLabel", { number })}
+          placeholder={t("repsPlaceholder")}
+          className={field}
+          {...bind(fields.reps)}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:text-danger size-11 justify-self-end lg:size-9"
+          aria-label={t("removeSet", { number })}
+          onClick={onRemove}
+        >
+          <Trash2 className="size-4" aria-hidden="true" />
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <div data-set-row={set.id} className={cn(SET_GRID, "rounded-lg px-1 py-1")}>
+    <div data-set-row={set.id} className={cn(SET_GRID_FULL, "rounded-lg px-1 py-1")}>
       <span className="text-muted-foreground text-sm font-medium tabular-nums">{number}</span>
       <SetTypeSelect
         set={set}
@@ -300,10 +400,9 @@ function Stepper({
 }
 
 /**
- * One set as a card for the phone sets sheet: its type, then reps, load and RIR with − and +
- * steppers. The reps stepper moves the whole range ("6–8" to "7–9").
+ * One set as a card for the phone sets sheet: adapts steppers to the exercise's tracking mode.
  */
-export function SetStepperCard({ set, index, unit, onUpdate, onRemove }: SetRowProps) {
+export function SetStepperCard({ set, index, unit, mode, onUpdate, onRemove }: SetRowProps) {
   const t = useTranslations("PlanBuilder");
   const fields = useSetFields(set, unit, onUpdate);
   const number = index + 1;
@@ -319,63 +418,87 @@ export function SetStepperCard({ set, index, unit, onUpdate, onRemove }: SetRowP
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-muted-foreground w-5 text-sm font-medium tabular-nums">{number}</span>
-        <SetTypeSelect
-          set={set}
-          number={number}
-          onUpdate={onUpdate}
-          className="h-11 w-auto min-w-32 rounded-full px-3 text-sm font-bold"
-        />
+        {mode !== "duration" && (
+          <SetTypeSelect
+            set={set}
+            number={number}
+            onUpdate={onUpdate}
+            className="h-11 w-auto min-w-32 rounded-full px-3 text-sm font-bold"
+          />
+        )}
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="text-muted-foreground hover:text-danger size-11"
+          className="text-muted-foreground hover:text-danger ml-auto size-11"
           aria-label={t("removeSet", { number })}
           onClick={onRemove}
         >
           <Trash2 className="size-4" aria-hidden="true" />
         </Button>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="col-span-2">
-          <Stepper
-            heading={t("setColReps")}
-            label={t("repsLabel", { number })}
-            inputMode="text"
-            field={fields.reps}
-            canDecrease={set.repMin > 0}
-            onStep={(direction) =>
-              onUpdate(
-                normalizeRepRange(
-                  Math.max(0, set.repMin + direction),
-                  Math.min(REPS_MAX, Math.max(0, set.repMax + direction)),
-                ),
-              )
-            }
-          />
-        </div>
+      {mode === "duration" ? (
         <Stepper
-          heading={t("setColLoad", { unit })}
-          label={t("loadLabel", { number, unit })}
-          inputMode="decimal"
-          field={fields.load}
-          canDecrease={(set.targetLoadKg ?? 0) > 0}
-          onStep={stepLoad}
-        />
-        <Stepper
-          heading={t("setColRir")}
-          label={t("rirLabel", { number })}
-          inputMode="numeric"
-          field={fields.rir}
-          canDecrease={(set.targetRir ?? 0) > 0}
+          heading={t("setColDuration")}
+          label={t("durationLabel", { number })}
+          inputMode="text"
+          field={fields.duration}
+          canDecrease={(set.targetDurationSeconds ?? 30) > 5}
           onStep={(direction) =>
             onUpdate({
-              // No target yet: + starts at 0.
-              targetRir: Math.min(RIR_MAX, Math.max(0, (set.targetRir ?? -1) + direction)),
+              targetDurationSeconds: stepDurationSeconds(
+                set.targetDurationSeconds ?? 30,
+                direction,
+              ),
             })
           }
         />
-      </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <div className="col-span-2">
+            <Stepper
+              heading={t("setColReps")}
+              label={t("repsLabel", { number })}
+              inputMode="text"
+              field={fields.reps}
+              canDecrease={set.repMin > 0}
+              onStep={(direction) =>
+                onUpdate(
+                  normalizeRepRange(
+                    Math.max(0, set.repMin + direction),
+                    Math.min(REPS_MAX, Math.max(0, set.repMax + direction)),
+                  ),
+                )
+              }
+            />
+          </div>
+          {mode === "reps_load" && (
+            <>
+              <Stepper
+                heading={t("setColLoad", { unit })}
+                label={t("loadLabel", { number, unit })}
+                inputMode="decimal"
+                field={fields.load}
+                canDecrease={(set.targetLoadKg ?? 0) > 0}
+                onStep={stepLoad}
+              />
+              <Stepper
+                heading={t("setColRir")}
+                label={t("rirLabel", { number })}
+                inputMode="numeric"
+                field={fields.rir}
+                canDecrease={(set.targetRir ?? 0) > 0}
+                onStep={(direction) =>
+                  onUpdate({
+                    // No target yet: + starts at 0.
+                    targetRir: Math.min(RIR_MAX, Math.max(0, (set.targetRir ?? -1) + direction)),
+                  })
+                }
+              />
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

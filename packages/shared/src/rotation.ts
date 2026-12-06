@@ -106,22 +106,28 @@ export interface DurationExercise {
   restSeconds: number;
   /** Exercises in a day that share a group form a superset. */
   supersetGroup: number | null;
-  sets: readonly { setType: SetType }[];
+  sets: readonly { setType: SetType; targetDurationSeconds?: number | null }[];
 }
 
 /**
- * Estimated duration of a day in seconds, before rounding (PRD §8.1): every set takes 40 s
- * (working or drop) or 30 s (warm-up) plus its rest, and every exercise adds 60 s of setup. In a
- * superset the rest applies once per round, not after each exercise: a group runs as many rounds
- * as its longest member has sets, and rests the last member's rest after each round (the rest
- * the coach sets on the final exercise of the round).
+ * Estimated duration of a day in seconds, before rounding (PRD §8.1): every set takes its
+ * `targetDurationSeconds` when timed, otherwise 40 s (working or drop) or 30 s (warm-up) plus its
+ * rest, and every exercise adds 60 s of setup. In a superset the rest applies once per round, not
+ * after each exercise: a group runs as many rounds as its longest member has sets, and rests the
+ * last member's rest after each round (the rest the coach sets on the final exercise of the
+ * round).
  */
 export function estimateDaySeconds(exercises: readonly DurationExercise[]): number {
   let total = 0;
   const groups = new Map<number, DurationExercise[]>();
   for (const exercise of exercises) {
     total += EXERCISE_SETUP_SECONDS;
-    for (const set of exercise.sets) total += SET_SECONDS[set.setType];
+    for (const set of exercise.sets) {
+      total +=
+        set.targetDurationSeconds && set.targetDurationSeconds > 0
+          ? set.targetDurationSeconds
+          : SET_SECONDS[set.setType];
+    }
     if (exercise.supersetGroup === null) {
       total += exercise.restSeconds * exercise.sets.length;
     } else {

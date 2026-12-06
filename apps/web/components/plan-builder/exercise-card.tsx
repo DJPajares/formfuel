@@ -1,6 +1,6 @@
 "use client";
 
-import { formatRepRange, isMuscle, type LoadUnit } from "@formfuel/shared";
+import { formatDuration, formatRepRange, isMuscle, type LoadUnit } from "@formfuel/shared";
 import {
   ArrowDown,
   ArrowUp,
@@ -54,28 +54,36 @@ interface ExerciseCardProps {
   onDropOn: (targetIndex: number) => void;
 }
 
-/** A short summary of an exercise's prescription: "4 × 6–8" and "RIR 2 · 2:30 rest · +1 warm-up". */
+/** A short summary of an exercise's prescription: "4 × 6–8" or "2 × 30s" and rest/RIR details. */
 export function usePrescription(item: PlanExerciseDraft, restMode: "set" | "round" | "none") {
   const t = useTranslations("PlanBuilder");
   const formatRest = useFormatRest();
   const working = item.sets.filter((s) => s.setType === "working");
-  const first = working[0] ?? item.sets[0];
+  const primarySets = working.length > 0 ? working : item.sets;
+  const first = primarySets[0];
   const scheme = first
-    ? t("cardScheme", {
-        count: working.length,
-        reps: formatRepRange(first.repMin, first.repMax),
-      })
+    ? first.targetDurationSeconds != null
+      ? t("cardScheme", {
+          count: primarySets.length,
+          reps: formatDuration(first.targetDurationSeconds),
+        })
+      : t("cardScheme", {
+          count: primarySets.length,
+          reps: formatRepRange(first.repMin, first.repMax),
+        })
     : t("setCount", { count: 0 });
   const parts: string[] = [];
-  if (first?.targetRir !== null && first?.targetRir !== undefined) {
+  if (first?.targetDurationSeconds == null && first?.targetRir != null) {
     parts.push(t("cardRir", { rir: first.targetRir }));
   }
-  parts.push(
-    restMode === "none" ? t("cardNoRest") : t("cardRest", { rest: formatRest(item.restSeconds) }),
-  );
+  if (item.restSeconds > 0 || restMode === "none") {
+    parts.push(
+      restMode === "none" ? t("cardNoRest") : t("cardRest", { rest: formatRest(item.restSeconds) }),
+    );
+  }
   const warmups = item.sets.filter((s) => s.setType === "warmup").length;
   const drops = item.sets.filter((s) => s.setType === "drop").length;
-  if (warmups > 0) parts.push(t("cardWarmups", { count: warmups }));
+  if (working.length > 0 && warmups > 0) parts.push(t("cardWarmups", { count: warmups }));
   if (drops > 0) parts.push(t("cardDrops", { count: drops }));
   return { scheme, detail: parts };
 }

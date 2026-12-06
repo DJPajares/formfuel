@@ -5,6 +5,7 @@ import {
   PLAN_FREQUENCIES,
   SET_LIMITS,
   SET_TYPES,
+  TRACKING_MODES,
 } from "@formfuel/shared";
 import { ExerciseSummarySchema } from "./exercises";
 
@@ -43,6 +44,7 @@ export const PlanSetSchema = z
     repMax: z.int().min(0),
     targetLoadKg: z.number().min(0).nullable(),
     targetRir: z.int().min(0).nullable(),
+    targetDurationSeconds: z.int().min(1).nullable(),
   })
   .openapi("PlanSet");
 
@@ -56,6 +58,7 @@ export const PlanExerciseSchema = z
         "Adjacent exercises in a day with the same number form a superset (PRD §6). Null = none.",
     }),
     restSeconds: z.int().min(0),
+    trackingMode: z.enum(TRACKING_MODES).nullable(),
     cues: z.array(z.string()),
     exercise: ExerciseSummarySchema,
     sets: z.array(PlanSetSchema),
@@ -121,6 +124,7 @@ export const PlanSetInputSchema = z
     // The same cap as a logged set, so a pre-filled target always syncs.
     targetLoadKg: z.number().min(0).max(SET_LIMITS.loadKgMax).nullable(),
     targetRir: z.int().min(0).max(10).nullable(),
+    targetDurationSeconds: z.int().min(1).max(SET_LIMITS.durationMax).nullable().default(null),
   })
   .strict()
   .refine((value) => value.repMax >= value.repMin, {
@@ -132,6 +136,7 @@ export const PlanExerciseInputSchema = z
     exerciseId: z.uuid(),
     supersetGroup: z.int().min(1).max(40).nullable().optional(),
     restSeconds: z.int().min(0).max(3600),
+    trackingMode: z.enum(TRACKING_MODES).nullable().default(null),
     cues: z.array(z.string().trim().min(1).max(200)).max(20),
     sets: z.array(PlanSetInputSchema).max(50),
   })

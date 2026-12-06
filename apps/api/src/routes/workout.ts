@@ -50,6 +50,7 @@ export const WorkoutSessionSchema = z
 
 const reps = z.int().min(0).max(SET_LIMITS.repsMax);
 const load = z.number().min(0).max(SET_LIMITS.loadKgMax);
+const duration = z.int().min(0).max(SET_LIMITS.durationMax);
 const position = z.int().min(0).max(99);
 
 export const LoggedSetSchema = z
@@ -62,10 +63,12 @@ export const LoggedSetSchema = z
     setType: z.enum(SET_TYPES),
     reps,
     loadKg: load,
+    durationSeconds: duration.nullable().default(null),
     prescribedRepMin: reps.nullable(),
     prescribedRepMax: reps.nullable(),
     prescribedLoadKg: load.nullable(),
     prescribedRir: z.int().min(0).max(10).nullable(),
+    prescribedDurationSeconds: z.int().min(1).max(SET_LIMITS.durationMax).nullable().default(null),
     /** Set when the exercise was swapped for this session: the plan's exercise. */
     swappedFromExerciseId: z.uuid().nullable().default(null),
     completedAt: z.iso.datetime({ offset: true }),
@@ -108,6 +111,7 @@ const WorkoutSetSchema = z.object({
   repMax: z.int().min(0),
   targetLoadKg: z.number().nullable(),
   targetRir: z.int().nullable(),
+  targetDurationSeconds: z.int().min(1).nullable(),
 });
 
 export const WorkoutDaySchema = z
@@ -120,6 +124,9 @@ export const WorkoutDaySchema = z
         position: z.int().min(0),
         exerciseId: z.uuid(),
         name: z.string(),
+        category: z.string(),
+        equipment: z.string(),
+        trackingMode: z.string().nullable(),
         imagePath: z.string().nullable(),
         videoUrl: z.string().nullable(),
         animationClip: z.string().nullable(),
@@ -144,6 +151,7 @@ export const WorkoutDaySchema = z
         setType: z.enum(SET_TYPES),
         reps: z.int().min(0),
         loadKg: z.number(),
+        durationSeconds: z.int().min(0).nullable(),
         completedAt: z.iso.datetime(),
       }),
     ),
@@ -232,10 +240,12 @@ export const SessionHistorySchema = z
             setType: z.enum(SET_TYPES),
             reps: z.int(),
             loadKg: z.number(),
+            durationSeconds: z.int().nullable(),
             prescribedRepMin: z.int().nullable(),
             prescribedRepMax: z.int().nullable(),
             prescribedLoadKg: z.number().nullable(),
             prescribedRir: z.int().nullable(),
+            prescribedDurationSeconds: z.int().nullable(),
           }),
         ),
       }),

@@ -1,10 +1,12 @@
 import {
-  DEFAULT_REST_SECONDS,
+  defaultPrescription,
+  DURATION_MAX_SECONDS,
   type IsoWeekday,
   normalizeRepRange,
   normalizeSupersetGroups,
   type PlanFrequency,
   type SetType,
+  type TrackingMode,
   uuidv7,
 } from "@formfuel/shared";
 
@@ -30,6 +32,7 @@ export interface PlanSetDraft {
   repMax: number;
   targetLoadKg: number | null;
   targetRir: number | null;
+  targetDurationSeconds: number | null;
 }
 
 export interface PlanExerciseDraft {
@@ -38,6 +41,7 @@ export interface PlanExerciseDraft {
   /** Adjacent exercises with the same number form a superset (PRD §6). */
   supersetGroup: number | null;
   restSeconds: number;
+  trackingMode: TrackingMode | null;
   cues: string[];
   exercise: ExerciseOption;
   sets: PlanSetDraft[];
@@ -109,6 +113,7 @@ export interface ApiPlanDetail {
       exerciseId: string;
       supersetGroup: number | null;
       restSeconds: number;
+      trackingMode: TrackingMode | null;
       cues: string[];
       exercise: ExerciseOption;
       sets: {
@@ -119,6 +124,7 @@ export interface ApiPlanDetail {
         repMax: number;
         targetLoadKg: number | null;
         targetRir: number | null;
+        targetDurationSeconds: number | null;
       }[];
     }[];
   }[];
@@ -136,6 +142,7 @@ export function toDayDraft(day: ApiPlanDetail["days"][number]): PlanDayDraft {
       exerciseId: ex.exerciseId,
       supersetGroup: ex.supersetGroup,
       restSeconds: ex.restSeconds,
+      trackingMode: ex.trackingMode ?? null,
       cues: [...ex.cues],
       exercise: ex.exercise,
       sets: ex.sets.map((s) => ({
@@ -145,6 +152,7 @@ export function toDayDraft(day: ApiPlanDetail["days"][number]): PlanDayDraft {
         repMax: s.repMax,
         targetLoadKg: s.targetLoadKg,
         targetRir: s.targetRir,
+        targetDurationSeconds: s.targetDurationSeconds ?? null,
       })),
     })),
   };
@@ -160,24 +168,38 @@ export function toDaySavePayload(day: PlanDayDraft) {
       exerciseId: ex.exerciseId,
       supersetGroup: ex.supersetGroup,
       restSeconds: Math.max(0, Math.min(3600, Math.trunc(ex.restSeconds || 0))),
+      trackingMode: ex.trackingMode ?? null,
       cues: ex.cues.map((c) => c.trim()).filter(Boolean),
       sets: ex.sets.map((s) => {
-        const { repMin, repMax } = normalizeRepRange(
-          Math.min(500, s.repMin || 0),
-          Math.min(500, s.repMax || 0),
-        );
+        const duration =
+          s.targetDurationSeconds !== null &&
+          Number.isFinite(s.targetDurationSeconds) &&
+          s.targetDurationSeconds >= 1
+            ? Math.min(DURATION_MAX_SECONDS, Math.trunc(s.targetDurationSeconds))
+            : null;
+        const { repMin, repMax } =
+          duration !== null
+            ? { repMin: 0, repMax: 0 }
+            : normalizeRepRange(Math.min(500, s.repMin || 0), Math.min(500, s.repMax || 0));
         return {
           setType: s.setType,
           repMin,
           repMax,
           targetLoadKg:
-            s.targetLoadKg !== null && Number.isFinite(s.targetLoadKg) && s.targetLoadKg >= 0
+            duration === null &&
+            s.targetLoadKg !== null &&
+            Number.isFinite(s.targetLoadKg) &&
+            s.targetLoadKg >= 0
               ? Math.min(2000, s.targetLoadKg)
               : null,
           targetRir:
-            s.targetRir !== null && Number.isFinite(s.targetRir) && s.targetRir >= 0
+            duration === null &&
+            s.targetRir !== null &&
+            Number.isFinite(s.targetRir) &&
+            s.targetRir >= 0
               ? Math.min(10, Math.trunc(s.targetRir))
               : null,
+          targetDurationSeconds: duration,
         };
       }),
     })),
@@ -216,20 +238,23 @@ export function toSavePayload(draft: PlanDraft) {
 }
 
 export function createExerciseDraft(exercise: ExerciseOption): PlanExerciseDraft {
+  const preset = defaultPrescription(exercise);
   return {
     id: uuidv7(),
     exerciseId: exercise.id,
     supersetGroup: null,
-    restSeconds: DEFAULT_REST_SECONDS,
+    restSeconds: preset.restSeconds,
+    trackingMode: preset.mode,
     cues: [...exercise.defaultCues],
     exercise,
-    sets: Array.from({ length: 3 }, () => ({
+    sets: Array.from({ length: preset.setCount }, () => ({
       id: uuidv7(),
-      setType: "working" as const,
-      repMin: 8,
-      repMax: 12,
+      setType: preset.setType,
+      repMin: preset.repMin,
+      repMax: preset.repMax,
       targetLoadKg: null,
       targetRir: null,
+      targetDurationSeconds: preset.targetDurationSeconds,
     })),
   };
 }
@@ -266,12 +291,20 @@ export function readLocalDraft(planId: string): PlanDraft | null {
       return null;
     }
     const draft = parsed as PlanDraft;
-    // Drafts saved on this device before supersets existed have no group.
+    // Drafts saved on this device before supersets or timed sets existed lack those fields.
     return {
       ...draft,
       days: draft.days.map((day) => ({
         ...day,
-        exercises: day.exercises.map((ex) => ({ ...ex, supersetGroup: ex.supersetGroup ?? null })),
+        exercises: day.exercises.map((ex) => ({
+          ...ex,
+          supersetGroup: ex.supersetGroup ?? null,
+          trackingMode: ex.trackingMode ?? null,
+          sets: ex.sets.map((s) => ({
+            ...s,
+            targetDurationSeconds: s.targetDurationSeconds ?? null,
+          })),
+        })),
       })),
     };
   } catch {
