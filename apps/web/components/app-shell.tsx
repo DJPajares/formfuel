@@ -25,6 +25,7 @@ import {
   VIEW_HOME,
   viewsFor,
 } from "@/components/me-provider";
+import { BrandMark } from "@/components/brand-mark";
 import { NamePrompt } from "@/components/name-prompt";
 import { ErrorState, LoadingState } from "@/components/states";
 import { OfflineStatus, useOnline } from "@/components/sync-status";
@@ -152,7 +153,10 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
       </a>
 
       <header className="bg-background/95 sticky top-0 z-20 flex min-h-(--shell-top) items-center justify-between gap-3 border-b px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
-        <span className="font-semibold">{tApp("name")}</span>
+        <span className="flex items-center gap-2 font-semibold">
+          <BrandMark className="h-5" />
+          {tApp("name")}
+        </span>
         <div className="flex items-center gap-3">
           <OfflineStatus short />
           {canSwitch && <ViewSwitch to={OTHER[view]} className="min-h-11 px-2" />}
@@ -164,7 +168,10 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         className="bg-surface fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:overflow-y-auto md:flex-none md:flex-col md:gap-4 md:border-t-0 md:border-r md:py-4 md:pb-4 lg:w-64 lg:px-3"
       >
         <div className="hidden flex-col gap-3 md:flex md:px-2 lg:px-3">
-          <span className="hidden text-lg font-semibold lg:block">{tApp("name")}</span>
+          <span className="flex items-center justify-center gap-2.5 text-lg font-semibold lg:justify-start">
+            <BrandMark className="h-7 lg:h-6" />
+            <span className="hidden lg:inline">{tApp("name")}</span>
+          </span>
           {canSwitch && (
             <ViewSwitch
               to={OTHER[view]}

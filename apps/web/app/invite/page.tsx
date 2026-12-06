@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { BrandMark } from "@/components/brand-mark";
 import { InviteAccept } from "@/components/invite-accept";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -12,7 +13,10 @@ export default async function InvitePage() {
   const tApp = await getTranslations("App");
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-4 py-12 md:max-w-xl">
-      <p className="text-primary text-lg font-semibold tracking-tight">{tApp("name")}</p>
+      <p className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+        <BrandMark className="h-6" />
+        {tApp("name")}
+      </p>
       <InviteAccept />
     </main>
   );

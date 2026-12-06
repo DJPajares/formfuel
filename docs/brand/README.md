@@ -66,6 +66,30 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 | `muscle-idle`           | `#27365C` | `#C5D0DE` |
 | `input`                 | `#64748B` | `#7B8799` |
 
+## Logo
+
+The mark is a forward-leaning F whose middle bar breaks away in the accent color: the "fuel" bar.
+Sources are in `logo/`:
+
+| File                    | Use                                                                   |
+| ----------------------- | --------------------------------------------------------------------- |
+| `mark-dark.svg`         | Mark alone on dark: `#F1F5F9` F, cyan `#38B0F8` bar                   |
+| `mark-light.svg`        | Mark alone on light: navy `#0B1120` F, cobalt `#1D4ED8` bar           |
+| `app-icon.svg`          | Rounded navy tile, the source of `icon-192.png` and `icon-512.png`    |
+| `app-icon-square.svg`   | Full-square navy tile, the source of `apple-icon.png` (iOS rounds it) |
+| `app-icon-maskable.svg` | Full-bleed tile, mark at 80% inside the safe circle (Android)         |
+| `favicon.svg`           | Favicon tile with the mark at 120%, the source of `favicon.ico`       |
+
+`apps/web/app/icon.svg` is the browser favicon and swaps to a white tile in a light browser theme.
+In the app, use `BrandMark` (`components/brand-mark.tsx`). It is filled with the `foreground` and
+`primary` tokens, so it follows the theme. Next to the app name, leave a gap of about 40% of the
+mark's height; elsewhere, keep clear space of at least half its height. Don't recolor the bar outside
+the brand accents, and in the app don't show the mark smaller than 20 px tall (favicons are the
+exception).
+
+To re-export the PNGs, render each SVG at its size in a browser (for example Playwright with
+`omitBackground: true`), then build `favicon.ico` from the 16, 32 and 48 px renders of `favicon.svg`.
+
 ## Type
 
 - One sans-serif family with tabular numerals for all weights, reps, timers and macros.
