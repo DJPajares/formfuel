@@ -694,6 +694,24 @@ describe("GET /clients/{clientId}/calendar/workouts", () => {
     expect(copy.status).toBe(201);
   });
 
+  it("copies a missed workout's latest version when it has no date ahead", async () => {
+    const plan = await s.createPlan("Split", ["Upper"]);
+    const early = { id: newId(), localDate: "2026-11-20", dayId: plan.days[0]!.id };
+    const later = { id: newId(), localDate: "2026-11-27", dayId: plan.days[0]!.id };
+    expect((await s.add([early, later], { localDate: "2026-11-20" })).status).toBe(201);
+    const res = await s.call(
+      "GET",
+      `/clients/${CLIENT_1}/schedule?from=2026-11-20&to=2026-11-30`,
+      CLIENT_1,
+    );
+    const { entries } = (await res.json()) as { entries: Entry[] };
+    const latest = entries.find((e) => e.id === later.id)!;
+    const body = (await (await workouts()).json()) as {
+      workouts: { dayId: string; title: string; next: string | null }[];
+    };
+    expect(body.workouts).toEqual([{ dayId: latest.dayId, title: "Upper", next: null }]);
+  });
+
   it("is empty without a calendar", async () => {
     const res = await workouts(COACH_A, CLIENT_3);
     expect(res.status).toBe(200);

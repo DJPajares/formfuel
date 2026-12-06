@@ -965,10 +965,11 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             title: entry.title,
             next: upcoming ? entry.localDate : null,
           });
-        } else if (upcoming && known.next === null) {
-          // Entries come by date, so the first upcoming copy is the soonest.
+        } else if (known.next === null) {
+          // Entries come by date: keep the latest copy (its newest edits) until one is upcoming,
+          // then the first upcoming copy, the soonest.
           known.dayId = entry.planDayId;
-          known.next = entry.localDate;
+          if (upcoming) known.next = entry.localDate;
         }
       }
       const workouts = [...byTitle.values()].toSorted(

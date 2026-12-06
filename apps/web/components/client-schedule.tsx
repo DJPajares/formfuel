@@ -27,7 +27,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ErrorNotice } from "@/components/error-notice";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
@@ -871,6 +871,7 @@ function AddSessionBody({
   const [entryId] = useState(uuidv7);
   const [planDays, setPlanDays] = useState<Record<string, Load<Workout[]>>>({});
   const [filter, setFilter] = useState("");
+  const headingId = useId();
   const query = filter.trim().toLocaleLowerCase();
   const shownWorkouts = query
     ? workouts.filter((w) => w.title.toLocaleLowerCase().includes(query))
@@ -957,7 +958,7 @@ function AddSessionBody({
 
         {workouts.length > 0 && (
           <div className="flex flex-col gap-2">
-            <h3 id="on-calendar-heading" className="text-sm font-semibold">
+            <h3 id={headingId} className="text-sm font-semibold">
               {t("onCalendarHeading")}
             </h3>
             {workouts.length > WORKOUT_FILTER_MIN && (
@@ -977,11 +978,11 @@ function AddSessionBody({
               </div>
             )}
             {shownWorkouts.length > 0 ? (
-              <ul aria-labelledby="on-calendar-heading" className="flex flex-col gap-1.5">
+              <ul aria-labelledby={headingId} className="flex flex-col gap-1.5">
                 {shownWorkouts.map(workoutButton)}
               </ul>
             ) : (
-              <p className="text-muted-foreground text-sm">{t("noWorkoutMatch")}</p>
+              <output className="text-muted-foreground block text-sm">{t("noWorkoutMatch")}</output>
             )}
           </div>
         )}
