@@ -13,6 +13,7 @@
     "migrate:prod": "PRISMA_ENV_FILE=.env.production prisma migrate deploy && prisma generate",
     "migrate:dev": "prisma migrate dev",
     "seed": "prisma db seed",
+    "seed:prod": "PRISMA_ENV_FILE=.env.production prisma db seed",
     "lint": "oxlint --deny-warnings --ignore-pattern 'src/generated/**' .",
     "typecheck": "prisma generate && tsc --noEmit",
     "test": "vitest run --passWithNoTests",

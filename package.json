@@ -16,6 +16,7 @@
     "db:migrate": "pnpm --filter @formfuel/db migrate",
     "db:migrate:prod": "pnpm --filter @formfuel/db migrate:prod",
     "db:seed": "pnpm --filter @formfuel/db seed",
+    "db:seed:prod": "pnpm --filter @formfuel/db seed:prod",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky"
