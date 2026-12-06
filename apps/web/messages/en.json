@@ -1527,6 +1527,7 @@
     "plan": "What you'll do",
     "restBetween": "Rest {time} between sets",
     "supersetNoRestInto": "No rest: straight into {name}",
+    "positionSuperset": "Exercise {index} of {total} · {tag}",
     "supersetRestAfterRound": "Rest {time} after each round",
     "lastTime": "Last time, your best set: {load} × {reps}",
     "lastTimeReps": "Last time, your best set: {reps, plural, one {# rep} other {# reps}}",

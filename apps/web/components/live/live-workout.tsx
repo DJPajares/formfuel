@@ -963,7 +963,7 @@ function Session({
     const last = members[members.length - 1]!.planned;
     return {
       letter: supersetSlots[supersetRange.start]?.letter ?? "",
-      rest: last.restSeconds > 0 ? formatDuration(last.restSeconds) : null,
+      rest: last.restSeconds > 0 ? restClock(last.restSeconds) : null,
       round: current,
       roundCount: rounds.count,
       members: members.map((member, k) => ({

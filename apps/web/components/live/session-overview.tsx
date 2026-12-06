@@ -15,7 +15,7 @@ import {
 } from "@formfuel/shared";
 import { ArrowRight, Check, ChevronRight, CirclePlay } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { hasExerciseDemo } from "@/components/exercise-demo";
 import { ExerciseGuide, type GuideExercise, NewBadge } from "@/components/exercise-guide";
 import { restClock } from "@/components/live/rest-bar";
@@ -83,6 +83,7 @@ export function SessionOverview({
   const tPlan = useTranslations("PlanPage");
   const tSection = useTranslations("WorkoutSections");
 
+  const listId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const guideRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -163,7 +164,13 @@ export function SessionOverview({
         number: guideIndex - guideGroup.start + 1,
         count: guideGroup.items.length,
       })
-    : undefined;
+    : guideTag
+      ? tGuide("positionSuperset", {
+          index: guideIndex + 1,
+          total: exercises.length,
+          tag: guideTag,
+        })
+      : undefined;
   const guideExercise = exercises[guideIndex];
   const nextExercise = exercises[guideIndex + 1];
   // In a superset: straight into the next member, and rest only after the round.
@@ -293,27 +300,27 @@ export function SessionOverview({
       const from = idx;
       const to = Math.min(range.end, start + count - 1);
       const letter = supersetSlots[from]?.letter ?? "";
-      const rest = day.exercises[to]!.restSeconds;
+      const rest = day.exercises[range.end]!.restSeconds;
+      const titleId = `${listId}-superset-${letter}`;
       rows.push(
         <li key={`superset:${day.exercises[from]!.position}`}>
-          <section
-            aria-label={t("supersetTitle", { letter })}
-            className="border-primary/40 flex flex-col gap-2 rounded-2xl border border-dashed p-2"
-          >
+          <div className="border-primary/40 flex flex-col gap-2 rounded-2xl border border-dashed p-2">
             <p className="flex flex-col px-1 pt-0.5">
-              <span className="text-sm font-bold">{t("supersetTitle", { letter })}</span>
+              <span id={titleId} className="text-sm font-bold">
+                {t("supersetTitle", { letter })}
+              </span>
               <span className="text-muted-foreground text-sm">
                 {rest > 0
                   ? t("supersetHintRest", { time: restClock(rest) })
                   : t("supersetHintNoRest")}
               </span>
             </p>
-            <ol className="flex flex-col gap-2">
+            <ol aria-labelledby={titleId} className="flex flex-col gap-2">
               {exercises
                 .slice(from, to + 1)
                 .map((ex, offset) => renderRow(ex, from + offset, numberFrom))}
             </ol>
-          </section>
+          </div>
         </li>,
       );
       idx = to + 1;
