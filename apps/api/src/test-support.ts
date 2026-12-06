@@ -145,6 +145,7 @@ export interface MemoryScheduled {
   planDayId: string;
   dayTitle: string;
   localDate: string;
+  originalLocalDate?: string | null;
 }
 
 /** The same last-write-wins rule as the Prisma store. */
@@ -832,6 +833,7 @@ export function memoryStore(
       if (!row) return "notFound";
       if (readScheduled(row).startedDate !== null) return "locked";
       row.localDate = localDate;
+      row.originalLocalDate = null;
       return "moved";
     },
     async getScheduledSession(clientId, assignmentId, id) {
@@ -1715,16 +1717,29 @@ export function memoryStore(
       };
       if (existing) Object.assign(existing, row);
       else sessions.push(row);
-      if (record.deletedAt === null && record.scheduledWorkoutId && stored.scheduledWorkoutId) {
+      if (stored.scheduledWorkoutId) {
         const target = scheduled.find((r) => r.id === stored.scheduledWorkoutId);
-        const earlier = sessions.some(
-          (x) =>
-            x.scheduledWorkoutId === stored.scheduledWorkoutId &&
-            !x.deletedAt &&
-            x.id !== record.id &&
-            (x.record?.startedAt ?? x.localDate) < record.startedAt,
-        );
-        if (target && !earlier) target.localDate = record.localDate;
+        if (target) {
+          const earliest = sessions
+            .filter((x) => x.scheduledWorkoutId === stored.scheduledWorkoutId && !x.deletedAt)
+            .toSorted(
+              (a, b) =>
+                (a.record?.startedAt ?? a.localDate).localeCompare(
+                  b.record?.startedAt ?? b.localDate,
+                ) || (a.id ?? "").localeCompare(b.id ?? ""),
+            )[0];
+          if (earliest) {
+            if (target.localDate !== earliest.localDate) {
+              if ((target.originalLocalDate ?? null) === null) {
+                target.originalLocalDate = target.localDate;
+              }
+              target.localDate = earliest.localDate;
+            }
+          } else if (target.originalLocalDate) {
+            target.localDate = target.originalLocalDate;
+            target.originalLocalDate = null;
+          }
+        }
       }
       return "applied";
     },

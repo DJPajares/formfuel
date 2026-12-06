@@ -2878,7 +2878,7 @@ export function prismaAssignmentStore(
       const where = { id, assignment: { id: assignmentId, clientId } };
       const { count } = await db.scheduledWorkout.updateMany({
         where: { ...where, sessions: { none: startedSessionWhere } },
-        data: { localDate: toUtcDate(localDate) },
+        data: { localDate: toUtcDate(localDate), originalLocalDate: null },
       });
       if (count > 0) return "moved";
       return (await db.scheduledWorkout.count({ where })) > 0 ? "locked" : "notFound";
@@ -3816,22 +3816,51 @@ export function prismaWorkoutStore(
             select: { clientId: true, updatedAt: true },
           }),
       });
-      // Once the client starts a scheduled workout (not discarded), move that scheduled entry to
-      // the date it was started on. Other unstarted workouts on that date stay independent and
-      // editable/removable by the coach.
-      if (outcome === "applied" && record.deletedAt === null && scheduled) {
-        const earlier = await db.workoutSession.count({
-          where: {
-            scheduledWorkoutId: scheduled.id,
-            deletedAt: null,
-            id: { not: record.id },
-            startedAt: { lt: data.startedAt },
-          },
-        });
-        if (earlier === 0) {
-          await db.scheduledWorkout.updateMany({
-            where: { id: scheduled.id },
-            data: { localDate: data.localDate },
+      // Reconcile the linked scheduled workout's date from current DB state inside a transaction:
+      // - Active session exists -> move `localDate` to the earliest active session's date and
+      //   remember `originalLocalDate` if not already saved.
+      // - No active session remains (all cancelled) -> restore `originalLocalDate` and clear it.
+      if (outcome === "applied") {
+        const scheduledId =
+          scheduled?.id ??
+          (record.scheduledWorkoutId === undefined
+            ? ((
+                await db.workoutSession.findUnique({
+                  where: { id: record.id },
+                  select: { scheduledWorkoutId: true },
+                })
+              )?.scheduledWorkoutId ?? null)
+            : null);
+        if (scheduledId) {
+          await db.$transaction(async (tx) => {
+            const current = await tx.scheduledWorkout.findFirst({
+              where: { id: scheduledId, assignment: { clientId } },
+              select: { id: true, localDate: true, originalLocalDate: true },
+            });
+            if (!current) return;
+            const earliest = await tx.workoutSession.findFirst({
+              where: { scheduledWorkoutId: current.id, deletedAt: null },
+              orderBy: [{ startedAt: "asc" }, { id: "asc" }],
+              select: { localDate: true },
+            });
+            if (earliest) {
+              if (current.localDate.getTime() !== earliest.localDate.getTime()) {
+                await tx.scheduledWorkout.updateMany({
+                  where: { id: current.id },
+                  data: {
+                    localDate: earliest.localDate,
+                    ...(current.originalLocalDate === null && {
+                      originalLocalDate: current.localDate,
+                    }),
+                  },
+                });
+              }
+            } else if (current.originalLocalDate !== null) {
+              await tx.scheduledWorkout.updateMany({
+                where: { id: current.id },
+                data: { localDate: current.originalLocalDate, originalLocalDate: null },
+              });
+            }
           });
         }
       }

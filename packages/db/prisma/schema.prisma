@@ -328,9 +328,12 @@ model ScheduledWorkout {
   id           String   @id @db.Uuid
   assignmentId String   @db.Uuid
   planDayId    String?  @db.Uuid
-  dayTitle     String
-  localDate    DateTime @db.Date
-  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  dayTitle          String
+  localDate         DateTime  @db.Date
+  /// Date originally scheduled before a started session moved `localDate`, so cancelling
+  /// the session restores it. Null when `localDate` has not been moved by a started session.
+  originalLocalDate DateTime? @db.Date
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
 
   assignment Assignment       @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
   planDay    PlanDay?         @relation(fields: [planDayId], references: [id], onDelete: SetNull)
