@@ -3,7 +3,7 @@
  * Pure functions shared by the API and the web app. Loads are kilograms.
  */
 
-import { DURATION_MAX_SECONDS } from "./muscles";
+import { DURATION_MAX_SECONDS, type TrackingMode } from "./muscles";
 import type { SetType } from "./plans";
 import { type LoadUnit, toDisplayLoad } from "./units";
 
@@ -93,7 +93,7 @@ export interface WorkoutDayRecord {
     name: string;
     category: string;
     equipment: string;
-    trackingMode: string | null;
+    trackingMode: TrackingMode | null;
     imagePath: string | null;
     videoUrl: string | null;
     /** A looping library animation clip's file name, shown beside the video. */
@@ -194,7 +194,10 @@ export function prefillSet(
           : target.targetDurationSeconds,
     };
   }
-  return previous ?? { reps: target.repMin, loadKg: target.targetLoadKg ?? 0 };
+  if (previous && previous.durationSeconds == null) {
+    return { reps: previous.reps, loadKg: previous.loadKg };
+  }
+  return { reps: target.repMin, loadKg: target.targetLoadKg ?? 0 };
 }
 
 /**

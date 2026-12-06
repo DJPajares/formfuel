@@ -6,6 +6,7 @@ import {
   formatRepRange,
   isTrackingMode,
   type LoadUnit,
+  normalizeRepRange,
   TRACKING_MODES,
   type TrackingMode,
   trackingModeOf,
@@ -145,8 +146,7 @@ export function ExerciseDetails({
         trackingMode: nextMode,
         sets: item.sets.map((s) => ({
           ...s,
-          repMin: s.repMin > 0 ? s.repMin : 10,
-          repMax: s.repMax > 0 ? s.repMax : 12,
+          ...normalizeRepRange(s.repMin > 0 ? s.repMin : 10, s.repMax > 0 ? s.repMax : 12),
           targetLoadKg: null,
           targetRir: null,
           targetDurationSeconds: null,
@@ -159,8 +159,7 @@ export function ExerciseDetails({
       trackingMode: nextMode,
       sets: item.sets.map((s) => ({
         ...s,
-        repMin: s.repMin > 0 ? s.repMin : 8,
-        repMax: s.repMax > 0 ? s.repMax : 10,
+        ...normalizeRepRange(s.repMin > 0 ? s.repMin : 8, s.repMax > 0 ? s.repMax : 10),
         targetDurationSeconds: null,
       })),
     });

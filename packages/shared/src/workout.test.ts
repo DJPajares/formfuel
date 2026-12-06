@@ -75,6 +75,16 @@ describe("prefillSet", () => {
       loadKg: 0,
       durationSeconds: 60,
     });
+    // Switching an exercise from timed back to rep-based ignores prior timed history.
+    expect(
+      prefillSet(
+        { repMin: 10, targetLoadKg: 20, targetDurationSeconds: null },
+        { reps: 0, loadKg: 0, durationSeconds: 60 },
+      ),
+    ).toEqual({
+      reps: 10,
+      loadKg: 20,
+    });
   });
 });
 

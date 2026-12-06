@@ -3720,7 +3720,7 @@ export function prismaWorkoutStore(
           name: pe.exercise.name,
           category: pe.exercise.category,
           equipment: pe.exercise.equipment,
-          trackingMode: pe.trackingMode,
+          trackingMode: pe.trackingMode && isTrackingMode(pe.trackingMode) ? pe.trackingMode : null,
           imagePath: pe.exercise.imagePath,
           videoUrl: pe.exercise.videoUrl,
           animationClip: pe.exercise.animationClip,

@@ -201,7 +201,11 @@ async function sessionRecords(
   const sets = logged
     .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
     .map((set) => {
-      const category = categoryByExerciseId?.get(set.exerciseId);
+      const category =
+        categoryByExerciseId?.get(set.exerciseId) ??
+        (set.swappedFromExerciseId
+          ? categoryByExerciseId?.get(set.swappedFromExerciseId)
+          : undefined);
       return category ? { ...set, category } : set;
     });
   const exerciseIds = [...new Set(sets.map((set) => set.exerciseId))];

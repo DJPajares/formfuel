@@ -160,7 +160,6 @@ function SetCountdownTimer({ targetSeconds }: { targetSeconds: number }) {
           aria-hidden="true"
         />
         <span
-          aria-hidden="true"
           className={cn("text-2xl leading-none font-bold tabular-nums", finished && "text-success")}
         >
           {finished ? t("setTimerDone") : formatCountdown(secondsLeft)}
@@ -539,7 +538,6 @@ export function SetRow({
             canIncrease={values.reps < SET_LIMITS.repsMax}
             onStep={(direction) =>
               onChange({
-                ...values,
                 loadKg: 0,
                 reps: Math.min(SET_LIMITS.repsMax, Math.max(0, values.reps + direction)),
               })
@@ -556,7 +554,7 @@ export function SetRow({
             canIncrease={values.loadKg < SET_LIMITS.loadKgMax}
             onStep={(direction) =>
               onChange({
-                ...values,
+                reps: values.reps,
                 loadKg: Math.min(SET_LIMITS.loadKgMax, stepLoadKg(values.loadKg, unit, direction)),
               })
             }
@@ -569,7 +567,7 @@ export function SetRow({
             canIncrease={values.reps < SET_LIMITS.repsMax}
             onStep={(direction) =>
               onChange({
-                ...values,
+                loadKg: values.loadKg,
                 reps: Math.min(SET_LIMITS.repsMax, Math.max(0, values.reps + direction)),
               })
             }

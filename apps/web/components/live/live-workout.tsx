@@ -515,7 +515,7 @@ function Session({
       };
     }
     // A swapped-in exercise with no history starts from the plan's target, like any other.
-    return (
+    const raw =
       drafts[setKey(exercise.position, planned.position)] ??
       prefillSetForSession(
         exercise.sets,
@@ -523,8 +523,18 @@ function Session({
         previous.get(exercise.exerciseId),
         completedInExercise,
         unit,
-      )
-    );
+      );
+    if (exerciseMode === "duration") {
+      return {
+        reps: 0,
+        loadKg: 0,
+        durationSeconds: raw.durationSeconds ?? planned.targetDurationSeconds ?? 30,
+      };
+    }
+    if (exerciseMode === "reps") {
+      return { reps: raw.reps, loadKg: 0 };
+    }
+    return { reps: raw.reps, loadKg: raw.loadKg };
   };
 
   async function toggle(planned: (typeof exercise.sets)[number]) {

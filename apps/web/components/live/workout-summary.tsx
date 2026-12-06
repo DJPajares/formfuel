@@ -159,7 +159,11 @@ export function WorkoutSummary({
     format,
     sessionVolumeKg(
       sets.map((set) => {
-        const category = categoryByExerciseId.get(set.exerciseId);
+        const category =
+          categoryByExerciseId.get(set.exerciseId) ??
+          (set.swappedFromExerciseId
+            ? categoryByExerciseId.get(set.swappedFromExerciseId)
+            : undefined);
         return category ? { ...set, category } : set;
       }),
     ),

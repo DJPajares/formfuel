@@ -302,15 +302,22 @@ export function newExerciseEntry(
 ): PlanExerciseDraft {
   const base = createExerciseDraft(option);
   if (!scheme || (scheme.sets === null && scheme.rir === null)) return base;
+  const nextMode =
+    scheme.rir !== null
+      ? "reps_load"
+      : base.trackingMode === "duration"
+        ? "reps_load"
+        : base.trackingMode;
   return {
     ...base,
+    trackingMode: nextMode,
     sets: createSetBatch(
       {
         setType: "working" as const,
         repMin: scheme.repMin ?? 8,
         repMax: scheme.repMax ?? 12,
         targetLoadKg: null,
-        targetRir: scheme.rir,
+        targetRir: nextMode === "reps_load" ? scheme.rir : null,
         targetDurationSeconds: null,
       },
       scheme.sets ?? base.sets.length,

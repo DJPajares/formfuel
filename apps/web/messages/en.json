@@ -978,7 +978,6 @@
     "setTimerResume": "Resume",
     "setTimerReset": "Reset",
     "setTimerDone": "Time's up",
-    "setTimerRemaining": "{time} left",
     "setSummary": "{name} · {prescription}"
   },
   "Muscles": {
