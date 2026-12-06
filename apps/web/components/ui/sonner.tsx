@@ -11,17 +11,18 @@ import {
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 import { buttonVariants } from "@/components/ui/button";
+import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 /**
  * shadcn Sonner, drawn with the design system instead of Sonner's own styles (`unstyled`), so the
  * toast uses the brand tokens and its Undo action is a real design-system button with a thumb-sized
  * target (44px on phone and tablet). Sonner still handles stacking, swiping, timers and positioning.
- * The app follows the device's color scheme, so the toaster does too.
+ * The toaster follows the app's theme (lib/theme.ts): Auto, or the device's fixed choice.
  */
 const Toaster = ({ toastOptions, ...props }: ToasterProps) => (
   <Sonner
-    theme="system"
+    theme={useTheme().theme}
     className="toaster group"
     icons={{
       success: <CircleCheckIcon className="size-4" />,

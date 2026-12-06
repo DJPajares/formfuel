@@ -1,0 +1,130 @@
+"use client";
+
+import { Moon, Settings, Sun, UserRound } from "lucide-react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { useState } from "react";
+import { type Me, type View, VIEW_HOME, viewsFor } from "@/components/me-provider";
+import { initialsOf } from "@/components/profile-card";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { setThemePref, useTheme } from "@/lib/theme";
+import { cn } from "@/lib/utils";
+
+const SETTINGS_HREF: Record<View, string> = { client: "/profile", coach: "/coach/settings" };
+const VIEWS: View[] = ["client", "coach"];
+
+function Avatar({ name, className }: { name: string; className?: string }) {
+  const initials = initialsOf(name);
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "bg-primary/15 text-primary flex shrink-0 items-center justify-center rounded-full font-semibold",
+        className,
+      )}
+    >
+      {initials || <UserRound className="size-1/2" />}
+    </span>
+  );
+}
+
+/**
+ * The account popover: the user's name, the coach/client switch (for users with both), a one-tap
+ * dark/light switch and Settings. `placement` is where its avatar button sits: the phone header,
+ * or the foot of the tablet rail and desktop sidebar.
+ */
+export function AccountMenu({
+  me,
+  view,
+  placement,
+}: {
+  me: Me;
+  view: View;
+  placement: "header" | "sidebar";
+}) {
+  const t = useTranslations("AccountMenu");
+  const tNav = useTranslations("Nav");
+  const { theme } = useTheme();
+  const [open, setOpen] = useState(false);
+  const views = viewsFor(me);
+  const canSwitch = views.length > 1;
+  const name = me.displayName.trim();
+  const viewName = tNav(view === "coach" ? "coachLabel" : "clientLabel");
+  const nextTheme = theme === "dark" ? "light" : "dark";
+
+  const tile =
+    "bg-surface-raised hover:bg-surface-raised/70 focus-visible:ring-ring flex h-16 flex-col items-center justify-center gap-1.5 rounded-2xl text-sm font-medium outline-none focus-visible:ring-3";
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        aria-label={t("open", { name: name || t("you"), view: viewName })}
+        className={cn(
+          "hover:bg-surface-raised focus-visible:ring-ring data-popup-open:bg-surface-raised flex items-center rounded-full outline-none focus-visible:ring-3",
+          placement === "header"
+            ? "size-11 justify-center"
+            : "min-h-12 w-full justify-center gap-3 rounded-xl p-1.5 text-left lg:justify-start lg:px-2",
+        )}
+      >
+        <Avatar name={name} className="size-9 text-sm" />
+        {placement === "sidebar" && (
+          <span className="hidden min-w-0 flex-col lg:flex">
+            <span className="truncate text-sm font-semibold">{name || t("you")}</span>
+            <span className="text-muted-foreground text-xs">{viewName}</span>
+          </span>
+        )}
+      </PopoverTrigger>
+      <PopoverContent
+        side={placement === "header" ? "bottom" : "inline-end"}
+        align="end"
+        sideOffset={8}
+        className="bg-card w-72 gap-3 rounded-3xl p-2 shadow-xl"
+      >
+        <div className="flex items-center gap-3 px-2 pt-2">
+          <Avatar name={name} className="size-11 text-base" />
+          <PopoverTitle className="min-w-0 truncate text-base font-semibold">
+            {name || t("you")}
+          </PopoverTitle>
+        </div>
+        {canSwitch && (
+          <nav
+            aria-label={t("viewLabel")}
+            className="bg-surface-raised grid h-13 w-full grid-cols-2 gap-1 rounded-full p-1"
+          >
+            {VIEWS.map((option) => (
+              <Link
+                key={option}
+                href={VIEW_HOME[option]}
+                aria-current={option === view ? "page" : undefined}
+                onClick={() => setOpen(false)}
+                className="text-muted-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground hover:text-foreground focus-visible:ring-ring flex items-center justify-center rounded-full text-sm font-semibold transition-colors outline-none focus-visible:ring-3"
+              >
+                {tNav(option === "coach" ? "coachLabel" : "clientLabel")}
+              </Link>
+            ))}
+          </nav>
+        )}
+        <div className="grid grid-cols-2 gap-1.5 px-1 pb-1">
+          <Button
+            variant="secondary"
+            className={tile}
+            aria-label={t("themeTile", { current: theme })}
+            onClick={() => setThemePref(nextTheme)}
+          >
+            {theme === "dark" ? (
+              <Moon className="size-5" aria-hidden="true" />
+            ) : (
+              <Sun className="size-5" aria-hidden="true" />
+            )}
+            {t(theme)}
+          </Button>
+          <Link href={SETTINGS_HREF[view]} className={tile} onClick={() => setOpen(false)}>
+            <Settings className="size-5" aria-hidden="true" />
+            {t("settings")}
+          </Link>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

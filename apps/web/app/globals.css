@@ -2,9 +2,9 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Dark first (PRD §4.1): the dark tokens are the default, and the light theme follows the system
-   setting. Palette: Cobalt & Cyan (docs/brand/README.md); lib/contrast.test.ts checks WCAG AA. */
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* Dark first (PRD §4.1): the dark tokens are the default. <html data-theme> picks the theme; the
+   script in lib/theme.ts sets it from the device's choice or the system setting before paint. Palette: Cobalt & Cyan (docs/brand/README.md); lib/contrast.test.ts checks WCAG AA. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -78,31 +78,29 @@
   --border: oklch(1 0 0 / 12%);
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --background: oklch(0.984 0.003 247.9); /* #F8FAFC */
-    --surface: oklch(1 0 0); /* #FFFFFF */
-    --surface-raised: oklch(0.96 0.008 253.9); /* #EEF2F7 */
-    --foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
-    --muted-foreground: oklch(0.464 0.041 257.9); /* #4B5A70 */
-    --primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
-    --primary-foreground: oklch(1 0 0); /* #FFFFFF */
-    --set-warmup: oklch(0.502 0.126 51.1); /* #9A4A0A */
-    --set-working: oklch(0.491 0.241 292.6); /* #6D28D9 */
-    --set-drop: oklch(0.525 0.199 4); /* #BE185D */
-    --pr: oklch(0.508 0.106 72.6); /* #8A5A06 */
-    --danger: oklch(0.505 0.19 27.5); /* #B91C1C */
-    --success: oklch(0.508 0.105 165.6); /* #047857 */
-    --warning: oklch(0.502 0.126 51.1); /* #9A4A0A */
-    --muscle-primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
-    --muscle-secondary: oklch(0.61 0.139 263.6); /* #5780D6 */
-    --muscle-body: oklch(0.929 0.013 255.5); /* #E2E8F0 */
-    --muscle-idle: oklch(0.853 0.023 254.4); /* #C5D0DE */
-    --input: oklch(0.62 0.031 258.4); /* #7B8799 */
-    --ring: oklch(0.488 0.217 264.4); /* #1D4ED8 */
-    --border: oklch(0.18 0.032 266.6 / 12%);
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: oklch(0.984 0.003 247.9); /* #F8FAFC */
+  --surface: oklch(1 0 0); /* #FFFFFF */
+  --surface-raised: oklch(0.96 0.008 253.9); /* #EEF2F7 */
+  --foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
+  --muted-foreground: oklch(0.464 0.041 257.9); /* #4B5A70 */
+  --primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+  --primary-foreground: oklch(1 0 0); /* #FFFFFF */
+  --set-warmup: oklch(0.502 0.126 51.1); /* #9A4A0A */
+  --set-working: oklch(0.491 0.241 292.6); /* #6D28D9 */
+  --set-drop: oklch(0.525 0.199 4); /* #BE185D */
+  --pr: oklch(0.508 0.106 72.6); /* #8A5A06 */
+  --danger: oklch(0.505 0.19 27.5); /* #B91C1C */
+  --success: oklch(0.508 0.105 165.6); /* #047857 */
+  --warning: oklch(0.502 0.126 51.1); /* #9A4A0A */
+  --muscle-primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+  --muscle-secondary: oklch(0.61 0.139 263.6); /* #5780D6 */
+  --muscle-body: oklch(0.929 0.013 255.5); /* #E2E8F0 */
+  --muscle-idle: oklch(0.853 0.023 254.4); /* #C5D0DE */
+  --input: oklch(0.62 0.031 258.4); /* #7B8799 */
+  --ring: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+  --border: oklch(0.18 0.032 266.6 / 12%);
 }
 
 @media (width >= 48rem) {

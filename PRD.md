@@ -176,7 +176,8 @@ No paid per-call providers (AI, maps, SMS) are in the MVP.
 
 ## 4.1 Design Language
 
-Dark-mode first (a light theme exists and follows the system setting). High contrast, large
+Dark-mode first. A light theme exists; by default it follows the system setting, and each device can
+choose Auto, Dark or Light (account menu and Settings). High contrast, large
 numerals for weights and reps, one accent color for the primary action, color reserved for meaning
 (set types, PRs, pain flags). Visual muscle indicators on day cards and exercises. Details in
 `docs/brand/README.md`.

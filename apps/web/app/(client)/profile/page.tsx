@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/app-shell";
 import { CoachSection } from "@/components/coach-section";
 import { ProfileCard } from "@/components/profile-card";
 import { ProfileLayout } from "@/components/profile-layout";
+import { ThemeSection } from "@/components/theme-section";
 import { UnitsSection } from "@/components/units-section";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -20,6 +21,7 @@ export default async function Page() {
       <ProfileLayout card={<ProfileCard view="client" />}>
         <CoachSection />
         <UnitsSection />
+        <ThemeSection />
         <AccountSection />
       </ProfileLayout>
     </>
