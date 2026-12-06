@@ -25,6 +25,8 @@ export interface SupersetCardCell {
   state: "done" | "next" | "todo" | "none";
   /** The logged values ("22.5 kg × 10"), for a done set. */
   value: string | null;
+  /** What a screen reader hears for the cell: round, member and value or status. */
+  label: string;
   onSelect: () => void;
 }
 
@@ -152,10 +154,10 @@ export function SupersetCard({
       </ol>
 
       {/* Rounds by member: what's logged, and which set is up now. */}
-      <table className="w-full table-fixed border-separate border-spacing-1.5 border-t pt-1.5 text-sm md:border-t-0 md:border-l md:pt-0 md:pl-4">
+      <table className="w-full table-fixed border-separate border-spacing-2 border-t pt-1.5 text-sm md:border-t-0 md:border-l md:pt-0 md:pl-4">
         <thead>
           <tr className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-            <th scope="col" className="w-20 text-left font-semibold">
+            <th scope="col" className="w-16 text-left font-semibold">
               {t("supersetRoundHeading")}
             </th>
             {members.map((member) => (
@@ -176,7 +178,7 @@ export function SupersetCard({
                   index === round ? "text-primary" : "text-muted-foreground",
                 )}
               >
-                {t("supersetRoundLabel", { number: index + 1 })}
+                {index + 1}
               </th>
               {r.cells.map((cell) => (
                 <td key={cell.key} className="p-0">
@@ -187,25 +189,23 @@ export function SupersetCard({
                       type="button"
                       variant="ghost"
                       className={cn(
-                        "h-10 w-full justify-start rounded-lg px-2 text-sm font-semibold tabular-nums",
+                        "h-auto min-h-12 w-full justify-start rounded-lg px-2 py-1 text-left text-sm leading-tight font-semibold whitespace-normal tabular-nums",
                         cell.state === "done" &&
                           "bg-success/10 text-success hover:bg-success/15 hover:text-success",
                         cell.state === "next" &&
                           "bg-surface-raised text-primary ring-primary hover:text-primary ring-1 ring-inset",
                         cell.state === "todo" && "bg-surface-raised/60 text-muted-foreground",
                       )}
+                      aria-label={cell.label}
                       onClick={cell.onSelect}
                     >
-                      <span className="truncate" aria-hidden={cell.state === "todo" || undefined}>
+                      <span className="break-words">
                         {cell.state === "done"
                           ? cell.value
                           : cell.state === "next"
                             ? t("supersetUpNow")
                             : t("supersetNotYet")}
                       </span>
-                      {cell.state === "todo" && (
-                        <span className="sr-only">{t("supersetNotYetLabel")}</span>
-                      )}
                     </Button>
                   )}
                 </td>

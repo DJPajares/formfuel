@@ -7,6 +7,7 @@ import {
   nextFocus,
   prefillSetForSession,
   restsAfterSet,
+  toDisplayLoad,
   type SetValues,
   supersetRangeOf,
   supersetRounds,
@@ -978,7 +979,7 @@ function Session({
         cells: members.map((member, k): SupersetCardCell => {
           const set = member.planned.sets[round];
           const key = set ? setKey(member.planned.position, set.position) : `${member.index}:none`;
-          if (!set) return { key, state: "none", value: null, onSelect: () => {} };
+          if (!set) return { key, state: "none", value: null, label: "", onSelect: () => {} };
           const row = doneRow(member.planned.position, set.position);
           const value = !row
             ? null
@@ -986,18 +987,42 @@ function Session({
               ? formatDuration(row.durationSeconds ?? 0)
               : member.mode === "reps" || row.loadKg <= 0
                 ? t("prRepsValue", { reps: row.reps })
-                : t("supersetCellValue", {
-                    load: formatLoad(format, row.loadKg, unit),
+                : // The unit is known from the rest of the screen; the cell stays short.
+                  t("supersetCellValue", {
+                    load: format.number(toDisplayLoad(row.loadKg, unit), {
+                      maximumFractionDigits: 1,
+                    }),
                     reps: row.reps,
                   });
+          const state = row ? "done" : round === current && k === upNow ? "next" : "todo";
           return {
             key,
-            state: row ? "done" : round === current && k === upNow ? "next" : "todo",
+            state,
             value,
-            // Shows this set below, ready to log or change.
+            label: t("supersetCellLabel", {
+              round: round + 1,
+              tag: supersetSlots[member.index]?.tag ?? "",
+              name: member.name,
+              status:
+                state === "done"
+                  ? (value ?? "")
+                  : state === "next"
+                    ? t("supersetUpNow")
+                    : t("supersetNotYetLabel"),
+            }),
+            // Shows this set below, ready to log or change, and brings it into view.
             onSelect: () => {
-              if (member.index !== focus) switchExercise(member.index);
+              if (member.index !== focus) {
+                skipFocusScroll.current = true;
+                switchExercise(member.index);
+              }
               setSelectedSetKey(key);
+              requestAnimationFrame(() => {
+                const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                document
+                  .getElementById(`set-${key}`)
+                  ?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+              });
             },
           };
         }),
@@ -1491,7 +1516,11 @@ function Session({
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-2 px-4 py-3 md:px-6">
           {/* Read out when rest starts or is extended; the bar itself announces the end. */}
           <p className="sr-only" aria-live="polite">
-            {session.rest ? t("restStarted", { time: restClock(session.rest.seconds) }) : ""}
+            {session.rest
+              ? t("restStarted", { time: restClock(session.rest.seconds) })
+              : showStraightInto
+                ? `${t("supersetStraightInto", { name: straightInto?.name ?? "" })}. ${t("supersetStraightIntoHint")}`
+                : ""}
           </p>
           {session.rest && !confirm && (
             <RestBar
@@ -1507,19 +1536,22 @@ function Session({
             />
           )}
           {showStraightInto && (
-            <output className="bg-primary/10 border-primary/50 flex items-center gap-3 rounded-2xl border p-3">
+            <div
+              aria-hidden="true"
+              className="bg-primary/10 border-primary/50 flex items-center gap-3 rounded-2xl border p-3"
+            >
               <span className="bg-primary text-primary-foreground grid size-10 shrink-0 place-items-center rounded-full">
                 <ArrowRight className="size-5" aria-hidden="true" />
               </span>
               <span className="flex min-w-0 flex-col">
-                <span className="truncate text-base font-bold">
+                <span className="line-clamp-2 text-base leading-tight font-bold">
                   {t("supersetStraightInto", { name: straightInto?.name ?? "" })}
                 </span>
                 <span className="text-muted-foreground text-sm">
                   {t("supersetStraightIntoHint")}
                 </span>
               </span>
-            </output>
+            </div>
           )}
           {confirm ? (
             confirm === "restart" ? (
@@ -1709,7 +1741,7 @@ function Session({
                   onClick={() => void toggle(ctaPlanned)}
                 >
                   <Check className="size-5 shrink-0" strokeWidth={2.75} aria-hidden="true" />
-                  <span className="truncate">
+                  <span className="line-clamp-2 text-left leading-tight whitespace-normal">
                     {exerciseMode === "duration"
                       ? t("completeSetCtaDuration", {
                           name: tagged(setLabel(ctaPlanned, ctaIndex), focus),
