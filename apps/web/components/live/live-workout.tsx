@@ -8,6 +8,7 @@ import {
   prefillSetForSession,
   restsAfterSet,
   type SetValues,
+  type SwapOption,
   toLocalDateString,
   trackingModeOf,
 } from "@formfuel/shared";
@@ -18,6 +19,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Dumbbell,
+  LayoutList,
   MessageSquarePlus,
   Play,
   RotateCcw,
@@ -36,6 +38,7 @@ import { CuesSheet } from "@/components/live/cues-sheet";
 import { NoteSheet } from "@/components/live/note-sheet";
 import { ReadinessPulse } from "@/components/live/readiness-pulse";
 import { RestBar, restClock } from "@/components/live/rest-bar";
+import { SessionOverviewSheet } from "@/components/live/session-overview-sheet";
 import { SetRow } from "@/components/live/set-row";
 import { SwapSheet } from "@/components/live/swap-sheet";
 import { WorkoutSummary } from "@/components/live/workout-summary";
@@ -72,6 +75,7 @@ import { cn } from "@/lib/utils";
 
 const TODAY_HREF = "/today";
 const IMAGE_BUCKET = "formfuel-exercise-images";
+const EMPTY_SWAPS: Readonly<Record<number, SwapOption>> = {};
 
 /** Keeps the screen on while live mode is showing, where the browser allows (#6 spike). */
 function useWakeLock(enabled: boolean) {
@@ -351,6 +355,7 @@ function Session({
   const [swapOpen, setSwapOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [cuesOpen, setCuesOpen] = useState(false);
+  const [overviewOpen, setOverviewOpen] = useState(false);
   const tDemo = useTranslations("ExerciseDemo");
   const tSection = useTranslations("WorkoutSections");
   // The exercise whose demo is playing, so moving to another exercise closes it.
@@ -416,10 +421,12 @@ function Session({
     [clientId, exerciseIds],
   );
 
-  const previous = useMemo(
-    () => latestSetsByExercise([...day.previousSets, ...(localPrevious ?? [])]),
+  const allPreviousSets = useMemo(
+    () => [...day.previousSets, ...(localPrevious ?? [])],
     [day.previousSets, localPrevious],
   );
+
+  const previous = useMemo(() => latestSetsByExercise(allPreviousSets), [allPreviousSets]);
 
   // When the exercise changes (auto-advance or Previous/Next), bring its name into view.
   const shownFocus = session ? session.focus : null;
@@ -840,6 +847,19 @@ function Session({
               </h1>
               <SyncStatus state={syncState} className="text-sm" />
             </div>
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-12 min-w-12 shrink-0 gap-1.5 rounded-full px-3 font-semibold sm:px-3.5"
+              aria-label={t("overviewOpen")}
+              onClick={() => {
+                setDemoFor(null);
+                setOverviewOpen(true);
+              }}
+            >
+              <LayoutList className="size-5" aria-hidden="true" />
+              <span className="hidden sm:inline">{t("overview")}</span>
+            </Button>
             <Button
               type="button"
               variant={doneSets === totalSets ? "default" : "outline"}
@@ -1403,6 +1423,22 @@ function Session({
         current={swap}
         options={plannedExercise.alternatives ?? []}
         onPick={pickSwap}
+      />
+      <SessionOverviewSheet
+        open={overviewOpen}
+        onOpenChange={setOverviewOpen}
+        day={day}
+        unit={unit}
+        focus={focus}
+        swaps={session.swaps ?? EMPTY_SWAPS}
+        doneCounts={focusExercises.map((ex) => ex.doneCount)}
+        previousSets={allPreviousSets}
+        totalSets={totalSets}
+        doneSets={doneSets}
+        onGoToExercise={(index) => {
+          setOverviewOpen(false);
+          if (index !== focus) switchExercise(index);
+        }}
       />
     </div>
   );

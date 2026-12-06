@@ -4,6 +4,7 @@ import {
   fitSection,
   groupWorkoutSections,
   moveToSection,
+  sectionDurations,
   sectionInsertIndex,
   type SectionExercise,
   workoutSectionsOf,
@@ -215,5 +216,117 @@ describe("fitSection", () => {
       named("b", "strength", working, 1, "main"),
     ];
     expect(fitSection(day, 1).map((e) => e.section)).toEqual(["main", "main"]);
+  });
+});
+
+describe("sectionDurations", () => {
+  it("computes time estimates per present section in canonical order", () => {
+    const day = [
+      // Warmup: 60s setup + 2 * (30s + 30s) = 180s = 3 min
+      {
+        category: "warmup",
+        section: "warmup" as const,
+        supersetGroup: null,
+        restSeconds: 30,
+        sets: [{ setType: "warmup" as const }, { setType: "warmup" as const }],
+      },
+      // Main: 60s setup + 3 * (40s + 90s) = 450s = 8 min
+      {
+        category: "strength",
+        section: "main" as const,
+        supersetGroup: null,
+        restSeconds: 90,
+        sets: [
+          { setType: "working" as const },
+          { setType: "working" as const },
+          { setType: "working" as const },
+        ],
+      },
+      // Cooldown: 60s setup + 2 * (45s + 0s) = 150s = 3 min
+      {
+        category: "stretching",
+        section: "cooldown" as const,
+        supersetGroup: null,
+        restSeconds: 0,
+        sets: [
+          { setType: "working" as const, targetDurationSeconds: 45 },
+          { setType: "working" as const, targetDurationSeconds: 45 },
+        ],
+      },
+    ];
+    expect(sectionDurations(day)).toEqual([
+      { section: "warmup", exerciseCount: 1, seconds: 180, minutes: 3 },
+      { section: "main", exerciseCount: 1, seconds: 450, minutes: 8 },
+      { section: "cooldown", exerciseCount: 1, seconds: 150, minutes: 3 },
+    ]);
+  });
+
+  it("skips empty sections and returns empty for an empty workout", () => {
+    expect(sectionDurations([])).toEqual([]);
+    const mainOnly = [
+      {
+        category: "strength",
+        section: null,
+        supersetGroup: null,
+        restSeconds: 60,
+        sets: [{ setType: "working" as const }],
+      },
+    ];
+    expect(sectionDurations(mainOnly)).toEqual([
+      { section: "main", exerciseCount: 1, seconds: 160, minutes: 3 },
+    ]);
+  });
+
+  it("aggregates non-adjacent runs of the same section", () => {
+    const day = [
+      {
+        category: "strength",
+        section: "main" as const,
+        supersetGroup: null,
+        restSeconds: 60,
+        sets: [{ setType: "working" as const }],
+      },
+      {
+        category: "stretching",
+        section: "cooldown" as const,
+        supersetGroup: null,
+        restSeconds: 0,
+        sets: [{ setType: "working" as const, targetDurationSeconds: 30 }],
+      },
+      {
+        category: "strength",
+        section: "main" as const,
+        supersetGroup: null,
+        restSeconds: 60,
+        sets: [{ setType: "working" as const }],
+      },
+    ];
+    expect(sectionDurations(day)).toEqual([
+      { section: "main", exerciseCount: 2, seconds: 320, minutes: 5 },
+      { section: "cooldown", exerciseCount: 1, seconds: 90, minutes: 2 },
+    ]);
+  });
+
+  it("counts superset rest once per round within a section", () => {
+    const day = [
+      // Superset pair in Main: 2 * 60s setup + 2 * 2 * 40s sets + 2 * 90s round rest = 460s = 8 min
+      {
+        category: "strength",
+        section: "main" as const,
+        supersetGroup: 1,
+        restSeconds: 60,
+        sets: [{ setType: "working" as const }, { setType: "working" as const }],
+      },
+      {
+        category: "strength",
+        section: "main" as const,
+        supersetGroup: 1,
+        restSeconds: 90,
+        sets: [{ setType: "working" as const }, { setType: "working" as const }],
+      },
+    ];
+    expect(sectionDurations(day)).toEqual([
+      { section: "main", exerciseCount: 2, seconds: 460, minutes: 8 },
+    ]);
   });
 });

@@ -994,7 +994,21 @@
     "setTimerResume": "Resume",
     "setTimerReset": "Reset",
     "setTimerDone": "Time's up",
-    "setSummary": "{name} · {prescription}"
+    "setSummary": "{name} · {prescription}",
+    "overview": "Overview",
+    "overviewOpen": "Open session overview",
+    "overviewClose": "Close session overview",
+    "overviewMeta": "{done} of {total} sets · about {minutes} min",
+    "overviewBreakdown": "Estimated time by section",
+    "overviewSectionMinutes": "~{minutes} min",
+    "overviewSectionProgress": "{done}/{total}",
+    "overviewSectionProgressSr": "{done} of {total} {total, plural, one {exercise} other {exercises}} done",
+    "overviewCurrent": "Current",
+    "overviewDone": "Done",
+    "overviewSetsProgress": "{total, plural, one {{done}/# set} other {{done}/# sets}}",
+    "overviewGoToExercise": "Go to exercise",
+    "overviewBackToSets": "Back to sets",
+    "overviewHint": "Tap any exercise to view its cues and demo, or jump straight to it."
   },
   "Muscles": {
     "chest": "Chest",
