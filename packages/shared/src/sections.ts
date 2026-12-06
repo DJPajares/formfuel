@@ -21,8 +21,15 @@ function hasWorkSets(exercise: SectionExercise): boolean {
   return sets.length === 0 || sets.some((set) => set.setType !== "warmup");
 }
 
+/**
+ * Strength work with work sets. A warm-up move (such as Dead Bug) given Working sets counts too:
+ * the coach is using it as main work.
+ */
 function isStrengthWork(exercise: SectionExercise): boolean {
-  const strength = exercise.category === undefined || exercise.category === "strength";
+  const strength =
+    exercise.category === undefined ||
+    exercise.category === "strength" ||
+    exercise.category === "warmup";
   return strength && hasWorkSets(exercise);
 }
 
@@ -32,7 +39,8 @@ function isCardioWork(exercise: SectionExercise): boolean {
 
 /**
  * The section of each exercise, in order. The main work is the strength exercises, or the cardio
- * when a workout has no strength. An exercise with only warm-up sets is never main work, so
+ * when a workout has no strength; a warm-up move with Working sets counts as strength. An
+ * exercise with only warm-up sets is never main work, so
  * cardio with warm-up sets is a warm-up before the main work and a cool-down after it.
  * Everything before the first main exercise is the warm-up. Everything from the first to the
  * last main exercise is Main. After the last one, cardio is Cardio and anything else is the

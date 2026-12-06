@@ -43,6 +43,12 @@ describe("workoutSectionsOf", () => {
     ]);
   });
 
+  it("counts a warm-up move with Working sets as main work", () => {
+    expect(
+      workoutSectionsOf([ex("warmup", warmupSets), ex("strength"), ex("warmup", working)]),
+    ).toEqual(["warmup", "main", "main"]);
+  });
+
   it("treats strength with only warm-up sets before the main work as warm-up", () => {
     expect(workoutSectionsOf([ex("strength", warmupSets), ex("strength")])).toEqual([
       "warmup",
@@ -51,7 +57,7 @@ describe("workoutSectionsOf", () => {
   });
 
   it("counts a missing category and an exercise with no sets as strength", () => {
-    expect(workoutSectionsOf([ex("warmup"), { sets: [] }])).toEqual(["warmup", "main"]);
+    expect(workoutSectionsOf([ex("warmup", warmupSets), { sets: [] }])).toEqual(["warmup", "main"]);
   });
 
   it("treats cardio with only warm-up sets as warm-up or cool-down, never main", () => {
@@ -69,7 +75,7 @@ describe("workoutSectionsOf", () => {
   });
 
   it("anchors on cardio when there is no strength", () => {
-    expect(workoutSectionsOf([ex("warmup"), ex("cardio"), ex("stretching")])).toEqual([
+    expect(workoutSectionsOf([ex("warmup", warmupSets), ex("cardio"), ex("stretching")])).toEqual([
       "warmup",
       "main",
       "cooldown",
@@ -96,7 +102,7 @@ describe("workoutSectionsOf", () => {
 
 describe("groupWorkoutSections", () => {
   it("groups adjacent exercises with their start index", () => {
-    const day = [ex("warmup"), ex("strength"), ex("strength"), ex("stretching")];
+    const day = [ex("warmup", warmupSets), ex("strength"), ex("strength"), ex("stretching")];
     expect(groupWorkoutSections(day).map((g) => [g.section, g.start, g.items.length])).toEqual([
       ["warmup", 0, 1],
       ["main", 1, 2],
@@ -106,7 +112,13 @@ describe("groupWorkoutSections", () => {
 });
 
 describe("sectionInsertIndex", () => {
-  const day = [ex("warmup"), ex("strength"), ex("strength"), ex("cardio"), ex("stretching")];
+  const day = [
+    ex("warmup", warmupSets),
+    ex("strength"),
+    ex("strength"),
+    ex("cardio"),
+    ex("stretching"),
+  ];
 
   it("puts each category at the end of its section", () => {
     expect(sectionInsertIndex(day, "warmup")).toBe(1);
