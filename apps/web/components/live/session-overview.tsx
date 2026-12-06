@@ -8,6 +8,8 @@ import {
   type LoadUnit,
   type PreviousSet,
   sectionDurations,
+  supersetRangeOf,
+  supersetSlotsOf,
   type SwapOption,
   workoutSectionsOf,
 } from "@formfuel/shared";
@@ -149,15 +151,37 @@ export function SessionOverview({
   const guideGroup = sectioned
     ? groups.find((g) => guideIndex >= g.start && guideIndex < g.start + g.items.length)
     : undefined;
+  // A1, A2... for exercises in a superset.
+  const supersetSlots = useMemo(() => supersetSlotsOf(day.exercises), [day.exercises]);
+  const tagOf = (index: number) =>
+    supersetRangeOf(day.exercises, index) ? (supersetSlots[index]?.tag ?? null) : null;
+  const guideTag = tagOf(guideIndex);
   const guidePosition = guideGroup
-    ? tSection("position", {
+    ? tSection(guideTag ? "positionSuperset" : "position", {
         section: tSection(guideGroup.section),
+        tag: guideTag ?? "",
         number: guideIndex - guideGroup.start + 1,
         count: guideGroup.items.length,
       })
     : undefined;
   const guideExercise = exercises[guideIndex];
   const nextExercise = exercises[guideIndex + 1];
+  // In a superset: straight into the next member, and rest only after the round.
+  const guideRange = supersetRangeOf(day.exercises, guideIndex);
+  const guideRestNote = !guideRange
+    ? undefined
+    : guideIndex < guideRange.end
+      ? tGuide("supersetNoRestInto", {
+          name: t("taggedSet", {
+            tag: supersetSlots[guideIndex + 1]?.tag ?? "",
+            set: exercises[guideIndex + 1]?.name ?? "",
+          }),
+        })
+      : day.exercises[guideIndex]!.restSeconds > 0
+        ? tGuide("supersetRestAfterRound", {
+            time: restClock(day.exercises[guideIndex]!.restSeconds),
+          })
+        : undefined;
 
   const openGuide = (index: number) => {
     if (window.matchMedia(PHONE_QUERY).matches) pendingFocus.current = "heading";
@@ -173,6 +197,9 @@ export function SessionOverview({
   };
 
   const renderRow = (ex: GuideExercise, idx: number, start: number) => {
+    const tag = tagOf(idx);
+    // In a superset the rest comes after the round, shown on the superset, not on each member.
+    const showRest = ex.restSeconds > 0 && tag === null;
     const setCount = ex.sets.length;
     const done = doneCounts[idx] ?? 0;
     const isComplete = setCount > 0 && done >= setCount;
@@ -204,6 +231,11 @@ export function SessionOverview({
           />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {tag && (
+                <span className="bg-primary/15 text-primary shrink-0 rounded-full px-2 py-px text-sm leading-5 font-bold">
+                  {tag}
+                </span>
+              )}
               <span className="text-base font-semibold break-words md:text-sm">
                 {tPlan("exerciseRow", { index: idx - start + 1, name: ex.name })}
               </span>
@@ -229,9 +261,7 @@ export function SessionOverview({
                   <span>{tGuide("setsShort", { count: sets.count, reps: sets.reps })}</span>
                 )
               )}
-              {ex.restSeconds > 0 && (
-                <span>{tPlan("restShort", { time: restClock(ex.restSeconds) })}</span>
-              )}
+              {showRest && <span>{tPlan("restShort", { time: restClock(ex.restSeconds) })}</span>}
               {hasDemo && (
                 <span className="text-primary inline-flex items-center gap-1">
                   <CirclePlay className="size-3.5" aria-hidden="true" />
@@ -247,6 +277,48 @@ export function SessionOverview({
         </Button>
       </li>
     );
+  };
+
+  /** Rows from `start` for `count` exercises, with each superset's members in one block. */
+  const renderRows = (start: number, count: number, numberFrom: number) => {
+    const rows: React.ReactNode[] = [];
+    let idx = start;
+    while (idx < start + count) {
+      const range = supersetRangeOf(day.exercises, idx);
+      if (!range) {
+        rows.push(renderRow(exercises[idx]!, idx, numberFrom));
+        idx++;
+        continue;
+      }
+      const from = idx;
+      const to = Math.min(range.end, start + count - 1);
+      const letter = supersetSlots[from]?.letter ?? "";
+      const rest = day.exercises[to]!.restSeconds;
+      rows.push(
+        <li key={`superset:${day.exercises[from]!.position}`}>
+          <section
+            aria-label={t("supersetTitle", { letter })}
+            className="border-primary/40 flex flex-col gap-2 rounded-2xl border border-dashed p-2"
+          >
+            <p className="flex flex-col px-1 pt-0.5">
+              <span className="text-sm font-bold">{t("supersetTitle", { letter })}</span>
+              <span className="text-muted-foreground text-sm">
+                {rest > 0
+                  ? t("supersetHintRest", { time: restClock(rest) })
+                  : t("supersetHintNoRest")}
+              </span>
+            </p>
+            <ol className="flex flex-col gap-2">
+              {exercises
+                .slice(from, to + 1)
+                .map((ex, offset) => renderRow(ex, from + offset, numberFrom))}
+            </ol>
+          </section>
+        </li>,
+      );
+      idx = to + 1;
+    }
+    return rows;
   };
 
   return (
@@ -347,15 +419,13 @@ export function SessionOverview({
                   minutes={group.minutes}
                 />
                 <ol aria-label={tSection(group.section)} className="flex flex-col gap-2.5">
-                  {group.items.map((ex, offset) =>
-                    renderRow(ex, group.start + offset, group.start),
-                  )}
+                  {renderRows(group.start, group.items.length, group.start)}
                 </ol>
               </section>
             ))
           ) : (
             <ol aria-label={tGuide("exercises")} className="flex flex-col gap-2.5">
-              {exercises.map((ex, idx) => renderRow(ex, idx, 0))}
+              {renderRows(0, exercises.length, 0)}
             </ol>
           )}
         </div>
@@ -383,6 +453,7 @@ export function SessionOverview({
               onNext={() => (nextExercise ? stepGuide(guideIndex + 1) : backToList())}
               nextName={nextExercise?.name ?? null}
               positionLabel={guidePosition}
+              restNote={guideRestNote}
               live
               primaryAction={
                 <div className="hidden pt-1 md:block">
