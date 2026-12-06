@@ -187,6 +187,42 @@ export const addToCalendarRoute = createRoute({
   },
 });
 
+export const CalendarWorkoutsSchema = z
+  .object({
+    /** Each workout on the calendar once, by title, soonest first (PRD §8.3). */
+    workouts: z.array(
+      z.object({
+        /** One of its dated copies, to copy onto another date. */
+        dayId: z.uuid(),
+        title: z.string(),
+        /** Its first date from `date` on that isn't done, or null. */
+        next: z.iso.date().nullable(),
+      }),
+    ),
+  })
+  .openapi("CalendarWorkouts");
+
+export const getCalendarWorkoutsRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/calendar/workouts",
+  tags: ["Schedule"],
+  summary: "Every workout on the client's calendar, on any date, to add again as a session",
+  description:
+    "Each title once, whatever its date (PRD §8.3). Empty without a calendar. `date` is the " +
+    "planner's today, for each workout's next date.",
+  security: [{ bearerAuth: [] }],
+  request: { params: ClientIdParamSchema, query: z.object({ date: z.iso.date() }) },
+  responses: {
+    200: {
+      description: "The calendar's workouts",
+      content: { "application/json": { schema: CalendarWorkoutsSchema } },
+    },
+    401: error("Not signed in"),
+    403: error("Not this coach's active client, and not yourself in solo mode"),
+    422: error("The request is not valid"),
+  },
+});
+
 export const ScheduledSessionSchema = z
   .object({
     id: z.uuid(),

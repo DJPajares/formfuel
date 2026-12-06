@@ -1397,6 +1397,8 @@
     "newSessionPlaceholder": "For example: Mobility",
     "newSessionHint": "It starts empty. Open it on the calendar to add exercises.",
     "onCalendarHeading": "Already on this calendar",
+    "filterWorkouts": "Find a workout",
+    "noWorkoutMatch": "No workout on this calendar matches.",
     "fromPlanHeading": "From a plan",
     "plansFailedTitle": "Couldn't load your plans",
     "noPlans": "You have no plans with workouts yet. Make one on the Plans page.",

@@ -21,6 +21,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Search,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -143,7 +144,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 interface Workout {
   dayId: string;
   title: string;
-  /** On the calendar: its next date in view, which tells apart two copies of one workout. */
+  /** On the calendar: its next date that isn't done. */
   next?: string;
 }
 
@@ -167,12 +168,14 @@ type AddOutcome = "added" | "full" | "failed";
 
 async function fetchCalendar(clientId: string): Promise<Load<CalendarInfo>> {
   try {
-    const res = await api.clients[":clientId"].assignment.$get({
-      param: { clientId },
-      query: { date: toLocalDateString() },
-    });
-    if (!res.ok) return { kind: "failed" };
-    const { assignment } = await res.json();
+    const date = toLocalDateString();
+    const [res, listed] = await Promise.all([
+      api.clients[":clientId"].assignment.$get({ param: { clientId }, query: { date } }),
+      // Every workout on the calendar, on any date: the assignment holds only the next two weeks.
+      api.clients[":clientId"].calendar.workouts.$get({ param: { clientId }, query: { date } }),
+    ]);
+    if (!res.ok || !listed.ok) return { kind: "failed" };
+    const [{ assignment }, { workouts }] = await Promise.all([res.json(), listed.json()]);
     if (!assignment)
       return { kind: "ready", value: { planId: null, rotationTitle: null, workouts: [] } };
     const calendar = assignment.scheduleMode === "calendar";
@@ -181,11 +184,8 @@ async function fetchCalendar(clientId: string): Promise<Load<CalendarInfo>> {
       value: {
         planId: calendar ? assignment.planId : null,
         rotationTitle: calendar ? null : assignment.planTitle,
-        // Each date is its own copy, so a workout on several dates is offered once.
         workouts: calendar
-          ? [
-              ...new Map(assignment.days.map((d) => [d.title, { dayId: d.dayId, title: d.title }])),
-            ].map(([, workout]) => workout)
+          ? workouts.map(({ dayId, title, next }) => ({ dayId, title, next: next ?? undefined }))
           : [],
       },
     };
@@ -538,13 +538,7 @@ export function ClientSchedule({
       />
       <AddSessionSheet
         date={addingOn}
-        workouts={(current?.workouts ?? []).map((w) => ({
-          ...w,
-          next: entries
-            .filter((e) => e.dayId === w.dayId && e.localDate >= today)
-            .map((e) => e.localDate)
-            .toSorted()[0],
-        }))}
+        workouts={current?.workouts ?? []}
         library={library}
         onRetryLibrary={() => setLibrary({ kind: "loading" })}
         onClose={() => setAddingOn(null)}
@@ -812,6 +806,9 @@ function EntryBody({
   );
 }
 
+/** Past this many workouts on the calendar, "Add a session" offers a filter. */
+const WORKOUT_FILTER_MIN = 8;
+
 type NewEntry = { id: string; localDate: string; dayId?: string; title?: string };
 
 /** One session on a date: a new one, one already on the calendar, or a day of a plan. */
@@ -873,6 +870,11 @@ function AddSessionBody({
   // One id until it's added, so a retry after a lost response never adds it twice.
   const [entryId] = useState(uuidv7);
   const [planDays, setPlanDays] = useState<Record<string, Load<Workout[]>>>({});
+  const [filter, setFilter] = useState("");
+  const query = filter.trim().toLocaleLowerCase();
+  const shownWorkouts = query
+    ? workouts.filter((w) => w.title.toLocaleLowerCase().includes(query))
+    : workouts;
 
   function add(entry: Omit<NewEntry, "id" | "localDate">) {
     setState("saving");
@@ -955,8 +957,32 @@ function AddSessionBody({
 
         {workouts.length > 0 && (
           <div className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold">{t("onCalendarHeading")}</h3>
-            <ul className="flex flex-col gap-1.5">{workouts.map(workoutButton)}</ul>
+            <h3 id="on-calendar-heading" className="text-sm font-semibold">
+              {t("onCalendarHeading")}
+            </h3>
+            {workouts.length > WORKOUT_FILTER_MIN && (
+              <div className="relative">
+                <Search
+                  className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                  placeholder={t("filterWorkouts")}
+                  aria-label={t("filterWorkouts")}
+                  className="h-11 pl-9 lg:h-9"
+                />
+              </div>
+            )}
+            {shownWorkouts.length > 0 ? (
+              <ul aria-labelledby="on-calendar-heading" className="flex flex-col gap-1.5">
+                {shownWorkouts.map(workoutButton)}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground text-sm">{t("noWorkoutMatch")}</p>
+            )}
           </div>
         )}
 
