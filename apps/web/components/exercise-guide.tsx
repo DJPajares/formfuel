@@ -217,7 +217,7 @@ export function ExerciseGuide({
       </section>
 
       {primaryAction && (
-        <div className="bg-background/95 sticky bottom-0 -mx-1 px-1 pt-2 pb-1 backdrop-blur-sm md:static md:m-0 md:bg-transparent md:p-0 md:pt-1 md:backdrop-blur-none">
+        <div className="bg-popover/95 sticky bottom-0 -mx-1 px-1 pt-2 pb-1 backdrop-blur-sm md:static md:m-0 md:bg-transparent md:p-0 md:pt-1 md:backdrop-blur-none">
           {primaryAction}
         </div>
       )}

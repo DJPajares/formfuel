@@ -4,6 +4,7 @@ import {
   estimateDaySeconds,
   formatDuration,
   formatRepRange,
+  latestSessionSetsFor,
   type LoadUnit,
   type PreviousSet,
   sectionDurations,
@@ -393,9 +394,7 @@ export function SessionOverviewSheet({
                   index={guideIndex}
                   total={exercises.length}
                   isNew={isNew[guideIndex] ?? false}
-                  previous={previousSets.filter(
-                    (set) => set.exerciseId === guideExercise.exerciseId,
-                  )}
+                  previous={latestSessionSetsFor(previousSets, guideExercise.exerciseId)}
                   unit={unit}
                   workoutTitle={day.title}
                   headingRef={headingRef}
