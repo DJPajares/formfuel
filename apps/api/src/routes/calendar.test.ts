@@ -643,3 +643,78 @@ describe("POST /clients/{clientId}/calendar", () => {
     });
   });
 });
+
+const workouts = async (as = COACH_A, clientId = CLIENT_1, date = TODAY) =>
+  s.call("GET", `/clients/${clientId}/calendar/workouts?date=${date}`, as);
+
+describe("GET /clients/{clientId}/calendar/workouts", () => {
+  it("lets only the calendar's planner list its workouts", async () => {
+    const plan = await s.createPlan("Split");
+    expect((await s.add([{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }])).status).toBe(
+      201,
+    );
+    expect(
+      (await s.call("GET", `/clients/${CLIENT_1}/calendar/workouts?date=${TODAY}`)).status,
+    ).toBe(401);
+    expect((await workouts(COACH_B)).status).toBe(403);
+    expect((await workouts(CLIENT_1)).status).toBe(403);
+    expect((await workouts(COACH_A, CLIENT_2)).status).toBe(403);
+    expect((await workouts(SOLO, SOLO)).status).toBe(200);
+    expect((await workouts()).status).toBe(200);
+  });
+
+  it("offers every workout on the calendar once, however far ahead, soonest first", async () => {
+    const plan = await s.createPlan("Block", ["A", "B", "C"]);
+    const [a, b, c] = plan.days;
+    expect(
+      (
+        await s.add([
+          { id: newId(), localDate: "2026-12-03", dayId: a!.id },
+          { id: newId(), localDate: "2026-12-10", dayId: a!.id },
+          // Beyond the two weeks Today loads.
+          { id: newId(), localDate: "2027-01-20", dayId: b!.id },
+          { id: newId(), localDate: "2027-02-15", dayId: c!.id },
+        ])
+      ).status,
+    ).toBe(201);
+    const res = await workouts();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      workouts: { dayId: string; title: string; next: string | null }[];
+    };
+    expect(body.workouts.map((w) => [w.title, w.next])).toEqual([
+      ["A", "2026-12-03"],
+      ["B", "2027-01-20"],
+      ["C", "2027-02-15"],
+    ]);
+    // Each one copies onto another date.
+    const copy = await s.add([
+      { id: newId(), localDate: "2026-12-05", dayId: body.workouts[2]!.dayId },
+    ]);
+    expect(copy.status).toBe(201);
+  });
+
+  it("copies a missed workout's latest version when it has no date ahead", async () => {
+    const plan = await s.createPlan("Split", ["Upper"]);
+    const early = { id: newId(), localDate: "2026-11-20", dayId: plan.days[0]!.id };
+    const later = { id: newId(), localDate: "2026-11-27", dayId: plan.days[0]!.id };
+    expect((await s.add([early, later], { localDate: "2026-11-20" })).status).toBe(201);
+    const res = await s.call(
+      "GET",
+      `/clients/${CLIENT_1}/schedule?from=2026-11-20&to=2026-11-30`,
+      CLIENT_1,
+    );
+    const { entries } = (await res.json()) as { entries: Entry[] };
+    const latest = entries.find((e) => e.id === later.id)!;
+    const body = (await (await workouts()).json()) as {
+      workouts: { dayId: string; title: string; next: string | null }[];
+    };
+    expect(body.workouts).toEqual([{ dayId: latest.dayId, title: "Upper", next: null }]);
+  });
+
+  it("is empty without a calendar", async () => {
+    const res = await workouts(COACH_A, CLIENT_3);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ workouts: [] });
+  });
+});

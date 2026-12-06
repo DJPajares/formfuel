@@ -52,6 +52,7 @@ import {
   moveScheduledRoute,
   removeScheduledRoute,
   addToCalendarRoute,
+  getCalendarWorkoutsRoute,
   getSessionRoute,
   saveSessionRoute,
 } from "./routes/schedule";
@@ -938,6 +939,43 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         { scheduleMode: assignment?.scheduleMode ?? null, entries: entries.map(toScheduledDto) },
         200,
       );
+    })
+    .openapi(getCalendarWorkoutsRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      // The calendar's planner: the client's coach, or the user themselves in solo mode.
+      await requirePlanAuthority(store, c.get("user"), clientId);
+      const { date } = c.req.valid("query");
+      const assignment = await store.findActiveAssignment(clientId);
+      if (assignment?.scheduleMode !== "calendar") return c.json({ workouts: [] }, 200);
+      // Every date, not only the weeks Today shows: each date is its own copy of a workout.
+      const entries = await store.listScheduled(
+        clientId,
+        "1970-01-01",
+        "9999-12-31",
+        assignment.id,
+      );
+      const byTitle = new Map<string, { dayId: string; title: string; next: string | null }>();
+      for (const entry of entries) {
+        if (entry.planDayId === null) continue;
+        const upcoming = entry.localDate >= date && entry.doneDate === null;
+        const known = byTitle.get(entry.title);
+        if (!known) {
+          byTitle.set(entry.title, {
+            dayId: entry.planDayId,
+            title: entry.title,
+            next: upcoming ? entry.localDate : null,
+          });
+        } else if (known.next === null) {
+          // Entries come by date: keep the latest copy (its newest edits) until one is upcoming,
+          // then the first upcoming copy, the soonest.
+          known.dayId = entry.planDayId;
+          if (upcoming) known.next = entry.localDate;
+        }
+      }
+      const workouts = [...byTitle.values()].toSorted(
+        (a, b) => (a.next ?? "~").localeCompare(b.next ?? "~") || a.title.localeCompare(b.title),
+      );
+      return c.json({ workouts }, 200);
     })
     .openapi(addScheduledRoute, async (c) => {
       const { clientId } = c.req.valid("param");
