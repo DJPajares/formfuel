@@ -269,22 +269,32 @@ export function restSecondsLeft(endsAt: number, now: number): number {
 }
 
 /**
- * Swap suggestions for an exercise: others that share at least one primary muscle, most shared
- * first, then by name. Never the exercise itself.
+ * Swap suggestions for an exercise: others that share at least one primary muscle, preferring the
+ * same category (so stretches or cardio don't crowd strength swaps), most shared muscles first,
+ * then by name. Never the exercise itself.
  */
-export function swapSuggestions<T extends { id: string; name: string; primaryMuscles: string[] }>(
-  original: { id: string; primaryMuscles: readonly string[] },
+export function swapSuggestions<
+  T extends { id: string; name: string; primaryMuscles: string[]; category?: string },
+>(
+  original: { id: string; primaryMuscles: readonly string[]; category?: string },
   pool: readonly T[],
   limit = 8,
 ): T[] {
   const muscles = new Set(original.primaryMuscles);
-  return pool
+  const scored = pool
     .filter((exercise) => exercise.id !== original.id)
     .map((exercise) => ({
       exercise,
+      sameCategory:
+        original.category !== undefined && exercise.category !== undefined
+          ? exercise.category === original.category
+          : true,
       shared: exercise.primaryMuscles.filter((muscle) => muscles.has(muscle)).length,
     }))
-    .filter(({ shared }) => shared > 0)
+    .filter(({ shared }) => shared > 0);
+  const sameCategoryMatches = scored.filter(({ sameCategory }) => sameCategory);
+  const candidates = sameCategoryMatches.length > 0 ? sameCategoryMatches : scored;
+  return candidates
     .toSorted((a, b) => b.shared - a.shared || a.exercise.name.localeCompare(b.exercise.name))
     .slice(0, limit)
     .map(({ exercise }) => exercise);

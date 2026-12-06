@@ -1,15 +1,25 @@
-import { EXERCISE_LIMITS, isMuscle, MUSCLE_GROUP_OF, type MuscleGroup } from "@formfuel/shared";
+import {
+  type EquipmentFilter,
+  type ExerciseCategory,
+  EXERCISE_LIMITS,
+  isMuscle,
+  matchesEquipmentFilter,
+  MUSCLE_GROUP_OF,
+  type MuscleGroup,
+} from "@formfuel/shared";
 import type { ExerciseOption } from "@/lib/plan-types";
 
 /** Translated labels the search matches against, besides the exercise name. */
 export interface SearchLabels {
   muscle: (id: string) => string;
   equipment: (id: string) => string;
+  category?: (id: string) => string;
 }
 
 export interface ExerciseFilters {
+  category?: ExerciseCategory | null;
   group: MuscleGroup | null;
-  equipment: string | null;
+  equipment: EquipmentFilter | null;
 }
 
 /** Whether an exercise works this muscle group as a main muscle. */
@@ -19,27 +29,35 @@ export function worksGroup(exercise: ExerciseOption, group: MuscleGroup): boolea
 
 /**
  * The exercises matching a typed query and the filters, best first: names that start with the
- * query, then names that contain it, then the rest whose muscles or equipment match every word.
+ * query, then names that contain it, then the rest whose muscles, equipment, or category match
+ * every word.
  */
 export function searchExercises(
   exercises: readonly ExerciseOption[],
   query: string,
   labels: SearchLabels,
-  filters: ExerciseFilters = { group: null, equipment: null },
+  filters: ExerciseFilters = { category: null, group: null, equipment: null },
 ): ExerciseOption[] {
   const q = query.trim().toLowerCase();
   const tokens = q ? q.split(/\s+/) : [];
   return exercises
+    .filter((ex) => !filters.category || ex.category === filters.category)
     .filter((ex) => filters.group === null || worksGroup(ex, filters.group))
-    .filter((ex) => filters.equipment === null || ex.equipment === filters.equipment)
+    .filter(
+      (ex) => filters.equipment === null || matchesEquipmentFilter(ex.equipment, filters.equipment),
+    )
     .map((ex) => {
       const name = ex.name.toLowerCase();
       if (tokens.length > 0) {
+        const categoryText = labels.category ? labels.category(ex.category).toLowerCase() : "";
         const haystack = [
           name,
           ...ex.primaryMuscles.map((m) => labels.muscle(m).toLowerCase()),
           ...ex.secondaryMuscles.map((m) => labels.muscle(m).toLowerCase()),
           labels.equipment(ex.equipment).toLowerCase(),
+          ex.category.toLowerCase(),
+          categoryText,
+          categoryText.replace(/-/g, " "),
         ].join(" ");
         if (!tokens.every((tk) => haystack.includes(tk))) return null;
       }

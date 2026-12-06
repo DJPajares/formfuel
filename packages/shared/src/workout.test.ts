@@ -243,10 +243,27 @@ describe("swapSuggestions", () => {
     ]);
     expect(swapSuggestions(bench, pool, 1)).toHaveLength(1);
   });
+
+  it("prefers same-category exercises so stretches and cardio don't crowd strength swaps", () => {
+    const bench = named("1", "Barbell Bench Press", ["chest"], "strength");
+    const pool = [
+      bench,
+      named("2", "Doorway Chest Stretch", ["chest"], "stretching"),
+      named("3", "Dumbbell Bench Press", ["chest"], "strength"),
+      named("4", "Arm Circles", ["chest"], "warmup"),
+    ];
+    expect(swapSuggestions(bench, pool).map((x) => x.name)).toEqual(["Dumbbell Bench Press"]);
+  });
+
+  it("falls back to other categories when no same-category swap shares a primary muscle", () => {
+    const stretch = named("1", "Doorway Chest Stretch", ["chest"], "stretching");
+    const pool = [stretch, named("2", "Push-up", ["chest"], "strength")];
+    expect(swapSuggestions(stretch, pool).map((x) => x.name)).toEqual(["Push-up"]);
+  });
 });
 
-function named(id: string, name: string, primaryMuscles: string[]) {
-  return { id, name, primaryMuscles };
+function named(id: string, name: string, primaryMuscles: string[], category?: string) {
+  return { id, name, primaryMuscles, ...(category ? { category } : {}) };
 }
 
 describe("bestPreviousSet", () => {

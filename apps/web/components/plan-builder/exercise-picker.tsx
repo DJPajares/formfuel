@@ -2,9 +2,14 @@
 
 import {
   EQUIPMENT,
-  type Equipment,
+  type EquipmentFilter,
+  EQUIPMENT_FILTER_GROUPS,
+  EXERCISE_CATEGORIES,
+  type ExerciseCategory,
   formatRepRange,
   isEquipment,
+  isEquipmentFilter,
+  isExerciseCategory,
   isMuscle,
   type LoadUnit,
   MUSCLE_GROUPS,
@@ -12,7 +17,7 @@ import {
   parseQuickAdd,
   type QuickAddInput,
 } from "@formfuel/shared";
-import { Plus, Search } from "lucide-react";
+import { Plus, RotateCcw, Search } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type RefObject, useId, useMemo, useRef, useState } from "react";
 import { ExerciseDemo } from "@/components/exercise-demo";
@@ -23,14 +28,23 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { nameFromQuery, searchExercises } from "@/lib/exercise-search";
 import type { ExerciseOption } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
-const FILTER_CHIP =
-  "h-11 shrink-0 rounded-full border border-border px-3.5 text-sm font-semibold text-foreground hover:bg-surface-raised aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-primary lg:h-9";
+const ALL = "all";
+const EQUIPMENT_GROUP_KEYS = Object.keys(
+  EQUIPMENT_FILTER_GROUPS,
+) as (keyof typeof EQUIPMENT_FILTER_GROUPS)[];
 
 interface PickerProps {
   open: boolean;
@@ -47,10 +61,11 @@ interface PickerProps {
 }
 
 /**
- * Find and add exercises: search (sets typed with it, "row 3x10", apply to each), filter by muscle
- * group and equipment, start from Recent, and pick several at once. Desktop previews the
- * exercise beside the list, with what the client did last time. The last row always creates a
- * custom exercise. A bottom sheet on phone, a dialog from tablet up.
+ * Find and add exercises: search (sets typed with it, "row 3x10", apply to each), filter by
+ * category, muscle group, and equipment (including Free weights and Machines & cables), start from
+ * Recent, and pick several at once. Desktop previews the exercise beside the list, with what the
+ * client did last time. The last row always creates a custom exercise. A bottom sheet on phone, a
+ * dialog from tablet up.
  */
 export function ExercisePicker({ open, onOpenChange, sessionTitle, ...props }: PickerProps) {
   const t = useTranslations("PlanBuilder");
@@ -91,10 +106,13 @@ function PickerBody({
   const tMuscle = useTranslations("Muscles");
   const tGroup = useTranslations("MuscleGroups");
   const tEquipment = useTranslations("Equipment");
+  const tEquipmentGroup = useTranslations("EquipmentGroups");
+  const tCategory = useTranslations("ExerciseCategories");
   const format = useFormatter();
   const [text, setText] = useState("");
+  const [category, setCategory] = useState<ExerciseCategory | null>(null);
   const [group, setGroup] = useState<MuscleGroup | null>(null);
-  const [equipment, setEquipment] = useState<Equipment | null>(null);
+  const [equipment, setEquipment] = useState<EquipmentFilter | null>(null);
   /** Picked exercises, in the order picked: they're added in that order. */
   const [picked, setPicked] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -102,7 +120,8 @@ function PickerBody({
 
   const parsed = useMemo(() => parseQuickAdd(text), [text]);
   const query = parsed.query.trim();
-  const browsing = !query && group === null && equipment === null;
+  const browsing = !query && category === null && group === null && equipment === null;
+  const hasFilters = category !== null || group !== null || equipment !== null;
   const recent = useMemo(
     () =>
       recentIds
@@ -118,10 +137,11 @@ function PickerBody({
         {
           muscle: (m) => (isMuscle(m) ? tMuscle(m) : m),
           equipment: (e) => (isEquipment(e) ? tEquipment(e) : e),
+          category: (c) => (isExerciseCategory(c) ? tCategory(c) : tCategory("strength")),
         },
-        { group, equipment },
+        { category, group, equipment },
       ),
-    [options, query, group, equipment, tMuscle, tEquipment],
+    [options, query, category, group, equipment, tMuscle, tEquipment, tCategory],
   );
   // Browsing: Recent first, then the whole library. Searching or filtering: the matches.
   const sections = browsing
@@ -137,6 +157,16 @@ function PickerBody({
     .filter((o): o is ExerciseOption => o !== undefined);
   const full = picked.length >= room;
   const createName = nameFromQuery(parsed.query);
+
+  const muscleItems = [
+    { value: ALL, label: t("pickerAllMuscles") },
+    ...MUSCLE_GROUPS.map((g) => ({ value: g, label: tGroup(g) })),
+  ];
+  const equipmentItems = [
+    { value: ALL, label: t("pickerAllEquipment") },
+    ...EQUIPMENT_GROUP_KEYS.map((g) => ({ value: g, label: tEquipmentGroup(g) })),
+    ...EQUIPMENT.map((e) => ({ value: e, label: tEquipment(e) })),
+  ];
 
   const schemeLabel = [
     parsed.sets !== null && parsed.repMin !== null && parsed.repMax !== null
@@ -162,8 +192,17 @@ function PickerBody({
     if (pickedOptions.length > 0) onAdd(pickedOptions, parsed);
   }
 
+  function clearFilters() {
+    setCategory(null);
+    setGroup(null);
+    setEquipment(null);
+  }
+
   const meta = (option: ExerciseOption) =>
-    t("exerciseMeta", {
+    t("pickerExerciseMeta", {
+      category: isExerciseCategory(option.category)
+        ? tCategory(option.category)
+        : tCategory("strength"),
       muscles: format.list(option.primaryMuscles.map((m) => (isMuscle(m) ? tMuscle(m) : m))),
       equipment: isEquipment(option.equipment) ? tEquipment(option.equipment) : option.equipment,
     });
@@ -218,46 +257,98 @@ function PickerBody({
             </span>
           )}
         </div>
-        <ScrollShadow orientation="horizontal" className="-mx-4 px-4 md:mx-0 md:px-0">
-          <ToggleGroup
-            aria-label={t("pickerGroupsLabel")}
-            value={group ? [group] : []}
-            onValueChange={(value: string[]) =>
+
+        {/* Row 2: 5 Primary Category Pills */}
+        <ScrollShadow orientation="horizontal" className="-mx-4 px-4 py-1 md:mx-0 md:px-0">
+          <fieldset className="flex w-max items-center gap-1.5 border-0 p-0 md:w-auto md:flex-wrap">
+            <legend className="sr-only">{t("pickerCategoryLabel")}</legend>
+            {([null, ...EXERCISE_CATEGORIES] as const).map((item) => {
+              const selected = category === item;
+              return (
+                <Button
+                  key={item ?? ALL}
+                  type="button"
+                  variant={selected ? "default" : "outline"}
+                  aria-pressed={selected}
+                  className="h-11 shrink-0 rounded-full px-3.5 text-sm font-semibold lg:h-9"
+                  onClick={() => setCategory(item)}
+                >
+                  {item === null ? t("pickerAllCategories") : tCategory(item)}
+                </Button>
+              );
+            })}
+          </fieldset>
+        </ScrollShadow>
+
+        {/* Row 3: Compact Muscle Group + Equipment Selects + Reset */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            items={muscleItems}
+            value={group ?? ALL}
+            onValueChange={(value) =>
               setGroup(
-                (MUSCLE_GROUPS as readonly string[]).includes(value[0] ?? "")
-                  ? (value[0] as MuscleGroup)
+                value && (MUSCLE_GROUPS as readonly string[]).includes(value)
+                  ? (value as MuscleGroup)
                   : null,
               )
             }
-            className="flex w-max gap-1.5 md:w-auto md:flex-wrap"
           >
-            {MUSCLE_GROUPS.map((g) => (
-              <ToggleGroupItem key={g} value={g} className={FILTER_CHIP}>
-                {tGroup(g)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </ScrollShadow>
-        <ScrollShadow orientation="horizontal" className="-mx-4 px-4 md:mx-0 md:px-0">
-          <ToggleGroup
-            aria-label={t("pickerEquipmentLabel")}
-            value={equipment ? [equipment] : []}
-            onValueChange={(value: string[]) =>
-              setEquipment(isEquipment(value[0] ?? "") ? (value[0] as Equipment) : null)
+            <SelectTrigger
+              aria-label={t("pickerGroupsLabel")}
+              className="bg-background h-11 min-w-[8.5rem] flex-1 rounded-xl px-3.5 text-sm sm:w-44 sm:flex-none lg:h-9"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {muscleItems.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            items={equipmentItems}
+            value={equipment ?? ALL}
+            onValueChange={(value) =>
+              setEquipment(value && isEquipmentFilter(value) ? value : null)
             }
-            className="flex w-max gap-1.5 md:w-auto md:flex-wrap"
           >
-            {EQUIPMENT.map((e) => (
-              <ToggleGroupItem
-                key={e}
-                value={e}
-                className={cn(FILTER_CHIP, "rounded-lg font-medium")}
-              >
-                {tEquipment(e)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </ScrollShadow>
+            <SelectTrigger
+              aria-label={t("pickerEquipmentLabel")}
+              className="bg-background h-11 min-w-[8.5rem] flex-1 rounded-xl px-3.5 text-sm sm:w-48 sm:flex-none lg:h-9"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{t("pickerAllEquipment")}</SelectItem>
+              {EQUIPMENT_GROUP_KEYS.map((g) => (
+                <SelectItem key={g} value={g}>
+                  {tEquipmentGroup(g)}
+                </SelectItem>
+              ))}
+              <SelectSeparator />
+              {EQUIPMENT.map((e) => (
+                <SelectItem key={e} value={e}>
+                  {tEquipment(e)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {hasFilters && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-muted-foreground hover:text-foreground h-11 shrink-0 gap-1 rounded-xl px-3 text-sm lg:h-9"
+              onClick={clearFilters}
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              {t("pickerClearFilters")}
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(0,1fr)_19rem]">

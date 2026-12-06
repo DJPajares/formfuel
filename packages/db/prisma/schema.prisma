@@ -175,6 +175,7 @@ model Exercise {
   primaryMuscles   String[]
   secondaryMuscles String[]
   equipment        String
+  category         String   @default("strength")
   imagePath        String?
   videoUrl         String?
   /// A licensed library clip's file name in the `formfuel-exercise-videos` bucket, shown as a

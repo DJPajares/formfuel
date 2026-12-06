@@ -14,6 +14,7 @@ export interface ExerciseOption {
   primaryMuscles: string[];
   secondaryMuscles: string[];
   equipment: string;
+  category: string;
   imagePath: string | null;
   videoUrl: string | null;
   animationClip: string | null;

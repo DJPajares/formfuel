@@ -86,6 +86,7 @@ export interface ExerciseRecord {
   primaryMuscles: string[];
   secondaryMuscles: string[];
   equipment: string;
+  category: string;
   imagePath: string | null;
   videoUrl: string | null;
   /** A licensed library clip's file name (seeded exercises only). */
@@ -111,6 +112,7 @@ export interface ExerciseInput {
   primaryMuscles: string[];
   secondaryMuscles: string[];
   equipment: string;
+  category: string;
   defaultCues: string[];
   videoUrl: string | null;
 }
@@ -885,6 +887,7 @@ const exerciseSelect = {
   primaryMuscles: true,
   secondaryMuscles: true,
   equipment: true,
+  category: true,
   imagePath: true,
   videoUrl: true,
   animationClip: true,
@@ -3547,6 +3550,7 @@ export function prismaWorkoutStore(
                 select: {
                   id: true,
                   name: true,
+                  category: true,
                   imagePath: true,
                   videoUrl: true,
                   animationClip: true,
@@ -3592,6 +3596,7 @@ export function prismaWorkoutStore(
         select: {
           id: true,
           name: true,
+          category: true,
           primaryMuscles: true,
           imagePath: true,
           videoUrl: true,
@@ -3626,7 +3631,9 @@ export function prismaWorkoutStore(
       // candidates, from finished sessions. Only what a PR can be measured against is sent: the
       // most reps at each load, and the most within the estimated-1RM range.
       const alternativesQuery = poolQuery.then((pool) =>
-        day.exercises.map((pe) => swapSuggestions(pe.exercise, pool)),
+        day.exercises.map((pe) =>
+          swapSuggestions(pe.exercise, pool).map(({ category: _category, ...option }) => option),
+        ),
       );
       const recordsQuery = alternativesQuery.then((alternatives) => {
         const ids = [...new Set([...exerciseIds, ...alternatives.flat().map((a) => a.id)])];

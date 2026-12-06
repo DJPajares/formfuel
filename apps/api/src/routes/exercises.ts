@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   EQUIPMENT,
+  EXERCISE_CATEGORIES,
   EXERCISE_LIMITS,
   MUSCLES,
   parseExerciseVideo,
@@ -15,6 +16,7 @@ export const ExerciseSummarySchema = z
     primaryMuscles: z.array(z.string()),
     secondaryMuscles: z.array(z.string()),
     equipment: z.string(),
+    category: z.string(),
     imagePath: z.string().nullable(),
     videoUrl: z.string().nullable(),
     animationClip: z.string().nullable(),
@@ -40,6 +42,7 @@ export const ExerciseInputSchema = z
     primaryMuscles: z.array(MuscleSchema).min(1).max(MUSCLES.length),
     secondaryMuscles: z.array(MuscleSchema).max(MUSCLES.length),
     equipment: z.enum(EQUIPMENT),
+    category: z.enum(EXERCISE_CATEGORIES).default("strength"),
     defaultCues: z.array(z.string().trim().max(EXERCISE_LIMITS.cue)).max(EXERCISE_LIMITS.cues),
     videoUrl: z
       .string()
@@ -63,6 +66,7 @@ export function normalizeExerciseInput(input: z.infer<typeof ExerciseInputSchema
     primaryMuscles,
     secondaryMuscles,
     equipment: input.equipment,
+    category: input.category,
     defaultCues: input.defaultCues.filter(Boolean),
     videoUrl: input.videoUrl || null,
   };
