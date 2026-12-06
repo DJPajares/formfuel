@@ -36,6 +36,11 @@ if (process.env.SEED_DEMO === "1" && envFile?.includes("production")) {
   throw new Error("Refusing to seed demo data when PRISMA_ENV_FILE targets production.");
 }
 
+// `.env.production` may only set DIRECT_URL (used by migrate:prod); seeding can use it too.
+if (!process.env.DATABASE_URL && process.env.DIRECT_URL) {
+  process.env.DATABASE_URL = process.env.DIRECT_URL;
+}
+
 /** A fixed UUIDv7-shaped id for demo rows: `group` keeps them apart from library rows. */
 function fixedId(group: number, n: number): string {
   const g = group.toString(16).padStart(2, "0");
