@@ -223,7 +223,7 @@ export function ClientPlanView() {
               </h2>
               <MuscleTags tags={spotlight.muscleTags} />
               {spotlight.description && (
-                <p className="text-muted-foreground max-w-prose text-base leading-relaxed md:text-sm whitespace-pre-line">
+                <p className="text-muted-foreground line-clamp-3 max-w-prose text-base leading-relaxed whitespace-pre-line md:text-sm">
                   {spotlight.description}
                 </p>
               )}
@@ -298,7 +298,7 @@ export function ClientPlanView() {
                     <div className="min-w-0 flex-1 space-y-1">
                       <h3 className="text-lg font-semibold tracking-tight">{day.title}</h3>
                       {day.description && (
-                        <p className="text-muted-foreground line-clamp-2 text-base md:text-sm whitespace-pre-line">
+                        <p className="text-muted-foreground line-clamp-2 text-base whitespace-pre-line md:text-sm">
                           {day.description}
                         </p>
                       )}

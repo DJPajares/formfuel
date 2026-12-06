@@ -8,10 +8,10 @@ export type SetType = (typeof SET_TYPES)[number];
 
 export const DEFAULT_REST_SECONDS = 90;
 export const MIN_WEEKLY_TARGET = 1;
+export const MAX_WEEKLY_TARGET = 7;
+
 /** The longest plan or workout description: what it aims at and who it's for. */
 export const DESCRIPTION_MAX = 1000;
-
-export const MAX_WEEKLY_TARGET = 7;
 
 export interface PlanSetShape {
   setType: SetType;
