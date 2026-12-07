@@ -214,7 +214,9 @@ No feature is phone-only or desktop-only.
 ## 4.4 Navigation
 
 - Client destinations: Today (Next up), Plan, Nutrition, Profile.
-- Coach destinations: Clients, Plans, Exercises, Settings.
+- Coach destinations: Clients, Plans, Exercises, Profile. Settings open from the account menu
+  and hold settings only: units, theme and account in both views, plus solo mode in the coach
+  view.
 - The same destinations appear on every layout: bottom navigation on phone, a navigation rail on
   tablet, a sidebar on desktop. A coach-client view switch sits in the same place when a user has
   both capabilities.
@@ -531,6 +533,11 @@ label and color, and can be changed in live mode before or after completion.
 - A coach creates an invite link (optionally with the client's name). Opening it leads to sign-up
   or sign-in and an accept screen stating what the coach will see.
 - Accepting creates an active CoachClient. Either side can end it; the client keeps their history.
+- A coach's Profile holds what they choose to share: headline, where and how they coach (online,
+  in person or both), whether they're taking new clients, a short bio, specialties, experience,
+  check-ins, languages and certifications. Empty parts stay hidden. The accept screen shows it,
+  and so does the client's Profile under their coach. It never shows counts or client data, and
+  there is no public link or coach directory.
 
 ## 14.2 Acceptance
 

@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { INVITE_TOKEN_PATTERN } from "@formfuel/shared";
+import { CoachProfileSchema } from "./coach-profile";
 
 const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const error = (description: string) => ({
@@ -31,6 +32,8 @@ export const CreatedInviteSchema = z
 export const InvitePreviewSchema = z
   .object({
     coachName: z.string(),
+    // What the coach wrote on their Profile, so the person can see who they'd train with.
+    coachProfile: CoachProfileSchema.nullable(),
     expiresAt: z.iso.datetime(),
   })
   .openapi("InvitePreview");

@@ -96,6 +96,7 @@ describe("POST /invites/lookup", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       coachName: "Coach Ana",
+      coachProfile: null,
       expiresAt: "2026-12-13T10:00:00.000Z",
     });
   });
@@ -252,7 +253,12 @@ describe("the client's coach", () => {
       token: (await s.invite(COACH_A)).body.token,
     });
     expect(await s.call("GET", "/me/coach", CLIENT_1).then((r) => r.json())).toEqual({
-      coach: { coachId: COACH_A, name: "Coach Ana", since: "2026-11-29T10:00:00.000Z" },
+      coach: {
+        coachId: COACH_A,
+        name: "Coach Ana",
+        since: "2026-11-29T10:00:00.000Z",
+        profile: null,
+      },
     });
   });
 

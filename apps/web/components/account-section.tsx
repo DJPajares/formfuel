@@ -13,7 +13,7 @@ interface SignIn {
   provider: string;
 }
 
-/** How the user signs in, and Sign out. On Profile (client) and Settings (coach). */
+/** How the user signs in, and Sign out. On Settings, in both views. */
 export function AccountSection() {
   const t = useTranslations("Account");
   const { state } = useMe();

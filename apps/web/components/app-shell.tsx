@@ -9,7 +9,6 @@ import {
   Library,
   ListChecks,
   type LucideIcon,
-  Settings,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -34,8 +33,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageScrollShadow } from "@/components/page-scroll-shadow";
 import { cn } from "@/lib/utils";
 
-type NavKey =
-  "today" | "plan" | "nutrition" | "profile" | "clients" | "plans" | "exercises" | "settings";
+type NavKey = "today" | "plan" | "nutrition" | "profile" | "clients" | "plans" | "exercises";
 
 /** The same destinations on every layout (PRD §4.4). */
 const NAV: Record<View, { key: NavKey; href: string; icon: LucideIcon }[]> = {
@@ -49,7 +47,7 @@ const NAV: Record<View, { key: NavKey; href: string; icon: LucideIcon }[]> = {
     { key: "clients", href: "/coach/clients", icon: Users },
     { key: "plans", href: "/coach/plans", icon: ClipboardList },
     { key: "exercises", href: "/coach/exercises", icon: Library },
-    { key: "settings", href: "/coach/settings", icon: Settings },
+    { key: "profile", href: "/coach/profile", icon: CircleUser },
   ],
 };
 
@@ -61,8 +59,8 @@ function access(view: View, me: Me): { ok: true } | { ok: false; to: string } {
   return { ok: true };
 }
 
-/** Pages whose account section edits the name, so the name prompt stays off them. */
-const ACCOUNT_PAGES = ["/profile", "/coach/settings"];
+/** Pages that edit the name in place, so the name prompt stays off them. */
+const ACCOUNT_PAGES = ["/profile", "/coach/profile"];
 
 /**
  * The signed-in frame for one view: a bottom bar on phone, a rail on tablet and a sidebar on
@@ -196,7 +194,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
       >
         <PageScrollShadow>
           <div className="isolate mx-auto flex w-full max-w-[1200px] flex-col gap-6">
-            {/* Profile and Settings have the name field already, in the account section. */}
+            {/* Both Profile pages edit the name in place already. */}
             {content === children && !ACCOUNT_PAGES.includes(pathname) && <NamePrompt />}
             {content}
           </div>

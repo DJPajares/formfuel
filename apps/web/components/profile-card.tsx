@@ -28,10 +28,10 @@ const RING_RADIUS = 55;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
 /**
- * The top of Profile (client view) and Settings (coach view): who you are, edited in place, and
- * a few numbers that make the page feel like yours rather than a form.
+ * The top of the client's Profile: who you are, edited in place, and a few numbers that make the
+ * page feel like yours rather than a form.
  */
-export function ProfileCard({ view }: { view: View }) {
+export function ProfileCard() {
   const t = useTranslations("ProfileCard");
   const tName = useTranslations("DisplayName");
   const { state } = useMe();
@@ -42,7 +42,7 @@ export function ProfileCard({ view }: { view: View }) {
   if (state.kind !== "ready") return null;
   const { me } = state;
   const named = me.displayName.trim() !== "";
-  const week = view === "client" ? stats?.client?.week : undefined;
+  const week = stats?.client?.week;
   const progress = week?.target ? Math.min(1, week.completed / week.target) : 0;
   const initials = initialsOf(me.displayName);
   const done = () => {
@@ -62,38 +62,29 @@ export function ProfileCard({ view }: { view: View }) {
       />
       <div className="flex flex-col items-center gap-4 px-5 pt-6 text-center">
         <div className="relative size-30 shrink-0">
-          {view === "client" ? (
-            <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden="true">
-              <circle
-                cx="60"
-                cy="60"
-                r={RING_RADIUS}
-                fill="none"
-                strokeWidth="6"
-                className="stroke-surface-raised"
-              />
-              <circle
-                cx="60"
-                cy="60"
-                r={RING_RADIUS}
-                fill="none"
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeDasharray={`${progress * RING_LENGTH} ${RING_LENGTH}`}
-                className={cn(
-                  "stroke-primary motion-safe:transition-[stroke-dasharray] motion-safe:duration-700",
-                  progress === 0 && "opacity-0",
-                )}
-              />
-            </svg>
-          ) : (
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 rounded-full bg-[conic-gradient(var(--primary),var(--set-working),var(--primary))] p-1"
-            >
-              <div className="bg-card size-full rounded-full" />
-            </div>
-          )}
+          <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden="true">
+            <circle
+              cx="60"
+              cy="60"
+              r={RING_RADIUS}
+              fill="none"
+              strokeWidth="6"
+              className="stroke-surface-raised"
+            />
+            <circle
+              cx="60"
+              cy="60"
+              r={RING_RADIUS}
+              fill="none"
+              strokeWidth="6"
+              strokeLinecap="round"
+              strokeDasharray={`${progress * RING_LENGTH} ${RING_LENGTH}`}
+              className={cn(
+                "stroke-primary motion-safe:transition-[stroke-dasharray] motion-safe:duration-700",
+                progress === 0 && "opacity-0",
+              )}
+            />
+          </svg>
           <div
             aria-hidden="true"
             className={cn(
@@ -153,7 +144,7 @@ export function ProfileCard({ view }: { view: View }) {
         <RoleChips me={me} />
       </div>
 
-      <Numbers view={view} stats={stats} />
+      <ProfileNumbers view="client" stats={stats} />
     </section>
   );
 }
@@ -180,8 +171,11 @@ function RoleChips({ me }: { me: Me }) {
   );
 }
 
-/** Three numbers under the card. Hidden offline, since they come from the server. */
-function Numbers({ view, stats }: { view: View; stats: MeStats | null | undefined }) {
+/**
+ * Three numbers under a profile card, only ever the user's own. Hidden offline, since they come
+ * from the server.
+ */
+export function ProfileNumbers({ view, stats }: { view: View; stats: MeStats | null | undefined }) {
   const t = useTranslations("ProfileCard");
   // Offline, or the server no longer agrees this view applies: show no numbers.
   if (stats === null || (stats && stats[view] === null)) return <div className="h-6" />;

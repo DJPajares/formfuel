@@ -127,8 +127,7 @@
     "profile": "Profile",
     "clients": "Clients",
     "plans": "Plans",
-    "exercises": "Exercises",
-    "settings": "Settings"
+    "exercises": "Exercises"
   },
   "States": {
     "loading": "Loading…",
@@ -776,9 +775,6 @@
     "closeMatch": "Already in your exercises:",
     "closeMatchUse": "Use {name} instead"
   },
-  "CoachSettings": {
-    "title": "Settings"
-  },
   "Invite": {
     "start": "Invite a client",
     "nameLabel": "Client's name (optional)",
@@ -841,7 +837,9 @@
     "together": "{weeks, plural, =0 {Started {date}} one {Together for # week · since {date}} other {Together for # weeks · since {date}}}",
     "unnamed": "Your coach",
     "options": "Stop training with {name}",
-    "keep": "Keep training"
+    "keep": "Keep training",
+    "showProfile": "About your coach",
+    "hideProfile": "Hide"
   },
   "PlanDay": {
     "minutes": "About {minutes} min",
@@ -1605,5 +1603,79 @@
     "inviteAccepted": "{name} accepted your invite",
     "workoutsScheduled": "{name} added {count, plural, one {# workout} other {# workouts}} to your calendar",
     "meta": "{view} · {time}"
+  },
+  "Settings": {
+    "title": "Settings"
+  },
+  "CoachProfile": {
+    "title": "Profile",
+    "edit": "Edit",
+    "done": "Done",
+    "unnamed": "Your name",
+    "loadFailedTitle": "Your profile didn't load",
+    "loadFailed": "Check your connection and try again.",
+    "previewTitle": "As a client sees it",
+    "previewHint": "People you invite see this before they accept. Your clients see the same details under Your coach.",
+    "previewBack": "Back to your profile",
+    "seeAsClient": "See as a client",
+    "emptyTitle": "Tell people how you coach",
+    "emptyBody": "Add a headline, a short bio and what you specialize in. People you invite see it before they accept.",
+    "emptyAction": "Add your details",
+    "editHint": "Tap a pencil to change a part. Parts you leave empty stay hidden from clients.",
+    "editName": "Edit name",
+    "editIntro": "Headline and location",
+    "introEmpty": "Add a headline and where you coach.",
+    "headline": "Headline",
+    "headlinePlaceholder": "Strength coach for busy professionals",
+    "location": "Where you're based",
+    "locationPlaceholder": "Singapore",
+    "format": "How you coach",
+    "formatOption": "{format, select, online {Online} in_person {In person} other {Both}}",
+    "formatLine": "{format, select, online {Online} in_person {In person} other {Online and in person}}",
+    "separator": " · ",
+    "taking": "Taking new clients",
+    "notTaking": "Not taking new clients",
+    "about": "About",
+    "editAbout": "Edit about",
+    "aboutEmpty": "A few lines on who you help and how.",
+    "bioPlaceholder": "I help people with full calendars get strong on three sessions a week.",
+    "count": "{count} of {max}",
+    "specialties": "Specialties",
+    "editSpecialties": "Edit specialties",
+    "specialtiesEmpty": "What you're best at, like strength or fat loss.",
+    "addSpecialty": "Add a specialty",
+    "specialtyPlaceholder": "Type your own",
+    "add": "Add",
+    "remove": "Remove {item}",
+    "specialtiesFull": "That's the most you can add. Remove one to add another.",
+    "ideas": "Ideas",
+    "idea": {
+      "strength": "Strength",
+      "muscle": "Muscle gain",
+      "fatLoss": "Fat loss",
+      "beginners": "Beginners",
+      "powerlifting": "Powerlifting",
+      "mobility": "Mobility",
+      "nutrition": "Nutrition habits",
+      "older": "Older adults"
+    },
+    "how": "How I coach",
+    "editHow": "Edit how you coach",
+    "howEmpty": "Your experience, check-ins, languages and certifications.",
+    "experience": "Experience",
+    "experienceYears": "Years of coaching",
+    "years": "{years, plural, =0 {New coach} one {# year} other {# years}}",
+    "yearsInvalid": "Enter a number from 0 to {max}.",
+    "checkIns": "Check-ins",
+    "checkInsPlaceholder": "Weekly, in your notes",
+    "languages": "Languages",
+    "languagesPlaceholder": "English, Filipino",
+    "certifications": "Certifications",
+    "certificationsPlaceholder": "Your coaching certifications",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "saveFailed": "That didn't save. Try again.",
+    "offline": "You're offline. Connect to save changes."
   }
 }

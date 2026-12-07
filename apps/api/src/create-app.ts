@@ -74,6 +74,7 @@ import {
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
+import { getCoachProfileRoute, saveCoachProfileRoute } from "./routes/coach-profile";
 import {
   acknowledgePainFlagRoute,
   getWorkoutDayRoute,
@@ -225,6 +226,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   const signedIn = requireAuth(auth);
   app.use("/me", signedIn);
   app.use("/me/coach", signedIn);
+  app.use("/me/coach-profile", signedIn);
   app.use("/me/stats", signedIn);
   app.use("/me/inbox", signedIn);
   app.use("/me/inbox/seen", signedIn);
@@ -281,6 +283,18 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         ...(input.selfCoached && { isCoach: true as const }),
       });
       return c.json(await meBody(user), 200);
+    })
+    .openapi(getCoachProfileRoute, async (c) => {
+      // Only the caller's own Profile: no ids in the request (PRD §3.6).
+      const user = c.get("user");
+      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a Profile."), 403);
+      return c.json({ profile: await store.coachProfile(user.id) }, 200);
+    })
+    .openapi(saveCoachProfileRoute, async (c) => {
+      const user = c.get("user");
+      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a Profile."), 403);
+      const profile = await store.saveCoachProfile(user.id, c.req.valid("json"));
+      return c.json({ profile }, 200);
     })
     .openapi(getInboxRoute, async (c) => {
       // Only the caller's own inbox: no ids in the request (PRD §3.6).
@@ -368,7 +382,11 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const invite = await findOpenInvite(c.req.valid("json").token);
       if (!invite) return c.json(inviteGone, 404);
       return c.json(
-        { coachName: invite.coachName, expiresAt: invite.expiresAt.toISOString() },
+        {
+          coachName: invite.coachName,
+          coachProfile: await store.coachProfile(invite.coachId),
+          expiresAt: invite.expiresAt.toISOString(),
+        },
         200,
       );
     })
@@ -437,7 +455,9 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     })
     .openapi(getMyCoachRoute, async (c) => {
       const coach = await store.findCoach(c.get("user").id);
-      return c.json({ coach: coach && { ...coach, since: coach.since.toISOString() } }, 200);
+      if (!coach) return c.json({ coach: null }, 200);
+      const profile = await store.coachProfile(coach.coachId);
+      return c.json({ coach: { ...coach, since: coach.since.toISOString(), profile } }, 200);
     })
     .openapi(endMyCoachRoute, async (c) => {
       const user = c.get("user");

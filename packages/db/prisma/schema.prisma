@@ -90,6 +90,15 @@ enum PlanFrequency {
   @@schema("formfuel")
 }
 
+/// How a coach works with clients, on their Profile.
+enum CoachingFormat {
+  online
+  in_person
+  both
+
+  @@schema("formfuel")
+}
+
 /// One account per person. `id` is the Supabase Auth user id; identity (email, provider) stays
 /// in Supabase and is not copied here. No time zone: dates are the client's own calendar dates,
 /// recorded by their device (PRD §8).
@@ -124,6 +133,28 @@ model User {
   foodEntries        FoodEntry[]
   favoriteMeals      FavoriteMeal[]
   weeklyTargets      WeeklyTargetChange[]
+  coachProfile       CoachProfile?
+
+  @@schema("formfuel")
+}
+
+/// What a coach tells people they invite and their clients about themselves (their Profile).
+/// Written only by the coach; empty fields are hidden. No counts or client data live here.
+model CoachProfile {
+  userId          String          @id @db.Uuid
+  headline        String?
+  bio             String?
+  location        String?
+  format          CoachingFormat?
+  specialties     String[]
+  experienceYears Int?            @db.SmallInt
+  checkIns        String?
+  languages       String?
+  certifications  String?
+  takingClients   Boolean         @default(true)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@schema("formfuel")
 }

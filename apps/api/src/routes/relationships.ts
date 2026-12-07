@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { CoachProfileSchema } from "./coach-profile";
 
 const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const error = (description: string) => ({
@@ -14,6 +15,9 @@ export const ClientSummarySchema = z
 export const CoachSummarySchema = z
   .object({ coachId: z.uuid(), name: z.string(), since: z.iso.datetime() })
   .openapi("CoachSummary");
+
+/** The client's coach, with what the coach wrote on their Profile. */
+const MyCoachSchema = CoachSummarySchema.extend({ profile: CoachProfileSchema.nullable() });
 
 export const listCoachClientsRoute = createRoute({
   method: "get",
@@ -57,7 +61,7 @@ export const getMyCoachRoute = createRoute({
     200: {
       description: "The active coach, or null",
       content: {
-        "application/json": { schema: z.object({ coach: CoachSummarySchema.nullable() }) },
+        "application/json": { schema: z.object({ coach: MyCoachSchema.nullable() }) },
       },
     },
     401: unauthorized,

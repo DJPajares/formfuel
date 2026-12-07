@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
+import { CoachProfileCard } from "@/components/coach-profile-card";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
@@ -12,6 +13,7 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { type CoachProfile, hasCoachDetails } from "@/lib/coach-profile";
 import { clearPendingInvite, savePendingInvite, tokenFromHash } from "@/lib/pending-invite";
 
 type Lookup =
@@ -19,7 +21,7 @@ type Lookup =
   | { kind: "missing" }
   | { kind: "unavailable" }
   | { kind: "failed" }
-  | { kind: "open"; token: string; coachName: string };
+  | { kind: "open"; token: string; coachName: string; coachProfile: CoachProfile | null };
 
 type AcceptStatus = "idle" | "accepting" | "hasCoach" | "ownInvite" | "failed";
 
@@ -30,7 +32,10 @@ async function lookUp(): Promise<Lookup> {
   if (!token) return { kind: "missing" };
   try {
     const res = await api.invites.lookup.$post({ json: { token } });
-    if (res.status === 200) return { kind: "open", token, coachName: (await res.json()).coachName };
+    if (res.status === 200) {
+      const { coachName, coachProfile } = await res.json();
+      return { kind: "open", token, coachName, coachProfile };
+    }
     if (res.status === 404 || res.status === 422) {
       clearPendingInvite();
       return { kind: "unavailable" };
@@ -125,7 +130,7 @@ export function InviteAccept() {
     );
   }
 
-  const { token, coachName } = lookup;
+  const { token, coachName, coachProfile } = lookup;
   const coach = coachName || t("someone");
   const acceptError =
     accept === "hasCoach" || accept === "ownInvite" || accept === "failed"
@@ -138,6 +143,10 @@ export function InviteAccept() {
       <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
         {coachName ? t("heading", { coach: coachName }) : t("headingUnnamed")}
       </h1>
+
+      {coachName && hasCoachDetails(coachProfile) && (
+        <CoachProfileCard name={coachName} profile={coachProfile} />
+      )}
 
       <section
         aria-labelledby="invite-sees"
