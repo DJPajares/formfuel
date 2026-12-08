@@ -16,8 +16,7 @@
     "seed:prod": "PRISMA_ENV_FILE=.env.production prisma db seed",
     "lint": "oxlint --deny-warnings --ignore-pattern 'src/generated/**' .",
     "typecheck": "prisma generate && tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
-    "images": "tsx scripts/exercise-images.ts"
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

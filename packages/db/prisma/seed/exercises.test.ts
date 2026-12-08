@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
 import {
   isEquipment,
   isExerciseCategory,
@@ -9,10 +8,6 @@ import {
 import { describe, expect, it } from "vitest";
 import { exerciseCategoryOf, EXERCISES } from "./exercises";
 import { exerciseIdFor } from "./ids";
-import { exerciseImagePath } from "./images";
-import { renderMuscleMap } from "./muscle-map";
-
-const imageUrl = (slug: string) => new URL(`images/${exerciseImagePath(slug)}`, import.meta.url);
 
 describe("seeded exercise library (PRD §7.2)", () => {
   it("has unique slugs", () => {
@@ -48,12 +43,5 @@ describe("seeded exercise library (PRD §7.2)", () => {
   it("never gives two exercises the same demo video", () => {
     const videos = EXERCISES.flatMap((e) => (e.video ? [e.video] : []));
     expect(new Set(videos).size).toBe(videos.length);
-  });
-
-  it.each(EXERCISES)("$slug has an up-to-date image", (e) => {
-    const url = imageUrl(e.slug);
-    expect(existsSync(url)).toBe(true);
-    // Fails when muscles or colours changed without running `pnpm --filter @formfuel/db images`.
-    expect(readFileSync(url, "utf8")).toBe(renderMuscleMap(e.primary, e.secondary));
   });
 });

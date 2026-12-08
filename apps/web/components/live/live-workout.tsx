@@ -77,13 +77,11 @@ import {
   updateSet,
 } from "@/lib/offline/workout";
 import { unlockAudio } from "@/lib/rest-alert";
-import { SUPABASE_URL } from "@/lib/supabase/env";
 import { type DayLoad, loadWorkoutDay, type WorkoutDay } from "@/lib/workout-day";
 import { SECTION_DOT, SECTION_TEXT, workoutGroups } from "@/components/workout-sections";
 import { cn } from "@/lib/utils";
 
 const TODAY_HREF = "/today";
-const IMAGE_BUCKET = "formfuel-exercise-images";
 const EMPTY_SWAPS: Readonly<Record<number, SwapOption>> = {};
 
 type LiveView = "overview" | "sets";
@@ -1036,10 +1034,6 @@ function Session({
     };
   })();
 
-  const imageUrl =
-    exercise.imagePath && SUPABASE_URL
-      ? `${SUPABASE_URL}/storage/v1/object/public/${IMAGE_BUCKET}/${exercise.imagePath}`
-      : null;
   const muscleLabels = exercise.primaryMuscles.map((muscle) =>
     isMuscle(muscle) ? tMuscle(muscle) : muscle,
   );
@@ -1287,8 +1281,6 @@ function Session({
                       >
                         <ExerciseThumb
                           key={exercise.exerciseId}
-                          imageUrl={imageUrl}
-                          name=""
                           muscles={exercise.primaryMuscles}
                         />
                         <span className="bg-primary text-primary-foreground ring-surface absolute -right-1.5 -bottom-1.5 grid size-7 place-items-center rounded-full ring-3">
@@ -1296,12 +1288,7 @@ function Session({
                         </span>
                       </Button>
                     ) : (
-                      <ExerciseThumb
-                        key={exercise.exerciseId}
-                        imageUrl={imageUrl}
-                        name={exercise.name}
-                        muscles={exercise.primaryMuscles}
-                      />
+                      <ExerciseThumb key={exercise.exerciseId} muscles={exercise.primaryMuscles} />
                     )}
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -1415,12 +1402,7 @@ function Session({
                 <div className="hidden flex-col gap-3 md:flex">
                   {!demoOpen && (
                     <div className="relative">
-                      <ExerciseVisual
-                        key={exercise.exerciseId}
-                        imageUrl={imageUrl}
-                        name={exercise.name}
-                        muscles={exercise.primaryMuscles}
-                      />
+                      <ExerciseVisual key={exercise.exerciseId} muscles={exercise.primaryMuscles} />
                       {hasDemo && (
                         <Button
                           type="button"
@@ -1815,7 +1797,6 @@ function Session({
         open={cuesOpen}
         onOpenChange={setCuesOpen}
         name={exercise.name}
-        imageUrl={imageUrl}
         muscles={exercise.primaryMuscles}
         cues={exercise.cues}
         onPlayDemo={
@@ -1849,28 +1830,8 @@ function Session({
   );
 }
 
-/** Compact 4:3 visual thumbnail for the phone exercise hero card. */
-function ExerciseThumb({
-  imageUrl,
-  name,
-  muscles,
-}: {
-  imageUrl: string | null;
-  name: string;
-  muscles: string[];
-}) {
-  const [broken, setBroken] = useState(false);
-  if (imageUrl && !broken) {
-    return (
-      // oxlint-disable-next-line nextjs/no-img-element -- public bucket, works offline without Next optimizer
-      <img
-        src={imageUrl}
-        alt={name}
-        className="bg-background aspect-[4/3] h-14 shrink-0 rounded-xl border object-contain"
-        onError={() => setBroken(true)}
-      />
-    );
-  }
+/** Compact 4:3 muscle-map thumbnail for the phone exercise hero card. */
+function ExerciseThumb({ muscles }: { muscles: string[] }) {
   return (
     <div className="bg-background flex aspect-[4/3] h-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-1">
       {/* size-12 w-16 (not h-12): a Button wrapper shrinks an svg whose classes lack "size-". */}
@@ -1879,29 +1840,8 @@ function ExerciseThumb({
   );
 }
 
-/** The exercise image, or its muscle map when there is no image or it can't load (offline). */
-function ExerciseVisual({
-  imageUrl,
-  name,
-  muscles,
-}: {
-  imageUrl: string | null;
-  name: string;
-  muscles: string[];
-}) {
-  const [broken, setBroken] = useState(false);
-  if (imageUrl && !broken) {
-    return (
-      // A plain img: the bucket is public and Next's optimizer can't run offline.
-      // oxlint-disable-next-line nextjs/no-img-element
-      <img
-        src={imageUrl}
-        alt={name}
-        className="bg-surface aspect-[4/3] w-full max-w-sm rounded-xl border object-contain md:max-w-none"
-        onError={() => setBroken(true)}
-      />
-    );
-  }
+/** The exercise's muscle map, drawn in code from its muscles. */
+function ExerciseVisual({ muscles }: { muscles: string[] }) {
   return (
     <MuscleDiagram
       tags={muscles}
