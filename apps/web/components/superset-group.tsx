@@ -14,6 +14,8 @@ import { restClock } from "@/components/live/rest-bar";
 export interface SupersetListItem extends SupersetMember {
   name: string;
   restSeconds: number;
+  /** An easy pace through the rest; in a superset the last member's applies to the round. */
+  activeRest: boolean;
 }
 
 /**
@@ -42,8 +44,11 @@ export function useSupersets(exercises: readonly SupersetListItem[]) {
         }),
       });
     }
-    const rest = exercises[index]!.restSeconds;
-    return rest > 0 ? tGuide("supersetRestAfterRound", { time: restClock(rest) }) : undefined;
+    const { restSeconds: rest, activeRest } = exercises[index]!;
+    if (rest <= 0) return undefined;
+    return tGuide(activeRest ? "supersetRestAfterRoundActive" : "supersetRestAfterRound", {
+      time: restClock(rest),
+    });
   };
 
   /**
@@ -120,7 +125,7 @@ export function SupersetRows({
     const from = index;
     const to = Math.min(range.end, last);
     const letter = slots[from]?.letter ?? "";
-    const rest = exercises[range.end]!.restSeconds;
+    const { restSeconds: rest, activeRest } = exercises[range.end]!;
     const titleId = `${idPrefix}-superset-${from}`;
     const members: ReactNode[] = [];
     for (let member = from; member <= to; member++) members.push(renderRow(member));
@@ -133,7 +138,9 @@ export function SupersetRows({
             </span>
             <span className="text-muted-foreground text-sm">
               {rest > 0
-                ? t("supersetHintRest", { time: restClock(rest) })
+                ? t(activeRest ? "supersetHintRestActive" : "supersetHintRest", {
+                    time: restClock(rest),
+                  })
                 : t("supersetHintNoRest")}
             </span>
           </p>

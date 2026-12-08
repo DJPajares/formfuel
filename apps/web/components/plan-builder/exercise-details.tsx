@@ -41,7 +41,7 @@ const RIR_PRESETS = [0, 1, 2, 3, 4] as const;
 export const REST_PRESETS = [30, 60, 90, 120, 180] as const;
 const SHORT_DURATION_PRESETS = [20, 30, 45, 60, 90, 120] as const;
 // Machine cardio: short intervals (sprints) and steady blocks.
-const CARDIO_DURATION_PRESETS = [20, 30, 60, 300, 600, 900, 1200, 1800] as const;
+const CARDIO_DURATION_PRESETS = [20, 30, 60, 300, 600, 900, 1200, 1800, 2700] as const;
 const MAX_SETS = 50;
 const MAX_CUES = 20;
 
@@ -462,14 +462,21 @@ export function ExerciseDetails({
         {/* Intervals: the rest is an easy pace, not a stop. Offered on timed sets, where it fits. */}
         {restMode !== "none" && (trackingMode === "duration" || item.activeRest) && (
           <div className="bg-surface-raised/60 flex min-h-12 items-center justify-between gap-3 rounded-xl px-3.5 py-2">
-            <Label htmlFor={`active-rest-${item.id}`} className="flex flex-col items-start gap-0.5">
-              <span className="text-base font-medium md:text-sm">{t("activeRestLabel")}</span>
-              <span className="text-muted-foreground text-sm font-normal">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <Label
+                htmlFor={`active-rest-${item.id}`}
+                className="text-base font-medium md:text-sm"
+              >
+                {t("activeRestLabel")}
+              </Label>
+              <p id={`active-rest-hint-${item.id}`} className="text-muted-foreground text-sm">
                 {t("activeRestHint")}
-              </span>
-            </Label>
+              </p>
+            </div>
             <Switch
               id={`active-rest-${item.id}`}
+              size="lg"
+              aria-describedby={`active-rest-hint-${item.id}`}
               checked={item.activeRest}
               onCheckedChange={(checked) => onChange({ ...item, activeRest: checked })}
             />
@@ -568,7 +575,9 @@ export function ExerciseDetails({
                 className="hover:bg-surface-raised focus-visible:bg-surface-raised min-h-11 flex-1 resize-none border-transparent bg-transparent py-2.5 text-base lg:min-h-9 lg:py-1.5 lg:text-sm dark:bg-transparent"
                 value={cue}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") event.preventDefault();
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                  }
                 }}
                 onChange={(event) =>
                   onChange({

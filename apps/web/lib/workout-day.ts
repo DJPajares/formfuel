@@ -29,8 +29,8 @@ async function fetchDay(clientId: string, dayId: string): Promise<DayLoad | unde
   }
 }
 
-/** A saved day in today's shape: days saved before secondary muscles or descriptions were sent
- *  have none. */
+/** A saved day in today's shape: days saved before secondary muscles, descriptions or active
+ *  rest were sent have none. */
 function fromCache(day: WorkoutDay): WorkoutDay {
   return {
     ...day,
