@@ -571,6 +571,7 @@ export function ExerciseLibrary() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <ExerciseThumb
                   primary={previewExercise.primaryMuscles}
+                  texture
                   secondary={previewExercise.secondaryMuscles}
                   className="mx-auto h-36 w-48 sm:mx-0 sm:h-32 sm:w-44"
                 />
