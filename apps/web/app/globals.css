@@ -73,6 +73,7 @@
   --muscle-secondary: oklch(0.571 0.113 245.9); /* #367DB6 */
   --muscle-body: oklch(0.269 0.053 266.2); /* #1A2540 */
   --muscle-idle: oklch(0.34 0.07 266.5); /* #27365C */
+  --muscle-groove: oklch(0.215 0.049 266.8); /* #0F1830 */
   --input: oklch(0.554 0.041 257.4); /* #64748B */
   --ring: oklch(0.724 0.147 240.3); /* #38B0F8 */
   --border: oklch(1 0 0 / 12%);
@@ -98,6 +99,7 @@
   --muscle-secondary: oklch(0.61 0.139 263.6); /* #5780D6 */
   --muscle-body: oklch(0.929 0.013 255.5); /* #E2E8F0 */
   --muscle-idle: oklch(0.853 0.023 254.4); /* #C5D0DE */
+  --muscle-groove: oklch(0.772 0.03 256.5); /* #A9B6C8 */
   --input: oklch(0.62 0.031 258.4); /* #7B8799 */
   --ring: oklch(0.488 0.217 264.4); /* #1D4ED8 */
   --border: oklch(0.18 0.032 266.6 / 12%);
@@ -196,16 +198,19 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
     --scroll-shadow-end: var(--scroll-shadow-size);
   }
 
-  /* The body diagram from packages/shared (muscleMapFigures): body, idle, secondary, primary. */
+  /*
+   * The body figure from packages/shared (muscleMapFigures): body, context anatomy, idle,
+   * secondary and primary muscles, fibre texture and face, hand and foot shading.
+   */
   .muscle-map .b {
     fill: var(--muscle-body);
   }
-  .muscle-map :is(.i, .s, .p) {
-    stroke: var(--muscle-body);
-    stroke-width: 0.9;
+  .muscle-map :is(.n, .i, .s, .p) {
+    stroke: var(--muscle-groove);
+    stroke-width: 0.4;
     stroke-linejoin: round;
   }
-  .muscle-map .i {
+  .muscle-map :is(.n, .i) {
     fill: var(--muscle-idle);
   }
   .muscle-map .s {
@@ -213,6 +218,33 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
   }
   .muscle-map .p {
     fill: var(--muscle-primary);
+  }
+  .muscle-map :is(.fa, .fb) {
+    fill: none;
+    stroke-width: 0.2;
+  }
+  .muscle-map .fa {
+    stroke: #000;
+    opacity: 0.2;
+  }
+  .muscle-map .fb {
+    stroke: #fff;
+    opacity: 0.16;
+  }
+  .muscle-map .dk {
+    fill: #000;
+    opacity: 0.16;
+  }
+  .muscle-map .hl {
+    fill: #fff;
+    opacity: 0.13;
+  }
+  .muscle-map .ln {
+    fill: none;
+    stroke: #000;
+    stroke-width: 0.35;
+    stroke-linecap: round;
+    opacity: 0.35;
   }
 }
 

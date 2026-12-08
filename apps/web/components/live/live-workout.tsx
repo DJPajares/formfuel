@@ -1887,6 +1887,7 @@ function ExerciseVisual({
   return (
     <MuscleDiagram
       tags={muscles}
+      texture
       className={cn("bg-surface w-full max-w-sm rounded-xl border p-2 md:max-w-none")}
     />
   );

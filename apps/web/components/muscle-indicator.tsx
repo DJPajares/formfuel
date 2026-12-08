@@ -1,5 +1,6 @@
-import { isMuscle, muscleMapFigures } from "@formfuel/shared";
+import { isMuscle, muscleMapDefs, muscleMapFigures } from "@formfuel/shared";
 import { useTranslations } from "next-intl";
+import { useId } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -28,17 +29,22 @@ export function MuscleTags({ tags, className }: { tags: readonly string[]; class
 /**
  * The visual muscle indicator (PRD §4.1, brand README Imagery): a front and back body diagram with
  * the target muscles filled. Decorative, because `MuscleTags` beside it names the same muscles.
+ * `texture` adds muscle-fibre lines; use it only where the diagram is drawn about 200 px wide or more.
  */
 export function MuscleDiagram({
   tags,
+  texture = false,
   className,
 }: {
   tags: readonly string[];
+  texture?: boolean;
   className?: string;
 }) {
+  const id = useId();
   const muscles = tags.filter(isMuscle);
   if (muscles.length === 0) return null;
-  const [front, back] = muscleMapFigures(muscles, []);
+  const options = { id, texture };
+  const [front, back] = muscleMapFigures(muscles, [], "wide", options);
   return (
     <svg
       viewBox="0 0 400 300"
@@ -46,7 +52,7 @@ export function MuscleDiagram({
       focusable="false"
       className={cn("muscle-map aspect-[4/3] shrink-0", className)}
       // Static shapes from packages/shared, never user input.
-      dangerouslySetInnerHTML={{ __html: front + back }}
+      dangerouslySetInnerHTML={{ __html: muscleMapDefs(options) + front + back }}
     />
   );
 }
