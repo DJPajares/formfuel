@@ -154,9 +154,9 @@ installed apps only pick up a new icon when its URL changes.
 - Muscle indicators: a front and back anatomical body diagram (`packages/shared` muscle map),
   traced from a standing anatomical figure with the arms slightly out, with primary muscles in
   `muscle-primary` and secondary ones in the softer `muscle-secondary`. Muscles get soft edge
-  shading, and face, hands and feet light shading so the figure reads as a person; small list
-  thumbnails leave the shading out. Muscle-fibre texture shows only where the diagram is about
-  200 px wide or more.
+  shading, and face, hands and feet light shading so the figure reads as a person, at every size.
+  Muscle-fibre texture shows only where the diagram is about 128 px wide or more (previews and
+  guides), not in list thumbnails.
 
 ## Do and don't
 

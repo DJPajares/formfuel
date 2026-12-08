@@ -10,9 +10,9 @@ import { cn } from "@/lib/utils";
 /**
  * An exercise's visual: the front and back muscle map with its primary and
  * secondary muscles filled (PRD §7). Drawn from `packages/shared`, so it needs no network.
- * Decorative: the exercise name and muscles are always written beside it. `texture` is for a thumb
- * drawn about 200 px wide or more: it adds muscle-fibre lines and the soft shading, which small
- * list thumbs leave out to stay light.
+ * Decorative: the exercise name and muscles are always written beside it. Every size gets the soft
+ * shading and face, hand and foot detail. `texture` adds muscle-fibre lines: use it for a preview
+ * drawn about 128 px wide or more, since the lines don't show in small list thumbs and are heavy.
  */
 export function ExerciseThumb({
   primary,
@@ -29,7 +29,7 @@ export function ExerciseThumb({
   const primaryKey = primary.join(",");
   const secondaryKey = secondary.join(",");
   const html = useMemo(() => {
-    const options = { id, shade: texture, texture };
+    const options = { id, texture };
     const [front, back] = muscleMapFigures(
       primaryKey.split(",").filter(isMuscle),
       secondaryKey.split(",").filter(isMuscle),

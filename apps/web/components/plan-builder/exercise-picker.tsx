@@ -499,6 +499,7 @@ function PickerBody({
               <>
                 <ExerciseThumb
                   primary={active.primaryMuscles}
+                  texture
                   secondary={active.secondaryMuscles}
                   className="h-32 w-full rounded-2xl"
                 />
