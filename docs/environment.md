@@ -20,7 +20,7 @@ Variables starting with `NEXT_PUBLIC_` are exposed to the browser. Never put a s
 ## Supabase
 
 **What it's for:** Postgres (product data, via Prisma in the API), Auth (email and password with
-emailed one-time codes, plus Google sign-in), Storage (exercise images).
+emailed one-time codes, plus Google sign-in), Storage (exercise demo videos).
 
 **Project:** the deployed app shares the existing Supabase project `wProject`
 (`ap-southeast-1`, Singapore) with other apps for now. Production gets its own project, created
@@ -32,7 +32,7 @@ the shared project:
   `formfuel`. Nothing goes in `public`. Other apps have their own schemas; never touch them.
 - `formfuel` is not in the API's exposed schemas, and `anon` and `authenticated` have no access to
   it. RLS is also on for every table, with no policies.
-- Storage buckets are prefixed: `formfuel-exercise-images`.
+- Storage buckets are prefixed: `formfuel-exercise-videos`.
 - Supabase Auth is project-wide, so a person who signs up in another app on this project has the
   same auth user. FormFuel only creates its `User` row on first FormFuel sign-in. Moving to a
   dedicated project later means users sign in again; product data moves with a schema dump.
@@ -72,10 +72,8 @@ the shared project:
 4. Project Settings > JWT Keys: the current signing key must be asymmetric (ECC or RSA; the
    default for projects created since 2025). The API verifies tokens against the public JWKS and
    has no shared secret.
-5. Storage: create a public bucket `formfuel-exercise-images` (read-only to the public; uploads
-   only through the API or the dashboard). Upload every file in `packages/db/prisma/seed/images/`
-   to the bucket's root, so each exercise's `imagePath` (for example `back-squat.svg`) resolves.
-   Also create a public bucket `formfuel-exercise-videos` for licensed demo clips. Upload each
+5. Storage: exercise images need no bucket, because the app draws each exercise's muscle map
+   itself. Create a public bucket `formfuel-exercise-videos` for licensed demo clips. Upload each
    clip a seeded exercise names as its `animation` (for example `pull-up.mp4`, `dumbbell-fly.mp4` from the
    free [MoveKit sample](https://movekit.com/free-sample)) to its root, and limit its allowed MIME
    types to `video/mp4` and `video/webm`. Add no SELECT policy on `storage.objects` for it: a

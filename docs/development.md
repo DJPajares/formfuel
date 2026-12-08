@@ -52,10 +52,8 @@ DIRECT_URL="postgresql://..." pnpm db:migrate
 
 Do this after merging any PR that adds a migration. Deploys don't run migrations.
 
-Exercise images are muscle maps drawn from each exercise's muscles. After changing an exercise's
-muscles or the colours in `packages/db/prisma/seed/muscle-map.ts`, redraw them with
-`pnpm --filter @formfuel/db images` (a test fails until you do), then upload the changed files in
-`packages/db/prisma/seed/images/` to the `formfuel-exercise-images` bucket.
+Exercise images are muscle maps drawn in the browser from each exercise's muscles
+(`packages/shared/src/muscle-map.ts`). There are no image files to generate or upload.
 
 Create a new migration after changing `packages/db/prisma/schema.prisma`:
 

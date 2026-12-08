@@ -2,7 +2,7 @@
 
 import { CirclePlay } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { MuscleDiagram } from "@/components/muscle-indicator";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +24,6 @@ export function CuesSheet({
   open,
   onOpenChange,
   name,
-  imageUrl,
   muscles,
   cues,
   onPlayDemo,
@@ -32,7 +31,6 @@ export function CuesSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   name: string;
-  imageUrl: string | null;
   muscles: string[];
   cues: string[];
   /** Absent when the exercise has no demo. */
@@ -40,7 +38,6 @@ export function CuesSheet({
 }) {
   const t = useTranslations("Live");
   const tDemo = useTranslations("ExerciseDemo");
-  const [broken, setBroken] = useState(false);
   // Set by "Play demo", so closing hands focus to the demo's close button, not the Cue row.
   const toDemo = useRef(false);
   return (
@@ -66,21 +63,11 @@ export function CuesSheet({
           <SheetDescription>{t("formCuesDescription")}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-4 px-4">
-          {imageUrl && !broken ? (
-            // oxlint-disable-next-line nextjs/no-img-element -- public bucket, works offline without Next optimizer
-            <img
-              src={imageUrl}
-              alt={name}
-              className="bg-surface aspect-[4/3] w-full rounded-xl border object-contain"
-              onError={() => setBroken(true)}
-            />
-          ) : (
-            <MuscleDiagram
-              tags={muscles}
-              texture
-              className="bg-surface w-full rounded-xl border p-2"
-            />
-          )}
+          <MuscleDiagram
+            tags={muscles}
+            texture
+            className="bg-surface w-full rounded-xl border p-2"
+          />
           {cues.length > 0 && (
             <ol aria-label={t("cues")} className="flex flex-col gap-2">
               {cues.map((cue, index) => (
