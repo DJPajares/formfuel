@@ -290,9 +290,16 @@ const OUTLINE_BACK =
   "C1.5 134.2 1 134 0.7 133.9C0.4 133.8 0.1 133.9 0 133.9Z";
 
 // Face, hand and foot shading: black or white at low opacity, so it suits every colour scheme.
-const E = (c: string, cx: number, cy: number, rx: number, ry: number) =>
-  `<ellipse class="${c}" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`;
-const P = (c: string, d: string) => `<path class="${c}" d="${d}"/>`;
+// Styled by attributes, not classes: the left half is a mirrored `<use>`, and page CSS selectors
+// don't reach inside it.
+const LOOK = {
+  dk: 'fill="#000" opacity=".16"',
+  hl: 'fill="#fff" opacity=".13"',
+  ln: 'fill="none" stroke="#000" stroke-width=".35" stroke-linecap="round" opacity=".35"',
+} as const;
+const E = (c: keyof typeof LOOK, cx: number, cy: number, rx: number, ry: number) =>
+  `<ellipse ${LOOK[c]} cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`;
+const P = (c: keyof typeof LOOK, d: string) => `<path ${LOOK[c]} d="${d}"/>`;
 
 const FACE = [
   E("dk", 9, 11, 1.8, 3.2),
@@ -392,8 +399,18 @@ function points(d: string): [number, number][] {
   return pts;
 }
 
-function line(k: number, x0: number, y0: number, qx: number, qy: number, x1: number, y1: number) {
-  return `<path class="${k % 2 ? "fa" : "fb"}" d="M${r2(x0)} ${r2(y0)}Q${r2(qx)} ${r2(qy)} ${r2(x1)} ${r2(y1)}"/>`;
+/** Fibre lines alternate dark and light, which reads as muscle tissue on any colour. */
+interface Lines {
+  dark: string;
+  light: string;
+}
+function line(to: Lines, k: number, ...[x0, y0, qx, qy, x1, y1]: number[]) {
+  const d = `<path d="M${r2(x0!)} ${r2(y0!)}Q${r2(qx!)} ${r2(qy!)} ${r2(x1!)} ${r2(y1!)}"/>`;
+  if (k % 2) to.dark += d;
+  else to.light += d;
+}
+function group({ dark, light }: Lines): string {
+  return `<g stroke="#000" stroke-opacity=".2">${dark}</g><g stroke="#fff" stroke-opacity=".16">${light}</g>`;
 }
 
 /** Spindle-shaped fibres along the shape's long axis. */
@@ -421,7 +438,7 @@ function spindle(muscle: Muscle | null, d: string): string {
   len *= 1.15;
   wid *= 1.1;
   const count = Math.max(3, Math.round((2 * wid) / SPACING));
-  let out = "";
+  const out: Lines = { dark: "", light: "" };
   for (let k = 0; k <= count; k++) {
     const u = -1 + (2 * k) / count;
     const at = (t: number): [number, number] => {
@@ -431,9 +448,9 @@ function spindle(muscle: Muscle | null, d: string): string {
     const [x0, y0] = at(-1);
     const [x1, y1] = at(0);
     const [x2, y2] = at(1);
-    out += line(k, x0, y0, 2 * x1 - (x0 + x2) / 2, 2 * y1 - (y0 + y2) / 2, x2, y2);
+    line(out, k, x0, y0, 2 * x1 - (x0 + x2) / 2, 2 * y1 - (y0 + y2) / 2, x2, y2);
   }
-  return out;
+  return group(out);
 }
 
 /** Fibres fanning out from where the muscle attaches. */
@@ -446,13 +463,14 @@ function fan(d: string, [ox, oy]: readonly [number, number]): string {
   const a1 = Math.max(...angles);
   const radius = 1.05 * Math.max(...pts.map(([x, y]) => Math.hypot(x - ox, y - oy)));
   const count = Math.max(4, Math.round(((a1 - a0) * radius * 0.75) / SPACING));
-  let out = "";
+  const out: Lines = { dark: "", light: "" };
   for (let k = 0; k <= count; k++) {
     const a = a0 + ((a1 - a0) * k) / count;
     const ex = ox + Math.cos(a) * radius;
     const ey = oy + Math.sin(a) * radius;
     const bow = radius * 0.04;
-    out += line(
+    line(
+      out,
       k,
       ox,
       oy,
@@ -462,7 +480,7 @@ function fan(d: string, [ox, oy]: readonly [number, number]): string {
       ey,
     );
   }
-  return out;
+  return group(out);
 }
 
 const fibreCache = new Map<View, string[]>();
@@ -478,20 +496,35 @@ function fibres(view: View): string[] {
   return cached;
 }
 
-/** An id prefix safe inside `url(#...)`, from any string (such as React's `useId`). */
+/**
+ * An id prefix safe inside `url(#...)`, from any string (such as React's `useId`). The id keeps
+ * only letters, digits and `_`, and a `-` ends it, so two prefixes can never run into each other.
+ */
 function safeId(id: string): string {
-  return `mm${id.replace(/[^A-Za-z0-9_-]/g, "")}`;
+  return `mm${id.replace(/[^A-Za-z0-9_]/g, "")}-`;
 }
 
 export interface MuscleMapOptions {
-  /** Prefix for the filter and clip-path ids; unique per SVG on a page. Defaults to "". */
+  /**
+   * Prefix for the element, filter and clip-path ids. In the app, pass one unique per SVG (such
+   * as React's `useId`); the default "" suits only a standalone SVG file.
+   */
   id?: string;
+  /**
+   * Soft edge shading on the muscles, and face, hand and foot detail. On by default; turn it off
+   * for small list thumbnails, where it can't be seen and costs a filter per layer.
+   */
+  shade?: boolean;
   /** Draw muscle-fibre texture. For diagrams about 200 px wide or more; too fine below. */
   texture?: boolean;
 }
 
 /** The `<defs>` an SVG needs once for figures drawn with the same options. */
-export function muscleMapDefs({ id = "", texture = false }: MuscleMapOptions = {}): string {
+export function muscleMapDefs({
+  id = "",
+  shade = true,
+  texture = false,
+}: MuscleMapOptions = {}): string {
   const p = safeId(id);
   const clips = texture
     ? (["front", "back"] as const)
@@ -502,25 +535,31 @@ export function muscleMapDefs({ id = "", texture = false }: MuscleMapOptions = {
         )
         .join("")
     : "";
+  if (!shade && !clips) return "";
   return [
     "<defs>",
-    // Darkens each muscle softly towards its edges (lower right more), like soft light from the
-    // upper left. It multiplies the fill, so every colour keeps its hue.
-    `<filter id="${p}tone" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">`,
-    `<feGaussianBlur in="SourceAlpha" stdDeviation="1.1" result="b"/>`,
-    `<feOffset in="b" dx="-.35" dy="-.35" result="o"/>`,
-    `<feColorMatrix in="o" type="matrix" values="0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 1" result="g"/>`,
-    `<feComposite in="SourceGraphic" in2="g" operator="arithmetic" k1=".5" k2=".5" k3="0" k4="0" result="m"/>`,
-    `<feComposite in="m" in2="SourceAlpha" operator="in"/>`,
-    "</filter>",
-    `<filter id="${p}soft"><feGaussianBlur stdDeviation=".35"/></filter>`,
+    ...(shade
+      ? [
+          // Darkens each muscle softly towards its edges (lower right more), like soft light from the
+          // upper left. It multiplies the fill, so every colour keeps its hue.
+          `<filter id="${p}tone" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">`,
+          `<feGaussianBlur in="SourceAlpha" stdDeviation="1.1" result="b"/>`,
+          `<feOffset in="b" dx="-.35" dy="-.35" result="o"/>`,
+          `<feColorMatrix in="o" type="matrix" values="0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 1" result="g"/>`,
+          `<feComposite in="SourceGraphic" in2="g" operator="arithmetic" k1=".5" k2=".5" k3="0" k4="0" result="m"/>`,
+          `<feComposite in="m" in2="SourceAlpha" operator="in"/>`,
+          "</filter>",
+          `<filter id="${p}soft"><feGaussianBlur stdDeviation=".35"/></filter>`,
+        ]
+      : []),
     clips,
     "</defs>",
   ].join("");
 }
 
-function mirror(shapes: string): string {
-  return `<g>${shapes}</g><g transform="scale(-1 1)">${shapes}</g>`;
+/** The right half, then the left half as a mirrored `<use>` of it (half the markup). */
+function mirror(shapes: string, id: string): string {
+  return `<g id="${id}">${shapes}</g><use href="#${id}" transform="scale(-1 1)"/>`;
 }
 
 function figure(
@@ -530,29 +569,31 @@ function figure(
   primary: ReadonlySet<Muscle>,
   secondary: ReadonlySet<Muscle>,
   p: string,
-  texture: boolean,
+  { shade, texture }: Required<Pick<MuscleMapOptions, "shade" | "texture">>,
 ): string {
   const { regions, outline, detail } = VIEWS[view];
+  const v = `${p}${view[0]}`;
   const cls = (m: Muscle | null) =>
     m === null ? "n" : primary.has(m) ? "p" : secondary.has(m) ? "s" : "i";
   const layers = { n: "", i: "", s: "", p: "" };
   for (const [m, d] of regions) layers[cls(m)] += `<path d="${d}"/>`;
-  const tone = `filter="url(#${p}tone)"`;
+  const tone = shade ? ` filter="url(#${p}tone)"` : "";
   const fibreLayer = texture
-    ? `<g class="t">${mirror(
+    ? `<g class="t" fill="none" stroke-width=".2">${mirror(
         fibres(view)
-          .map((lines, i) => `<g clip-path="url(#${p}${view[0]}${i})">${lines}</g>`)
+          .map((lines, i) => `<g clip-path="url(#${v}${i})">${lines}</g>`)
           .join(""),
+        `${v}t`,
       )}</g>`
     : "";
   return [
     `<g transform="translate(${x} ${y})">`,
-    `<g class="b">${mirror(`<path d="${outline}"/>`)}</g>`,
+    `<g class="b">${mirror(`<path d="${outline}"/>`, `${v}b`)}</g>`,
     ...(["n", "i", "s", "p"] as const).map((c) =>
-      layers[c] ? `<g class="${c}" ${tone}>${mirror(layers[c])}</g>` : "",
+      layers[c] ? `<g class="${c}"${tone}>${mirror(layers[c], `${v}${c}`)}</g>` : "",
     ),
     fibreLayer,
-    `<g class="d" filter="url(#${p}soft)">${mirror(detail)}</g>`,
+    shade ? `<g class="d" filter="url(#${p}soft)">${mirror(detail, `${v}d`)}</g>` : "",
     `</g>`,
   ].join("");
 }
@@ -575,14 +616,14 @@ export function muscleMapFigures(
   primary: readonly Muscle[],
   secondary: readonly Muscle[],
   layout: MuscleMapLayout = "wide",
-  { id = "", texture = false }: MuscleMapOptions = {},
+  { id = "", shade = true, texture = false }: MuscleMapOptions = {},
 ): [front: string, back: string] {
   const ps = new Set(primary);
   const ss = new Set(secondary);
   const { front, back, y } = LAYOUTS[layout];
   const p = safeId(id);
   return [
-    figure(front, y, "front", ps, ss, p, texture),
-    figure(back, y, "back", ps, ss, p, texture),
+    figure(front, y, "front", ps, ss, p, { shade, texture }),
+    figure(back, y, "back", ps, ss, p, { shade, texture }),
   ];
 }

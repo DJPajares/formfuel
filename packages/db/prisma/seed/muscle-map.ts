@@ -31,8 +31,6 @@ export function renderMuscleMap(primary: readonly Muscle[], secondary: readonly 
     `.n,.i,.s,.p{stroke:${c.groove}}.b{fill:${c.body}}.n,.i{fill:${c.idle}}.p{fill:${c.primary}}.s{fill:${c.secondary}}`;
   const style = [
     ".n,.i,.s,.p{stroke-width:.4;stroke-linejoin:round}",
-    ".dk{fill:#000;opacity:.16}.hl{fill:#fff;opacity:.13}",
-    ".ln{fill:none;stroke:#000;stroke-width:.35;stroke-linecap:round;opacity:.35}",
     colors(dark),
     `@media (prefers-color-scheme: light){${colors(light)}}`,
   ].join("");

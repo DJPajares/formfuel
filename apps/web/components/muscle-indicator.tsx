@@ -1,6 +1,6 @@
 import { isMuscle, muscleMapDefs, muscleMapFigures } from "@formfuel/shared";
 import { useTranslations } from "next-intl";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -41,10 +41,15 @@ export function MuscleDiagram({
   className?: string;
 }) {
   const id = useId();
-  const muscles = tags.filter(isMuscle);
-  if (muscles.length === 0) return null;
-  const options = { id, texture };
-  const [front, back] = muscleMapFigures(muscles, [], "wide", options);
+  const key = tags.join(",");
+  const html = useMemo(() => {
+    const muscles = key.split(",").filter(isMuscle);
+    if (muscles.length === 0) return null;
+    const options = { id, texture };
+    const [front, back] = muscleMapFigures(muscles, [], "wide", options);
+    return muscleMapDefs(options) + front + back;
+  }, [id, key, texture]);
+  if (html === null) return null;
   return (
     <svg
       viewBox="0 0 400 300"
@@ -52,7 +57,7 @@ export function MuscleDiagram({
       focusable="false"
       className={cn("muscle-map aspect-[4/3] shrink-0", className)}
       // Static shapes from packages/shared, never user input.
-      dangerouslySetInnerHTML={{ __html: muscleMapDefs(options) + front + back }}
+      dangerouslySetInnerHTML={{ __html: html }}
     />
   );
 }

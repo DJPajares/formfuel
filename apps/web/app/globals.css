@@ -200,7 +200,8 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
 
   /*
    * The body figure from packages/shared (muscleMapFigures): body, context anatomy, idle,
-   * secondary and primary muscles, fibre texture and face, hand and foot shading.
+   * secondary and primary muscles. Fibre texture and face, hand and foot shading carry their
+   * own attributes, because the mirrored half is a `<use>` that page selectors don't reach.
    */
   .muscle-map .b {
     fill: var(--muscle-body);
@@ -218,33 +219,6 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
   }
   .muscle-map .p {
     fill: var(--muscle-primary);
-  }
-  .muscle-map :is(.fa, .fb) {
-    fill: none;
-    stroke-width: 0.2;
-  }
-  .muscle-map .fa {
-    stroke: #000;
-    opacity: 0.2;
-  }
-  .muscle-map .fb {
-    stroke: #fff;
-    opacity: 0.16;
-  }
-  .muscle-map .dk {
-    fill: #000;
-    opacity: 0.16;
-  }
-  .muscle-map .hl {
-    fill: #fff;
-    opacity: 0.13;
-  }
-  .muscle-map .ln {
-    fill: none;
-    stroke: #000;
-    stroke-width: 0.35;
-    stroke-linecap: round;
-    opacity: 0.35;
   }
 }
 
