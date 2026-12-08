@@ -5,6 +5,7 @@ import { ChevronLeft, MapPin, Search } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
+import { PageHeader } from "@/components/app-shell";
 import { AvailableAtLine } from "@/components/available-at";
 import { EmptyState } from "@/components/empty-state";
 import { useMe } from "@/components/me-provider";
@@ -51,8 +52,7 @@ export function ExerciseAvailabilityList() {
           <ChevronLeft className="size-5" aria-hidden="true" />
           {t("backToProfile")}
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{t("pageTitle")}</h1>
-        <p className="text-muted-foreground">{t("pageDescription")}</p>
+        <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
       </div>
 
       {!clientId || rows === undefined ? (

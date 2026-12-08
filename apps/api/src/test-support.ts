@@ -1669,7 +1669,7 @@ export function memoryStore(
         ...[...loggedSets.values()]
           .filter((set) => !set.deletedAt && mineSessions.has(set.sessionId))
           .map((set) => set.exerciseId),
-        ...rows.filter((row) => row.text !== "").map((row) => row.exerciseId),
+        ...rows.map((row) => row.exerciseId),
       ]);
       return [...ids]
         .flatMap((id) => {

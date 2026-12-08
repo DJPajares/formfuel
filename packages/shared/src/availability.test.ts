@@ -11,6 +11,12 @@ describe("normalizeAvailability", () => {
     expect(normalizeAvailability(long)).toHaveLength(AVAILABILITY_LIMITS.textMaxLength);
   });
 
+  it("puts the text on one line", () => {
+    expect(normalizeAvailability("Labrador Park\n\nTanjong   Pagar")).toBe(
+      "Labrador Park Tanjong Pagar",
+    );
+  });
+
   it("turns blank text into empty (cleared)", () => {
     expect(normalizeAvailability("   ")).toBe("");
   });

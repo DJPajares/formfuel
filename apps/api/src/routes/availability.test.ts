@@ -19,6 +19,7 @@ const EX_A_CUSTOM = "0193a8f0-0000-7000-8000-000000000303";
 const EX_STRANGER = "0193a8f0-0000-7000-8000-000000000304";
 const EX_MISSING = "0193a8f0-0000-7000-8000-000000000399";
 const COACH_OTHER = "0193a8f0-0000-7000-8000-00000000000d";
+const COACH_ENDED = "0193a8f0-0000-7000-8000-00000000000e";
 const SESSION_ID = "0193a8f0-4444-7000-8000-000000000001";
 
 const exercise = (id: string, name: string, ownerCoachId: string | null): MemoryExercise => ({
@@ -57,6 +58,7 @@ describe("exercise availability API", () => {
       [
         { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
         { coachId: COACH_B, clientId: CLIENT_1, status: "invited" },
+        { coachId: COACH_ENDED, clientId: CLIENT_1, status: "ended" },
         { coachId: COACH_OTHER, clientId: CLIENT_2, status: "active" },
       ],
       [
@@ -75,6 +77,7 @@ describe("exercise availability API", () => {
       coachA: await keys.sign(COACH_A),
       coachB: await keys.sign(COACH_B),
       coachOther: await keys.sign(COACH_OTHER),
+      coachEnded: await keys.sign(COACH_ENDED),
       client1: await keys.sign(CLIENT_1),
       client2: await keys.sign(CLIENT_2),
     };
@@ -99,6 +102,7 @@ describe("exercise availability API", () => {
     expect((await list(tokens.coachA)).status).toBe(200);
     expect((await list(tokens.coachB)).status).toBe(403);
     expect((await list(tokens.coachOther)).status).toBe(403);
+    expect((await list(tokens.coachEnded)).status).toBe(403);
     expect((await list(tokens.client2)).status).toBe(403);
   });
 
@@ -175,8 +179,10 @@ describe("exercise availability API", () => {
       "stale",
     );
     await sync(tokens.client1, [availability(EX_HACK, "", "2026-12-08T11:00:00Z")]);
-    // Cleared and not in a plan or history: it leaves the list.
-    expect(((await (await list(tokens.client1)).json()) as ListBody).exercises).toEqual([]);
+    // Cleared: still listed (empty), so every device learns of the clear.
+    expect(
+      ((await (await list(tokens.client1)).json()) as ListBody).exercises.map((e) => e.text),
+    ).toEqual([""]);
   });
 
   it("refuses unknown exercises and other coaches' custom ones", async () => {

@@ -41,21 +41,30 @@ function AvailableAtEditor({
   clientId,
   exercise,
   text,
+  live,
   onDone,
 }: {
   clientId: string;
   exercise: AvailableAtExercise;
   text: string;
+  live: boolean;
   onDone: () => void;
 }) {
   const t = useTranslations("AvailableAt");
   const id = useId();
   const [draft, setDraft] = useState(text);
+  const [failed, setFailed] = useState(false);
   const max = AVAILABILITY_LIMITS.textMaxLength;
 
   async function save(value: string) {
-    await saveAvailability(clientId, exercise, value);
-    onDone();
+    try {
+      setFailed(false);
+      await saveAvailability(clientId, exercise, value);
+      onDone();
+    } catch {
+      // The device's store couldn't be written (private mode, storage full).
+      setFailed(true);
+    }
   }
 
   return (
@@ -78,7 +87,19 @@ function AvailableAtEditor({
         aria-describedby={`${id}-hint`}
         className="min-h-20 resize-none text-base md:text-base"
         onChange={(event) => setDraft(event.target.value)}
+        // One line of places: Enter saves instead of adding a line break.
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            void save(draft);
+          }
+        }}
       />
+      {failed && (
+        <p role="alert" className="text-danger text-sm">
+          {t("saveFailed")}
+        </p>
+      )}
       <p id={`${id}-hint`} className="text-muted-foreground flex justify-between gap-3 text-xs">
         <span>{t("hint")}</span>
         <span aria-hidden="true">{t("count", { count: draft.length, max })}</span>
@@ -88,13 +109,13 @@ function AvailableAtEditor({
           <Button
             type="button"
             variant="outline"
-            className="h-11 rounded-full px-4"
+            className={cn("rounded-full px-4", live ? "h-12" : "h-11")}
             onClick={() => void save("")}
           >
             {t("clear")}
           </Button>
         )}
-        <Button type="submit" className="h-11 rounded-full px-5">
+        <Button type="submit" className={cn("rounded-full px-5", live ? "h-12" : "h-11")}>
           {t("save")}
         </Button>
       </div>
@@ -110,11 +131,14 @@ export function AvailableAtLine({
   clientId,
   exercise,
   text,
+  live = false,
   className,
 }: {
   clientId: string;
   exercise: AvailableAtExercise;
   text: string;
+  /** Live workout mode: every control at least 48 px tall. */
+  live?: boolean;
   className?: string;
 }) {
   const t = useTranslations("AvailableAt");
@@ -130,6 +154,7 @@ export function AvailableAtLine({
         className={cn(
           "hover:text-foreground focus-visible:ring-ring flex min-h-8 max-w-full items-start gap-1.5 rounded-md py-1 text-left text-sm outline-none focus-visible:ring-3",
           text ? "text-muted-foreground" : "text-muted-foreground/90",
+          live && "min-h-12 items-center",
           className,
         )}
       >
@@ -154,6 +179,7 @@ export function AvailableAtLine({
           clientId={clientId}
           exercise={exercise}
           text={text}
+          live={live}
           onDone={() => setOpen(false)}
         />
       </PopoverContent>

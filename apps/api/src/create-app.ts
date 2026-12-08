@@ -26,6 +26,7 @@ import {
   scheduledStatus,
   scheduledWeek,
   isInviteOpen,
+  normalizeAvailability,
   normalizeSupersetGroups,
   personalRecordsBySession,
   programTimeline,
@@ -67,11 +68,11 @@ import {
 } from "./routes/exercises";
 import {
   FOOD_RANGE_MAX_DAYS,
-  listExerciseAvailabilityRoute,
   listFavoriteMealsRoute,
   listFoodEntriesRoute,
   syncRoute,
 } from "./routes/food";
+import { listExerciseAvailabilityRoute } from "./routes/availability";
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
@@ -667,9 +668,10 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             (typeof records)[number],
             { kind: "exerciseAvailability" }
           >;
+          // Its result's id is the exercise id; the device maps it back to its outbox item.
           status = await store.syncExerciseAvailability(clientId, {
             exerciseId: id,
-            text,
+            text: normalizeAvailability(text),
             updatedAt,
           });
         } else if (kind === "note") {

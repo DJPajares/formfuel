@@ -578,7 +578,8 @@ export type SyncStatus = "applied" | "stale" | "forbidden" | "retry";
 
 /**
  * One exercise in a client's "Available at" list: each exercise in their plans or logged history,
- * plus any with an "Available at" set. `text` and `updatedAt` are null when it was never set.
+ * plus any they ever set one on. `text` is "" when cleared; `text` and `updatedAt` are null when
+ * it was never set.
  */
 export interface ExerciseAvailabilityListRecord {
   exerciseId: string;
@@ -860,7 +861,7 @@ export interface Store {
   listFavoriteMeals(clientId: string): Promise<FavoriteMealRecord[]>;
   /**
    * The client's "Available at" list, by exercise name: every exercise in their plans or logged
-   * history, and any other with an "Available at" set.
+   * history, and any other they ever set one on (cleared ones too, so devices learn of a clear).
    */
   listExerciseAvailability(clientId: string): Promise<ExerciseAvailabilityListRecord[]>;
   /**
@@ -3807,7 +3808,8 @@ export function prismaAvailabilityStore(
       const ids = new Set([
         ...planned.map((row) => row.exerciseId),
         ...logged.map((row) => row.exerciseId),
-        ...rows.filter((row) => row.text !== "").map((row) => row.exerciseId),
+        // Cleared ones too, so every device learns of the clear.
+        ...rows.map((row) => row.exerciseId),
       ]);
       const exercises = await db.exercise.findMany({
         where: { id: { in: [...ids] } },

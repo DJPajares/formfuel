@@ -37,16 +37,29 @@ export async function saveAvailability(
 const lastRefresh = new Map<string, number>();
 const REFRESH_EVERY_MS = 60_000;
 
-/** Refreshes the device's copy from the server when it's more than a minute old. */
+/** Forgets when lists were read, so the next screen reads again (at sign-out). */
+export function clearAvailabilityRefresh(): void {
+  lastRefresh.clear();
+}
+
+/**
+ * Refreshes the device's copy from the server when it's more than a minute old, and again when
+ * the device comes back online after a failed read.
+ */
 function useRefresh(clientId: string | null) {
   useEffect(() => {
     if (!clientId) return;
-    const last = lastRefresh.get(clientId) ?? 0;
-    if (Date.now() - last < REFRESH_EVERY_MS) return;
-    lastRefresh.set(clientId, Date.now());
-    void refreshAvailability(clientId).then((ok) => {
-      if (!ok) lastRefresh.delete(clientId);
-    });
+    const refresh = () => {
+      const last = lastRefresh.get(clientId) ?? 0;
+      if (Date.now() - last < REFRESH_EVERY_MS) return;
+      lastRefresh.set(clientId, Date.now());
+      void refreshAvailability(clientId).then((ok) => {
+        if (!ok) lastRefresh.delete(clientId);
+      });
+    };
+    refresh();
+    window.addEventListener("online", refresh);
+    return () => window.removeEventListener("online", refresh);
   }, [clientId]);
 }
 
@@ -71,7 +84,8 @@ export function useAvailabilityRows(clientId: string | null): LocalAvailability[
 
 /**
  * Fills the device's copy from the server. A row changed on this device and not synced yet stays;
- * otherwise the newer of the two wins. Resolves false when offline or the read failed.
+ * otherwise the newer of the two wins. A row the server doesn't have (refused, or its exercise
+ * deleted) is dropped unless it still waits to sync. Resolves false when offline or the read failed.
  */
 export async function refreshAvailability(clientId: string): Promise<boolean> {
   try {
@@ -104,6 +118,13 @@ export async function refreshAvailability(clientId: string): Promise<boolean> {
         });
       }
       await db.availability.bulkPut(rows);
+      const listed = new Set(rows.map((row) => row.key));
+      const gone: string[] = [];
+      for (const key of local.keys()) {
+        if (listed.has(key)) continue;
+        if (!(await db.outbox.get(outboxKey("exerciseAvailability", key)))) gone.push(key);
+      }
+      await db.availability.bulkDelete(gone);
     });
     return true;
   } catch {

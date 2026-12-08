@@ -145,7 +145,8 @@ export function ExerciseGuide({
             primaryMuscles: exercise.primaryMuscles,
           }}
           text={availableAt.text}
-          className={cn("-mt-2", live && "min-h-12")}
+          live={live}
+          className="-mt-2"
         />
       )}
 

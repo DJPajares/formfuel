@@ -1355,6 +1355,7 @@ function Session({
                         primaryMuscles: exercise.primaryMuscles,
                       }}
                       text={availability?.get(exercise.exerciseId) ?? ""}
+                      live
                     />
                   </div>
                 </div>

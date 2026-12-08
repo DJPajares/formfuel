@@ -16,7 +16,8 @@ export interface ExerciseAvailabilityRecord {
   updatedAt: string;
 }
 
-/** Trims the text and caps it at the limit. */
+/** Puts the text on one line (every run of spaces and line breaks becomes one space), trims it
+ * and caps it at the limit. */
 export function normalizeAvailability(text: string): string {
-  return text.trim().slice(0, AVAILABILITY_LIMITS.textMaxLength).trim();
+  return text.replace(/\s+/g, " ").trim().slice(0, AVAILABILITY_LIMITS.textMaxLength).trim();
 }
