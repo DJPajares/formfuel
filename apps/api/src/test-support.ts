@@ -4,6 +4,7 @@ import {
   blockCalendar,
   type DayType,
   E1RM_MAX_REPS,
+  type ExerciseAvailabilityRecord,
   type FavoriteMealRecord,
   type FoodEntryRecord,
   incomingWins,
@@ -256,6 +257,8 @@ export function memoryStore(
   const foodEntries = new Map<string, FoodEntryRecord & { clientId: string }>();
   const favoriteMeals = new Map<string, FavoriteMealRecord & { clientId: string }>();
   const loggedSets = new Map<string, LoggedSetRecord>();
+  /** "Available at" by `${clientId}:${exerciseId}`. */
+  const availability = new Map<string, ExerciseAvailabilityRecord & { clientId: string }>();
   /** Notes by id, with their author and the coach's acknowledgement. */
   const notes = new Map<
     string,
@@ -1649,6 +1652,68 @@ export function memoryStore(
     async syncFavoriteMeal(clientId, record) {
       return lww(favoriteMeals, clientId, record);
     },
+    async listExerciseAvailability(clientId) {
+      const mineSessions = new Set(
+        sessions.filter((x) => x.clientId === clientId && !x.deletedAt).map((x) => x.id),
+      );
+      const rows = [...availability.values()].filter((row) => row.clientId === clientId);
+      const ids = new Set([
+        ...[...plans.entries()]
+          .filter(
+            ([id, plan]) =>
+              plan.forClientId === clientId ||
+              assignments.some((a) => a.planId === id && a.clientId === clientId),
+          )
+          .map(([, plan]) => plan)
+          .flatMap((plan) => plan.detail.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))),
+        ...[...loggedSets.values()]
+          .filter((set) => !set.deletedAt && mineSessions.has(set.sessionId))
+          .map((set) => set.exerciseId),
+        ...rows.filter((row) => row.text !== "").map((row) => row.exerciseId),
+      ]);
+      return [...ids]
+        .flatMap((id) => {
+          const exercise = exercises.get(id);
+          if (!exercise) return [];
+          const row = availability.get(`${clientId}:${id}`);
+          return [
+            {
+              exerciseId: id,
+              name: exercise.name,
+              primaryMuscles: exercise.primaryMuscles,
+              text: row ? row.text : null,
+              updatedAt: row ? row.updatedAt : null,
+            },
+          ];
+        })
+        .toSorted(
+          (a, b) => a.name.localeCompare(b.name) || a.exerciseId.localeCompare(b.exerciseId),
+        );
+    },
+    async syncExerciseAvailability(clientId, record) {
+      const exercise = exercises.get(record.exerciseId);
+      if (!exercise) return "forbidden";
+      if (
+        exercise.ownerCoachId !== null &&
+        exercise.ownerCoachId !== clientId &&
+        !links.some(
+          (l) =>
+            l.coachId === exercise.ownerCoachId &&
+            l.clientId === clientId &&
+            l.status !== "invited",
+        )
+      ) {
+        return "forbidden";
+      }
+      const key = `${clientId}:${record.exerciseId}`;
+      if (!incomingWins(availability.get(key) ?? null, record.updatedAt)) return "stale";
+      availability.set(key, {
+        ...record,
+        updatedAt: new Date(record.updatedAt).toISOString(),
+        clientId,
+      });
+      return "applied";
+    },
     async getWorkoutDay(clientId, dayId) {
       const assignment = assignments.find((a) => a.clientId === clientId && isCurrent(a));
       const plan = assignment && plans.get(assignment.planId);
@@ -1940,6 +2005,7 @@ export function memoryStore(
     favoriteMeals,
     loggedSets,
     notes,
+    availability,
   };
 }
 

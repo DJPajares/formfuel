@@ -4,6 +4,7 @@ import { formatDuration, type LoadUnit, type SetType, toDisplayLoad } from "@for
 import { History } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
+import { AvailableAtText } from "@/components/available-at";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -14,10 +15,75 @@ interface LastTime {
 
 /** One answer per client and exercise while a session editor is open (it clears this on close). */
 const cache = new Map<string, Promise<LastTime | null>>();
+/** Each client's "Available at" by exercise id, one read per client while an editor is open. */
+const availabilityCache = new Map<string, Promise<Map<string, string> | null>>();
 
-/** Forgets every client's history kept in this tab: when an editor closes, and at sign-out. */
+/**
+ * Forgets every client's history and "Available at" kept in this tab: when an editor closes, and
+ * at sign-out.
+ */
 export function clearLastTimeCache() {
   cache.clear();
+  availabilityCache.clear();
+}
+
+function fetchAvailability(clientId: string): Promise<Map<string, string> | null> {
+  let pending = availabilityCache.get(clientId);
+  if (!pending) {
+    const failed = () => {
+      availabilityCache.delete(clientId);
+      return null;
+    };
+    pending = api.clients[":clientId"]["exercise-availability"]
+      .$get({ param: { clientId } })
+      .then(async (res) => {
+        if (!res.ok) return failed();
+        const { exercises } = await res.json();
+        return new Map(exercises.flatMap((e) => (e.text ? [[e.exerciseId, e.text] as const] : [])));
+      })
+      .catch(failed);
+    availabilityCache.set(clientId, pending);
+  }
+  return pending;
+}
+
+/** Where the client can do an exercise ("Available at", their own text), or null. */
+function useClientAvailability(clientId: string | null, exerciseId: string | null) {
+  const [state, setState] = useState<{ key: string; value: string | null } | null>(null);
+  const key = clientId && exerciseId ? `${clientId}:${exerciseId}` : null;
+  useEffect(() => {
+    if (!clientId || !exerciseId) return;
+    let active = true;
+    void fetchAvailability(clientId).then((map) => {
+      if (active)
+        setState({ key: `${clientId}:${exerciseId}`, value: map?.get(exerciseId) ?? null });
+    });
+    return () => {
+      active = false;
+    };
+  }, [clientId, exerciseId]);
+  return state && state.key === key ? state.value : null;
+}
+
+/** For the coach: where the client says they can do this exercise. Nothing when not set. */
+export function ClientAvailableAtNote({
+  clientId,
+  exerciseId,
+}: {
+  clientId: string | null;
+  exerciseId: string;
+}) {
+  const t = useTranslations("AvailableAt");
+  const text = useClientAvailability(clientId, exerciseId);
+  if (!text) return null;
+  return (
+    <p className="flex flex-col gap-1">
+      <span className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+        {t("coachTitle")}
+      </span>
+      <AvailableAtText text={text} className="text-foreground" />
+    </p>
+  );
 }
 
 function fetchLastTime(clientId: string, exerciseId: string): Promise<LastTime | null> {

@@ -103,6 +103,16 @@ async function recordFor(
       const { clientId: _c, createdAt: _t, ...note } = row;
       return { kind: "note", ...note };
     }
+    case "exerciseAvailability": {
+      const row = mine(await db.availability.get(item.id));
+      if (!row || row.updatedAt === null) return undefined;
+      return {
+        kind: "exerciseAvailability",
+        id: row.exerciseId,
+        text: row.text,
+        updatedAt: row.updatedAt,
+      };
+    }
     case "loggedSet": {
       const row = mine(await db.loggedSets.get(item.id));
       if (!row) return undefined;

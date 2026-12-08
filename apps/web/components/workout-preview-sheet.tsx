@@ -5,6 +5,7 @@ import { BookOpen, ChevronRight, CirclePlay, Play } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { AvailableAtText } from "@/components/available-at";
 import { ExerciseGuide, NewBadge } from "@/components/exercise-guide";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { restClock } from "@/components/live/rest-bar";
@@ -21,6 +22,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { SectionHeading, workoutGroups } from "@/components/workout-sections";
+import { useAvailabilityMap } from "@/lib/offline/availability";
 import { cn } from "@/lib/utils";
 import { type DayLoad, loadWorkoutDay, type WorkoutDay } from "@/lib/workout-day";
 
@@ -217,6 +219,8 @@ function WorkoutExercises({
   const tSection = useTranslations("WorkoutSections");
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
+  const meId = meState.kind === "ready" ? meState.me.id : null;
+  const availability = useAvailabilityMap(meId);
   const listId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const guideRef = useRef<HTMLDivElement>(null);
@@ -344,6 +348,9 @@ function WorkoutExercises({
                 </span>
               )}
             </span>
+            {availability?.get(ex.exerciseId) && (
+              <AvailableAtText text={availability.get(ex.exerciseId)!} />
+            )}
           </span>
           <ChevronRight
             className="text-muted-foreground size-5 shrink-0 md:hidden"
@@ -438,6 +445,11 @@ function WorkoutExercises({
           nextName={next?.name ?? null}
           positionLabel={guidePosition}
           restNote={supersets.restNoteOf(guideIndex)}
+          availableAt={
+            meId
+              ? { clientId: meId, text: availability?.get(exercise.exerciseId) ?? "" }
+              : undefined
+          }
         />
       </div>
     </div>

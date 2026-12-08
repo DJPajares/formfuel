@@ -304,6 +304,33 @@
   "Profile": {
     "title": "Profile"
   },
+  "AvailableAt": {
+    "label": "Available at",
+    "add": "Add where it's available",
+    "addLabel": "Add where you can do {name}",
+    "editLabel": "{name} is available at {text}. Edit",
+    "editTitle": "{name} · Available at",
+    "placeholder": "Gyms, branches or places, e.g. Anytime Fitness Labrador Park",
+    "hint": "Yours, for this exercise. Your coach can see it.",
+    "save": "Save",
+    "clear": "Clear",
+    "pageTitle": "Exercise availability",
+    "pageDescription": "Where you can do each exercise in your plan. Your coach sees this too.",
+    "linkDescription": "Note which gyms or places have the equipment for each exercise.",
+    "backToProfile": "Profile",
+    "searchPlaceholder": "Search exercises",
+    "searchLabel": "Search exercises",
+    "filterLabel": "Show",
+    "filterAll": "All {count}",
+    "filterUnset": "Not set {count}",
+    "allSet": "Every exercise has where it's available.",
+    "noMatch": "No exercises match.",
+    "emptyTitle": "No exercises yet",
+    "emptyBody": "Exercises from your plan and workouts show up here, so you can note where each one is available.",
+    "coachTitle": "Available at",
+    "srPrefix": "Available at: ",
+    "count": "{count}/{max}"
+  },
   "Clients": {
     "title": "Clients",
     "emptyTitle": "No clients yet",

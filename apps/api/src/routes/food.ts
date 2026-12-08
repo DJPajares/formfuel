@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { FOOD_LIMITS } from "@formfuel/shared";
+import { AVAILABILITY_LIMITS, FOOD_LIMITS } from "@formfuel/shared";
 import { LoggedSetSchema, WorkoutNoteSchema, WorkoutSessionSchema } from "./workout";
 
 // Food logging (PRD §12) and the offline sync endpoint (PRD §20.1). The device writes locally
@@ -44,6 +44,18 @@ export const FavoriteMealSchema = z
   })
   .openapi("FavoriteMeal");
 
+/**
+ * A client's "Available at" for one exercise. `id` is the exercise's id: there is one per client
+ * and exercise. Empty `text` clears it.
+ */
+export const ExerciseAvailabilitySyncSchema = z
+  .object({
+    id: z.uuid(),
+    text: z.string().trim().max(AVAILABILITY_LIMITS.textMaxLength),
+    updatedAt: z.iso.datetime({ offset: true }),
+  })
+  .openapi("ExerciseAvailabilitySync");
+
 /** One record a device changed. */
 const SyncRecordSchema = z.discriminatedUnion("kind", [
   FoodEntrySchema.extend({ kind: z.literal("foodEntry") }).strict(),
@@ -54,6 +66,7 @@ const SyncRecordSchema = z.discriminatedUnion("kind", [
     .refine((value) => (value.subject === "loggedExercise") === (value.subjectPosition !== null), {
       error: "subjectPosition is set for loggedExercise notes only",
     }),
+  ExerciseAvailabilitySyncSchema.extend({ kind: z.literal("exerciseAvailability") }).strict(),
   LoggedSetSchema.extend({ kind: z.literal("loggedSet") })
     .strict()
     .refine(
@@ -71,6 +84,7 @@ export const SYNC_KINDS = [
   "workoutSession",
   "loggedSet",
   "note",
+  "exerciseAvailability",
 ] as const;
 
 export const SYNC_BATCH_MAX = 100;
@@ -142,6 +156,39 @@ export const listFavoriteMealsRoute = createRoute({
     },
     401: { ...errorResponse, description: "Not signed in" },
     403: { ...errorResponse, description: "Only the client may view their favorite meals" },
+    422: { ...errorResponse, description: "The request is not valid" },
+  },
+});
+
+export const ExerciseAvailabilitySchema = z
+  .object({
+    exerciseId: z.uuid(),
+    name: z.string(),
+    primaryMuscles: z.array(z.string()),
+    text: z.string().nullable(),
+    updatedAt: z.iso.datetime({ offset: true }).nullable(),
+  })
+  .openapi("ExerciseAvailability");
+
+export const listExerciseAvailabilityRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/exercise-availability",
+  tags: ["Exercises"],
+  summary: 'List where a client can do each exercise in their plans and history ("Available at")',
+  security: [{ bearerAuth: [] }],
+  request: { params: ClientIdParamSchema },
+  responses: {
+    200: {
+      description:
+        'Each exercise in the client\'s plans or logged history, and any other with an "Available at", by name. text is null when never set.',
+      content: {
+        "application/json": {
+          schema: z.object({ exercises: z.array(ExerciseAvailabilitySchema) }),
+        },
+      },
+    },
+    401: { ...errorResponse, description: "Not signed in" },
+    403: { ...errorResponse, description: "Only the client and their active coach may view it" },
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });
