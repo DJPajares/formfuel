@@ -75,7 +75,11 @@ export function CuesSheet({
               onError={() => setBroken(true)}
             />
           ) : (
-            <MuscleDiagram tags={muscles} className="bg-surface w-full rounded-xl border p-2" />
+            <MuscleDiagram
+              tags={muscles}
+              texture
+              className="bg-surface w-full rounded-xl border p-2"
+            />
           )}
           {cues.length > 0 && (
             <ol aria-label={t("cues")} className="flex flex-col gap-2">

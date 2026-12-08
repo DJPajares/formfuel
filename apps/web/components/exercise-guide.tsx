@@ -154,6 +154,7 @@ export function ExerciseGuide({
         <ExerciseThumb
           primary={exercise.primaryMuscles}
           secondary={secondary}
+          texture
           className="mx-auto aspect-[4/3] w-full max-w-sm rounded-lg"
         />
         <figcaption className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-base md:text-sm">

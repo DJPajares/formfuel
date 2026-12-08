@@ -37,6 +37,7 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 | `success`, `warning`                      | Sync status, targets met or exceeded                                         |
 | `muscle-primary`, `muscle-secondary`      | Muscle indicator fills on body diagrams                                      |
 | `muscle-body`, `muscle-idle`              | The body diagram's figure and its muscles that aren't worked                 |
+| `muscle-groove`                           | The thin lines between muscles on the body diagram                           |
 | `radius`                                  | 12 px cards, 999 px pills                                                    |
 
 ## Palette: Cobalt & Cyan
@@ -64,6 +65,7 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 | `muscle-secondary`      | `#367DB6` | `#5780D6` |
 | `muscle-body`           | `#1A2540` | `#E2E8F0` |
 | `muscle-idle`           | `#27365C` | `#C5D0DE` |
+| `muscle-groove`         | `#0F1830` | `#A9B6C8` |
 | `input`                 | `#64748B` | `#7B8799` |
 
 ## Logo
@@ -149,8 +151,12 @@ installed apps only pick up a new icon when its URL changes.
 
 - Exercise images: clean, consistent illustrations or photos on a neutral background, showing the
   key position. Same aspect ratio (4:3) across the library. Alt text names the exercise and position.
-- Muscle indicators: a front and back anatomical body diagram (`packages/shared` muscle map) with
-  primary muscles in `muscle-primary` and secondary ones in the softer `muscle-secondary`.
+- Muscle indicators: a front and back anatomical body diagram (`packages/shared` muscle map),
+  traced from a standing anatomical figure with the arms slightly out, with primary muscles in
+  `muscle-primary` and secondary ones in the softer `muscle-secondary`. Muscles get soft edge
+  shading, and face, hands and feet light shading so the figure reads as a person; small list
+  thumbnails leave the shading out. Muscle-fibre texture shows only where the diagram is about
+  200 px wide or more.
 
 ## Do and don't
 
