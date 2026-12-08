@@ -7,6 +7,7 @@ import {
   nextFocus,
   prefillSetForSession,
   restsAfterSet,
+  restSecondsAfterSet,
   toDisplayLoad,
   type SetValues,
   supersetRangeOf,
@@ -520,6 +521,7 @@ function Session({
     supersetGroup: ex.supersetGroup,
     setCount: ex.sets.length,
     doneCount: ex.sets.filter((set) => doneRow(ex.position, set.position)).length,
+    restSeconds: ex.restSeconds,
   }));
   const totalSets = focusExercises.reduce((sum, ex) => sum + ex.setCount, 0);
   const doneSets = focusExercises.reduce((sum, ex) => sum + ex.doneCount, 0);
@@ -675,7 +677,6 @@ function Session({
       index === focus ? { ...ex, doneCount: ex.doneCount + 1 } : ex,
     );
     const next = nextFocus(after, focus);
-    if (next !== focus) await setFocus(session!.id, next);
     // The exercise to do after the rest, kept with the timer so the alarm names it even if the
     // user looks at another exercise meanwhile.
     const nextExercise = day.exercises[next]!;
@@ -685,9 +686,11 @@ function Session({
         !doneRow(nextExercise.position, set.position),
     );
     const upNext = upcoming ? { exercisePosition: nextExercise.position } : null;
-    // Rest after the set, or after the round in a superset.
+    // Rest after the set, or after the round in a superset (using the superset's round rest),
+    // advancing focus and starting the timer in one write.
     const rests = restsAfterSet(after, focus, next);
-    await startRest(session!.id, rests ? exercise.restSeconds : 0, upNext);
+    const restSeconds = restSecondsAfterSet(after, focus, next);
+    await startRest(session!.id, restSeconds, upNext, next !== focus ? next : undefined);
     // Within a superset round: say there's no rest, and name the exercise to go into.
     if (
       !rests &&
