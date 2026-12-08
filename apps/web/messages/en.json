@@ -4,7 +4,9 @@
     "tagline": "Plans your clients can follow mid-set. Adherence you can trust."
   },
   "Home": {
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "opening": "Opening your workspace…",
+    "subtitle": "Workouts and nutrition for coaches and clients."
   },
   "Units": {
     "kcal": "{value, number, integer} kcal"

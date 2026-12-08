@@ -5,15 +5,25 @@ import { HomeGate } from "@/components/home-gate";
 export default async function Home() {
   const tApp = await getTranslations("App");
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-4 py-12 md:max-w-2xl">
-      <div className="flex flex-col gap-2">
-        <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight md:text-4xl">
-          <BrandMark className="h-8 md:h-10" />
-          {tApp("name")}
-        </h1>
-        <p className="text-muted-foreground">{tApp("tagline")}</p>
+    <main
+      id="main"
+      tabIndex={-1}
+      className="relative flex min-h-dvh w-full flex-1 flex-col items-center justify-center overflow-hidden px-4 py-12 outline-none"
+    >
+      {/* Subtle athletic aura behind the launch mark using brand tokens only. */}
+      <div
+        aria-hidden="true"
+        className="bg-primary/10 pointer-events-none absolute top-1/2 left-1/2 size-72 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
+      />
+      <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-6 text-center md:max-w-md">
+        <div className="flex flex-col items-center gap-4">
+          <div className="bg-surface border-border/80 flex size-16 items-center justify-center rounded-2xl border shadow-sm">
+            <BrandMark className="h-9" />
+          </div>
+          <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{tApp("name")}</h1>
+        </div>
+        <HomeGate />
       </div>
-      <HomeGate />
     </main>
   );
 }

@@ -1,16 +1,17 @@
 "use client";
 
+import { CloudOff, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
-import { homeViewFor, useMe, VIEW_HOME } from "@/components/me-provider";
-import { CloudOff } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
-import { ErrorState, LoadingState } from "@/components/states";
+import { homeViewFor, useMe, VIEW_HOME } from "@/components/me-provider";
+import { ErrorState } from "@/components/states";
 import { useOnline } from "@/components/sync-status";
 import { buttonVariants } from "@/components/ui/button";
 import { clearPendingInvite, readPendingInvite } from "@/lib/pending-invite";
+import { cn } from "@/lib/utils";
 
 /** `/`: signed-out visitors see Sign in; signed-in users go to their coach or client view. */
 export function HomeGate() {
@@ -47,7 +48,9 @@ export function HomeGate() {
   }, [router, target]);
 
   if (state.kind === "notConfigured") {
-    return <p className="text-muted-foreground text-sm">{tAccount("notConfigured")}</p>;
+    return (
+      <p className="text-muted-foreground text-base md:text-sm">{tAccount("notConfigured")}</p>
+    );
   }
   if (state.kind === "failed" && !online) {
     return (
@@ -69,13 +72,27 @@ export function HomeGate() {
   }
   if (state.kind === "signedOut") {
     return (
-      <Link
-        href="/sign-in"
-        className={buttonVariants({ size: "lg", className: "h-11 w-full md:w-auto md:px-6" })}
-      >
-        {t("signIn")}
-      </Link>
+      <div className="flex w-full flex-col items-center gap-5">
+        <p className="text-muted-foreground max-w-xs text-base md:text-sm">{t("subtitle")}</p>
+        <Link
+          href="/sign-in"
+          className={cn(
+            buttonVariants({ size: "lg" }),
+            "h-12 w-full rounded-full text-base font-semibold md:w-auto md:px-8",
+          )}
+        >
+          {t("signIn")}
+        </Link>
+      </div>
     );
   }
-  return <LoadingState rows={1} />;
+  return (
+    <output className="text-muted-foreground flex items-center justify-center gap-2.5 text-base md:text-sm">
+      <LoaderCircle
+        className="text-primary size-4 shrink-0 motion-safe:animate-spin"
+        aria-hidden="true"
+      />
+      <span>{t("opening")}</span>
+    </output>
+  );
 }
