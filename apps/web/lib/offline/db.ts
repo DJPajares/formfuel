@@ -15,7 +15,8 @@ import { Dexie, type EntityTable } from "dexie";
 // belong to, so a second account on the same device never sees or sends them.
 
 /** Record kinds the sync endpoint accepts. */
-export type SyncKind = "foodEntry" | "favoriteMeal" | "workoutSession" | "loggedSet" | "note";
+export type SyncKind =
+  "foodEntry" | "favoriteMeal" | "workoutSession" | "loggedSet" | "note" | "exerciseAvailability";
 
 export type LocalFoodEntry = FoodEntryRecord & { clientId: string };
 export type LocalFavoriteMeal = FavoriteMealRecord & { clientId: string };
@@ -50,6 +51,21 @@ export type LocalLoggedSet = LoggedSetRecord & { clientId: string };
 /** A note or pain flag on a session or one of its exercises (PRD §15). */
 export type LocalWorkoutNote = WorkoutNoteRecord & { clientId: string; createdAt: string };
 
+/**
+ * The client's "Available at" for one exercise, keyed `${clientId}:${exerciseId}` (one per person
+ * and exercise). The exercise's name and muscles come with the server's list, so the Profile list
+ * opens offline. `updatedAt` is null for an exercise never set.
+ */
+export interface LocalAvailability {
+  key: string;
+  clientId: string;
+  exerciseId: string;
+  name: string | null;
+  primaryMuscles: string[];
+  text: string;
+  updatedAt: string | null;
+}
+
 /** One record waiting to sync. The latest local copy is read when the batch is sent. */
 export interface OutboxItem {
   /** `${kind}:${id}`, so changing a record again replaces its pending item instead of adding one. */
@@ -78,6 +94,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   workoutSessions: EntityTable<LocalWorkoutSession, "id">;
   loggedSets: EntityTable<LocalLoggedSet, "id">;
   notes: EntityTable<LocalWorkoutNote, "id">;
+  availability: EntityTable<LocalAvailability, "key">;
   outbox: EntityTable<OutboxItem, "key">;
   cache: EntityTable<CachedRead, "key">;
 };
@@ -98,6 +115,11 @@ db.version(2).stores({
 // Notes and pain flags (PRD §15).
 db.version(3).stores({
   notes: "id, subjectId",
+});
+
+// "Available at" per exercise (2026-12-08).
+db.version(4).stores({
+  availability: "key, clientId",
 });
 
 export const outboxKey = (kind: SyncKind, id: string) => `${kind}:${id}`;

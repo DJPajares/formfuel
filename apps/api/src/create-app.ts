@@ -26,6 +26,7 @@ import {
   scheduledStatus,
   scheduledWeek,
   isInviteOpen,
+  normalizeAvailability,
   normalizeSupersetGroups,
   personalRecordsBySession,
   programTimeline,
@@ -71,6 +72,7 @@ import {
   listFoodEntriesRoute,
   syncRoute,
 } from "./routes/food";
+import { listExerciseAvailabilityRoute } from "./routes/availability";
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
@@ -626,6 +628,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       requireSelf(c.get("user"), clientId);
       return c.json({ favorites: await store.listFavoriteMeals(clientId) }, 200);
     })
+    .openapi(listExerciseAvailabilityRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      // The client edits it (through /sync); their active coach reads it.
+      await requireClientAccess(store, c.get("user"), clientId);
+      return c.json({ exercises: await store.listExerciseAvailability(clientId) }, 200);
+    })
     .openapi(syncRoute, async (c) => {
       // Every record belongs to the caller: the client id comes from the token, never the body.
       const clientId = c.get("user").id;
@@ -655,6 +663,17 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             clientId,
             record as Extract<(typeof records)[number], { kind: "workoutSession" }>,
           );
+        } else if (kind === "exerciseAvailability") {
+          const { id, text, updatedAt } = record as Extract<
+            (typeof records)[number],
+            { kind: "exerciseAvailability" }
+          >;
+          // Its result's id is the exercise id; the device maps it back to its outbox item.
+          status = await store.syncExerciseAvailability(clientId, {
+            exerciseId: id,
+            text: normalizeAvailability(text),
+            updatedAt,
+          });
         } else if (kind === "note") {
           status = await store.syncNote(
             clientId,

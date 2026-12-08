@@ -134,6 +134,7 @@ model User {
   favoriteMeals      FavoriteMeal[]
   weeklyTargets      WeeklyTargetChange[]
   coachProfile       CoachProfile?
+  availability       ExerciseAvailability[]
 
   @@schema("formfuel")
 }
@@ -223,8 +224,27 @@ model Exercise {
   planExercises PlanExercise[]
   loggedSets    LoggedSet[]    @relation("Performed")
   swappedFrom   LoggedSet[]    @relation("SwappedFrom")
+  availability  ExerciseAvailability[]
 
   @@index([ownerCoachId])
+  @@schema("formfuel")
+}
+
+/// A client's "Available at" for one exercise: free text naming the gyms, branches or places where
+/// they can do it. One row per client and exercise, written by the client's device (last write
+/// wins on `updatedAt`, the device's clock); empty `text` = cleared. Their coach reads it.
+model ExerciseAvailability {
+  clientId   String   @db.Uuid
+  exerciseId String   @db.Uuid
+  text       String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @db.Timestamptz(3)
+
+  client   User     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@id([clientId, exerciseId])
+  @@index([exerciseId])
   @@schema("formfuel")
 }
 

@@ -12,6 +12,7 @@ import {
 import { ChevronLeft } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode, Ref } from "react";
+import { AvailableAtLine } from "@/components/available-at";
 import { ExerciseDemo } from "@/components/exercise-demo";
 import { restClock } from "@/components/live/rest-bar";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
@@ -55,6 +56,7 @@ export function ExerciseGuide({
   positionLabel,
   restNote,
   primaryAction,
+  availableAt,
   live = false,
 }: {
   exercise: GuideExercise;
@@ -77,6 +79,8 @@ export function ExerciseGuide({
   restNote?: string;
   /** Optional primary CTA rendered above the Previous/Next navigation (e.g. jump to exercise in live mode). */
   primaryAction?: ReactNode;
+  /** The client's own "Available at" for this exercise, editable here. */
+  availableAt?: { clientId: string; text: string };
   /** Keeps all interactive controls at least 48 x 48 px across every breakpoint (live mode). */
   live?: boolean;
 }) {
@@ -132,6 +136,19 @@ export function ExerciseGuide({
         </h3>
         {isNew && <NewBadge />}
       </div>
+      {availableAt && (
+        <AvailableAtLine
+          clientId={availableAt.clientId}
+          exercise={{
+            id: exercise.exerciseId,
+            name: exercise.name,
+            primaryMuscles: exercise.primaryMuscles,
+          }}
+          text={availableAt.text}
+          live={live}
+          className="-mt-2"
+        />
+      )}
 
       <figure className="bg-background flex flex-col gap-2.5 rounded-xl border p-2.5">
         <ExerciseThumb

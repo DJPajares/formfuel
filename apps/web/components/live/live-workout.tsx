@@ -39,6 +39,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
+import { AvailableAtLine } from "@/components/available-at";
 import { hasExerciseDemo, InlineDemo } from "@/components/exercise-demo";
 import { CuesSheet } from "@/components/live/cues-sheet";
 import { NoteSheet } from "@/components/live/note-sheet";
@@ -55,6 +56,7 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
+import { useAvailabilityMap } from "@/lib/offline/availability";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
 import {
   activeSession,
@@ -382,6 +384,7 @@ function Session({
   const format = useFormatter();
   const router = useRouter();
   const syncState = useSyncState(clientId);
+  const availability = useAvailabilityMap(clientId);
   const [startFailed, setStartFailed] = useState(false);
   // The bottom bar asks before finishing early, leaving, restarting, or cancelling a workout.
   const [confirm, setConfirm] = useState<"finish" | "leave" | "restart" | "cancel" | null>(null);
@@ -1222,6 +1225,8 @@ function Session({
             selected={overviewSelected}
             onSelect={setOverviewSelected}
             onGoToExercise={goToExercise}
+            clientId={clientId}
+            availability={availability}
           />
         ) : (
           <>
@@ -1340,6 +1345,18 @@ function Session({
                         {t("swappedFrom", { name: plannedExercise.name })}
                       </p>
                     )}
+                    {/* Where this exercise can be done: the client's own list, editable here. */}
+                    <AvailableAtLine
+                      key={exercise.exerciseId}
+                      clientId={clientId}
+                      exercise={{
+                        id: exercise.exerciseId,
+                        name: exercise.name,
+                        primaryMuscles: exercise.primaryMuscles,
+                      }}
+                      text={availability?.get(exercise.exerciseId) ?? ""}
+                      live
+                    />
                   </div>
                 </div>
 
@@ -1825,6 +1842,7 @@ function Session({
         planned={plannedExercise}
         current={swap}
         options={plannedExercise.alternatives ?? []}
+        availability={availability}
         onPick={pickSwap}
       />
     </div>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app-shell";
 import { CoachSection } from "@/components/coach-section";
+import { ExerciseAvailabilityLink } from "@/components/exercise-availability-list";
 import { ProfileCard } from "@/components/profile-card";
 import { ProfileLayout } from "@/components/profile-layout";
 
@@ -18,6 +19,7 @@ export default async function Page() {
       <PageHeader title={t("title")} />
       <ProfileLayout card={<ProfileCard />}>
         <CoachSection />
+        <ExerciseAvailabilityLink />
       </ProfileLayout>
     </>
   );

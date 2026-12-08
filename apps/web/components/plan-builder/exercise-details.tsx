@@ -19,7 +19,7 @@ import { Plus, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ExerciseDemo } from "@/components/exercise-demo";
-import { LastTimeNote } from "@/components/plan-builder/last-time";
+import { ClientAvailableAtNote, LastTimeNote } from "@/components/plan-builder/last-time";
 import { SetRow, SetStepperCard, SetTableHeader } from "@/components/plan-builder/set-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -282,6 +282,7 @@ export function ExerciseDetails({
         animationClip={item.exercise.animationClip}
       />
       <LastTimeNote clientId={clientId} exerciseId={item.exerciseId} unit={unit} />
+      <ClientAvailableAtNote clientId={clientId} exerciseId={item.exerciseId} />
 
       <div className="flex flex-col gap-2">
         <p id={`section-head-${item.id}`} className={HEADING}>

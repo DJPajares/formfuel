@@ -19,6 +19,7 @@ import {
   type PlanFrequency,
   estimateDayMinutes,
   E1RM_MAX_REPS,
+  type ExerciseAvailabilityRecord,
   type FavoriteMealRecord,
   type FoodEntryRecord,
   CLIENT_NOTE_KINDS,
@@ -575,6 +576,19 @@ export interface PainFlagRecord {
 /** The outcome of one synced record (PRD §20.1). */
 export type SyncStatus = "applied" | "stale" | "forbidden" | "retry";
 
+/**
+ * One exercise in a client's "Available at" list: each exercise in their plans or logged history,
+ * plus any they ever set one on. `text` is "" when cleared; `text` and `updatedAt` are null when
+ * it was never set.
+ */
+export interface ExerciseAvailabilityListRecord {
+  exerciseId: string;
+  name: string;
+  primaryMuscles: string[];
+  text: string | null;
+  updatedAt: string | null;
+}
+
 export type SavePlanResult =
   | { kind: "saved"; plan: PlanDetailRecord }
   | { kind: "notFound" }
@@ -845,6 +859,20 @@ export interface Store {
   listFoodEntries(clientId: string, from: string, to: string): Promise<FoodEntryRecord[]>;
   /** The client's favorite meals that are not deleted, by name. */
   listFavoriteMeals(clientId: string): Promise<FavoriteMealRecord[]>;
+  /**
+   * The client's "Available at" list, by exercise name: every exercise in their plans or logged
+   * history, and any other they ever set one on (cleared ones too, so devices learn of a clear).
+   */
+  listExerciseAvailability(clientId: string): Promise<ExerciseAvailabilityListRecord[]>;
+  /**
+   * Stores the client's "Available at" for an exercise when it is newer than the stored one (last
+   * write wins). `forbidden` when the exercise doesn't exist or is another coach's custom one the
+   * client was never coached by.
+   */
+  syncExerciseAvailability(
+    clientId: string,
+    record: ExerciseAvailabilityRecord,
+  ): Promise<SyncStatus>;
   /**
    * Upserts the client's record by id when it is newer than the stored one (last write wins).
    * `forbidden` when the id already belongs to another user.
@@ -1254,6 +1282,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     ...prismaAssignmentStore(getDb),
     ...prismaFoodStore(getDb),
     ...prismaWorkoutStore(getDb),
+    ...prismaAvailabilityStore(getDb),
     async inboxSeenAt(userId) {
       const row = await getDb().user.findUnique({
         where: { id: userId },
@@ -3742,6 +3771,96 @@ export function prismaFoodStore(
         findOwner: () =>
           db.favoriteMeal.findUnique({
             where: { id: record.id },
+            select: { clientId: true, updatedAt: true },
+          }),
+      });
+    },
+  };
+}
+
+export function prismaAvailabilityStore(
+  getDb: () => PrismaClient,
+): Pick<Store, "listExerciseAvailability" | "syncExerciseAvailability"> {
+  return {
+    async listExerciseAvailability(clientId) {
+      const db = getDb();
+      const [planned, logged, rows] = await Promise.all([
+        db.planExercise.findMany({
+          // Plans assigned to the client (their copies, and older direct assignments).
+          where: {
+            planDay: {
+              plan: { OR: [{ forClientId: clientId }, { assignments: { some: { clientId } } }] },
+            },
+          },
+          select: { exerciseId: true },
+          distinct: ["exerciseId"],
+        }),
+        db.loggedSet.findMany({
+          where: { deletedAt: null, session: { clientId, deletedAt: null } },
+          select: { exerciseId: true },
+          distinct: ["exerciseId"],
+        }),
+        db.exerciseAvailability.findMany({
+          where: { clientId },
+          select: { exerciseId: true, text: true, updatedAt: true },
+        }),
+      ]);
+      const ids = new Set([
+        ...planned.map((row) => row.exerciseId),
+        ...logged.map((row) => row.exerciseId),
+        // Cleared ones too, so every device learns of the clear.
+        ...rows.map((row) => row.exerciseId),
+      ]);
+      const exercises = await db.exercise.findMany({
+        where: { id: { in: [...ids] } },
+        select: { id: true, name: true, primaryMuscles: true },
+      });
+      const byExercise = new Map(rows.map((row) => [row.exerciseId, row]));
+      return exercises
+        .map((exercise) => {
+          const row = byExercise.get(exercise.id);
+          return {
+            exerciseId: exercise.id,
+            name: exercise.name,
+            primaryMuscles: exercise.primaryMuscles,
+            text: row ? row.text : null,
+            updatedAt: row ? row.updatedAt.toISOString() : null,
+          };
+        })
+        .toSorted(
+          (a, b) => a.name.localeCompare(b.name) || a.exerciseId.localeCompare(b.exerciseId),
+        );
+    },
+
+    async syncExerciseAvailability(clientId, record) {
+      const db = getDb();
+      const exercise = await db.exercise.findUnique({
+        where: { id: record.exerciseId },
+        select: { ownerCoachId: true },
+      });
+      if (!exercise) return "forbidden";
+      // Library exercises, the client's own, and their coaches' (past or present) custom ones.
+      if (exercise.ownerCoachId !== null && exercise.ownerCoachId !== clientId) {
+        const link = await db.coachClient.findFirst({
+          where: { coachId: exercise.ownerCoachId, clientId, status: { in: ["active", "ended"] } },
+          select: { id: true },
+        });
+        if (!link) return "forbidden";
+      }
+      const key = { clientId, exerciseId: record.exerciseId };
+      const data = { text: record.text, updatedAt: new Date(record.updatedAt) };
+      return lwwUpsert({
+        clientId,
+        updatedAt: record.updatedAt,
+        updateIfOlder: () =>
+          db.exerciseAvailability.updateMany({
+            where: { ...key, updatedAt: { lt: data.updatedAt } },
+            data,
+          }),
+        create: () => db.exerciseAvailability.create({ data: { ...key, ...data } }),
+        findOwner: () =>
+          db.exerciseAvailability.findUnique({
+            where: { clientId_exerciseId: key },
             select: { clientId: true, updatedAt: true },
           }),
       });

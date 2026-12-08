@@ -15,6 +15,7 @@ import { ArrowRight, Check, ChevronRight, CirclePlay } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef } from "react";
 import { hasExerciseDemo } from "@/components/exercise-demo";
+import { AvailableAtText } from "@/components/available-at";
 import { ExerciseGuide, type GuideExercise, NewBadge } from "@/components/exercise-guide";
 import { restClock } from "@/components/live/rest-bar";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
@@ -58,6 +59,8 @@ export function SessionOverview({
   selected,
   onSelect,
   onGoToExercise,
+  clientId,
+  availability,
 }: {
   day: WorkoutDay;
   unit: LoadUnit;
@@ -76,6 +79,10 @@ export function SessionOverview({
   onSelect: (index: number | null) => void;
   /** Switches live mode to the sets page on `index`. */
   onGoToExercise: (index: number) => void;
+  /** The signed-in client, who can edit where they can do each exercise. */
+  clientId: string;
+  /** The client's "Available at" by exercise id. */
+  availability: ReadonlyMap<string, string> | undefined;
 }) {
   const t = useTranslations("Live");
   const tGuide = useTranslations("WorkoutGuide");
@@ -247,6 +254,9 @@ export function SessionOverview({
                 </span>
               )}
             </span>
+            {availability?.get(ex.exerciseId) && (
+              <AvailableAtText text={availability.get(ex.exerciseId)!} />
+            )}
           </span>
           <ChevronRight
             className="text-muted-foreground size-5 shrink-0 md:hidden"
@@ -401,6 +411,10 @@ export function SessionOverview({
               nextName={nextExercise?.name ?? null}
               positionLabel={guidePosition}
               restNote={guideRestNote}
+              availableAt={{
+                clientId,
+                text: availability?.get(guideExercise.exerciseId) ?? "",
+              }}
               live
               primaryAction={
                 <div className="hidden pt-1 md:block">
