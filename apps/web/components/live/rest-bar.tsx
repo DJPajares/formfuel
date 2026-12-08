@@ -144,7 +144,7 @@ export function RestBar({
                   </span>
                 </span>
                 <span className="text-sm font-bold tracking-widest uppercase opacity-90">
-                  {t("restOverKicker")}
+                  {rest.active ? t("restOverKickerActive") : t("restOverKicker")}
                 </span>
               </span>
 
@@ -232,7 +232,9 @@ export function RestBar({
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="text-primary text-sm font-semibold">{t("restRecovering")}</span>
+              <span className="text-primary text-sm font-semibold">
+                {rest.active ? t("restActive") : t("restRecovering")}
+              </span>
               {/* The clock isn't read out every second; the start and the end are. */}
               <span className="text-5xl leading-none font-bold tabular-nums" aria-hidden="true">
                 {restClock(left)}

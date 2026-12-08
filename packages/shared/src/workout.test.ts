@@ -9,6 +9,7 @@ import {
   prefillSet,
   prefillSetForSession,
   restSecondsAfterSet,
+  restSourceIndex,
   restSecondsLeft,
   restsAfterSet,
   swapSuggestions,
@@ -392,5 +393,16 @@ describe("bestPreviousSet", () => {
   it("is null without a working set", () => {
     expect(bestPreviousSet([])).toBeNull();
     expect(bestPreviousSet([{ setType: "warmup", reps: 5, loadKg: 20 }])).toBeNull();
+  });
+});
+
+const groups = [null, 1, 1, null].map((supersetGroup) => ({ supersetGroup }));
+
+describe("restSourceIndex", () => {
+  it("is the exercise itself, or the last member of its superset", () => {
+    expect(restSourceIndex(groups, 0)).toBe(0);
+    expect(restSourceIndex(groups, 1)).toBe(2);
+    expect(restSourceIndex(groups, 2)).toBe(2);
+    expect(restSourceIndex(groups, 3)).toBe(3);
   });
 });

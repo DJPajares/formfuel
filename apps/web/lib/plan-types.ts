@@ -46,6 +46,7 @@ export interface PlanExerciseDraft {
   trackingMode: TrackingMode | null;
   /** Warm-up, main or cool-down as the coach set it; null: worked out from category and place. */
   section: WorkoutSection | null;
+  activeRest: boolean;
   cues: string[];
   exercise: ExerciseOption;
   sets: PlanSetDraft[];
@@ -119,6 +120,7 @@ export interface ApiPlanDetail {
       restSeconds: number;
       trackingMode: TrackingMode | null;
       section: WorkoutSection | null;
+      activeRest: boolean;
       cues: string[];
       exercise: ExerciseOption;
       sets: {
@@ -149,6 +151,7 @@ export function toDayDraft(day: ApiPlanDetail["days"][number]): PlanDayDraft {
       restSeconds: ex.restSeconds,
       trackingMode: ex.trackingMode ?? null,
       section: ex.section ?? null,
+      activeRest: ex.activeRest ?? false,
       cues: [...ex.cues],
       exercise: ex.exercise,
       sets: ex.sets.map((s) => ({
@@ -176,6 +179,7 @@ export function toDaySavePayload(day: PlanDayDraft) {
       restSeconds: Math.max(0, Math.min(3600, Math.trunc(ex.restSeconds || 0))),
       trackingMode: ex.trackingMode ?? null,
       section: ex.section ?? null,
+      activeRest: ex.activeRest ?? false,
       cues: ex.cues.map((c) => c.trim()).filter(Boolean),
       sets: ex.sets.map((s) => {
         const duration =
@@ -253,6 +257,7 @@ export function createExerciseDraft(exercise: ExerciseOption): PlanExerciseDraft
     restSeconds: preset.restSeconds,
     trackingMode: preset.mode,
     section: sectionForCategory(exercise.category),
+    activeRest: false,
     cues: [...exercise.defaultCues],
     exercise,
     sets: Array.from({ length: preset.setCount }, () => ({
@@ -309,6 +314,7 @@ export function readLocalDraft(planId: string): PlanDraft | null {
           supersetGroup: ex.supersetGroup ?? null,
           trackingMode: ex.trackingMode ?? null,
           section: ex.section ?? null,
+          activeRest: ex.activeRest ?? false,
           sets: ex.sets.map((s) => ({
             ...s,
             targetDurationSeconds: s.targetDurationSeconds ?? null,

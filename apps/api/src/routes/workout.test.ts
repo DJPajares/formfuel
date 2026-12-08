@@ -109,6 +109,7 @@ async function setup() {
           {
             exerciseId: EX_PRESS,
             restSeconds: 90,
+            activeRest: true,
             cues: [],
             sets: [
               { setType: "warmup", repMin: 10, repMax: 10, targetLoadKg: 20, targetRir: null },
@@ -198,6 +199,7 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
           imagePath: "overhead-press.svg",
           secondaryMuscles: ["triceps"],
           cues: ["Brace"],
+          activeRest: true,
           sets: [{ setType: "warmup" }, { repMin: 6, targetLoadKg: 40 }, { position: 2 }],
         },
       ],

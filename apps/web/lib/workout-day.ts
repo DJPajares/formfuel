@@ -35,7 +35,11 @@ function fromCache(day: WorkoutDay): WorkoutDay {
   return {
     ...day,
     description: day.description ?? null,
-    exercises: day.exercises.map((ex) => ({ ...ex, secondaryMuscles: ex.secondaryMuscles ?? [] })),
+    exercises: day.exercises.map((ex) => ({
+      ...ex,
+      secondaryMuscles: ex.secondaryMuscles ?? [],
+      activeRest: ex.activeRest ?? false,
+    })),
   };
 }
 

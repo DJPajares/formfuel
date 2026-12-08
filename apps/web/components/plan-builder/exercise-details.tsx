@@ -23,6 +23,9 @@ import { ClientAvailableAtNote, LastTimeNote } from "@/components/plan-builder/l
 import { SetRow, SetStepperCard, SetTableHeader } from "@/components/plan-builder/set-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { PlanExerciseDraft, PlanSetDraft } from "@/lib/plan-types";
 
@@ -37,7 +40,8 @@ const REP_PRESETS = [
 const RIR_PRESETS = [0, 1, 2, 3, 4] as const;
 export const REST_PRESETS = [30, 60, 90, 120, 180] as const;
 const SHORT_DURATION_PRESETS = [20, 30, 45, 60, 90, 120] as const;
-const CARDIO_DURATION_PRESETS = [300, 600, 900, 1200, 1800, 2700] as const;
+// Machine cardio: short intervals (sprints) and steady blocks.
+const CARDIO_DURATION_PRESETS = [20, 30, 60, 300, 600, 900, 1200, 1800] as const;
 const MAX_SETS = 50;
 const MAX_CUES = 20;
 
@@ -121,6 +125,7 @@ export function ExerciseDetails({
     every(item.sets, (s) => s.targetDurationSeconds === secs),
   );
   const restId = `rest-${item.id}`;
+  const restIsPreset = (REST_PRESETS as readonly number[]).includes(item.restSeconds);
   const full = item.sets.length >= MAX_SETS;
 
   function setSets(sets: PlanSetDraft[]) {
@@ -417,11 +422,7 @@ export function ExerciseDetails({
           <div className="flex flex-wrap items-center gap-1.5">
             <ToggleGroup
               aria-labelledby={`rest-head-${item.id}`}
-              value={
-                (REST_PRESETS as readonly number[]).includes(item.restSeconds)
-                  ? [String(item.restSeconds)]
-                  : []
-              }
+              value={restIsPreset ? [String(item.restSeconds)] : []}
               onValueChange={(value: string[]) => {
                 if (value[0] === undefined) return;
                 setRestText(null);
@@ -445,7 +446,8 @@ export function ExerciseDetails({
               aria-label={t("restOtherLabel")}
               placeholder={t("restOtherPlaceholder")}
               className="h-11 w-24 rounded-full text-center text-base tabular-nums lg:h-9 lg:text-sm"
-              value={restText ?? String(item.restSeconds)}
+              // A preset shows as its chip; the box holds only a time of the coach's own.
+              value={restText ?? (restIsPreset ? "" : String(item.restSeconds))}
               onChange={(event) => {
                 setRestText(event.target.value);
                 const val = Number.parseInt(event.target.value, 10);
@@ -454,6 +456,22 @@ export function ExerciseDetails({
                 }
               }}
               onBlur={() => setRestText(null)}
+            />
+          </div>
+        )}
+        {/* Intervals: the rest is an easy pace, not a stop. Offered on timed sets, where it fits. */}
+        {restMode !== "none" && (trackingMode === "duration" || item.activeRest) && (
+          <div className="bg-surface-raised/60 flex min-h-12 items-center justify-between gap-3 rounded-xl px-3.5 py-2">
+            <Label htmlFor={`active-rest-${item.id}`} className="flex flex-col items-start gap-0.5">
+              <span className="text-base font-medium md:text-sm">{t("activeRestLabel")}</span>
+              <span className="text-muted-foreground text-sm font-normal">
+                {t("activeRestHint")}
+              </span>
+            </Label>
+            <Switch
+              id={`active-rest-${item.id}`}
+              checked={item.activeRest}
+              onCheckedChange={(checked) => onChange({ ...item, activeRest: checked })}
             />
           </div>
         )}
@@ -541,17 +559,23 @@ export function ExerciseDetails({
         </p>
         <ul className="flex flex-col gap-1.5">
           {item.cues.map((cue, cueIndex) => (
-            <li key={`${item.id}-cue-${cueIndex}`} className="flex items-center gap-1.5">
-              <Input
-                type="text"
+            <li key={`${item.id}-cue-${cueIndex}`} className="flex items-start gap-1.5">
+              {/* Wraps, so a long cue reads in full; a cue stays one line of text. */}
+              <Textarea
+                rows={1}
                 maxLength={200}
                 aria-label={t("cueItemLabel", { number: cueIndex + 1 })}
-                className="h-11 flex-1 border-transparent bg-transparent text-base hover:bg-surface-raised focus-visible:bg-surface-raised lg:h-9 lg:text-sm"
+                className="hover:bg-surface-raised focus-visible:bg-surface-raised min-h-11 flex-1 resize-none border-transparent bg-transparent py-2.5 text-base lg:min-h-9 lg:py-1.5 lg:text-sm dark:bg-transparent"
                 value={cue}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.preventDefault();
+                }}
                 onChange={(event) =>
                   onChange({
                     ...item,
-                    cues: item.cues.map((c, idx) => (idx === cueIndex ? event.target.value : c)),
+                    cues: item.cues.map((c, idx) =>
+                      idx === cueIndex ? event.target.value.replaceAll("\n", " ") : c,
+                    ),
                   })
                 }
               />

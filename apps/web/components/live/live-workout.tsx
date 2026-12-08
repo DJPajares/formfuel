@@ -8,6 +8,7 @@ import {
   prefillSetForSession,
   restsAfterSet,
   restSecondsAfterSet,
+  restSourceIndex,
   toDisplayLoad,
   type SetValues,
   supersetRangeOf,
@@ -691,7 +692,14 @@ function Session({
     // advancing focus and starting the timer in one write.
     const rests = restsAfterSet(after, focus, next);
     const restSeconds = restSecondsAfterSet(after, focus, next);
-    await startRest(session!.id, restSeconds, upNext, next !== focus ? next : undefined);
+    const activeRest = day.exercises[restSourceIndex(after, focus)]?.activeRest ?? false;
+    await startRest(
+      session!.id,
+      restSeconds,
+      upNext,
+      next !== focus ? next : undefined,
+      activeRest,
+    );
     // Within a superset round: say there's no rest, and name the exercise to go into.
     if (
       !rests &&

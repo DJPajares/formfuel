@@ -310,6 +310,8 @@ model PlanExercise {
   trackingMode  String?
   /// warmup, main or cooldown (checked in SQL); null: worked out from category and place.
   section       String?
+  /// Rest between sets is spent moving at an easy pace, as in intervals (6 × 20 s hard, 40 s easy).
+  activeRest    Boolean  @default(false)
   cues          String[]
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @db.Timestamptz(3)

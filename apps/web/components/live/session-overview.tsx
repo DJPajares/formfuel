@@ -246,7 +246,13 @@ export function SessionOverview({
                   <span>{tGuide("setsShort", { count: sets.count, reps: sets.reps })}</span>
                 )
               )}
-              {showRest && <span>{tPlan("restShort", { time: restClock(ex.restSeconds) })}</span>}
+              {showRest && (
+                <span>
+                  {tPlan(ex.activeRest ? "restShortActive" : "restShort", {
+                    time: restClock(ex.restSeconds),
+                  })}
+                </span>
+              )}
               {hasDemo && (
                 <span className="text-primary inline-flex items-center gap-1">
                   <CirclePlay className="size-3.5" aria-hidden="true" />

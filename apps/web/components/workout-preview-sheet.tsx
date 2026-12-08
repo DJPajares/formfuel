@@ -339,7 +339,11 @@ function WorkoutExercises({
               )}
               {/* In a superset the rest comes after the round, shown on the superset. */}
               {ex.restSeconds > 0 && tag === null && (
-                <span>{tPlan("restShort", { time: restClock(ex.restSeconds) })}</span>
+                <span>
+                  {tPlan(ex.activeRest ? "restShortActive" : "restShort", {
+                    time: restClock(ex.restSeconds),
+                  })}
+                </span>
               )}
               {(ex.videoUrl || ex.animationClip) && (
                 <span className="text-primary inline-flex items-center gap-1">

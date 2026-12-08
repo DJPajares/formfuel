@@ -30,6 +30,8 @@ export interface RestTimer {
    * exercise while resting doesn't change what the alarm names. Absent on older builds' rests.
    */
   upNext?: { exercisePosition: number } | null;
+  /** Kept moving at an easy pace, as in intervals. Absent on older builds' rests. */
+  active?: boolean;
 }
 
 /**

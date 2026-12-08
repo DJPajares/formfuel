@@ -64,6 +64,9 @@ export const PlanExerciseSchema = z
     section: z.enum(WORKOUT_SECTIONS).nullable().openapi({
       description: "Warm-up, main or cool-down; null: worked out from category and place.",
     }),
+    activeRest: z.boolean().openapi({
+      description: "The rest between sets is kept moving at an easy pace (intervals).",
+    }),
     cues: z.array(z.string()),
     exercise: ExerciseSummarySchema,
     sets: z.array(PlanSetSchema),
@@ -143,6 +146,7 @@ export const PlanExerciseInputSchema = z
     restSeconds: z.int().min(0).max(3600),
     trackingMode: z.enum(TRACKING_MODES).nullable().default(null),
     section: z.enum(WORKOUT_SECTIONS).nullable().default(null),
+    activeRest: z.boolean().default(false),
     cues: z.array(z.string().trim().min(1).max(200)).max(20),
     sets: z.array(PlanSetInputSchema).max(50),
   })
