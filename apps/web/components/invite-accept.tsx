@@ -77,6 +77,8 @@ export function InviteAccept() {
       }
       if (res.status === 401) {
         savePendingInvite(token);
+        // The page stays mounted (hidden) while signing in, so come back to it idle.
+        setAccept("idle");
         return router.push("/sign-in");
       }
       if (res.status === 404) {
@@ -237,6 +239,7 @@ export function InviteAccept() {
               label={t("useAnother")}
               onSignedOut={() => {
                 savePendingInvite(token);
+                setAccept("idle");
                 router.push("/sign-in");
               }}
             />

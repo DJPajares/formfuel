@@ -19,6 +19,7 @@ export function HomeGate() {
   const tAccount = useTranslations("Account");
   const tStates = useTranslations("States");
   const router = useRouter();
+  const { bfcacheId } = router;
   const { state, reload } = useMe();
   const online = useOnline();
 
@@ -31,11 +32,13 @@ export function HomeGate() {
         })()
       : undefined;
 
-  const left = useRef(false);
+  // Leave once per visit: a later account reload (or a dev double effect) must not redirect again.
+  // The page stays mounted (hidden) after leaving, so the guard is keyed to this navigation: coming
+  // back to `/`, say after signing out and in again, is a new visit that redirects again.
+  const left = useRef<string | null>(null);
   useEffect(() => {
-    // Leave once: a later account reload (or a dev double effect) must not redirect again.
-    if (!target || left.current) return;
-    left.current = true;
+    if (!target || left.current === bfcacheId) return;
+    left.current = bfcacheId;
     // Back from sign-in with an invite opened before it: finish accepting first. It's taken once
     // (the invite page has it from the fragment now), so `/` never loops back to it.
     const invite = readPendingInvite();
@@ -45,7 +48,7 @@ export function HomeGate() {
       return;
     }
     router.replace(target);
-  }, [router, target]);
+  }, [bfcacheId, router, target]);
 
   if (state.kind === "notConfigured") {
     return (
