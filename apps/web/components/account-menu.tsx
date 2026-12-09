@@ -1,6 +1,17 @@
 "use client";
 
-import { Bell, ChevronsUpDown, ClipboardList, Moon, Settings, Sun, UserRound } from "lucide-react";
+import {
+  Bell,
+  Check,
+  ChevronRight,
+  ChevronsUpDown,
+  ClipboardList,
+  Dumbbell,
+  Moon,
+  Settings,
+  Sun,
+  UserRound,
+} from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -13,7 +24,7 @@ import { setThemePref, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const SETTINGS_HREF: Record<View, string> = { client: "/settings", coach: "/coach/settings" };
-const VIEWS: View[] = ["client", "coach"];
+const VIEWS: View[] = ["coach", "client"];
 
 /**
  * Role-shaped avatar: a circle in Client view and a squircle with a corner coach emblem in Coach
@@ -60,9 +71,9 @@ function Avatar({
 }
 
 /**
- * The account popover: the user's name, the coach/client switch (for users with both), a one-tap
- * dark/light switch and Settings. `placement` is where its avatar button sits: the phone header,
- * or the foot of the tablet rail and desktop sidebar.
+ * The account popover: the user's name and theme toggle, stacked Coach/Client workspace rows (for
+ * users with both), Notifications, and Settings. `placement` is where its avatar button sits: the
+ * phone header, or the foot of the tablet rail and desktop sidebar.
  */
 export function AccountMenu({
   me,
@@ -91,8 +102,8 @@ export function AccountMenu({
   const nextTheme = theme === "dark" ? "light" : "dark";
   const triggerRing = placement === "header" ? "ring-background" : "ring-surface";
 
-  const tile =
-    "bg-surface-raised hover:bg-surface-raised/70 focus-visible:ring-ring flex h-16 flex-col items-center justify-center gap-1.5 rounded-2xl text-sm font-medium outline-none focus-visible:ring-3";
+  const actionRow =
+    "hover:bg-surface-raised dark:hover:bg-surface-raised focus-visible:ring-ring flex h-11 w-full items-center gap-3 rounded-xl px-2.5 text-sm font-medium outline-none focus-visible:ring-3 motion-safe:transition-colors";
 
   return (
     <Popover
@@ -114,7 +125,7 @@ export function AccountMenu({
             ? canSwitch
               ? "min-h-11 justify-center gap-1.5 rounded-full px-1.5"
               : "size-11 justify-center rounded-full"
-            : "min-h-12 w-full flex-col justify-center gap-1 rounded-xl p-1.5 text-center lg:flex-row lg:justify-start lg:gap-3 lg:px-2 lg:text-left",
+            : "min-h-12 w-full flex-col justify-center gap-1.5 rounded-xl p-1.5 text-center lg:flex-row lg:justify-start lg:gap-3 lg:px-2 lg:text-left",
         )}
       >
         {placement === "header" && canSwitch && (
@@ -173,7 +184,7 @@ export function AccountMenu({
         side={placement === "header" ? "bottom" : "inline-end"}
         align="end"
         sideOffset={8}
-        className="bg-card w-72 gap-3 rounded-3xl p-2 shadow-xl"
+        className="bg-card w-72 gap-2.5 rounded-3xl p-2 shadow-xl"
       >
         {panel === "inbox" ? (
           <InboxPanel
@@ -187,8 +198,7 @@ export function AccountMenu({
           />
         ) : (
           <>
-            <div className="flex items-center gap-3 px-2 pt-2">
-              <Avatar name={name} view={view} className="size-11 text-base" />
+            <div className="flex items-center justify-between gap-2 px-2 pt-1.5 pb-0.5">
               <div className="min-w-0 flex-1">
                 <PopoverTitle className="truncate text-base font-semibold">
                   {name || t("you")}
@@ -197,14 +207,28 @@ export function AccountMenu({
                   {t(isCoach ? "coachWorkspace" : "clientWorkspace")}
                 </p>
               </div>
+              <Button
+                variant="secondary"
+                size="icon"
+                className="size-11 shrink-0 rounded-xl lg:size-9"
+                aria-label={t("themeTile", { current: theme })}
+                onClick={() => setThemePref(nextTheme)}
+              >
+                {theme === "dark" ? (
+                  <Moon className="size-4" aria-hidden="true" />
+                ) : (
+                  <Sun className="size-4" aria-hidden="true" />
+                )}
+              </Button>
             </div>
             {canSwitch && (
               <nav
                 aria-label={t("viewLabel")}
-                className="bg-surface-raised grid w-full grid-cols-2 gap-1 rounded-2xl p-1"
+                className="bg-surface-raised flex flex-col gap-1 rounded-2xl p-1"
               >
                 {VIEWS.map((option) => {
                   const active = option === view;
+                  const optionIsCoach = option === "coach";
                   return (
                     <Link
                       key={option}
@@ -212,32 +236,58 @@ export function AccountMenu({
                       aria-current={active ? "page" : undefined}
                       onClick={() => setOpen(false)}
                       className={cn(
-                        "focus-visible:ring-ring flex min-h-14 flex-col items-center justify-center rounded-xl px-2 py-2 text-center transition-colors outline-none focus-visible:ring-3",
+                        "focus-visible:ring-ring flex min-h-13 items-center gap-2.5 rounded-xl border p-2 text-left outline-none focus-visible:ring-3 motion-safe:transition-colors",
                         active
-                          ? option === "coach"
-                            ? "bg-coach text-coach-foreground"
-                            : "bg-primary text-primary-foreground"
-                          : "text-muted-foreground hover:text-foreground",
+                          ? optionIsCoach
+                            ? "bg-card border-coach/40 shadow-xs"
+                            : "bg-card border-primary/35 shadow-xs"
+                          : "hover:bg-card/60 border-transparent",
                       )}
                     >
-                      <span className="text-sm leading-tight font-semibold">
-                        {tNav(option === "coach" ? "coachLabel" : "clientLabel")}
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "flex size-9 shrink-0 items-center justify-center",
+                          optionIsCoach
+                            ? "bg-coach/10 text-coach rounded-xl"
+                            : "bg-primary/15 text-primary rounded-full",
+                        )}
+                      >
+                        {optionIsCoach ? (
+                          <ClipboardList className="size-4" />
+                        ) : (
+                          <Dumbbell className="size-4" />
+                        )}
                       </span>
-                      <span className="mt-0.5 text-xs leading-tight font-normal">
-                        {t(option === "coach" ? "coachHint" : "clientHint")}
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm leading-tight font-semibold">
+                          {tNav(optionIsCoach ? "coachLabel" : "clientLabel")}
+                        </span>
+                        <span className="text-muted-foreground mt-0.5 block text-xs leading-tight">
+                          {t(optionIsCoach ? "coachHint" : "clientHint")}
+                        </span>
                       </span>
+                      {active && (
+                        <Check
+                          className={cn(
+                            "size-4 shrink-0",
+                            optionIsCoach ? "text-coach" : "text-primary",
+                          )}
+                          aria-hidden="true"
+                        />
+                      )}
                     </Link>
                   );
                 })}
               </nav>
             )}
-            <div className="grid grid-cols-3 gap-1.5 px-1 pb-1">
+            <div className="flex flex-col gap-0.5">
               <Button
-                variant="secondary"
-                className={cn(tile, "relative")}
+                variant="ghost"
+                className={cn(actionRow, "justify-start font-medium")}
                 aria-label={t("inboxTile", { count })}
                 ref={(element) => {
-                  // Coming back from the inbox, focus returns to the tile that opened it.
+                  // Coming back from Notifications, focus returns to the row that opened it.
                   if (element && backToMenu.current) {
                     backToMenu.current = false;
                     element.focus();
@@ -250,33 +300,28 @@ export function AccountMenu({
                   }
                 }}
               >
-                <Bell className="size-5" aria-hidden="true" />
-                {t("inbox")}
+                <Bell className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+                <span className="flex-1 text-left">{t("inbox")}</span>
                 {count > 0 && (
                   <span
                     aria-hidden="true"
-                    className="bg-primary text-primary-foreground absolute top-2 right-3 min-w-5 rounded-full px-1.5 text-xs leading-5 font-bold tabular-nums"
+                    className="bg-primary text-primary-foreground min-w-5 rounded-full px-1.5 text-center text-xs leading-5 font-bold tabular-nums"
                   >
                     {count}
                   </span>
                 )}
+                <ChevronRight
+                  className="text-muted-foreground size-4 shrink-0"
+                  aria-hidden="true"
+                />
               </Button>
-              <Button
-                variant="secondary"
-                className={tile}
-                aria-label={t("themeTile", { current: theme })}
-                onClick={() => setThemePref(nextTheme)}
-              >
-                {theme === "dark" ? (
-                  <Moon className="size-5" aria-hidden="true" />
-                ) : (
-                  <Sun className="size-5" aria-hidden="true" />
-                )}
-                {t(theme)}
-              </Button>
-              <Link href={SETTINGS_HREF[view]} className={tile} onClick={() => setOpen(false)}>
-                <Settings className="size-5" aria-hidden="true" />
-                {t("settings")}
+              <Link href={SETTINGS_HREF[view]} className={actionRow} onClick={() => setOpen(false)}>
+                <Settings className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+                <span className="flex-1 text-left">{t("settings")}</span>
+                <ChevronRight
+                  className="text-muted-foreground size-4 shrink-0"
+                  aria-hidden="true"
+                />
               </Link>
             </div>
           </>
