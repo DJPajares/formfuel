@@ -72,6 +72,7 @@
     "google": "Continue with Google",
     "googleStarting": "Opening Google…",
     "googleFailed": "We couldn't start Google sign-in. Try again.",
+    "googleUnavailable": "Google sign-in isn't available right now. Use your email and password instead.",
     "callbackFailed": "Sign-in didn't finish. Try again.",
     "noAccount": "New to FormFuel?",
     "createAccount": "Create an account",
@@ -79,7 +80,7 @@
   },
   "SignUp": {
     "title": "Create your account",
-    "intro": "Sign up with your name, email and password. We'll email you a code to confirm.",
+    "intro": "Sign up with email or Google. For email, we'll send a code to confirm it.",
     "namePlaceholder": "Ana Reyes",
     "submit": "Create account",
     "creating": "Creating account…",
