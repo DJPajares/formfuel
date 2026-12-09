@@ -309,6 +309,50 @@ describe("POST /clients/{clientId}/calendar", () => {
     expect((await s.schedule()).entries.map((e) => e.title)).toEqual(["Upper"]);
   });
 
+  it("keeps two coaches of one client to their own calendars; the client sees the one they pick", async () => {
+    s.mem.links.push({
+      coachId: COACH_B,
+      clientId: CLIENT_1,
+      status: "active",
+      createdAt: new Date(),
+    });
+    const planA = await s.createPlan("Ana's split", ["Ana upper"]);
+    const planB = await s.createPlan("Ben's split", ["Ben legs"], COACH_B);
+    await s.add([{ id: newId(), localDate: TODAY, dayId: planA.days[0]!.id }]);
+    const [entryA] = (await s.schedule(CLIENT_1, COACH_A)).entries;
+    // Coach B is the client's coach too, but can't see or change coach A's sessions.
+    expect((await s.schedule(CLIENT_1, COACH_B)).entries).toEqual([]);
+    const path = `/clients/${CLIENT_1}/schedule/${entryA!.id}`;
+    const body = { title: "Changed", description: null, exercises: [] };
+    for (const res of [
+      await s.call("GET", `${path}/session`, COACH_B),
+      await s.call("PUT", `${path}/session`, COACH_B, body),
+      await s.call("PATCH", path, COACH_B, { localDate: "2026-12-03" }),
+      await s.call("DELETE", path, COACH_B),
+    ]) {
+      expect([404, 409]).toContain(res.status);
+    }
+    // Coach A's days can't go on coach B's calendar either.
+    expect(
+      (await s.add([{ id: newId(), localDate: TODAY, dayId: planA.days[0]!.id }], {}, COACH_B))
+        .status,
+    ).toBe(404);
+    await s.add([{ id: newId(), localDate: TODAY, dayId: planB.days[0]!.id }], {}, COACH_B);
+    expect((await s.schedule(CLIENT_1, COACH_A)).entries.map((e) => e.title)).toEqual([
+      "Ana upper",
+    ]);
+    expect((await s.schedule(CLIENT_1, COACH_B)).entries.map((e) => e.title)).toEqual(["Ben legs"]);
+    // The client follows the oldest coach until they pick, then the one they picked.
+    expect((await s.schedule()).entries.map((e) => e.title)).toEqual(["Ana upper"]);
+    expect((await s.call("PUT", "/me/training-with", CLIENT_1, { coachId: COACH_B })).status).toBe(
+      204,
+    );
+    expect((await s.schedule()).entries.map((e) => e.title)).toEqual(["Ben legs"]);
+    expect((await s.schedule(CLIENT_1, COACH_A)).entries.map((e) => e.title)).toEqual([
+      "Ana upper",
+    ]);
+  });
+
   it("adds a template straight to the calendar, with no new plan and no change to the template", async () => {
     const plan = await s.createPlan("Split");
     const copied = await s.call("POST", `/plans/${plan.id}/copy`, COACH_A, { asTemplate: true });

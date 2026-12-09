@@ -114,7 +114,7 @@ describe("solo mode", () => {
     );
   });
 
-  it("pauses while the user has an active coach, and resumes when it ends", async () => {
+  it("pauses while the user trains with a coach's plan, and resumes when they switch back", async () => {
     await goSolo();
     const planId = await ownPlan();
     s.mem.links.push({ coachId: COACH_A, clientId: SOLO, status: "active" });
@@ -125,8 +125,39 @@ describe("solo mode", () => {
       (await s.call("PUT", `/clients/${SOLO}/nutrition/targets`, COACH_A, TARGETS)).status,
     ).toBe(200);
 
-    expect((await s.call("DELETE", "/me/coach", SOLO)).status).toBe(204);
+    expect((await s.call("PUT", "/me/training-with", SOLO, { coachId: SOLO })).status).toBe(204);
     expect((await assign(planId)).status).toBe(200);
+    // Back to the coach's plan, then ending the coach resumes solo too.
+    expect((await s.call("PUT", "/me/training-with", SOLO, { coachId: COACH_A })).status).toBe(204);
+    expect((await assign(planId)).status).toBe(403);
+    expect((await s.call("DELETE", `/me/coaches/${COACH_A}`, SOLO)).status).toBe(204);
+    expect((await assign(planId)).status).toBe(200);
+  });
+
+  it("keeps each plan when switching: the client sees the one they train with", async () => {
+    await goSolo();
+    expect((await assign(await ownPlan())).status).toBe(200);
+    const { token } = (await (await s.call("POST", "/invites", COACH_A, {})).json()) as {
+      token: string;
+    };
+    await s.call("POST", "/invites/accept", SOLO, { token });
+    const coachPlan = (await (
+      await s.call("POST", "/plans", COACH_A, { title: "Ana's block" })
+    ).json()) as { id: string };
+    expect(
+      (await s.call("PUT", `/clients/${SOLO}/assignment`, COACH_A, { planId: coachPlan.id }))
+        .status,
+    ).toBe(200);
+    const mine = async () =>
+      (await (await s.call("GET", `/clients/${SOLO}/assignment?date=${TODAY}`, SOLO)).json()) as {
+        assignment: { planTitle: string } | null;
+      };
+    expect((await mine()).assignment?.planTitle).toBe("Ana's block");
+    await s.call("PUT", "/me/training-with", SOLO, { coachId: SOLO });
+    expect((await mine()).assignment?.planTitle).toBe("My split");
+    // The coach still sees their own plan for the client, so the switch shows nothing to them.
+    const coachView = await s.call("GET", `/clients/${SOLO}/assignment?date=${TODAY}`, COACH_A);
+    expect(await coachView.json()).toMatchObject({ assignment: { planTitle: "Ana's block" } });
   });
 
   it("hides history from a coach until the invite is accepted, then shows it", async () => {
@@ -169,9 +200,10 @@ describe("solo mode", () => {
     for (const path of history) expect((await s.call("GET", path, COACH_A)).status).toBe(200);
     const entries = await s.call("GET", history[2]!, COACH_A);
     expect(await entries.json()).toMatchObject({ entries: [{ id: ENTRY_ID, kcal: 389 }] });
+    // The coach plans their own calendar: the client's own plan stays theirs, for when they
+    // switch back to it, and solo writes wait until they do.
     const overview = await s.call("GET", history[0]!, COACH_A);
-    expect(await overview.json()).toMatchObject({ assignment: { planTitle: "My split" } });
-    // Their own plan stays until the coach assigns one, and solo writes are paused.
+    expect(await overview.json()).toEqual({ assignment: null });
     expect((await assign(planId)).status).toBe(403);
   });
 });

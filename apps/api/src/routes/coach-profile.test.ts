@@ -135,11 +135,14 @@ describe("who sees a coach's Profile", () => {
     const { token } = (await invite.json()) as { token: string };
     await s.call("POST", "/invites/accept", CLIENT_1, { token });
 
-    const mine = await s.call("GET", "/me/coach", CLIENT_1);
+    const mine = await s.call("GET", "/me/coaches", CLIENT_1);
     expect(await mine.json()).toMatchObject({
-      coach: { coachId: COACH_A, profile: { specialties: ["Strength", "Fat loss"] } },
+      coaches: [{ coachId: COACH_A, profile: { specialties: ["Strength", "Fat loss"] } }],
     });
     // Someone who isn't their client gets no coach, so no Profile.
-    expect(await (await s.call("GET", "/me/coach", CLIENT_2)).json()).toEqual({ coach: null });
+    expect(await (await s.call("GET", "/me/coaches", CLIENT_2)).json()).toEqual({
+      trainingWith: null,
+      coaches: [],
+    });
   });
 });

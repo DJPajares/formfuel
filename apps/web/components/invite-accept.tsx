@@ -23,7 +23,7 @@ type Lookup =
   | { kind: "failed" }
   | { kind: "open"; token: string; coachName: string; coachProfile: CoachProfile | null };
 
-type AcceptStatus = "idle" | "accepting" | "hasCoach" | "ownInvite" | "failed";
+type AcceptStatus = "idle" | "accepting" | "alreadyCoached" | "ownInvite" | "failed";
 
 /** Reads the token from `/invite#<token>` and asks the API whether it can still be accepted. */
 async function lookUp(): Promise<Lookup> {
@@ -53,6 +53,8 @@ export function InviteAccept() {
   const { state, reload } = useMe();
   const [lookup, setLookup] = useState<Lookup>({ kind: "loading" });
   const [accept, setAccept] = useState<AcceptStatus>("idle");
+  // For someone who already trains with a plan: start with the new coach now, or keep it.
+  const [trainNow, setTrainNow] = useState(true);
 
   useEffect(() => {
     void lookUp().then(setLookup);
@@ -66,7 +68,7 @@ export function InviteAccept() {
   async function acceptInvite(token: string) {
     setAccept("accepting");
     try {
-      const res = await api.invites.accept.$post({ json: { token } });
+      const res = await api.invites.accept.$post({ json: { token, trainNow } });
       if (res.status === 200) {
         clearPendingInvite();
         // Load the new client role first, so the client view opens instead of first run.
@@ -83,7 +85,7 @@ export function InviteAccept() {
       }
       if (res.status === 409) {
         const { error } = await res.json();
-        return setAccept(error.code === "own_invite" ? "ownInvite" : "hasCoach");
+        return setAccept(error.code === "own_invite" ? "ownInvite" : "alreadyCoached");
       }
       setAccept("failed");
     } catch {
@@ -133,10 +135,20 @@ export function InviteAccept() {
   const { token, coachName, coachProfile } = lookup;
   const coach = coachName || t("someone");
   const acceptError =
-    accept === "hasCoach" || accept === "ownInvite" || accept === "failed"
+    accept === "alreadyCoached" || accept === "ownInvite" || accept === "failed"
       ? t(accept === "failed" ? "acceptFailed" : accept)
       : null;
   const signedIn = state.kind === "ready";
+  // Already training with a coach's plan or their own: ask when to start with this coach.
+  const hasPlan =
+    signedIn &&
+    (state.me.trainingWith === undefined
+      ? state.me.hasActiveCoach
+      : state.me.trainingWith !== null);
+  const choices = [
+    { now: true, title: t("startNow", { coach }), body: t("startNowBody") },
+    { now: false, title: t("startLater"), body: t("startLaterBody", { coach }) },
+  ];
 
   return (
     <div className="flex flex-col gap-6">
@@ -166,7 +178,7 @@ export function InviteAccept() {
       </section>
 
       {acceptError && <ErrorNotice>{acceptError}</ErrorNotice>}
-      {accept === "hasCoach" && (
+      {accept === "alreadyCoached" && (
         <Link
           href="/profile"
           className={buttonVariants({
@@ -176,6 +188,26 @@ export function InviteAccept() {
         >
           {t("openProfile")}
         </Link>
+      )}
+
+      {hasPlan && (
+        <section aria-labelledby="invite-when" className="flex flex-col gap-2.5">
+          <h2 id="invite-when" className="font-medium">
+            {t("whenTitle")}
+          </h2>
+          {choices.map((choice) => (
+            <Button
+              key={String(choice.now)}
+              variant="outline"
+              aria-pressed={trainNow === choice.now}
+              onClick={() => setTrainNow(choice.now)}
+              className="bg-surface aria-pressed:border-primary aria-pressed:bg-primary/10 h-auto flex-col items-start gap-1 rounded-lg p-4 text-left font-normal whitespace-normal"
+            >
+              <span className="font-semibold">{choice.title}</span>
+              <span className="text-muted-foreground text-base md:text-sm">{choice.body}</span>
+            </Button>
+          ))}
+        </section>
       )}
 
       {signedIn ? (
@@ -190,10 +222,16 @@ export function InviteAccept() {
               size="lg"
               className="h-11 w-full md:w-auto md:px-6"
               focusableWhenDisabled
-              disabled={accept === "accepting" || accept === "hasCoach" || accept === "ownInvite"}
+              disabled={
+                accept === "accepting" || accept === "alreadyCoached" || accept === "ownInvite"
+              }
               onClick={() => void acceptInvite(token)}
             >
-              {accept === "accepting" ? t("accepting") : t("accept")}
+              {accept === "accepting"
+                ? t("accepting")
+                : hasPlan && !trainNow
+                  ? t("acceptLater")
+                  : t("accept")}
             </Button>
             <SignOutButton
               label={t("useAnother")}

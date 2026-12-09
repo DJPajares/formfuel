@@ -15,6 +15,7 @@ import {
   nextBlockStart,
   type NutritionMacros,
   resolveNutritionDay,
+  resolveTrainingWith,
   roundGrams,
   type ScheduleMode,
   swapSuggestions,
@@ -195,6 +196,8 @@ export function memoryStore(
     return user && { selfCoached: false, trainingDaysPerWeek: null, ...user };
   };
   const userName = (id: string) => readUser(id)?.displayName ?? "";
+  /** Each client's pick of whose plan they train with (User.trainingWithId). */
+  const trainingWithIds = new Map<string, string>();
   const exercises = new Map<string, MemoryExercise>(initialExercises.map((e) => [e.id, e]));
   const plans = new Map<string, StoredPlan>();
   const sessions: MemorySession[] = [...initialSessions];
@@ -273,14 +276,20 @@ export function memoryStore(
       .toSorted((a, b) => a.id.localeCompare(b.id));
 
   const nameOf = (id: string) => exercises.get(id)?.name ?? "";
-  /** Weekly target history by client, as recordWeeklyTarget keeps it. */
+  /** Weekly target history by client and coach, as recordWeeklyTarget keeps it. */
   const weeklyTargets = new Map<string, WeeklyTargetChangeRecord[]>();
-  const recordTarget = (clientId: string, weeklyTarget: number | null, effectiveFrom: string) => {
+  const recordTarget = (
+    clientId: string,
+    coachId: string,
+    weeklyTarget: number | null,
+    effectiveFrom: string,
+  ) => {
     // As recordWeeklyTarget: this newer change replaces any dated on or after it.
-    const changes = (weeklyTargets.get(clientId) ?? []).filter(
+    const key = `${clientId}:${coachId}`;
+    const changes = (weeklyTargets.get(key) ?? []).filter(
       (change) => change.effectiveFrom < effectiveFrom,
     );
-    weeklyTargets.set(clientId, [...changes, { effectiveFrom, weeklyTarget }]);
+    weeklyTargets.set(key, [...changes, { effectiveFrom, weeklyTarget }]);
   };
   const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord => ({
     ...rest,
@@ -331,9 +340,16 @@ export function memoryStore(
     );
   const doneSessions = (assignmentId: string) =>
     sessions.filter((x) => x.assignmentId === assignmentId && x.completedAt && !x.deletedAt).length;
-  const queuedOf = (clientId: string) =>
+  /** Whose plan an assignment follows, as the database's Assignment.coachId. */
+  const coachOf = (a: MemoryAssignment) => plans.get(a.planId)?.ownerId;
+  /** The client's current assignment from `coachId`: one per coach (as the unique index). */
+  const currentOf = (clientId: string, coachId: string | null) =>
+    assignments.find((a) => a.clientId === clientId && isCurrent(a) && coachOf(a) === coachId);
+  const queuedOf = (clientId: string, coachId: string | null) =>
     assignments
-      .filter((a) => a.clientId === clientId && a.endedAt === null && a.queued)
+      .filter(
+        (a) => a.clientId === clientId && a.endedAt === null && a.queued && coachOf(a) === coachId,
+      )
       .toSorted((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.id.localeCompare(b.id));
   /** As the Prisma store's endBlock (PRD §8.5). */
   const endBlock = (current: MemoryAssignment, startsOn: string, now: Date) => {
@@ -386,7 +402,7 @@ export function memoryStore(
     block.startsOn = startsOn;
     block.startedAt = now;
     const plan = plans.get(block.planId)!;
-    recordTarget(block.clientId, plan.detail.weeklyTarget, startsOn);
+    recordTarget(block.clientId, plan.ownerId, plan.detail.weeklyTarget, startsOn);
     if (block.scheduleMode !== "calendar") return;
     for (const { localDate, day } of blockCalendar({
       startsOn,
@@ -416,7 +432,7 @@ export function memoryStore(
       const clientIds = links
         .filter((l) => l.coachId === userId && l.status === "active")
         .map((l) => l.clientId);
-      const coachLink = links.find((l) => l.clientId === userId && l.status === "active");
+      const coachLinks = links.filter((l) => l.clientId === userId && l.status === "active");
       const events: InboxEventRecord[] = [];
       for (const x of sessions) {
         if (!clientIds.includes(x.clientId) || x.deletedAt || !x.completedAt) continue;
@@ -465,7 +481,8 @@ export function memoryStore(
           count: null,
         });
       }
-      if (coachLink) {
+      // Each coach's own calendar, and only what they added since they started coaching.
+      for (const coachLink of coachLinks) {
         const from =
           coachLink.createdAt && coachLink.createdAt > since ? coachLink.createdAt : since;
         const groups = new Map<string, { assignmentId: string; at: Date; count: number }>();
@@ -550,14 +567,31 @@ export function memoryStore(
       const coachName = users.get(coachId)?.displayName ?? "";
       return { id, coachId, coachName, clientName, expiresAt, acceptedAt };
     },
-    async acceptInvite(inviteId, clientId, now) {
-      if (active(undefined, clientId)) return "hasCoach";
+    async acceptInvite(inviteId, clientId, now, trainNow) {
       const invite = invites.find((i) => i.id === inviteId);
+      if (invite && active(invite.coachId, clientId)) return "alreadyCoached";
       if (!invite || invite.acceptedAt || invite.expiresAt <= now) return "unavailable";
       invite.acceptedAt = now;
       invite.acceptedByUserId = clientId;
+      const keep = trainNow ? invite.coachId : await this.trainingWith(clientId);
       links.push({ coachId: invite.coachId, clientId, status: "active", createdAt: now });
+      if (keep) trainingWithIds.set(clientId, keep);
       return "accepted";
+    },
+    async trainingWith(clientId) {
+      const user = readUser(clientId);
+      if (!user) return null;
+      return resolveTrainingWith({
+        clientId,
+        chosen: trainingWithIds.get(clientId) ?? null,
+        solo: user.isCoach && user.selfCoached,
+        coachIds: links
+          .filter((l) => l.clientId === clientId && l.status === "active")
+          .map((l) => l.coachId),
+      });
+    },
+    async setTrainingWith(clientId, coachId) {
+      trainingWithIds.set(clientId, coachId);
     },
     async listClients(coachId) {
       return links
@@ -572,11 +606,14 @@ export function memoryStore(
             null,
         }));
     },
-    async findCoach(clientId) {
-      const link = active(undefined, clientId);
-      if (!link) return null;
-      const name = users.get(link.coachId)?.displayName ?? "";
-      return { coachId: link.coachId, name, since: link.createdAt ?? new Date(0) };
+    async listCoaches(clientId) {
+      return links
+        .filter((l) => l.clientId === clientId && l.status === "active")
+        .map((l) => ({
+          coachId: l.coachId,
+          name: users.get(l.coachId)?.displayName ?? "",
+          since: l.createdAt ?? new Date(0),
+        }));
     },
     async endRelationship(coachId, clientId, now) {
       const link = active(coachId, clientId);
@@ -596,7 +633,7 @@ export function memoryStore(
           clearFuture(a.id, tomorrow);
           a.endedAt = now;
           a.endedOn = endedOnFor(a.startsOn ?? null, tomorrow);
-          recordTarget(clientId, null, targetChangeDate(undefined, now));
+          recordTarget(clientId, coachId, null, targetChangeDate(undefined, now));
         }
       }
       return true;
@@ -814,7 +851,7 @@ export function memoryStore(
       if (entry.detail.weeklyTarget !== input.weeklyTarget) {
         for (const a of assignments) {
           if (a.planId === planId && isCurrent(a)) {
-            recordTarget(a.clientId, input.weeklyTarget, localDate);
+            recordTarget(a.clientId, coachId, input.weeklyTarget, localDate);
           }
         }
       }
@@ -840,7 +877,7 @@ export function memoryStore(
       plans.delete(planId);
       for (const a of assignments) {
         if (a.planId === planId && isCurrent(a)) {
-          recordTarget(a.clientId, null, targetChangeDate(undefined, now));
+          recordTarget(a.clientId, coachId, null, targetChangeDate(undefined, now));
         }
       }
       return true;
@@ -848,7 +885,7 @@ export function memoryStore(
     async assignPlan(coachId, clientId, planId, now, localDate, scheduleMode) {
       const source = plans.get(planId);
       if (!source || source.ownerId !== coachId) return { kind: "notFound" };
-      const current = assignments.find((a) => a.clientId === clientId && isCurrent(a));
+      const current = currentOf(clientId, coachId);
       const planTitle = source.detail.title;
       const same =
         current !== undefined &&
@@ -896,7 +933,7 @@ export function memoryStore(
         ...length,
       };
       assignments.push(created);
-      recordTarget(clientId, source.detail.weeklyTarget, localDate);
+      recordTarget(clientId, coachId, source.detail.weeklyTarget, localDate);
       return {
         kind: "assigned",
         assignment: {
@@ -909,8 +946,14 @@ export function memoryStore(
         removed: [],
       };
     },
-    async listScheduled(clientId, from, to, assignmentId) {
+    async listScheduled(clientId, from, to, assignmentId, coachId) {
+      if (coachId === null) return [];
       return scheduledOf(clientId, assignmentId)
+        .filter(
+          (row) =>
+            coachId === undefined ||
+            coachOf(assignments.find((a) => a.id === row.assignmentId)!) === coachId,
+        )
         .filter((row) => row.localDate >= from && row.localDate <= to)
         .map(readScheduled)
         .toSorted((a, b) => a.localDate.localeCompare(b.localDate) || a.id.localeCompare(b.id));
@@ -1023,7 +1066,7 @@ export function memoryStore(
     },
     async addToCalendar(coachId, clientId, input, now, localDate) {
       // Validate before writing anything, as the Prisma transaction does.
-      const current = assignments.find((a) => a.clientId === clientId && isCurrent(a));
+      const current = currentOf(clientId, coachId);
       const currentPlan = current && plans.get(current.planId);
       const keep =
         current !== undefined &&
@@ -1050,7 +1093,7 @@ export function memoryStore(
         return { kind: "notFound" };
       }
 
-      for (const block of queuedOf(clientId)) {
+      for (const block of queuedOf(clientId, coachId)) {
         assignments.splice(assignments.indexOf(block), 1);
         if (plans.get(block.planId)?.forClientId === clientId) plans.delete(block.planId);
       }
@@ -1065,7 +1108,7 @@ export function memoryStore(
         calendar.lengthSessions = null;
         detail.weeklyTarget = null;
         detail.weeklyTargetMax = null;
-        recordTarget(clientId, null, localDate);
+        recordTarget(clientId, coachId, null, localDate);
       } else {
         const planId = uuidv7();
         plans.set(planId, {
@@ -1099,7 +1142,7 @@ export function memoryStore(
           startsOn: localDate,
         };
         assignments.push(calendar);
-        recordTarget(clientId, null, localDate);
+        recordTarget(clientId, coachId, null, localDate);
       }
       const stored = plans.get(calendar.planId)!;
       if (input.planId !== null) stored.sourcePlanId = input.planId;
@@ -1163,10 +1206,10 @@ export function memoryStore(
       stored.detail.days = left.map((d, index) => ({ ...d, position: index }));
       return { kind: "added", planId: calendar.planId };
     },
-    async listProgram(clientId) {
+    async listProgram(clientId, coachId) {
       return sortProgram(
         assignments
-          .filter((a) => a.clientId === clientId && plans.has(a.planId))
+          .filter((a) => a.clientId === clientId && plans.has(a.planId) && coachOf(a) === coachId)
           .map((a) => {
             const { detail } = plans.get(a.planId)!;
             return {
@@ -1195,8 +1238,8 @@ export function memoryStore(
     async addBlock(coachId, clientId, input, now, localDate) {
       const source = plans.get(input.planId);
       if (!source || source.ownerId !== coachId) return { kind: "notFound" };
-      let current = assignments.find((a) => a.clientId === clientId && isCurrent(a));
-      const queued = queuedOf(clientId);
+      let current = currentOf(clientId, coachId);
+      const queued = queuedOf(clientId, coachId);
       if (queued.length >= MAX_QUEUED_BLOCKS) return { kind: "tooMany" };
       if (
         current &&
@@ -1289,17 +1332,17 @@ export function memoryStore(
       if (index < 0) return "notFound";
       const [block] = assignments.splice(index, 1);
       if (plans.get(block!.planId)?.forClientId === clientId) plans.delete(block!.planId);
-      queuedOf(clientId).forEach((a, i) => {
+      queuedOf(clientId, coachId).forEach((a, i) => {
         a.position = i;
       });
       return "removed";
     },
-    async advanceProgram(clientId, localDate, now) {
+    async advanceProgram(clientId, coachId, localDate, now) {
       let changed = false;
       for (let step = 0; step <= MAX_QUEUED_BLOCKS; step++) {
-        const next = queuedOf(clientId)[0];
+        const next = queuedOf(clientId, coachId)[0];
         if (!next) break;
-        const current = assignments.find((a) => a.clientId === clientId && isCurrent(a));
+        const current = currentOf(clientId, coachId);
         let startsOn = localDate;
         if (current) {
           const block = {
@@ -1316,8 +1359,8 @@ export function memoryStore(
       }
       return changed;
     },
-    async findActiveAssignment(clientId) {
-      const assignment = assignments.find((a) => a.clientId === clientId && isCurrent(a));
+    async findActiveAssignment(clientId, coachId) {
+      const assignment = currentOf(clientId, coachId);
       const plan = assignment && plans.get(assignment.planId);
       if (!assignment || !plan) return null;
       return {
@@ -1370,7 +1413,7 @@ export function memoryStore(
         .filter((l) => l.coachId === coachId && l.status === "active")
         .map(({ clientId }) => {
           const mine = sessions.filter((x) => x.clientId === clientId && !x.deletedAt);
-          const assignment = assignments.find((a) => a.clientId === clientId && isCurrent(a));
+          const assignment = currentOf(clientId, coachId);
           const finished = mine.filter((x) => x.completedAt).map((x) => x.localDate);
           const foodDays = new Set(
             [...foodEntries.values()]
@@ -1402,8 +1445,9 @@ export function memoryStore(
           };
         });
     },
-    async weeklyTargetFor(clientId, weekEnd) {
-      return targetForWeek(weeklyTargets.get(clientId) ?? [], weekEnd);
+    async weeklyTargetFor(clientId, coachId, weekEnd) {
+      if (coachId === null) return null;
+      return targetForWeek(weeklyTargets.get(`${clientId}:${coachId}`) ?? [], weekEnd);
     },
     async listDigestSessions(clientId, from, to) {
       return sessions
@@ -1579,14 +1623,21 @@ export function memoryStore(
           ),
         }));
     },
-    async getNutritionTargets(clientId, localDate) {
-      const clientTargets = nutritionTargets.get(clientId) ?? [];
+    async getNutritionTargets(clientId, coachId, localDate) {
+      const clientTargets = nutritionTargets.get(`${clientId}:${coachId}`) ?? [];
       const hasWorkout = sessions.some(
         (s) => s.clientId === clientId && s.localDate === localDate && !s.deletedAt,
       );
-      const calendar = assignments.find(
-        (a) => a.clientId === clientId && isCurrent(a) && a.scheduleMode === "calendar",
-      );
+      const calendar =
+        coachId === null
+          ? undefined
+          : assignments.find(
+              (a) =>
+                a.clientId === clientId &&
+                isCurrent(a) &&
+                coachOf(a) === coachId &&
+                a.scheduleMode === "calendar",
+            );
       const isScheduled =
         calendar !== undefined &&
         scheduledOf(clientId, calendar.id)
@@ -1608,8 +1659,9 @@ export function memoryStore(
         activeTarget: resolved.activeTarget,
       };
     },
-    async setNutritionTargets(clientId, _setById, input) {
-      const list = [...(nutritionTargets.get(clientId) ?? [])];
+    async setNutritionTargets(clientId, coachId, input) {
+      const key = `${clientId}:${coachId}`;
+      const list = [...(nutritionTargets.get(key) ?? [])];
       const entries: { dayType: DayType; macros: NutritionMacros }[] = [];
       if (input.training) entries.push({ dayType: "training", macros: input.training });
       if (input.rest) entries.push({ dayType: "rest", macros: input.rest });
@@ -1630,8 +1682,8 @@ export function memoryStore(
         if (idx >= 0) list[idx] = record;
         else list.push(record);
       }
-      nutritionTargets.set(clientId, list);
-      return store.getNutritionTargets(clientId, input.effectiveFrom);
+      nutritionTargets.set(key, list);
+      return store.getNutritionTargets(clientId, coachId, input.effectiveFrom);
     },
     async listFoodEntries(clientId, from, to) {
       return [...foodEntries.values()]
@@ -1717,7 +1769,13 @@ export function memoryStore(
       return "applied";
     },
     async getWorkoutDay(clientId, dayId) {
-      const assignment = assignments.find((a) => a.clientId === clientId && isCurrent(a));
+      // Any of the client's current plans (one per coach), as the Prisma store.
+      const assignment = assignments.find(
+        (a) =>
+          a.clientId === clientId &&
+          isCurrent(a) &&
+          plans.get(a.planId)?.detail.days.some((d) => d.id === dayId),
+      );
       const plan = assignment && plans.get(assignment.planId);
       const day = plan?.detail.days.find((d) => d.id === dayId);
       if (!assignment || !day) return null;

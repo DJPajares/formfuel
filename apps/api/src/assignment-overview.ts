@@ -34,15 +34,21 @@ export const scheduledRef = (entry: ScheduledWorkoutRecord) => ({
 });
 
 /**
- * The client's active plan with its days, Next up and this week's progress (PRD §8). In calendar
- * mode (§8.3), Next up is today's scheduled workout and the week counts the scheduled ones. The
- * rules live in `packages/shared`; this only gathers their inputs. `today` is the caller's
- * device date.
+ * The client's active plan from `ownerId` (the coach whose plan it is, or the client in solo
+ * mode) with its days, Next up and this week's progress (PRD §8). In calendar mode (§8.3), Next
+ * up is today's scheduled workout and the week counts the scheduled ones. The rules live in
+ * `packages/shared`; this only gathers their inputs. `today` is the caller's device date.
  */
-export async function assignmentOverview(store: Store, clientId: string, today: string, now: Date) {
+export async function assignmentOverview(
+  store: Store,
+  clientId: string,
+  ownerId: string | null,
+  today: string,
+  now: Date,
+) {
   // A block that is over hands over to the next queued one first (PRD §8.5).
-  await store.advanceProgram(clientId, today, now);
-  const assignment = await store.findActiveAssignment(clientId);
+  await store.advanceProgram(clientId, ownerId, today, now);
+  const assignment = await store.findActiveAssignment(clientId, ownerId);
   if (!assignment) return null;
 
   const { start, end } = weekOf(today);
@@ -54,7 +60,7 @@ export async function assignmentOverview(store: Store, clientId: string, today: 
     store.latestCompletionsByDay(assignment.id),
     calendar ? store.listScheduled(clientId, start, horizon, assignment.id) : [],
     calendar ? store.nextScheduled(clientId, assignment.id, horizon) : null,
-    store.listProgram(clientId),
+    store.listProgram(clientId, ownerId),
   ]);
   const live = scheduled.filter((entry) => isScheduledLive(scheduledRef(entry), today));
   // A calendar holds one copy per date (PRD §8.3), so only the sessions it shows are sent.

@@ -155,7 +155,8 @@ docs/         development, environment, decisions (ADRs), brand
 
 - Sign-in with email magic link or Google. No passwords stored by FormFuel.
 - A user has one account and can hold two capabilities: **coach** (owns plans and clients) and
-  **client** (trains under one coach, or under themselves in solo mode).
+  **client** (can have several coaches and trains with one coach's plan at a time, or with their
+  own in solo mode; they switch whenever they like, nothing is deleted and no coach is told).
 - First sign-in asks "I'm a coach" or "I was invited by a coach" (the invite link pre-selects it).
 - Authorization is enforced in the API: a coach reads and writes only data of their own active
   clients; a client reads and writes only their own logs and reads only plans assigned to them.
@@ -236,8 +237,8 @@ No feature is phone-only or desktop-only.
 
 | Entity           | Key fields                                                                                                                      | Notes                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| User             | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach, trainingDaysPerWeek? (1 to 7)                   | One account; training days are for the block fit check (§8.5)     |
-| CoachClient      | coachId, clientId, status (invited, active, ended)                                                                              | A client has at most one active coach                             |
+| User             | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach, trainingDaysPerWeek? (1 to 7), trainingWithId?  | One account; trainingWithId: whose plan they train with (private) |
+| CoachClient      | coachId, clientId, status (invited, active, ended)                                                                              | One active link per coach and client; a client can have several   |
 | Invite           | token, coachId, expiresAt, acceptedByUserId                                                                                     | Single use, expires in 14 days                                    |
 | Exercise         | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?                       | `ownerCoachId` null = global library                              |
 | Plan             | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]      | A client's calendar is a plan copy (§8.3)                         |
@@ -596,8 +597,9 @@ readiness trend and food-logging days. (Email delivery is a future feature.)
 
 ## 19.1 Behavior
 
-A user without a coach can act as their own coach: build or copy a plan, add it to their own calendar,
-set their own nutrition targets. Same data model (the user is both coach and client).
+A user can act as their own coach: build or copy a plan, add it to their own calendar, set their
+own nutrition targets. Same data model (the user is both coach and client). Solo is one more plan
+the client can switch to: it is in effect while they train with their own plan.
 
 ## 19.2 Acceptance
 
@@ -682,6 +684,7 @@ adherence digest (§18), solo mode (§19), programs and blocks (§8.5).
 | 2026-12-02 | Schedule mode per assignment: rotation (default) or calendar                                     | approved              | User choice; coaches with fixed days and timed programs need dates                     | 1.1, 2, 5, 8, 12, 13, 18, 25 |
 | 2026-12-02 | Program of blocks per client; every assignment copies the plan; strict or flexible days per week | on hold 2026-12-02    | User choice; coaches plan in phases, switch styles and tailor plans per client         | 1.3, 5, 6, 8, 13, 17, 21     |
 | 2026-12-02 | Simple calendar-only planning: plans spread onto a client's calendar once; single sessions       | approved              | User choice: blocks were too complex; start simple, add complexity later               | 6.1, 8.3, 8.4, 8.5, 8.6      |
+| 2026-12-09 | Several coaches per client; the client trains with one coach's plan (or solo) at a time          | approved              | User choice: switch freely, nothing deleted, coaches aren't told                       | 3, 5, 19                     |
 
 # 23. Delivery Phases and Dependency Guidance
 

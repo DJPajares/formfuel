@@ -7,11 +7,13 @@ export const MeSchema = z
     displayName: z.string(),
     unitPreference: z.enum(["kg", "lb"]),
     isCoach: z.boolean(),
-    // Solo mode (PRD §19): only in effect while hasActiveCoach is false.
+    // Solo mode (PRD §19): in effect while trainingWith is the user's own id.
     selfCoached: z.boolean(),
     // Days a week they can train, for the block fit check (PRD §8.5); null when not set.
     trainingDaysPerWeek: z.int().min(1).max(7).nullable(),
     hasActiveCoach: z.boolean(),
+    // Whose plan the user trains with: one of their coaches, their own id (solo), or null.
+    trainingWith: z.uuid().nullable(),
   })
   .openapi("Me");
 

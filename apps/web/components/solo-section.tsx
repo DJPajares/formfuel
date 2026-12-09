@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
-import { soloSetupHref, useMe } from "@/components/me-provider";
+import { isSolo, soloSetupHref, useMe } from "@/components/me-provider";
 import { useOnline } from "@/components/sync-status";
 import { buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -35,7 +35,7 @@ export function SoloSection() {
     }
   }
 
-  const status = !me.selfCoached ? "off" : me.hasActiveCoach ? "paused" : "on";
+  const status = !me.selfCoached ? "off" : isSolo(me) ? "on" : "paused";
 
   return (
     <section
