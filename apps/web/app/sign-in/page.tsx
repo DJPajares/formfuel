@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { FreshOnReturn } from "@/components/fresh-on-return";
 import { SignInForm } from "@/components/sign-in-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -10,7 +11,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SignInPage() {
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-4 py-12">
-      <SignInForm />
+      <FreshOnReturn>
+        <SignInForm />
+      </FreshOnReturn>
     </main>
   );
 }
