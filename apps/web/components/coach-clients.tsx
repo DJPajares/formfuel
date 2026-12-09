@@ -166,9 +166,9 @@ function ProgressRing({
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={circ}
-          initial={reducedMotion ? false : { strokeDashoffset: circ }}
+          initial={reducedMotion !== false ? false : { strokeDashoffset: circ }}
           animate={{ strokeDashoffset: offset }}
-          transition={reducedMotion ? { duration: 0 } : SPRING_RING}
+          transition={reducedMotion !== false ? { duration: 0 } : SPRING_RING}
         />
       </svg>
       <span aria-hidden="true" className="absolute text-sm font-bold tabular-nums">

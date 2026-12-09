@@ -235,7 +235,9 @@ export function RestBar({
                   strokeDasharray={RING_CIRCUMFERENCE}
                   initial={false}
                   animate={{ strokeDashoffset: dashOffset }}
-                  transition={reducedMotion ? { duration: 0 } : { duration: 0.25, ease: "linear" }}
+                  transition={
+                    reducedMotion !== false ? { duration: 0 } : { duration: 0.25, ease: "linear" }
+                  }
                 />
               </svg>
               <Zap className="text-primary absolute size-5" aria-hidden="true" />

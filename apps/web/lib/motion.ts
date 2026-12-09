@@ -31,12 +31,6 @@ export const SPRING_RING: Transition = {
   mass: 0.9,
 };
 
-/** Fast ease-out for exiting overlays, rest bars, and transient banners. */
-export const EXIT_TRANSITION: Transition = {
-  duration: 0.16,
-  ease: [0.22, 1, 0.36, 1],
-};
-
 /** Parent variants for subtle, rapid staggered section entrances. */
 export const STAGGER_CONTAINER: Variants = {
   hidden: {},

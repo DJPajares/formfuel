@@ -735,9 +735,9 @@ export function ClientTodayDashboard() {
                 strokeWidth="6"
                 strokeLinecap="round"
                 strokeDasharray={MINI_RING_CIRC}
-                initial={reducedMotion ? false : { strokeDashoffset: MINI_RING_CIRC }}
+                initial={reducedMotion !== false ? false : { strokeDashoffset: MINI_RING_CIRC }}
                 animate={{ strokeDashoffset: ringOffset }}
-                transition={reducedMotion ? { duration: 0 } : SPRING_RING}
+                transition={reducedMotion !== false ? { duration: 0 } : SPRING_RING}
               />
             </svg>
             <span className="absolute text-sm font-bold tabular-nums">

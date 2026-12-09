@@ -34,7 +34,6 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -59,7 +58,7 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
-import { EXIT_TRANSITION, SPRING_SNAPPY } from "@/lib/motion";
+import { SPRING_SNAPPY } from "@/lib/motion";
 import { useAvailabilityMap } from "@/lib/offline/availability";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
 import {
@@ -1567,36 +1566,27 @@ function Session({
               }}
             />
           )}
-          <AnimatePresence initial={false}>
-            {showStraightInto && (
-              <m.div
-                key="straight-into"
-                aria-hidden="true"
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{
-                  opacity: 0,
-                  scale: 0.98,
-                  pointerEvents: "none",
-                  transition: EXIT_TRANSITION,
-                }}
-                transition={SPRING_SNAPPY}
-                className="bg-primary/10 border-primary/50 flex items-center gap-3 rounded-2xl border p-3"
-              >
-                <span className="bg-primary text-primary-foreground grid size-10 shrink-0 place-items-center rounded-full">
-                  <ArrowRight className="size-5" aria-hidden="true" />
+          {showStraightInto && (
+            <m.div
+              aria-hidden="true"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={SPRING_SNAPPY}
+              className="bg-primary/10 border-primary/50 flex items-center gap-3 rounded-2xl border p-3"
+            >
+              <span className="bg-primary text-primary-foreground grid size-10 shrink-0 place-items-center rounded-full">
+                <ArrowRight className="size-5" aria-hidden="true" />
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span className="line-clamp-2 text-base leading-tight font-bold">
+                  {t("supersetStraightInto", { name: straightInto?.name ?? "" })}
                 </span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="line-clamp-2 text-base leading-tight font-bold">
-                    {t("supersetStraightInto", { name: straightInto?.name ?? "" })}
-                  </span>
-                  <span className="text-muted-foreground text-sm">
-                    {t("supersetStraightIntoHint")}
-                  </span>
+                <span className="text-muted-foreground text-sm">
+                  {t("supersetStraightIntoHint")}
                 </span>
-              </m.div>
-            )}
-          </AnimatePresence>
+              </span>
+            </m.div>
+          )}
           {confirm ? (
             confirm === "restart" ? (
               <>
