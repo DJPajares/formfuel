@@ -14,6 +14,7 @@ import { useMe } from "@/components/me-provider";
 import { MuscleDiagram, MuscleTags } from "@/components/muscle-indicator";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { WorkoutPreviewSheet } from "@/components/workout-preview-sheet";
+import { SPRING_GENTLE, SPRING_RING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 const MINI_RING_RADIUS = 24;
@@ -99,7 +100,7 @@ export function ClientPlanView() {
     <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      transition={SPRING_GENTLE}
       className="flex w-full flex-col gap-5"
     >
       {coachSwitch}
@@ -155,7 +156,7 @@ export function ClientPlanView() {
               stroke="var(--surface-raised)"
               strokeWidth="6"
             />
-            <circle
+            <m.circle
               cx="30"
               cy="30"
               r={MINI_RING_RADIUS}
@@ -163,9 +164,10 @@ export function ClientPlanView() {
               stroke={targetMet ? "var(--success)" : "var(--primary)"}
               strokeWidth="6"
               strokeLinecap="round"
-              strokeDasharray={MINI_RING_CIRC.toFixed(1)}
-              strokeDashoffset={ringOffset.toFixed(1)}
-              className="digest-ring-progress"
+              strokeDasharray={MINI_RING_CIRC}
+              initial={reducedMotion !== false ? false : { strokeDashoffset: MINI_RING_CIRC }}
+              animate={{ strokeDashoffset: ringOffset }}
+              transition={reducedMotion !== false ? { duration: 0 } : SPRING_RING}
             />
           </svg>
           <span aria-hidden="true" className="absolute text-sm font-bold tabular-nums">

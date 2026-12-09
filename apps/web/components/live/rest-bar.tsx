@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { SPRING_SNAPPY } from "@/lib/motion";
 import type { RestTimer } from "@/lib/offline/db";
 import { restOverAlert } from "@/lib/rest-alert";
 
@@ -120,69 +121,76 @@ export function RestBar({
       {over ? (
         // Portalled: the bottom bar's backdrop blur would otherwise trap a fixed overlay inside it.
         createPortal(
-          <Button
-            ref={overlay}
-            type="button"
-            onClick={onDone}
-            className="bg-primary text-primary-foreground hover:bg-primary focus-visible:ring-primary-foreground fixed inset-0 z-40 h-auto flex-col items-center justify-start overflow-y-auto rounded-none pt-[calc(1.5rem+env(safe-area-inset-top))] pr-[calc(1.5rem+env(safe-area-inset-right))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[calc(1.5rem+env(safe-area-inset-left))] text-center whitespace-normal focus-visible:ring-4 focus-visible:ring-inset active:translate-y-0"
+          <m.div
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={SPRING_SNAPPY}
+            className="fixed inset-0 z-40"
           >
-            <span className="my-auto flex w-full max-w-sm flex-col items-center gap-6">
-              <span className="flex flex-col items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="relative flex size-20 items-center justify-center"
-                >
-                  {reducedMotion === false && (
-                    <m.span
-                      className="bg-primary-foreground/20 absolute inset-0 rounded-full"
-                      animate={{ scale: [1, 1.28, 1], opacity: [0.35, 0.7, 0.35] }}
-                      transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-                    />
-                  )}
-                  <span className="bg-primary-foreground/15 relative flex size-16 items-center justify-center rounded-full">
-                    <Zap className="size-8" />
-                  </span>
-                </span>
-                <span className="text-sm font-bold tracking-widest uppercase opacity-90">
-                  {rest.active ? t("restOverKickerActive") : t("restOverKicker")}
-                </span>
-              </span>
-
-              {nextSet ? (
-                <span className="flex w-full flex-col items-center gap-4">
-                  <span className="max-w-full text-3xl leading-tight font-extrabold tracking-tight wrap-break-word sm:text-4xl">
-                    {nextSet.exerciseName}
-                  </span>
-                  <span className="bg-primary-foreground/12 border-primary-foreground/20 flex w-full flex-col items-center gap-1 rounded-3xl border px-6 py-4">
-                    <span className="text-sm font-semibold">
-                      {nextSet.rir
-                        ? t("restOverMeta", { set: nextSet.setLabel, rir: nextSet.rir })
-                        : nextSet.setLabel}
-                    </span>
-                    <span className="text-3xl leading-tight font-extrabold tracking-tight tabular-nums sm:text-4xl">
-                      {nextSet.prescription}
+            <Button
+              ref={overlay}
+              type="button"
+              onClick={onDone}
+              className="bg-primary text-primary-foreground hover:bg-primary focus-visible:ring-primary-foreground size-full h-full flex-col items-center justify-start overflow-y-auto rounded-none pt-[calc(1.5rem+env(safe-area-inset-top))] pr-[calc(1.5rem+env(safe-area-inset-right))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[calc(1.5rem+env(safe-area-inset-left))] text-center whitespace-normal focus-visible:ring-4 focus-visible:ring-inset active:translate-y-0"
+            >
+              <span className="my-auto flex w-full max-w-sm flex-col items-center gap-6">
+                <span className="flex flex-col items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="relative flex size-20 items-center justify-center"
+                  >
+                    {reducedMotion === false && (
+                      <m.span
+                        className="bg-primary-foreground/20 absolute inset-0 rounded-full"
+                        animate={{ scale: [1, 1.28, 1], opacity: [0.35, 0.7, 0.35] }}
+                        transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+                      />
+                    )}
+                    <span className="bg-primary-foreground/15 relative flex size-16 items-center justify-center rounded-full">
+                      <Zap className="size-8" />
                     </span>
                   </span>
+                  <span className="text-sm font-bold tracking-widest uppercase opacity-90">
+                    {rest.active ? t("restOverKickerActive") : t("restOverKicker")}
+                  </span>
                 </span>
-              ) : (
-                <span className="text-4xl font-extrabold tracking-tight sm:text-5xl">
-                  {allDone ? t("allSetsDone") : t("restOverTitle")}
-                </span>
-              )}
 
-              <span className="bg-primary-foreground/15 mt-2 rounded-full px-5 py-2.5 text-sm font-semibold">
-                {t("restOverTap")}
+                {nextSet ? (
+                  <span className="flex w-full flex-col items-center gap-4">
+                    <span className="max-w-full text-3xl leading-tight font-extrabold tracking-tight wrap-break-word sm:text-4xl">
+                      {nextSet.exerciseName}
+                    </span>
+                    <span className="bg-primary-foreground/12 border-primary-foreground/20 flex w-full flex-col items-center gap-1 rounded-3xl border px-6 py-4">
+                      <span className="text-sm font-semibold">
+                        {nextSet.rir
+                          ? t("restOverMeta", { set: nextSet.setLabel, rir: nextSet.rir })
+                          : nextSet.setLabel}
+                      </span>
+                      <span className="text-3xl leading-tight font-extrabold tracking-tight tabular-nums sm:text-4xl">
+                        {nextSet.prescription}
+                      </span>
+                    </span>
+                  </span>
+                ) : (
+                  <span className="text-4xl font-extrabold tracking-tight sm:text-5xl">
+                    {allDone ? t("allSetsDone") : t("restOverTitle")}
+                  </span>
+                )}
+
+                <span className="bg-primary-foreground/15 mt-2 rounded-full px-5 py-2.5 text-sm font-semibold">
+                  {t("restOverTap")}
+                </span>
               </span>
-            </span>
-          </Button>,
+            </Button>
+          </m.div>,
           document.body,
         )
       ) : (
         <m.section
           aria-label={t("restLabel")}
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ type: "spring", stiffness: 400, damping: 32 }}
+          transition={SPRING_SNAPPY}
           className="bg-surface border-primary/40 relative flex flex-col gap-2.5 rounded-2xl border-2 p-3 sm:flex-row sm:items-center"
         >
           {/* Crisp pulsing border & glow while resting between sets */}
@@ -216,16 +224,20 @@ export function RestBar({
                   className="stroke-surface-raised"
                   strokeWidth="4"
                 />
-                <circle
+                <m.circle
                   cx="24"
                   cy="24"
                   r={RING_RADIUS}
                   fill="none"
-                  className="stroke-primary transition-[stroke-dashoffset] duration-300 ease-linear"
+                  className="stroke-primary"
                   strokeWidth="4"
                   strokeLinecap="round"
                   strokeDasharray={RING_CIRCUMFERENCE}
-                  strokeDashoffset={dashOffset}
+                  initial={false}
+                  animate={{ strokeDashoffset: dashOffset }}
+                  transition={
+                    reducedMotion !== false ? { duration: 0 } : { duration: 0.25, ease: "linear" }
+                  }
                 />
               </svg>
               <Zap className="text-primary absolute size-5" aria-hidden="true" />

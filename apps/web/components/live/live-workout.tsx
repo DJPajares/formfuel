@@ -34,6 +34,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
+import * as m from "motion/react-m";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -57,6 +58,7 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
+import { SPRING_SNAPPY } from "@/lib/motion";
 import { useAvailabilityMap } from "@/lib/offline/availability";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
 import {
@@ -1221,21 +1223,28 @@ function Session({
         )}
 
         {view === "overview" ? (
-          <SessionOverview
-            day={day}
-            unit={unit}
-            focus={focus}
-            swaps={session.swaps ?? EMPTY_SWAPS}
-            doneCounts={focusExercises.map((ex) => ex.doneCount)}
-            previousSets={allPreviousSets}
-            totalSets={totalSets}
-            doneSets={doneSets}
-            selected={overviewSelected}
-            onSelect={setOverviewSelected}
-            onGoToExercise={goToExercise}
-            clientId={clientId}
-            availability={availability}
-          />
+          <m.div
+            key="overview"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={SPRING_SNAPPY}
+          >
+            <SessionOverview
+              day={day}
+              unit={unit}
+              focus={focus}
+              swaps={session.swaps ?? EMPTY_SWAPS}
+              doneCounts={focusExercises.map((ex) => ex.doneCount)}
+              previousSets={allPreviousSets}
+              totalSets={totalSets}
+              doneSets={doneSets}
+              selected={overviewSelected}
+              onSelect={setOverviewSelected}
+              onGoToExercise={goToExercise}
+              clientId={clientId}
+              availability={availability}
+            />
+          </m.div>
         ) : (
           <>
             {enteringSection && (
@@ -1271,9 +1280,13 @@ function Session({
               </div>
             )}
 
-            <section
+            <m.section
+              key={`exercise-${focus}`}
               id={superset ? undefined : "exercise-top"}
               aria-labelledby="exercise-name"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={SPRING_SNAPPY}
               className="grid scroll-mt-24 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-6"
             >
               {/* Exercise header + visual: compact card on phone, full left column on tablet/desktop */}
@@ -1522,7 +1535,7 @@ function Session({
                   </Button>
                 </div>
               </div>
-            </section>
+            </m.section>
           </>
         )}
       </main>
@@ -1554,8 +1567,11 @@ function Session({
             />
           )}
           {showStraightInto && (
-            <div
+            <m.div
               aria-hidden="true"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={SPRING_SNAPPY}
               className="bg-primary/10 border-primary/50 flex items-center gap-3 rounded-2xl border p-3"
             >
               <span className="bg-primary text-primary-foreground grid size-10 shrink-0 place-items-center rounded-full">
@@ -1569,7 +1585,7 @@ function Session({
                   {t("supersetStraightIntoHint")}
                 </span>
               </span>
-            </div>
+            </m.div>
           )}
           {confirm ? (
             confirm === "restart" ? (

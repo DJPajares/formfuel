@@ -3,6 +3,7 @@
 import { type LoadUnit, type PersonalRecord, sessionVolumeKg } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Check, MessageSquarePlus, Trophy } from "lucide-react";
+import * as m from "motion/react-m";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
@@ -11,6 +12,7 @@ import { NoteSheet } from "@/components/live/note-sheet";
 import { LoadingState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatLoad, formatVolume } from "@/lib/format";
+import { FADE_UP_ITEM, SPRING_POP, STAGGER_CONTAINER } from "@/lib/motion";
 import { db } from "@/lib/offline/db";
 import type { WorkoutDay } from "@/lib/workout-day";
 
@@ -189,15 +191,23 @@ export function WorkoutSummary({
         aria-hidden="true"
         className="from-primary/10 via-success/5 pointer-events-none fixed inset-x-0 top-0 h-56 bg-gradient-to-b to-transparent"
       />
-      <main
+      <m.main
         id="main"
+        variants={STAGGER_CONTAINER}
+        initial="hidden"
+        animate="visible"
         className="relative z-10 mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-6 p-4 pt-[calc(1.5rem+env(safe-area-inset-top))] md:px-6 md:pb-6"
       >
-        <header className="flex flex-col items-start gap-2">
-          <span className="bg-surface border-success/50 text-success inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold">
+        <m.header variants={FADE_UP_ITEM} className="flex flex-col items-start gap-2">
+          <m.span
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={SPRING_POP}
+            className="bg-surface border-success/50 text-success inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold"
+          >
             <Check className="size-4" strokeWidth={2.75} aria-hidden="true" />
             {t("summaryCompleteBadge")}
-          </span>
+          </m.span>
           <h1
             id="summary-title"
             tabIndex={-1}
@@ -207,10 +217,11 @@ export function WorkoutSummary({
             {t("summaryTitle")}
           </h1>
           <p className="text-muted-foreground text-base md:text-sm">{day.title}</p>
-        </header>
+        </m.header>
 
         {/* Hero Volume Card */}
-        <section
+        <m.section
+          variants={FADE_UP_ITEM}
           aria-label={t("summaryVolume")}
           className="from-primary/10 to-surface border-primary/40 flex flex-col items-center gap-1 rounded-2xl border-2 bg-gradient-to-b p-5 text-center"
         >
@@ -221,9 +232,10 @@ export function WorkoutSummary({
             {volume}
           </span>
           <span className="text-muted-foreground text-sm">{t("summaryVolumeNote")}</span>
-        </section>
+        </m.section>
 
-        <dl
+        <m.dl
+          variants={FADE_UP_ITEM}
           aria-label={t("summaryStats")}
           className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4"
         >
@@ -256,20 +268,26 @@ export function WorkoutSummary({
               </dd>
             </div>
           ))}
-        </dl>
+        </m.dl>
 
         {/* How it went, for the coach: one place for anything the sets don't say (PRD §15). */}
-        <Button
-          type="button"
-          variant="outline"
-          className="h-12 gap-2 rounded-xl md:self-start md:px-4"
-          onClick={() => setNoteOpen(true)}
-        >
-          <MessageSquarePlus className="size-5" aria-hidden="true" />
-          {t("sessionNoteButton", { count: sessionNotes ?? 0 })}
-        </Button>
+        <m.div variants={FADE_UP_ITEM}>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12 w-full gap-2 rounded-xl md:w-auto md:px-4"
+            onClick={() => setNoteOpen(true)}
+          >
+            <MessageSquarePlus className="size-5" aria-hidden="true" />
+            {t("sessionNoteButton", { count: sessionNotes ?? 0 })}
+          </Button>
+        </m.div>
 
-        <section aria-labelledby="prs-title" className="flex flex-col gap-3">
+        <m.section
+          variants={FADE_UP_ITEM}
+          aria-labelledby="prs-title"
+          className="flex flex-col gap-3"
+        >
           <h2 id="prs-title" className="flex items-center gap-2 text-lg font-semibold">
             <Trophy className="text-pr size-5" aria-hidden="true" />
             {t("prsTitle")}
@@ -314,8 +332,8 @@ export function WorkoutSummary({
               ))}
             </ul>
           )}
-        </section>
-      </main>
+        </m.section>
+      </m.main>
 
       {/* Thumb zone, like live mode. */}
       <div className="bg-background/90 sticky bottom-0 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
