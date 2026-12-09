@@ -132,13 +132,11 @@ export function SignUpForm() {
   const error =
     status === "failed"
       ? t("failed")
-      : status === "googleFailed" || status === "googleUnavailable"
-        ? tSignIn(status)
-        : status === "noName"
-          ? t("noName")
-          : status === "weakPassword" || status === "rateLimited" || status === "offline"
-            ? tAuth(status)
-            : null;
+      : status === "noName"
+        ? t("noName")
+        : status === "weakPassword" || status === "rateLimited" || status === "offline"
+          ? tAuth(status)
+          : null;
   const passwordInvalid = status === "weakPassword";
   const busy = status === "creating" || status === "google";
 
@@ -226,6 +224,10 @@ export function SignUpForm() {
       >
         {status === "google" ? tSignIn("googleStarting") : tSignIn("google")}
       </Button>
+      {(status === "googleFailed" || status === "googleUnavailable") && (
+        // Next to the Google button, so it's in view on short phone screens.
+        <ErrorNotice>{tSignIn(status)}</ErrorNotice>
+      )}
       <p className="text-muted-foreground flex flex-wrap items-center justify-center gap-1 text-sm">
         <span>{t("hasAccount")}</span>
         <Link

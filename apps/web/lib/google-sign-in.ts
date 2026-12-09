@@ -5,6 +5,8 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase/env";
 /** What happened when the person tapped "Continue with Google" (on success the page leaves). */
 export type GoogleStart = "started" | "unavailable" | "offline" | "failed";
 
+const CHECK_TIMEOUT_MS = 3_000;
+
 /**
  * Whether Google is turned on for the auth project. When it isn't, Supabase answers the
  * redirect with a bare JSON error page, so check first and say so in the app instead. If the
@@ -14,6 +16,8 @@ async function googleEnabled(): Promise<boolean> {
   try {
     const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
       headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
+      // A stalled check must not hold the form busy: give up and let the redirect decide.
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
     });
     if (!res.ok) return true;
     const settings = (await res.json()) as { external?: { google?: boolean } };
