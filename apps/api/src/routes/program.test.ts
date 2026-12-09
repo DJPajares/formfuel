@@ -383,10 +383,10 @@ describe("program of blocks (PRD §8.5, §8.6)", () => {
     await s.addBlock(strength.id);
     await s.addBlock(next.id);
     expect((await s.call("DELETE", `/coach/clients/${CLIENT_1}`, COACH_A)).status).toBe(204);
-    const { blocks } = await s.program(TODAY, CLIENT_1);
+    const blocks = await s.mem.store.listProgram(CLIENT_1, COACH_A);
     // The server has no device date: the block's last day is tomorrow in UTC, so no time zone
     // loses a session logged today.
-    expect(blocks.map((b) => [b.planTitle, b.status, b.end])).toEqual([
+    expect(blocks.map((b) => [b.planTitle, b.status, b.endedOn])).toEqual([
       ["Strength", "ended", "2026-12-03"],
     ]);
     // The queued block's plan copy goes with it.

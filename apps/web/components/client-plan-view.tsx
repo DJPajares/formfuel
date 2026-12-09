@@ -9,6 +9,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { ClientWeekSchedule } from "@/components/client-week-schedule";
+import { CoachSwitch } from "@/components/coach-switch";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram, MuscleTags } from "@/components/muscle-indicator";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -45,9 +46,16 @@ export function ClientPlanView() {
   const open = useOpenWorkout();
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
 
+  // Whose plan to train with, when the client has more than one (no coach is told).
+  const coachSwitch = <CoachSwitch inProgress={Boolean(open)} onSwitched={retry} />;
   const states = <OverviewStates load={load} retry={retry} namespace="PlanPage" />;
   if (load.kind !== "ready" || !load.assignment || load.assignment.days.length === 0) {
-    return states;
+    return (
+      <div className="flex w-full flex-col gap-5">
+        {coachSwitch}
+        {states}
+      </div>
+    );
   }
 
   const overview = load.assignment;
@@ -94,6 +102,7 @@ export function ClientPlanView() {
       transition={{ type: "spring", stiffness: 380, damping: 32 }}
       className="flex w-full flex-col gap-5"
     >
+      {coachSwitch}
       {/* Resume open workout banner if a session is active on this device */}
       {resume && (
         <section className="bg-surface digest-hero-care border-primary/40 flex flex-col gap-3 rounded-2xl border p-4 md:flex-row md:items-center md:justify-between md:p-5">

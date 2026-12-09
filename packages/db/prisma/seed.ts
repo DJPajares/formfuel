@@ -192,8 +192,8 @@ async function seedDemo(): Promise<void> {
       const assignmentId = fixedId(DEMO_GROUP, 0x20);
       await tx.assignment.upsert({
         where: { id: assignmentId },
-        create: { id: assignmentId, planId, clientId },
-        update: { planId, clientId, endedAt: null },
+        create: { id: assignmentId, planId, clientId, coachId },
+        update: { planId, clientId, coachId, endedAt: null },
       });
     },
     { timeout: 30_000 },

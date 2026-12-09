@@ -144,8 +144,8 @@ describe("POST /invites/accept", () => {
 
     const clients = await s.call("GET", "/coach/clients", COACH_A);
     expect(await clients.json()).toMatchObject([{ clientId: CLIENT_1, name: "Mikaela Santos" }]);
-    const coach = await s.call("GET", "/me/coach", CLIENT_1);
-    expect(await coach.json()).toMatchObject({ coach: { name: "Ana Reyes" } });
+    const coach = await s.call("GET", "/me/coaches", CLIENT_1);
+    expect(await coach.json()).toMatchObject({ coaches: [{ name: "Ana Reyes" }] });
   });
 
   it("works once", async () => {
@@ -168,15 +168,33 @@ describe("POST /invites/accept", () => {
     expect(await s.mem.store.hasActiveCoach(CLIENT_1)).toBe(false);
   });
 
-  it("refuses a client who already has a coach, and leaves the link usable", async () => {
+  it("adds a second coach, training with them now unless the client keeps the current one", async () => {
     await s.call("POST", "/invites/accept", CLIENT_1, {
       token: (await s.invite(COACH_A)).body.token,
     });
-    const { body } = await s.invite(COACH_B);
+    const keep = await s.call("POST", "/invites/accept", CLIENT_1, {
+      token: (await s.invite(COACH_B)).body.token,
+      trainNow: false,
+    });
+    expect(keep.status).toBe(200);
+    expect(await s.mem.store.isActiveCoachOf(COACH_B, CLIENT_1)).toBe(true);
+    expect(await s.mem.store.trainingWith(CLIENT_1)).toBe(COACH_A);
+    // Ending and re-adding coach B, now training with them (the default).
+    await s.call("DELETE", `/me/coaches/${COACH_B}`, CLIENT_1);
+    await s.call("POST", "/invites/accept", CLIENT_1, {
+      token: (await s.invite(COACH_B)).body.token,
+    });
+    expect(await s.mem.store.trainingWith(CLIENT_1)).toBe(COACH_B);
+  });
+
+  it("refuses a coach who already coaches the client, and leaves the link usable", async () => {
+    await s.call("POST", "/invites/accept", CLIENT_1, {
+      token: (await s.invite(COACH_A)).body.token,
+    });
+    const { body } = await s.invite(COACH_A);
     const res = await s.call("POST", "/invites/accept", CLIENT_1, { token: body.token });
     expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("has_coach");
-    expect(await s.mem.store.isActiveCoachOf(COACH_B, CLIENT_1)).toBe(false);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("already_coached");
     expect((await s.call("POST", "/invites/accept", CLIENT_2, { token: body.token })).status).toBe(
       200,
     );
@@ -246,31 +264,58 @@ describe("coach clients", () => {
 
 describe("the client's coach", () => {
   it("is shown to the client", async () => {
-    expect(await s.call("GET", "/me/coach", CLIENT_1).then((r) => r.json())).toEqual({
-      coach: null,
+    expect(await s.call("GET", "/me/coaches", CLIENT_1).then((r) => r.json())).toEqual({
+      trainingWith: null,
+      coaches: [],
     });
     await s.call("POST", "/invites/accept", CLIENT_1, {
       token: (await s.invite(COACH_A)).body.token,
     });
-    expect(await s.call("GET", "/me/coach", CLIENT_1).then((r) => r.json())).toEqual({
-      coach: {
-        coachId: COACH_A,
-        name: "Coach Ana",
-        since: "2026-11-29T10:00:00.000Z",
-        profile: null,
-      },
+    expect(await s.call("GET", "/me/coaches", CLIENT_1).then((r) => r.json())).toEqual({
+      trainingWith: COACH_A,
+      coaches: [
+        {
+          coachId: COACH_A,
+          name: "Coach Ana",
+          since: "2026-11-29T10:00:00.000Z",
+          profile: null,
+        },
+      ],
     });
+  });
+
+  it("can switch whose plan they train with, only to their own coaches", async () => {
+    for (const coach of [COACH_A, COACH_B]) {
+      await s.call("POST", "/invites/accept", CLIENT_1, {
+        token: (await s.invite(coach)).body.token,
+      });
+    }
+    expect(await s.mem.store.trainingWith(CLIENT_1)).toBe(COACH_B);
+    const put = (coachId: string, as = CLIENT_1) =>
+      s.call("PUT", "/me/training-with", as, { coachId });
+    expect((await put(COACH_A)).status).toBe(204);
+    expect(await s.mem.store.trainingWith(CLIENT_1)).toBe(COACH_A);
+    // Not someone else's coach, and not themselves with solo mode off.
+    expect((await put(CLIENT_2)).status).toBe(409);
+    expect((await put(CLIENT_1)).status).toBe(409);
+    // Both coaches keep access: neither is told about the switch.
+    expect(await s.mem.store.isActiveCoachOf(COACH_A, CLIENT_1)).toBe(true);
+    expect(await s.mem.store.isActiveCoachOf(COACH_B, CLIENT_1)).toBe(true);
+    // Ending the coach they train with falls back to the other one.
+    expect((await s.call("DELETE", `/me/coaches/${COACH_A}`, CLIENT_1)).status).toBe(204);
+    expect(await s.mem.store.trainingWith(CLIENT_1)).toBe(COACH_B);
   });
 
   it("can be ended by the client, which removes coach access", async () => {
     await s.call("POST", "/invites/accept", CLIENT_1, {
       token: (await s.invite(COACH_A)).body.token,
     });
-    expect((await s.call("DELETE", "/me/coach", CLIENT_1)).status).toBe(204);
+    expect((await s.call("DELETE", `/me/coaches/${COACH_A}`, CLIENT_1)).status).toBe(204);
     expect(await s.mem.store.isActiveCoachOf(COACH_A, CLIENT_1)).toBe(false);
     expect(s.mem.links[0]).toMatchObject({ status: "ended", endedAt: expect.any(Date) });
-    expect(await s.call("GET", "/me/coach", CLIENT_1).then((r) => r.json())).toEqual({
-      coach: null,
+    expect(await s.call("GET", "/me/coaches", CLIENT_1).then((r) => r.json())).toEqual({
+      trainingWith: null,
+      coaches: [],
     });
     // A new invite can start a new relationship; the ended one stays on record.
     await s.call("POST", "/invites/accept", CLIENT_1, {
@@ -280,8 +325,11 @@ describe("the client's coach", () => {
   });
 
   it("needs a signed-in user", async () => {
-    expect((await s.call("GET", "/me/coach")).status).toBe(401);
-    expect((await s.call("DELETE", "/me/coach")).status).toBe(401);
+    expect((await s.call("GET", "/me/coaches")).status).toBe(401);
+    expect((await s.call("DELETE", `/me/coaches/${COACH_A}`)).status).toBe(401);
+    expect((await s.call("PUT", "/me/training-with", undefined, { coachId: COACH_A })).status).toBe(
+      401,
+    );
   });
 });
 
@@ -317,11 +365,11 @@ describe("ending a relationship in the database", () => {
 });
 
 // A fake transaction client: `tx` answers like Prisma, and `create` can be made to fail.
-function fakeDb({ hasCoach = false, updated = 1, createFails = false } = {}) {
+function fakeDb({ coached = false, updated = 1, createFails = false } = {}) {
   const calls: string[] = [];
   const tx = {
     coachClient: {
-      findFirst: async () => (calls.push("findFirst"), hasCoach ? { id: "x" } : null),
+      findFirst: async () => (calls.push("findFirst"), coached ? { id: "x" } : null),
       create: async () => {
         calls.push("create");
         if (createFails) {
@@ -342,8 +390,8 @@ function fakeDb({ hasCoach = false, updated = 1, createFails = false } = {}) {
   return { store: prismaRelationshipStore(() => db as never), calls };
 }
 
-const accept = (store: ReturnType<typeof fakeDb>["store"]) =>
-  store.acceptInvite("invite", CLIENT_1, new Date());
+const accept = (store: ReturnType<typeof fakeDb>["store"], trainNow = false) =>
+  store.acceptInvite("invite", CLIENT_1, new Date(), trainNow);
 
 describe("accepting an invite in the database", () => {
   it("uses the invite, then links the coach", async () => {
@@ -358,14 +406,14 @@ describe("accepting an invite in the database", () => {
     expect(calls).not.toContain("create");
   });
 
-  it("refuses a client who already has a coach before using the invite", async () => {
-    const { store, calls } = fakeDb({ hasCoach: true });
-    expect(await accept(store)).toBe("hasCoach");
+  it("refuses a coach who already coaches the client before using the invite", async () => {
+    const { store, calls } = fakeDb({ coached: true });
+    expect(await accept(store)).toBe("alreadyCoached");
     expect(calls).toEqual(["findFirst"]);
   });
 
-  it("reports a lost race on the one-coach index as hasCoach (the transaction rolls back)", async () => {
+  it("reports a lost race on the one-active-link index as alreadyCoached (it rolls back)", async () => {
     const { store } = fakeDb({ createFails: true });
-    expect(await accept(store)).toBe("hasCoach");
+    expect(await accept(store)).toBe("alreadyCoached");
   });
 });

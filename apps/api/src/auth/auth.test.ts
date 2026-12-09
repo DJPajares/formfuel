@@ -139,6 +139,7 @@ describe("GET /me", () => {
       isCoach: false,
       selfCoached: false,
       hasActiveCoach: false,
+      trainingWith: null,
       trainingDaysPerWeek: null,
     });
     expect(mem.users.size).toBe(1);
@@ -236,14 +237,22 @@ describe("access helpers", () => {
     expect(await status(requireClientAccess(store, user(CLIENT_1), CLIENT_2))).toBe(403);
   });
 
-  it("gives plan authority to the active coach, or to yourself in solo mode with no coach", async () => {
+  it("gives plan authority to the active coach, or to yourself while you train solo", async () => {
     const SOLO = COACH_B;
+    for (const id of [SOLO, CLIENT_1]) {
+      await store.ensureUser(id, { displayName: "" });
+      await store.updateUser(id, { isCoach: true, selfCoached: true });
+    }
     expect(await status(requirePlanAuthority(store, user(COACH_A), CLIENT_1))).toBe(200);
     expect(await status(requirePlanAuthority(store, user(COACH_A), CLIENT_2))).toBe(403);
     expect(await status(requirePlanAuthority(store, user(SOLO, true), SOLO))).toBe(200);
     expect(await status(requirePlanAuthority(store, user(SOLO), SOLO))).toBe(403);
-    // Solo mode is paused while the user has an active coach.
+    // With a coach, solo planning waits until the client picks their own plan to train with.
     expect(await status(requirePlanAuthority(store, user(CLIENT_1, true), CLIENT_1))).toBe(403);
+    await store.setTrainingWith(CLIENT_1, CLIENT_1);
+    expect(await status(requirePlanAuthority(store, user(CLIENT_1, true), CLIENT_1))).toBe(200);
+    // The coach still plans their own calendar for the client; they aren't told.
+    expect(await status(requirePlanAuthority(store, user(COACH_A), CLIENT_1))).toBe(200);
     // Solo mode never reaches anyone else.
     expect(await status(requirePlanAuthority(store, user(SOLO, true), CLIENT_1))).toBe(403);
   });

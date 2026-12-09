@@ -11,8 +11,10 @@ export type ApiErrorCode =
   // Invites (PRD §14): the link was used, expired or never existed; the client already has a
   // coach; a coach opened their own link.
   | "invite_unavailable"
-  | "has_coach"
+  | "already_coached"
   | "own_invite"
+  // A client picked a plan to train with that isn't one of their coaches' (or solo is off).
+  | "not_your_coach"
   // Assignments (PRD §8): a concurrent assignment for the same client won.
   | "assignment_conflict"
   | "block_unfit"

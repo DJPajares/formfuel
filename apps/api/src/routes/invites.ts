@@ -81,10 +81,18 @@ export const acceptInviteRoute = createRoute({
   method: "post",
   path: "/invites/accept",
   tags: ["Invites"],
-  summary: "Accept an invite and start training with the coach",
+  summary: "Accept an invite from a coach",
   security: [{ bearerAuth: [] }],
   request: {
-    body: { required: true, content: { "application/json": { schema: TokenBody } } },
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          // Train with the new coach from now (default), or keep the current plan for now.
+          schema: TokenBody.extend({ trainNow: z.boolean().optional() }),
+        },
+      },
+    },
   },
   responses: {
     200: {
@@ -93,7 +101,7 @@ export const acceptInviteRoute = createRoute({
     },
     401: unauthorized,
     404: error("The link was used, expired or never existed"),
-    409: error("The caller already has a coach, or this is their own invite"),
+    409: error("This coach already coaches the caller, or this is their own invite"),
     422: invalid,
   },
 });

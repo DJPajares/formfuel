@@ -21,9 +21,14 @@ export interface Me {
   displayName: string;
   unitPreference: "kg" | "lb";
   isCoach: boolean;
-  /** Solo mode is on (PRD §19). It is in effect only while hasActiveCoach is false. */
+  /** Solo mode is on (PRD §19). It is in effect while the user trains with their own plan. */
   selfCoached: boolean;
   hasActiveCoach: boolean;
+  /**
+   * Whose plan the user trains with: one of their coaches, their own id (solo), or null. Missing
+   * from an account saved on this device before coaches could be switched.
+   */
+  trainingWith?: string | null;
   /** Days a week they can train, for the block fit check (PRD §8.5). Missing from an older cache. */
   trainingDaysPerWeek?: number | null;
 }
@@ -99,6 +104,7 @@ export function MeProvider({ children }: { children: ReactNode }) {
         isCoach,
         selfCoached,
         hasActiveCoach,
+        trainingWith,
       } = body;
       const me: Me = {
         id: userId,
@@ -107,6 +113,7 @@ export function MeProvider({ children }: { children: ReactNode }) {
         isCoach,
         selfCoached,
         hasActiveCoach,
+        trainingWith,
       };
       cacheMe(me);
       apply({ kind: "ready", me });
@@ -187,10 +194,12 @@ function clearCachedMe(): void {
   }
 }
 
-/** The user plans their own training now: solo mode is on and no coach is active (PRD §19). */
+/** The user plans their own training now: solo mode is on and they train with their own plan. */
 export function isSolo(me: Me): boolean {
-  // An account saved on this device before solo mode existed has no selfCoached.
-  return me.selfCoached === true && !me.hasActiveCoach;
+  // An account saved on this device before solo mode existed has no selfCoached, and one saved
+  // before coaches could be switched has no trainingWith (solo then waited for no coach).
+  if (me.selfCoached !== true) return false;
+  return me.trainingWith === undefined ? !me.hasActiveCoach : me.trainingWith === me.id;
 }
 
 /** Which views the user can open: coach with coach capability, client with an active coach or
