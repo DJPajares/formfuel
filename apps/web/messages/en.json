@@ -1623,14 +1623,12 @@
     "viewLabel": "View",
     "clientWorkspace": "Client training",
     "coachWorkspace": "Coach workspace",
-    "clientHint": "My training",
+    "clientHint": "My workouts & fuel",
     "coachHint": "Roster & plans",
-    "dark": "Dark",
-    "light": "Light",
     "settings": "Settings",
     "themeTile": "{current, select, light {Light} other {Dark}}, switch to {current, select, light {dark} other {light}}",
-    "inbox": "Inbox",
-    "inboxTile": "Inbox{count, plural, =0 {} one {, # new} other {, # new}}"
+    "inbox": "Notifications",
+    "inboxTile": "Notifications{count, plural, =0 {} one {, # new} other {, # new}}"
   },
   "ThemeSection": {
     "title": "Theme",
@@ -1640,7 +1638,7 @@
     "hint": "Auto follows your device's setting. Your choice is saved on this device."
   },
   "Inbox": {
-    "title": "Inbox",
+    "title": "Notifications",
     "back": "Back",
     "loading": "Loading…",
     "failed": "Couldn't load notifications. Check your connection.",
