@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/sheet";
 import { api } from "@/lib/api";
 import { searchExercises } from "@/lib/exercise-search";
+import { SPRING_GENTLE } from "@/lib/motion";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { ExerciseForm } from "./exercise-form";
 import type { LibraryExercise } from "./types";
@@ -238,7 +239,7 @@ export function ExerciseLibrary() {
     <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      transition={SPRING_GENTLE}
       className="flex max-w-5xl flex-col gap-5"
     >
       {/* Library Hero Card */}

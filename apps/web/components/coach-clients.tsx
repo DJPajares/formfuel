@@ -2,6 +2,7 @@
 
 import { toLocalDateString, weekOf } from "@formfuel/shared";
 import { ArrowRight, Heart, Sparkles, Users } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -15,6 +16,7 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { fetchDigest } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
+import { SPRING_GENTLE, SPRING_RING } from "@/lib/motion";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
@@ -125,6 +127,7 @@ function ProgressRing({
 }) {
   const t = useTranslations("Clients");
   const format = useFormatter();
+  const reducedMotion = useReducedMotion();
   const r = size === "lg" ? 30 : 21;
   const box = size === "lg" ? 72 : 52;
   const stroke = size === "lg" ? 6 : 5;
@@ -154,7 +157,7 @@ function ProgressRing({
           stroke="var(--surface-raised)"
           strokeWidth={stroke}
         />
-        <circle
+        <m.circle
           cx={box / 2}
           cy={box / 2}
           r={r}
@@ -162,9 +165,10 @@ function ProgressRing({
           stroke={strokeVar}
           strokeWidth={stroke}
           strokeLinecap="round"
-          strokeDasharray={circ.toFixed(1)}
-          strokeDashoffset={offset.toFixed(1)}
-          className="digest-ring-progress"
+          strokeDasharray={circ}
+          initial={reducedMotion ? false : { strokeDashoffset: circ }}
+          animate={{ strokeDashoffset: offset }}
+          transition={reducedMotion ? { duration: 0 } : SPRING_RING}
         />
       </svg>
       <span aria-hidden="true" className="absolute text-sm font-bold tabular-nums">
@@ -329,7 +333,7 @@ export function CoachClients() {
     <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      transition={SPRING_GENTLE}
       className="flex w-full flex-col gap-5"
     >
       {/* Roster Pulse Hero */}
