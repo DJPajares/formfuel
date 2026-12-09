@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Moon, Settings, Sun, UserRound } from "lucide-react";
+import { Bell, ChevronsUpDown, ClipboardList, Moon, Settings, Sun, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -15,17 +15,46 @@ import { cn } from "@/lib/utils";
 const SETTINGS_HREF: Record<View, string> = { client: "/settings", coach: "/coach/settings" };
 const VIEWS: View[] = ["client", "coach"];
 
-function Avatar({ name, className }: { name: string; className?: string }) {
+/**
+ * Role-shaped avatar: a circle in Client view and a squircle with a corner coach emblem in Coach
+ * view, so the active role reads by both shape and color.
+ */
+function Avatar({
+  name,
+  view,
+  ringClassName = "ring-surface",
+  className,
+}: {
+  name: string;
+  view: View;
+  ringClassName?: string;
+  className?: string;
+}) {
   const initials = initialsOf(name);
+  const isCoach = view === "coach";
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "bg-primary/15 text-primary flex shrink-0 items-center justify-center rounded-full font-semibold",
-        className,
+    <span aria-hidden="true" className="relative inline-flex shrink-0">
+      <span
+        className={cn(
+          "flex shrink-0 items-center justify-center border font-semibold motion-safe:transition-[border-radius,background-color,color,border-color]",
+          isCoach
+            ? "bg-coach/10 text-coach border-coach/40 rounded-xl"
+            : "bg-primary/15 text-primary border-primary/30 rounded-full",
+          className,
+        )}
+      >
+        {initials || <UserRound className="size-1/2" />}
+      </span>
+      {isCoach && (
+        <span
+          className={cn(
+            "bg-coach text-coach-foreground absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-md ring-2",
+            ringClassName,
+          )}
+        >
+          <ClipboardList className="size-2.5" strokeWidth={2.75} />
+        </span>
       )}
-    >
-      {initials || <UserRound className="size-1/2" />}
     </span>
   );
 }
@@ -56,9 +85,11 @@ export function AccountMenu({
   const count = inbox.unreadTotal;
   const views = viewsFor(me);
   const canSwitch = views.length > 1;
+  const isCoach = view === "coach";
   const name = me.displayName.trim();
-  const viewName = tNav(view === "coach" ? "coachLabel" : "clientLabel");
+  const viewName = tNav(isCoach ? "coachLabel" : "clientLabel");
   const nextTheme = theme === "dark" ? "light" : "dark";
+  const triggerRing = placement === "header" ? "ring-background" : "ring-surface";
 
   const tile =
     "bg-surface-raised hover:bg-surface-raised/70 focus-visible:ring-ring flex h-16 flex-col items-center justify-center gap-1.5 rounded-2xl text-sm font-medium outline-none focus-visible:ring-3";
@@ -78,26 +109,64 @@ export function AccountMenu({
       <PopoverTrigger
         aria-label={t("open", { name: name || t("you"), view: viewName, count })}
         className={cn(
-          "hover:bg-surface-raised focus-visible:ring-ring data-popup-open:bg-surface-raised flex items-center rounded-full outline-none focus-visible:ring-3",
+          "hover:bg-surface-raised focus-visible:ring-ring data-popup-open:bg-surface-raised flex items-center outline-none focus-visible:ring-3",
           placement === "header"
-            ? "size-11 justify-center"
-            : "min-h-12 w-full justify-center gap-3 rounded-xl p-1.5 text-left lg:justify-start lg:px-2",
+            ? canSwitch
+              ? "min-h-11 justify-center gap-1.5 rounded-full px-1.5"
+              : "size-11 justify-center rounded-full"
+            : "min-h-12 w-full flex-col justify-center gap-1 rounded-xl p-1.5 text-center lg:flex-row lg:justify-start lg:gap-3 lg:px-2 lg:text-left",
         )}
       >
+        {placement === "header" && canSwitch && (
+          <ChevronsUpDown className="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
+        )}
         <span className="relative">
-          <Avatar name={name} className="size-9 text-sm" />
+          <Avatar name={name} view={view} ringClassName={triggerRing} className="size-9 text-sm" />
           {count > 0 && (
             <span
               aria-hidden="true"
-              className="bg-primary ring-background absolute -top-0.5 -right-0.5 size-3 rounded-full ring-2"
+              className={cn(
+                "bg-primary absolute -top-0.5 -right-0.5 size-3 rounded-full ring-2",
+                triggerRing,
+              )}
             />
           )}
         </span>
-        {placement === "sidebar" && (
-          <span className="hidden min-w-0 flex-col lg:flex">
-            <span className="truncate text-sm font-semibold">{name || t("you")}</span>
-            <span className="text-muted-foreground text-xs">{viewName}</span>
+        {placement === "sidebar" && canSwitch && (
+          <span
+            className={cn(
+              "inline-flex items-center gap-0.5 text-xs font-medium lg:hidden",
+              isCoach ? "text-coach" : "text-muted-foreground",
+            )}
+          >
+            {viewName}
+            <ChevronsUpDown className="text-muted-foreground size-3 shrink-0" aria-hidden="true" />
           </span>
+        )}
+        {placement === "sidebar" && (
+          <>
+            <span className="hidden min-w-0 flex-1 flex-col lg:flex">
+              <span className="truncate text-sm font-semibold">{name || t("you")}</span>
+              <span className="flex items-center gap-1.5 text-xs">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-full",
+                    isCoach ? "bg-coach" : "bg-primary",
+                  )}
+                />
+                <span className={cn(isCoach ? "text-coach font-medium" : "text-muted-foreground")}>
+                  {viewName}
+                </span>
+              </span>
+            </span>
+            {canSwitch && (
+              <ChevronsUpDown
+                className="text-muted-foreground hidden size-4 shrink-0 lg:block"
+                aria-hidden="true"
+              />
+            )}
+          </>
         )}
       </PopoverTrigger>
       <PopoverContent
@@ -119,27 +188,47 @@ export function AccountMenu({
         ) : (
           <>
             <div className="flex items-center gap-3 px-2 pt-2">
-              <Avatar name={name} className="size-11 text-base" />
-              <PopoverTitle className="min-w-0 truncate text-base font-semibold">
-                {name || t("you")}
-              </PopoverTitle>
+              <Avatar name={name} view={view} className="size-11 text-base" />
+              <div className="min-w-0 flex-1">
+                <PopoverTitle className="truncate text-base font-semibold">
+                  {name || t("you")}
+                </PopoverTitle>
+                <p className={cn("text-sm font-medium", isCoach ? "text-coach" : "text-primary")}>
+                  {t(isCoach ? "coachWorkspace" : "clientWorkspace")}
+                </p>
+              </div>
             </div>
             {canSwitch && (
               <nav
                 aria-label={t("viewLabel")}
-                className="bg-surface-raised grid h-13 w-full grid-cols-2 gap-1 rounded-full p-1"
+                className="bg-surface-raised grid w-full grid-cols-2 gap-1 rounded-2xl p-1"
               >
-                {VIEWS.map((option) => (
-                  <Link
-                    key={option}
-                    href={VIEW_HOME[option]}
-                    aria-current={option === view ? "page" : undefined}
-                    onClick={() => setOpen(false)}
-                    className="text-muted-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground hover:text-foreground focus-visible:ring-ring flex items-center justify-center rounded-full text-sm font-semibold transition-colors outline-none focus-visible:ring-3"
-                  >
-                    {tNav(option === "coach" ? "coachLabel" : "clientLabel")}
-                  </Link>
-                ))}
+                {VIEWS.map((option) => {
+                  const active = option === view;
+                  return (
+                    <Link
+                      key={option}
+                      href={VIEW_HOME[option]}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setOpen(false)}
+                      className={cn(
+                        "focus-visible:ring-ring flex min-h-14 flex-col items-center justify-center rounded-xl px-2 py-2 text-center transition-colors outline-none focus-visible:ring-3",
+                        active
+                          ? option === "coach"
+                            ? "bg-coach text-coach-foreground"
+                            : "bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <span className="text-sm leading-tight font-semibold">
+                        {tNav(option === "coach" ? "coachLabel" : "clientLabel")}
+                      </span>
+                      <span className="mt-0.5 text-xs leading-tight font-normal">
+                        {t(option === "coach" ? "coachHint" : "clientHint")}
+                      </span>
+                    </Link>
+                  );
+                })}
               </nav>
             )}
             <div className="grid grid-cols-3 gap-1.5 px-1 pb-1">

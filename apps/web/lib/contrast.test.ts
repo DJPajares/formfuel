@@ -21,6 +21,8 @@ const surfaces = ["background", "surface", "surface-raised"];
 const text = [
   "foreground",
   "muted-foreground",
+  "primary",
+  "coach",
   "set-warmup",
   "set-working",
   "set-drop",
@@ -30,7 +32,7 @@ const text = [
   "warning",
 ];
 /** Controls and graphics: 3:1 on every surface (WCAG 1.4.11). */
-const nonText = ["primary", "input", "ring", "muscle-primary", "muscle-secondary"];
+const nonText = ["input", "ring", "muscle-primary", "muscle-secondary"];
 
 describe.each(Object.entries(themes))("%s theme", (_name, t) => {
   it.each(text.flatMap((fg) => surfaces.map((bg) => [fg, bg])))("%s on %s is AA text", (fg, bg) => {
@@ -51,5 +53,9 @@ describe.each(Object.entries(themes))("%s theme", (_name, t) => {
 
   it("primary-foreground on primary is AA text", () => {
     expect(contrastRatio(t["primary-foreground"]!, t.primary!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("coach-foreground on coach is AA text", () => {
+    expect(contrastRatio(t["coach-foreground"]!, t.coach!)).toBeGreaterThanOrEqual(4.5);
   });
 });

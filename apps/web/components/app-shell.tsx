@@ -125,6 +125,8 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
     );
   }
 
+  const isCoach = view === "coach";
+
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
       <a
@@ -134,10 +136,20 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         {t("skip")}
       </a>
 
-      <header className="bg-background/95 sticky top-0 z-20 flex min-h-(--shell-top) items-center justify-between gap-3 border-b ps-4 pe-2 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
+      <header
+        className={cn(
+          "bg-background/95 sticky top-0 z-20 flex min-h-(--shell-top) items-center justify-between gap-3 border-b ps-4 pe-2 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden",
+          isCoach && "border-b-coach/35",
+        )}
+      >
         <span className="flex items-center gap-2 font-semibold">
           <BrandMark className="h-5" />
           {tApp("name")}
+          {isCoach && (
+            <span className="bg-coach/15 text-coach border-coach/35 inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs leading-none font-bold tracking-wider uppercase">
+              {t("coachLabel")}
+            </span>
+          )}
         </span>
         <div className="flex items-center gap-3">
           <OfflineStatus short />
@@ -146,13 +158,23 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
       </header>
 
       <nav
-        aria-label={t(view === "coach" ? "coachLabel" : "clientLabel")}
-        className="bg-surface fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:overflow-y-auto md:flex-none md:flex-col md:gap-4 md:border-t-0 md:border-r md:py-4 md:pb-4 lg:w-64 lg:px-3"
+        aria-label={t(isCoach ? "coachLabel" : "clientLabel")}
+        className={cn(
+          "bg-surface fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:flex-none md:flex-col md:gap-4 md:overflow-y-auto md:border-t-0 md:border-r md:py-4 md:pb-4 lg:w-64 lg:px-3",
+          isCoach && "md:border-r-coach/35",
+        )}
       >
         <div className="hidden flex-col gap-3 md:flex md:px-2 lg:px-3">
-          <span className="flex items-center justify-center gap-2.5 text-lg font-semibold lg:justify-start">
-            <BrandMark className="h-7 lg:h-6" />
-            <span className="hidden lg:inline">{tApp("name")}</span>
+          <span className="flex flex-col items-center justify-center gap-1.5 text-lg font-semibold lg:flex-row lg:justify-start lg:gap-2">
+            <span className="flex items-center gap-2.5">
+              <BrandMark className="h-7 lg:h-6" />
+              <span className="hidden lg:inline">{tApp("name")}</span>
+            </span>
+            {isCoach && (
+              <span className="bg-coach/15 text-coach border-coach/35 inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs leading-none font-bold tracking-wider uppercase">
+                {t("coachLabel")}
+              </span>
+            )}
           </span>
           <OfflineStatus className="px-1 lg:px-0" />
         </div>
@@ -171,7 +193,10 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
                   )}
                 >
                   <Icon
-                    className={cn("size-6 lg:size-5", current && "text-primary")}
+                    className={cn(
+                      "size-6 lg:size-5",
+                      current && (isCoach ? "text-coach" : "text-primary"),
+                    )}
                     aria-hidden="true"
                   />
                   {t(key)}
