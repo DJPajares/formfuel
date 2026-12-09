@@ -16,6 +16,7 @@ import {
   isEmailNotConfirmed,
   isRateLimited,
 } from "@/lib/auth-errors";
+import { startGoogleSignIn } from "@/lib/google-sign-in";
 import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
 
@@ -29,9 +30,8 @@ type Status =
   | "rateLimited"
   | "offline"
   | "google"
-  | "googleFailed";
-
-const callbackUrl = () => `${window.location.origin}/auth/callback`;
+  | "googleFailed"
+  | "googleUnavailable";
 
 /** The callback sends a failed Google sign-in back with ?failed=1 (no personal data in the URL). */
 function CallbackError() {
@@ -154,19 +154,18 @@ export function SignInForm() {
 
   async function continueWithGoogle() {
     setStatus("google");
-    try {
-      const { error } = await getSupabase().auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: callbackUrl() },
-      });
-      if (error) setStatus(isConnectionError(error) ? "offline" : "googleFailed");
-    } catch (error) {
-      setStatus(isConnectionError(error) ? "offline" : "googleFailed");
-    }
+    setUnconfirmedEmail(null);
+    const result = await startGoogleSignIn();
+    if (result === "offline") setStatus("offline");
+    else if (result === "unavailable") setStatus("googleUnavailable");
+    else if (result === "failed") setStatus("googleFailed");
   }
 
   const error =
-    status === "invalidCredentials" || status === "emailNotConfirmed" || status === "googleFailed"
+    status === "invalidCredentials" ||
+    status === "emailNotConfirmed" ||
+    status === "googleFailed" ||
+    status === "googleUnavailable"
       ? t(status)
       : status === "resendFailed" || status === "rateLimited" || status === "offline"
         ? tAuth(status)

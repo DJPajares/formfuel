@@ -12,11 +12,21 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { focusOnMount, isConnectionError, isRateLimited, isWeakPassword } from "@/lib/auth-errors";
+import { startGoogleSignIn } from "@/lib/google-sign-in";
 import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
 
 type Status =
-  "idle" | "creating" | "noName" | "weakPassword" | "failed" | "rateLimited" | "offline";
+  | "idle"
+  | "creating"
+  | "noName"
+  | "weakPassword"
+  | "failed"
+  | "rateLimited"
+  | "offline"
+  | "google"
+  | "googleFailed"
+  | "googleUnavailable";
 
 /** Email and password sign-up followed by emailed one-time code confirmation. */
 export function SignUpForm() {
@@ -111,16 +121,26 @@ export function SignUpForm() {
     }
   }
 
+  async function continueWithGoogle() {
+    setStatus("google");
+    const result = await startGoogleSignIn();
+    if (result === "offline") setStatus("offline");
+    else if (result === "unavailable") setStatus("googleUnavailable");
+    else if (result === "failed") setStatus("googleFailed");
+  }
+
   const error =
     status === "failed"
       ? t("failed")
-      : status === "noName"
-        ? t("noName")
-        : status === "weakPassword" || status === "rateLimited" || status === "offline"
-          ? tAuth(status)
-          : null;
+      : status === "googleFailed" || status === "googleUnavailable"
+        ? tSignIn(status)
+        : status === "noName"
+          ? t("noName")
+          : status === "weakPassword" || status === "rateLimited" || status === "offline"
+            ? tAuth(status)
+            : null;
   const passwordInvalid = status === "weakPassword";
-  const busy = status === "creating";
+  const busy = status === "creating" || status === "google";
 
   return (
     <div className="flex flex-col gap-6">
@@ -187,9 +207,25 @@ export function SignUpForm() {
           focusableWhenDisabled
           disabled={busy}
         >
-          {busy ? t("creating") : t("submit")}
+          {status === "creating" ? t("creating") : t("submit")}
         </Button>
       </form>
+      <p className="text-muted-foreground flex items-center gap-3 text-sm">
+        <span className="bg-border h-px flex-1" aria-hidden="true" />
+        {tSignIn("or")}
+        <span className="bg-border h-px flex-1" aria-hidden="true" />
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="lg"
+        className="h-11 w-full"
+        focusableWhenDisabled
+        disabled={busy}
+        onClick={() => void continueWithGoogle()}
+      >
+        {status === "google" ? tSignIn("googleStarting") : tSignIn("google")}
+      </Button>
       <p className="text-muted-foreground flex flex-wrap items-center justify-center gap-1 text-sm">
         <span>{t("hasAccount")}</span>
         <Link
