@@ -78,11 +78,11 @@ export function CoachSwitch({
   const options: Option[] = [
     ...data.coaches.map((coach) => ({
       id: coach.coachId,
-      name: coach.name || t("coach"),
+      name: coach.name || t("unnamedCoach"),
       own: false,
       initialsFrom: coach.name,
     })),
-    ...(me.selfCoached
+    ...(me.isCoach && me.selfCoached
       ? [{ id: me.id, name: t("you"), own: true, initialsFrom: me.displayName }]
       : []),
   ];
@@ -92,10 +92,16 @@ export function CoachSwitch({
   const label = (option: Option) => (option.own ? t("ownPlan") : option.name);
 
   async function choose(option: Option, previous: Option, undo = false) {
+    // An Undo runs with the popover closed, so its failure is shown as a toast instead.
+    const fail = () => {
+      if (!undo) return setStep("failed");
+      setStep("idle");
+      toast.error(t("undoFailed"));
+    };
     setStep("switching");
     try {
       const res = await api.me["training-with"].$put({ json: { coachId: option.id } });
-      if (!res.ok) return setStep("failed");
+      if (!res.ok) return fail();
       setStep("idle");
       setOpen(false);
       setPending(null);
@@ -107,7 +113,7 @@ export function CoachSwitch({
         });
       }
     } catch {
-      setStep("failed");
+      fail();
     }
   }
 

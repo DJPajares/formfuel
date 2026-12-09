@@ -850,6 +850,7 @@
     "signInPrompt": "Sign in or create your account to accept. Your invite waits on this device.",
     "signIn": "Sign in to accept",
     "accept": "Accept and start training",
+    "acceptLater": "Accept",
     "accepting": "Accepting…",
     "useAnother": "Use a different account",
     "ownInvite": "This is your own invite link. Send it to your client instead.",
@@ -865,7 +866,7 @@
     "startLaterBody": "{coach} is added. Switch to their plan any time from Plan."
   },
   "CoachSection": {
-    "title": "Your coaches",
+    "title": "{count, plural, one {Your coach} other {Your coaches}}",
     "endConfirm": "Stop training with {name}?",
     "endExplain": "They lose access to your plan, logs and notes straight away. Your history stays yours.",
     "endConfirmButton": "Yes, stop training",
@@ -1743,6 +1744,8 @@
     "switched": "Now training with {name}",
     "switchedOwn": "Now training with your own plan",
     "undo": "Undo",
+    "undoFailed": "We couldn't undo the switch. Open Training with to try again.",
+    "unnamedCoach": "Your coach",
     "manage": "Add or manage coaches in Profile"
   }
 }

@@ -187,6 +187,18 @@ describe("POST /invites/accept", () => {
     expect(await s.mem.store.trainingWith(CLIENT_1)).toBe(COACH_B);
   });
 
+  it("keeps a solo client solo when they start with a new coach later", async () => {
+    await s.mem.store.ensureUser(CLIENT_1, { displayName: "Dana" });
+    await s.mem.store.updateUser(CLIENT_1, { isCoach: true, selfCoached: true });
+    expect(await s.mem.store.trainingWith(CLIENT_1)).toBe(CLIENT_1);
+    const res = await s.call("POST", "/invites/accept", CLIENT_1, {
+      token: (await s.invite(COACH_A)).body.token,
+      trainNow: false,
+    });
+    expect(res.status).toBe(200);
+    expect(await s.mem.store.trainingWith(CLIENT_1)).toBe(CLIENT_1);
+  });
+
   it("refuses a coach who already coaches the client, and leaves the link usable", async () => {
     await s.call("POST", "/invites/accept", CLIENT_1, {
       token: (await s.invite(COACH_A)).body.token,
@@ -370,6 +382,7 @@ function fakeDb({ coached = false, updated = 1, createFails = false } = {}) {
   const tx = {
     coachClient: {
       findFirst: async () => (calls.push("findFirst"), coached ? { id: "x" } : null),
+      findMany: async () => (calls.push("findMany"), []),
       create: async () => {
         calls.push("create");
         if (createFails) {
@@ -385,6 +398,14 @@ function fakeDb({ coached = false, updated = 1, createFails = false } = {}) {
       updateMany: async () => (calls.push("updateMany"), { count: updated }),
       findUniqueOrThrow: async () => ({ coachId: COACH_A }),
     },
+    // A solo user with no saved choice, so "later" has to pin solo before the link exists.
+    user: {
+      findUnique: async () => ({ trainingWithId: null, isCoach: true, selfCoached: true }),
+      update: async (args: { data: { trainingWithId: string } }) => {
+        calls.push(`user.update:${args.data.trainingWithId}`);
+        return {};
+      },
+    },
   };
   const db = { $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx) };
   return { store: prismaRelationshipStore(() => db as never), calls };
@@ -394,10 +415,22 @@ const accept = (store: ReturnType<typeof fakeDb>["store"], trainNow = false) =>
   store.acceptInvite("invite", CLIENT_1, new Date(), trainNow);
 
 describe("accepting an invite in the database", () => {
-  it("uses the invite, then links the coach", async () => {
+  it("uses the invite, then links the coach and trains with them", async () => {
+    const { store, calls } = fakeDb();
+    expect(await accept(store, true)).toBe("accepted");
+    expect(calls).toEqual(["findFirst", "updateMany", "create", `user.update:${COACH_A}`]);
+  });
+
+  it("keeps the plan the client follows today when they start later (solo stays solo)", async () => {
     const { store, calls } = fakeDb();
     expect(await accept(store)).toBe("accepted");
-    expect(calls).toEqual(["findFirst", "updateMany", "create"]);
+    expect(calls).toEqual([
+      "findFirst",
+      "updateMany",
+      "findMany",
+      "create",
+      `user.update:${CLIENT_1}`,
+    ]);
   });
 
   it("is unavailable when another accept used the invite first", async () => {

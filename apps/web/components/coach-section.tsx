@@ -93,7 +93,9 @@ export function CoachSection() {
 
   return (
     <section aria-labelledby="coach-heading" className="flex flex-col gap-2.5">
-      <SectionHeading id="coach-heading">{t("title")}</SectionHeading>
+      <SectionHeading id="coach-heading">
+        {t("title", { count: data && data !== "failed" ? data.coaches.length : 1 })}
+      </SectionHeading>
       {body}
     </section>
   );

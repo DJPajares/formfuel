@@ -729,13 +729,14 @@ export interface Store {
   ): Promise<AssignPlanResult>;
   /**
    * The client's scheduled workouts dated `from` to `to`, inclusive, of one assignment, or of any
-   * of theirs when `assignmentId` is null (PRD §8.3).
+   * of theirs when `assignmentId` is null (PRD §8.3). `coachId` keeps only that coach's calendars.
    */
   listScheduled(
     clientId: string,
     from: string,
     to: string,
     assignmentId: string | null,
+    coachId?: string | null,
   ): Promise<ScheduledWorkoutRecord[]>;
   /** The client's first scheduled workout of this assignment dated after `after`, not done. */
   nextScheduled(
@@ -874,12 +875,20 @@ export interface Store {
   ): Promise<{ activeClients: number; plans: number; clientWorkouts: number }>;
   /** Lists active clients of `coachId`. */
   listActiveClients(coachId: string): Promise<ClientSummaryRecord[]>;
-  /** Returns effective training/rest targets and workout-based day type for `localDate`. */
-  getNutritionTargets(clientId: string, localDate: string): Promise<NutritionTargetsDayRecord>;
-  /** Upserts training and/or rest targets for `effectiveFrom` and returns the resolved day. */
+  /**
+   * The training/rest targets `coachId` set for the client (each coach keeps their own; the client
+   * themselves in solo mode) and the day type for `localDate` from that coach's calendar. Null
+   * `coachId`: nobody plans for the client, so no targets.
+   */
+  getNutritionTargets(
+    clientId: string,
+    coachId: string | null,
+    localDate: string,
+  ): Promise<NutritionTargetsDayRecord>;
+  /** Upserts `coachId`'s training and/or rest targets for `effectiveFrom`; returns the day. */
   setNutritionTargets(
     clientId: string,
-    setById: string,
+    coachId: string,
     input: NutritionTargetsSetInput,
   ): Promise<NutritionTargetsDayRecord>;
   /** The client's food entries that are not deleted, with `localDate` from `from` to `to`. */
@@ -937,7 +946,12 @@ export interface Store {
    */
   listOpenPainFlags(clientId: string): Promise<PainFlagRecord[]>;
   /** The weekly target the client's week ending `weekEnd` counts against (see targetForWeek). */
-  weeklyTargetFor(clientId: string, weekEnd: string): Promise<number | null>;
+  /** The weekly target `coachId`'s plan set for the client in the week ending `weekEnd`. */
+  weeklyTargetFor(
+    clientId: string,
+    coachId: string | null,
+    weekEnd: string,
+  ): Promise<number | null>;
   /**
    * The client's workouts started from `from` to `to`, inclusive, deleted ones too (marked), in
    * the order they were done.
@@ -1327,16 +1341,17 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     },
     async inboxEvents(userId, since, limit) {
       const db = getDb();
-      const [clientLinks, coachLink] = await Promise.all([
+      const [clientLinks, coachLinks] = await Promise.all([
         db.coachClient.findMany({
           where: { coachId: userId, status: "active" },
           select: { client: { select: { id: true, displayName: true } } },
         }),
-        db.coachClient.findFirst({
+        db.coachClient.findMany({
           where: { clientId: userId, status: "active" },
           select: { createdAt: true, coach: { select: { id: true, displayName: true } } },
         }),
       ]);
+      const coachById = new Map(coachLinks.map((link) => [link.coach.id, link.coach]));
       const names = new Map(clientLinks.map(({ client }) => [client.id, client.displayName]));
       const clientIds = [...names.keys()];
       const after = { gte: since };
@@ -1370,18 +1385,22 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           take: limit,
           select: { id: true, acceptedAt: true, acceptedByUserId: true },
         }),
-        coachLink
-          ? db.scheduledWorkout.groupBy({
-              by: ["assignmentId", "createdAt"],
-              where: {
-                // Only the coach's own plans: not a block the client queued while solo.
-                assignment: { clientId: userId, plan: { ownerId: coachLink.coach.id } },
-                // Only what the coach added, not workouts planned before they started coaching.
-                createdAt: { gte: since > coachLink.createdAt ? since : coachLink.createdAt },
-              },
-              _count: { _all: true },
-            })
-          : [],
+        // Each coach's own calendar (not a block the client queued while solo), and only what
+        // they added since they started coaching, not workouts planned before.
+        Promise.all(
+          coachLinks.map(async (link) =>
+            (
+              await db.scheduledWorkout.groupBy({
+                by: ["assignmentId", "createdAt"],
+                where: {
+                  assignment: { clientId: userId, coachId: link.coach.id },
+                  createdAt: { gte: since > link.createdAt ? since : link.createdAt },
+                },
+                _count: { _all: true },
+              })
+            ).map((row) => ({ ...row, coachId: link.coach.id })),
+          ),
+        ).then((groups) => groups.flat()),
       ]);
       return mergeInbox(
         [
@@ -1420,8 +1439,8 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             kind: "workoutsScheduled" as const,
             view: "client" as const,
             at: row.createdAt,
-            personId: coachLink!.coach.id,
-            personName: coachLink!.coach.displayName,
+            personId: row.coachId,
+            personName: coachById.get(row.coachId)?.displayName ?? "",
             title: null,
             count: row._count._all,
           })),
@@ -1777,7 +1796,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         });
         if (existing.weeklyTarget !== input.weeklyTarget) {
           for (const { clientId } of existing.assignments) {
-            await recordWeeklyTarget(tx, clientId, input.weeklyTarget, localDate);
+            await recordWeeklyTarget(tx, clientId, coachId, input.weeklyTarget, localDate);
           }
         }
 
@@ -1868,7 +1887,9 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         if (deleted.count === 0) return false;
         // Its clients have no plan now, so no target (no device date: see targetChangeDate).
         const today = targetChangeDate(undefined, now);
-        for (const { clientId } of active) await recordWeeklyTarget(tx, clientId, null, today);
+        for (const { clientId } of active) {
+          await recordWeeklyTarget(tx, clientId, coachId, null, today);
+        }
         return true;
       });
     },
@@ -1921,35 +1942,45 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       }));
     },
 
-    async getNutritionTargets(clientId, localDate) {
+    async getNutritionTargets(clientId, coachId, localDate) {
       const db = getDb();
       const dateObj = toUtcDate(localDate);
       const [targets, session, scheduled] = await Promise.all([
-        db.nutritionTarget.findMany({
-          where: { clientId, effectiveFrom: { lte: dateObj } },
-          select: {
-            id: true,
-            dayType: true,
-            kcal: true,
-            proteinG: true,
-            carbsG: true,
-            fatG: true,
-            effectiveFrom: true,
-          },
-        }),
+        coachId === null
+          ? []
+          : db.nutritionTarget.findMany({
+              where: { clientId, coachId, effectiveFrom: { lte: dateObj } },
+              select: {
+                id: true,
+                dayType: true,
+                kcal: true,
+                proteinG: true,
+                carbsG: true,
+                fatG: true,
+                effectiveFrom: true,
+              },
+            }),
         db.workoutSession.findFirst({
           where: { clientId, localDate: dateObj, deletedAt: null },
           select: { id: true },
         }),
-        // A workout of the active calendar schedule on the date, whose day still exists (§8.3).
-        db.scheduledWorkout.findFirst({
-          where: {
-            assignment: { clientId, endedAt: null, queued: false, scheduleMode: "calendar" },
-            localDate: dateObj,
-            planDayId: { not: null },
-          },
-          select: { id: true },
-        }),
+        // A workout of that coach's calendar on the date, whose day still exists (§8.3).
+        coachId === null
+          ? null
+          : db.scheduledWorkout.findFirst({
+              where: {
+                assignment: {
+                  clientId,
+                  coachId,
+                  endedAt: null,
+                  queued: false,
+                  scheduleMode: "calendar",
+                },
+                localDate: dateObj,
+                planDayId: { not: null },
+              },
+              select: { id: true },
+            }),
       ]);
 
       const mapped: NutritionTargetRecord[] = targets.map((t) => ({
@@ -1979,7 +2010,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       };
     },
 
-    async setNutritionTargets(clientId, setById, input) {
+    async setNutritionTargets(clientId, coachId, input) {
       const db = getDb();
       const dateObj = toUtcDate(input.effectiveFrom);
       const entries: { dayType: DayType; macros: NutritionMacros }[] = [];
@@ -1989,7 +2020,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       await db.$transaction(async (tx) => {
         for (const { dayType, macros } of entries) {
           const data = {
-            setById,
+            setById: coachId,
             kcal: macros.kcal,
             proteinG: roundMacro(macros.proteinG),
             carbsG: roundMacro(macros.carbsG),
@@ -1997,14 +2028,16 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           };
           await tx.nutritionTarget.upsert({
             where: {
-              clientId_dayType_effectiveFrom: {
+              clientId_coachId_dayType_effectiveFrom: {
                 clientId,
+                coachId,
                 dayType,
                 effectiveFrom: dateObj,
               },
             },
             create: {
               clientId,
+              coachId,
               dayType,
               effectiveFrom: dateObj,
               ...data,
@@ -2014,7 +2047,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         }
       });
 
-      return this.getNutritionTargets(clientId, input.effectiveFrom);
+      return this.getNutritionTargets(clientId, coachId, input.effectiveFrom);
     },
   };
 }
@@ -2073,10 +2106,35 @@ export function prismaRelationshipStore(
             data: { acceptedAt: now, acceptedByUserId: clientId },
           });
           if (used.count !== 1) throw new AcceptAborted("unavailable");
+          // "Later" keeps the plan the client follows today, so pin it before the new link
+          // could change what an unset choice resolves to (a solo user would otherwise move).
+          let keep: string | null = null;
+          if (!trainNow) {
+            const [user, links] = await Promise.all([
+              tx.user.findUnique({
+                where: { id: clientId },
+                select: { trainingWithId: true, isCoach: true, selfCoached: true },
+              }),
+              tx.coachClient.findMany({
+                where: { clientId, status: "active" },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                select: { coachId: true },
+              }),
+            ]);
+            if (user) {
+              keep = resolveTrainingWith({
+                clientId,
+                chosen: user.trainingWithId,
+                solo: user.isCoach && user.selfCoached,
+                coachIds: links.map((link) => link.coachId),
+              });
+            }
+          }
           await tx.coachClient.create({ data: { coachId, clientId, status: "active" } });
           // Only the client's own row changes: the coaches they already have aren't told.
-          if (trainNow) {
-            await tx.user.update({ where: { id: clientId }, data: { trainingWithId: coachId } });
+          const trainingWithId = trainNow ? coachId : keep;
+          if (trainingWithId) {
+            await tx.user.update({ where: { id: clientId }, data: { trainingWithId } });
           }
           return "accepted" as const;
         });
@@ -2170,7 +2228,7 @@ export function prismaRelationshipStore(
         }
         // No plan, no target. No device date here: from a date that never reaches a closed week.
         if (plan.count > 0) {
-          await recordWeeklyTarget(tx, clientId, null, targetChangeDate(undefined, now));
+          await recordWeeklyTarget(tx, clientId, coachId, null, targetChangeDate(undefined, now));
         }
         return true;
       });
@@ -2260,19 +2318,21 @@ async function listSessionNotes(
  * change that day replaces the first, and one dated later (a fallback date is a day ahead, see
  * targetChangeDate) is dropped, so it can't override this newer change.
  */
+/** Each coach keeps their own target history for the client (their calendar is their own). */
 async function recordWeeklyTarget(
   tx: Prisma.TransactionClient,
   clientId: string,
+  coachId: string,
   weeklyTarget: number | null,
   localDate: string,
 ) {
   const effectiveFrom = toUtcDate(localDate);
   await tx.weeklyTargetChange.deleteMany({
-    where: { clientId, effectiveFrom: { gt: effectiveFrom } },
+    where: { clientId, coachId, effectiveFrom: { gt: effectiveFrom } },
   });
   await tx.weeklyTargetChange.upsert({
-    where: { clientId_effectiveFrom: { clientId, effectiveFrom } },
-    create: { clientId, weeklyTarget, effectiveFrom },
+    where: { clientId_coachId_effectiveFrom: { clientId, coachId, effectiveFrom } },
+    create: { clientId, coachId, weeklyTarget, effectiveFrom },
     update: { weeklyTarget },
   });
 }
@@ -2469,6 +2529,7 @@ async function endBlock(
 const blockStartSelect = {
   id: true,
   planId: true,
+  coachId: true,
   scheduleMode: true,
   weekdays: true,
   lengthWeeks: true,
@@ -2486,6 +2547,7 @@ async function startBlock(
   block: {
     id: string;
     planId: string;
+    coachId: string;
     scheduleMode: ScheduleMode;
     weekdays: number[] | null;
     lengthWeeks: number | null;
@@ -2506,7 +2568,7 @@ async function startBlock(
       days: { orderBy: { position: "asc" }, select: { id: true, title: true } },
     },
   });
-  await recordWeeklyTarget(tx, clientId, plan.weeklyTarget, startsOn);
+  await recordWeeklyTarget(tx, clientId, block.coachId, plan.weeklyTarget, startsOn);
   if (block.scheduleMode !== "calendar") return;
   const entries = blockCalendar({ ...block, startsOn, days: plan.days });
   if (entries.length === 0) return;
@@ -2588,7 +2650,7 @@ async function ensureCalendar(
         where: { id: current.planId },
         data: { weeklyTarget: null, weeklyTargetMax: null, ...(switching ? { title } : {}) },
       });
-      await recordWeeklyTarget(tx, clientId, null, localDate);
+      await recordWeeklyTarget(tx, clientId, coachId, null, localDate);
     }
     return { assignmentId: current.id, planId: current.planId };
   }
@@ -2616,7 +2678,7 @@ async function ensureCalendar(
     select: { id: true },
   });
   // The calendar has no weekly target: its weeks count the workouts scheduled in them.
-  await recordWeeklyTarget(tx, clientId, null, localDate);
+  await recordWeeklyTarget(tx, clientId, coachId, null, localDate);
   return { assignmentId: created.id, planId: plan.id };
 }
 
@@ -2744,7 +2806,7 @@ export function prismaAssignmentStore(
             },
             select: assignmentSelect,
           });
-          await recordWeeklyTarget(tx, clientId, source.weeklyTarget, localDate);
+          await recordWeeklyTarget(tx, clientId, coachId, source.weeklyTarget, localDate);
           return {
             kind: "assigned" as const,
             assignment: { ...created, planTitle: source.title },
@@ -3112,10 +3174,15 @@ export function prismaAssignmentStore(
       }
     },
 
-    async listScheduled(clientId, from, to, assignmentId) {
+    async listScheduled(clientId, from, to, assignmentId, coachId) {
+      if (coachId === null) return [];
       const rows = await getDb().scheduledWorkout.findMany({
         where: {
-          assignment: { clientId, ...(assignmentId !== null && { id: assignmentId }) },
+          assignment: {
+            clientId,
+            ...(assignmentId !== null && { id: assignmentId }),
+            ...(coachId !== undefined && { coachId }),
+          },
           localDate: { gte: toUtcDate(from), lte: toUtcDate(to) },
         },
         orderBy: [{ localDate: "asc" }, { id: "asc" }],
@@ -3531,9 +3598,10 @@ export function prismaAssignmentStore(
     },
 
     // The query form of targetForWeek (packages/shared): keep the two in step.
-    async weeklyTargetFor(clientId, weekEnd) {
+    async weeklyTargetFor(clientId, coachId, weekEnd) {
+      if (coachId === null) return null;
       const row = await getDb().weeklyTargetChange.findFirst({
-        where: { clientId, effectiveFrom: { lte: toUtcDate(weekEnd) } },
+        where: { clientId, coachId, effectiveFrom: { lte: toUtcDate(weekEnd) } },
         orderBy: { effectiveFrom: "desc" },
         select: { weeklyTarget: true },
       });

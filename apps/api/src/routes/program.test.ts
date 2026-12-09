@@ -193,6 +193,23 @@ describe("program access (PRD §3.6)", () => {
     expect((await s.program()).blocks).toHaveLength(2);
   });
 
+  it("keeps each of a client's coaches to their own blocks", async () => {
+    const plan = await s.createPlan("Strength");
+    const queued = (await (await s.addBlock(plan.id)).json()) as { blockId: string };
+    s.mem.links.push({
+      coachId: COACH_B,
+      clientId: CLIENT_1,
+      status: "active",
+      createdAt: new Date(),
+    });
+    const blockPath = `${s.blocksPath()}/${queued.blockId}`;
+    const update = { lengthWeeks: 3, lengthSessions: null, localDate: TODAY };
+    expect((await s.call("PATCH", blockPath, COACH_B, update)).status).toBe(404);
+    expect((await s.call("DELETE", blockPath, COACH_B)).status).toBe(404);
+    expect((await s.mem.store.listProgram(CLIENT_1, COACH_A)).length).toBe(1);
+    expect(await s.mem.store.listProgram(CLIENT_1, COACH_B)).toEqual([]);
+  });
+
   it("lets the client or their coach set the training days, nobody else", async () => {
     const path = `/clients/${CLIENT_1}/training-days`;
     expect((await s.call("PUT", path, CLIENT_1, { trainingDaysPerWeek: 4 })).status).toBe(200);

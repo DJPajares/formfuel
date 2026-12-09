@@ -634,7 +634,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const { clientId } = c.req.valid("param");
       const { date } = c.req.valid("query");
       await requireClientAccess(auth.store, user, clientId);
-      const targets = await auth.store.getNutritionTargets(clientId, date);
+      // A coach reads the targets they set; the client, those of the plan they train with.
+      const targets = await auth.store.getNutritionTargets(
+        clientId,
+        await planOwner(user, clientId),
+        date,
+      );
       return c.json(targets, 200);
     })
     .openapi(setNutritionTargetsRoute, async (c) => {
@@ -792,16 +797,15 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       // This week follows the plan's mode now, so a switch to rotation mid-week counts sessions;
       // a past week with scheduled workouts counts those (PRD §8.3).
       const thisWeek = today <= end;
+      // Only the viewer's own calendar and target (a coach's), or the plan the client trains with:
+      // another coach's plan never shows.
+      const owner = await planOwner(c.get("user"), clientId);
       const [weeklyTarget, all, food, scheduledRows, active] = await Promise.all([
-        store.weeklyTargetFor(clientId, end),
+        store.weeklyTargetFor(clientId, owner, end),
         store.listDigestSessions(clientId, previousStart, end),
         store.listFoodEntries(clientId, start, end),
-        store.listScheduled(clientId, start, end, null),
-        thisWeek
-          ? planOwner(c.get("user"), clientId).then((owner) =>
-              store.findActiveAssignment(clientId, owner),
-            )
-          : null,
+        store.listScheduled(clientId, start, end, null, owner),
+        thisWeek ? store.findActiveAssignment(clientId, owner) : null,
       ]);
       const scheduled = scheduledRows.filter(
         (row) =>

@@ -227,7 +227,11 @@ export function InviteAccept() {
               }
               onClick={() => void acceptInvite(token)}
             >
-              {accept === "accepting" ? t("accepting") : t("accept")}
+              {accept === "accepting"
+                ? t("accepting")
+                : hasPlan && !trainNow
+                  ? t("acceptLater")
+                  : t("accept")}
             </Button>
             <SignOutButton
               label={t("useAnother")}
