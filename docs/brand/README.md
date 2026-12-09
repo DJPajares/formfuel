@@ -31,6 +31,7 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 | `background`, `surface`, `surface-raised` | Navy base and two elevation steps (dark); snow and white equivalents (light) |
 | `foreground`, `muted-foreground`          | Primary and secondary text; both AA on every surface                         |
 | `primary` / `primary-foreground`          | The one accent: start workout, complete set, save                            |
+| `coach` / `coach-foreground`              | Coach workspace role badge, avatar silhouette and active nav cue             |
 | `set-warmup`, `set-working`, `set-drop`   | Set-type labels; always paired with a text label                             |
 | `pr`                                      | PR highlights in summaries and history                                       |
 | `danger`                                  | Pain flags and destructive actions                                           |
@@ -55,6 +56,8 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 | `muted-foreground`      | `#94A3B8` | `#4B5A70` |
 | `primary`, `ring`       | `#38B0F8` | `#1D4ED8` |
 | `primary-foreground`    | `#041526` | `#FFFFFF` |
+| `coach`                 | `#A78BFA` | `#6D28D9` |
+| `coach-foreground`      | `#0B1120` | `#FFFFFF` |
 | `set-warmup`, `warning` | `#FBBF24` | `#9A4A0A` |
 | `set-working`           | `#A78BFA` | `#6D28D9` |
 | `set-drop`              | `#F472B6` | `#BE185D` |
