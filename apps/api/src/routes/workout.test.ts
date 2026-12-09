@@ -109,6 +109,7 @@ async function setup() {
           {
             exerciseId: EX_PRESS,
             restSeconds: 90,
+            activeRest: true,
             cues: [],
             sets: [
               { setType: "warmup", repMin: 10, repMax: 10, targetLoadKg: 20, targetRir: null },
@@ -198,12 +199,19 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
           imagePath: "overhead-press.svg",
           secondaryMuscles: ["triceps"],
           cues: ["Brace"],
+          activeRest: true,
           sets: [{ setType: "warmup" }, { repMin: 6, targetLoadKg: 40 }, { position: 2 }],
         },
       ],
       previousSets: [],
       recordSets: [],
     });
+  });
+
+  it("keeps active rest through the save and the client's copy of the plan", async () => {
+    const copy = await s.call("GET", `/plans/${s.clientPlanId}`, COACH_A);
+    const plan = (await copy.json()) as { days: { exercises: { activeRest: boolean }[] }[] };
+    expect(plan.days[0]!.exercises[0]!.activeRest).toBe(true);
   });
 
   it("suggests swaps sharing a primary muscle, never another coach's private exercise", async () => {

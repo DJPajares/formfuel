@@ -99,6 +99,7 @@ export interface WorkoutDayRecord {
     trackingMode: TrackingMode | null;
     /** Warm-up, main or cool-down as the coach set it; null: worked out from category and place. */
     section: WorkoutSection | null;
+    activeRest: boolean;
     imagePath: string | null;
     videoUrl: string | null;
     /** A looping library animation clip's file name, shown beside the video. */
@@ -336,13 +337,22 @@ export function restSecondsAfterSet(
   next: number,
 ): number {
   if (!restsAfterSet(exercises, current, next)) return 0;
+  return Math.max(0, exercises[restSourceIndex(exercises, current)]?.restSeconds ?? 0);
+}
+
+/**
+ * The exercise whose rest settings apply after a set of `current`: itself, or in a superset its
+ * last member, which holds the round's rest.
+ */
+export function restSourceIndex(
+  exercises: readonly { supersetGroup: number | null }[],
+  current: number,
+): number {
   const group = exercises[current]?.supersetGroup ?? null;
-  if (group !== null) {
-    let end = current;
-    while (end < exercises.length - 1 && exercises[end + 1]!.supersetGroup === group) end++;
-    return Math.max(0, exercises[end]?.restSeconds ?? 0);
-  }
-  return Math.max(0, exercises[current]?.restSeconds ?? 0);
+  if (group === null) return current;
+  let end = current;
+  while (end < exercises.length - 1 && exercises[end + 1]!.supersetGroup === group) end++;
+  return end;
 }
 
 /** How much a tap on "+15 s" adds to the rest timer. */

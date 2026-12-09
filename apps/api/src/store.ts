@@ -175,6 +175,7 @@ export interface PlanExerciseRecord {
   restSeconds: number;
   trackingMode: TrackingMode | null;
   section: WorkoutSection | null;
+  activeRest: boolean;
   cues: string[];
   exercise: ExerciseRecord;
   sets: PlanSetRecord[];
@@ -278,6 +279,7 @@ export interface PlanSaveInput {
       restSeconds: number;
       trackingMode?: TrackingMode | null | undefined;
       section?: WorkoutSection | null | undefined;
+      activeRest?: boolean | undefined;
       cues: string[];
       sets: {
         setType: SetType;
@@ -1030,6 +1032,7 @@ function toPlanDayRecord(day: PrismaPlanDetail["days"][number]): PlanDayRecord {
       restSeconds: pe.restSeconds,
       trackingMode: pe.trackingMode && isTrackingMode(pe.trackingMode) ? pe.trackingMode : null,
       section: isWorkoutSection(pe.section) ? pe.section : null,
+      activeRest: pe.activeRest,
       cues: pe.cues,
       exercise: pe.exercise,
       sets: pe.sets.map((s) => ({
@@ -1057,6 +1060,7 @@ function exercisesCreateData(
     restSeconds: ex.restSeconds,
     trackingMode: ex.trackingMode ?? null,
     section: ex.section ?? null,
+    activeRest: ex.activeRest ?? false,
     cues: ex.cues,
     sets: {
       create: ex.sets.map((set, setIndex) => ({
@@ -1139,6 +1143,7 @@ function dayCopyData(
         restSeconds: pe.restSeconds,
         trackingMode: pe.trackingMode,
         section: pe.section,
+        activeRest: pe.activeRest,
         cues: pe.cues,
         sets: {
           create: pe.sets.map((s) => ({
@@ -1169,6 +1174,7 @@ type DaySource = Pick<
       | "restSeconds"
       | "trackingMode"
       | "section"
+      | "activeRest"
       | "cues"
     > & {
       sets: Pick<
@@ -1219,6 +1225,7 @@ function dayRows() {
           restSeconds: ex.restSeconds,
           trackingMode: ex.trackingMode,
           section: ex.section,
+          activeRest: ex.activeRest,
           cues: ex.cues,
         });
         for (const set of ex.sets) {
@@ -1751,6 +1758,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             restSeconds: ex.restSeconds,
             trackingMode: ex.trackingMode ?? null,
             section: ex.section ?? null,
+            activeRest: ex.activeRest ?? false,
             cues: ex.cues,
             sets: {
               create: ex.sets.map((s, setIndex) => ({
@@ -3909,6 +3917,7 @@ export function prismaWorkoutStore(
               restSeconds: true,
               trackingMode: true,
               section: true,
+              activeRest: true,
               cues: true,
               exercise: {
                 select: {
@@ -4051,6 +4060,7 @@ export function prismaWorkoutStore(
           equipment: pe.exercise.equipment,
           trackingMode: pe.trackingMode && isTrackingMode(pe.trackingMode) ? pe.trackingMode : null,
           section: isWorkoutSection(pe.section) ? pe.section : null,
+          activeRest: pe.activeRest,
           imagePath: pe.exercise.imagePath,
           videoUrl: pe.exercise.videoUrl,
           animationClip: pe.exercise.animationClip,

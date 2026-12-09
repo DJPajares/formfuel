@@ -8,6 +8,7 @@ import {
   prefillSetForSession,
   restsAfterSet,
   restSecondsAfterSet,
+  restSourceIndex,
   toDisplayLoad,
   type SetValues,
   supersetRangeOf,
@@ -691,7 +692,20 @@ function Session({
     // advancing focus and starting the timer in one write.
     const rests = restsAfterSet(after, focus, next);
     const restSeconds = restSecondsAfterSet(after, focus, next);
-    await startRest(session!.id, restSeconds, upNext, next !== focus ? next : undefined);
+    // An easy pace only between sets of the same exercise or superset: rest that leads into
+    // another exercise is a plain rest, so it never says "go hard again" before a squat.
+    const restGroup = day.exercises[focus]?.supersetGroup ?? null;
+    const sameBlock =
+      next === focus || (restGroup !== null && day.exercises[next]?.supersetGroup === restGroup);
+    const activeRest =
+      sameBlock && (day.exercises[restSourceIndex(after, focus)]?.activeRest ?? false);
+    await startRest(
+      session!.id,
+      restSeconds,
+      upNext,
+      next !== focus ? next : undefined,
+      activeRest,
+    );
     // Within a superset round: say there's no rest, and name the exercise to go into.
     if (
       !rests &&
@@ -1519,7 +1533,9 @@ function Session({
           {/* Read out when rest starts or is extended; the bar itself announces the end. */}
           <p className="sr-only" aria-live="polite">
             {session.rest
-              ? t("restStarted", { time: restClock(session.rest.seconds) })
+              ? t(session.rest.active ? "restStartedActive" : "restStarted", {
+                  time: restClock(session.rest.seconds),
+                })
               : showStraightInto
                 ? `${t("supersetStraightInto", { name: straightInto?.name ?? "" })}. ${t("supersetStraightIntoHint")}`
                 : ""}

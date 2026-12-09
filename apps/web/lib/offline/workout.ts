@@ -128,9 +128,12 @@ export async function startRest(
   seconds: number,
   upNext: RestTimer["upNext"] = null,
   focus?: number,
+  active = false,
 ): Promise<void> {
   const rest: RestTimer | null =
-    seconds > 0 ? { endsAt: Date.now() + seconds * 1000, seconds, upNext } : null;
+    seconds > 0
+      ? { endsAt: Date.now() + seconds * 1000, seconds, upNext, ...(active && { active }) }
+      : null;
   await db.workoutSessions.update(sessionId, focus === undefined ? { rest } : { focus, rest });
 }
 

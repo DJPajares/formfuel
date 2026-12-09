@@ -225,7 +225,9 @@ export function ExerciseGuide({
           ) : (
             exercise.restSeconds > 0 && (
               <li className="text-muted-foreground">
-                {t("restBetween", { time: restClock(exercise.restSeconds) })}
+                {t(exercise.activeRest ? "restBetweenActive" : "restBetween", {
+                  time: restClock(exercise.restSeconds),
+                })}
               </li>
             )
           )}
