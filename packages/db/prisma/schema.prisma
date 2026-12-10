@@ -90,6 +90,15 @@ enum PlanFrequency {
   @@schema("formfuel")
 }
 
+/// How a coach works with clients, on their Profile.
+enum CoachingFormat {
+  online
+  in_person
+  both
+
+  @@schema("formfuel")
+}
+
 /// One account per person. `id` is the Supabase Auth user id; identity (email, provider) stays
 /// in Supabase and is not copied here. No time zone: dates are the client's own calendar dates,
 /// recorded by their device (PRD §8).
@@ -99,14 +108,25 @@ model User {
   unitPreference UnitPreference @default(kg)
   locale         String         @default("en")
   isCoach        Boolean        @default(false)
-  /// Solo mode (PRD §19): plans and nutrition targets for themselves. Paused while they have an
-  /// active coach, who then assigns plans and sets targets.
+  /// Solo mode (PRD §19): plans and nutrition targets for themselves. In effect while they train
+  /// with themselves (`trainingWithId` is their own id, or no coach is connected).
   selfCoached    Boolean        @default(false)
+  /// Whose plan the client trains with: one of their active coaches, or themselves in solo mode.
+  /// Only the client sees or sets it; coaches are never told. Null or stale: their oldest active
+  /// coach, else solo.
+  trainingWithId String?        @db.Uuid
   /// Days a week the person can train (1 to 7), for the block fit check (PRD §8.5). Null: no check.
   trainingDaysPerWeek Int?     @db.SmallInt
+  /// When the user last opened their inbox; activity after it shows as new. Null: never opened.
+  inboxSeenAt    DateTime?      @db.Timestamptz(3)
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
 
+  trainingWith       User?                @relation("TrainingWith", fields: [trainingWithId], references: [id], onDelete: SetNull)
+  trainees           User[]               @relation("TrainingWith")
+  coachedAssignments Assignment[]         @relation("AssignmentCoach")
+  coachTargets       NutritionTarget[]    @relation("TargetCoach")
+  coachWeeklyTargets WeeklyTargetChange[] @relation("WeeklyTargetCoach")
   coachLinks         CoachClient[]        @relation("CoachLinks")
   clientLinks        CoachClient[]        @relation("ClientLinks")
   invitesSent        Invite[]             @relation("InvitesSent")
@@ -114,14 +134,38 @@ model User {
   exercises          Exercise[]
   plans              Plan[]
   planCopies         Plan[]               @relation("ClientCopies")
-  assignments        Assignment[]
+  assignments        Assignment[]         @relation("AssignmentClient")
   sessions           WorkoutSession[]
   notes              Note[]
   nutritionTargets   NutritionTarget[]    @relation("TargetClient")
   nutritionTargetSet NutritionTarget[]    @relation("TargetSetBy")
   foodEntries        FoodEntry[]
   favoriteMeals      FavoriteMeal[]
-  weeklyTargets      WeeklyTargetChange[]
+  weeklyTargets      WeeklyTargetChange[] @relation("WeeklyTargetClient")
+  coachProfile       CoachProfile?
+  availability       ExerciseAvailability[]
+
+  @@index([trainingWithId])
+  @@schema("formfuel")
+}
+
+/// What a coach tells people they invite and their clients about themselves (their Profile).
+/// Written only by the coach; empty fields are hidden. No counts or client data live here.
+model CoachProfile {
+  userId          String          @id @db.Uuid
+  headline        String?
+  bio             String?
+  location        String?
+  format          CoachingFormat?
+  specialties     String[]
+  experienceYears Int?            @db.SmallInt
+  checkIns        String?
+  languages       String?
+  certifications  String?
+  takingClients   Boolean         @default(true)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@schema("formfuel")
 }
@@ -140,7 +184,7 @@ model CoachClient {
   coach  User @relation("CoachLinks", fields: [coachId], references: [id], onDelete: Cascade)
   client User @relation("ClientLinks", fields: [clientId], references: [id], onDelete: Cascade)
 
-  @@unique([clientId], where: raw("status = 'active'"), map: "CoachClient_one_active_coach_per_client")
+  @@unique([coachId, clientId], where: raw("status = 'active'"), map: "CoachClient_one_active_link")
   @@index([coachId, status])
   @@index([clientId, status])
   @@schema("formfuel")
@@ -190,8 +234,27 @@ model Exercise {
   planExercises PlanExercise[]
   loggedSets    LoggedSet[]    @relation("Performed")
   swappedFrom   LoggedSet[]    @relation("SwappedFrom")
+  availability  ExerciseAvailability[]
 
   @@index([ownerCoachId])
+  @@schema("formfuel")
+}
+
+/// A client's "Available at" for one exercise: free text naming the gyms, branches or places where
+/// they can do it. One row per client and exercise, written by the client's device (last write
+/// wins on `updatedAt`, the device's clock); empty `text` = cleared. Their coach reads it.
+model ExerciseAvailability {
+  clientId   String   @db.Uuid
+  exerciseId String   @db.Uuid
+  text       String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @db.Timestamptz(3)
+
+  client   User     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@id([clientId, exerciseId])
+  @@index([exerciseId])
   @@schema("formfuel")
 }
 
@@ -257,6 +320,8 @@ model PlanExercise {
   trackingMode  String?
   /// warmup, main or cooldown (checked in SQL); null: worked out from category and place.
   section       String?
+  /// Rest between sets is spent moving at an easy pace, as in intervals (6 × 20 s hard, 40 s easy).
+  activeRest    Boolean  @default(false)
   cues          String[]
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @db.Timestamptz(3)
@@ -299,6 +364,9 @@ model Assignment {
   id             String       @id @default(uuid(7)) @db.Uuid
   planId         String       @db.Uuid
   clientId       String       @db.Uuid
+  /// The plan's owner: the coach whose calendar this is, or the client themselves in solo mode.
+  /// A client has one active assignment per coach; they train with one of them at a time.
+  coachId        String       @db.Uuid
   scheduleMode   ScheduleMode @default(rotation)
   queued         Boolean      @default(false)
   position       Int          @default(0) @db.SmallInt
@@ -311,13 +379,15 @@ model Assignment {
   endedAt        DateTime?    @db.Timestamptz(3)
 
   plan      Plan               @relation(fields: [planId], references: [id], onDelete: Cascade)
-  client    User               @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client    User               @relation("AssignmentClient", fields: [clientId], references: [id], onDelete: Cascade)
+  coach     User               @relation("AssignmentCoach", fields: [coachId], references: [id], onDelete: Cascade)
   sessions  WorkoutSession[]
   scheduled ScheduledWorkout[]
 
-  @@unique([clientId], where: raw("\"endedAt\" IS NULL AND NOT \"queued\""), map: "Assignment_one_active_per_client")
+  @@unique([clientId, coachId], where: raw("\"endedAt\" IS NULL AND NOT \"queued\""), map: "Assignment_one_active_per_coach")
   @@index([clientId])
   @@index([planId])
+  @@index([coachId])
   @@schema("formfuel")
 }
 
@@ -328,9 +398,12 @@ model ScheduledWorkout {
   id           String   @id @db.Uuid
   assignmentId String   @db.Uuid
   planDayId    String?  @db.Uuid
-  dayTitle     String
-  localDate    DateTime @db.Date
-  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  dayTitle          String
+  localDate         DateTime  @db.Date
+  /// Date originally scheduled before a started session moved `localDate`, so cancelling
+  /// the session restores it. Null when `localDate` has not been moved by a started session.
+  originalLocalDate DateTime? @db.Date
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
 
   assignment Assignment       @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
   planDay    PlanDay?         @relation(fields: [planDayId], references: [id], onDelete: SetNull)
@@ -349,13 +422,17 @@ model ScheduledWorkout {
 model WeeklyTargetChange {
   id            String   @id @default(uuid(7)) @db.Uuid
   clientId      String   @db.Uuid
+  /// Whose plan set it: each coach keeps their own history (the client themselves in solo mode).
+  coachId       String   @db.Uuid
   weeklyTarget  Int?     @db.SmallInt
   effectiveFrom DateTime @db.Date
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
 
-  client User @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client User @relation("WeeklyTargetClient", fields: [clientId], references: [id], onDelete: Cascade)
+  coach  User @relation("WeeklyTargetCoach", fields: [coachId], references: [id], onDelete: Cascade)
 
-  @@unique([clientId, effectiveFrom])
+  @@unique([clientId, coachId, effectiveFrom])
+  @@index([coachId])
   @@schema("formfuel")
 }
 
@@ -373,6 +450,9 @@ model WorkoutSession {
   localDate          DateTime  @db.Date
   startedAt          DateTime  @db.Timestamptz(3)
   completedAt        DateTime? @db.Timestamptz(3)
+  /// When the server first stored the completion (`completedAt` is the device's clock and can
+  /// sync late, offline). The coach's inbox orders and marks new by this.
+  completedReceivedAt DateTime? @db.Timestamptz(3)
   readinessEnergy    Int?      @db.SmallInt
   readinessSoreness  Int?      @db.SmallInt
   createdAt          DateTime  @default(now()) @db.Timestamptz(3)
@@ -387,6 +467,7 @@ model WorkoutSession {
 
   @@index([clientId, startedAt])
   @@index([clientId, localDate])
+  @@index([clientId, completedReceivedAt])
   @@index([assignmentId])
   @@index([planDayId])
   @@index([scheduledWorkoutId])
@@ -460,6 +541,8 @@ model NutritionTarget {
   id            String   @id @default(uuid(7)) @db.Uuid
   clientId      String   @db.Uuid
   setById       String?  @db.Uuid
+  /// Whose targets these are: each coach keeps their own for the client (the client in solo mode).
+  coachId       String   @db.Uuid
   dayType       DayType
   kcal          Int
   proteinG      Decimal  @db.Decimal(6, 1)
@@ -470,8 +553,10 @@ model NutritionTarget {
 
   client User  @relation("TargetClient", fields: [clientId], references: [id], onDelete: Cascade)
   setBy  User? @relation("TargetSetBy", fields: [setById], references: [id], onDelete: SetNull)
+  coach  User  @relation("TargetCoach", fields: [coachId], references: [id], onDelete: Cascade)
 
-  @@unique([clientId, dayType, effectiveFrom])
+  @@unique([clientId, coachId, dayType, effectiveFrom])
+  @@index([coachId])
   @@index([setById])
   @@schema("formfuel")
 }

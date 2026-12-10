@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** A quiet label above a group of cards on Profile and Settings. */
+/** A quiet label above a group of cards on Profile and Settings pages. */
 export function SectionHeading({ id, children }: { id: string; children: ReactNode }) {
   return (
     <h2

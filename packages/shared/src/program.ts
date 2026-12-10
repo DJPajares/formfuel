@@ -45,6 +45,22 @@ export function suggestedWeekdays(daysPerWeek: number): IsoWeekday[] {
   return [...SUGGESTED[n]!];
 }
 
+/**
+ * The training days to preselect when a plan goes onto a calendar: the plan's own suggestion, else
+ * the well-spaced default for its sessions a week, else one day per workout.
+ */
+export function planTrainingWeekdays(plan: {
+  suggestedWeekdays: readonly number[];
+  weeklyTarget: number | null;
+  dayCount: number;
+}): IsoWeekday[] {
+  const own = plan.suggestedWeekdays.filter(
+    (d): d is IsoWeekday => Number.isInteger(d) && d >= 1 && d <= 7,
+  );
+  if (own.length > 0) return [...new Set(own)].toSorted((a, b) => a - b);
+  return suggestedWeekdays(plan.weeklyTarget ?? Math.max(1, plan.dayCount));
+}
+
 /** The day counts a block allows: one for strict, the range for flexible. Empty when unset. */
 export function blockDayCounts(block: BlockFrequency): number[] {
   const min = block.weeklyTarget;

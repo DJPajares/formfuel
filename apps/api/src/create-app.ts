@@ -13,18 +13,21 @@ import {
   requireCoach,
   requireSelf,
 } from "./auth/access";
+import { getInboxRoute, INBOX_DAYS, INBOX_LIMIT, markInboxSeenRoute } from "./routes/inbox";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
 import type { SyncStatus } from "./store";
 import {
   addDays,
   blockFits,
+  canTrainWith,
   inviteExpiresAt,
   isScheduledLive,
   SCHEDULE_RANGE_MAX_DAYS,
   scheduledStatus,
   scheduledWeek,
   isInviteOpen,
+  normalizeAvailability,
   normalizeSupersetGroups,
   personalRecordsBySession,
   programTimeline,
@@ -33,7 +36,7 @@ import {
   targetChangeDate,
   weeklyProgress,
   weekOf,
-  suggestedWeekdays,
+  planTrainingWeekdays,
 } from "@formfuel/shared";
 
 import { hashInviteToken, newInviteToken } from "./invite-token";
@@ -70,9 +73,11 @@ import {
   listFoodEntriesRoute,
   syncRoute,
 } from "./routes/food";
+import { listExerciseAvailabilityRoute } from "./routes/availability";
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
+import { getCoachProfileRoute, saveCoachProfileRoute } from "./routes/coach-profile";
 import {
   acknowledgePainFlagRoute,
   getWorkoutDayRoute,
@@ -84,9 +89,10 @@ import {
 import {
   endClientRoute,
   endMyCoachRoute,
-  getMyCoachRoute,
   listClientActivityRoute,
   listCoachClientsRoute,
+  listMyCoachesRoute,
+  setTrainingWithRoute,
 } from "./routes/relationships";
 import {
   getNutritionTargetsRoute,
@@ -223,8 +229,13 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   // Each signed-in route path needs its own requireAuth middleware; `/x/*` also matches `/x`.
   const signedIn = requireAuth(auth);
   app.use("/me", signedIn);
-  app.use("/me/coach", signedIn);
+  app.use("/me/coaches", signedIn);
+  app.use("/me/coaches/*", signedIn);
+  app.use("/me/training-with", signedIn);
+  app.use("/me/coach-profile", signedIn);
   app.use("/me/stats", signedIn);
+  app.use("/me/inbox", signedIn);
+  app.use("/me/inbox/seen", signedIn);
   app.use("/invites", signedIn);
   app.use("/invites/accept", signedIn);
   app.use("/coach/clients/*", signedIn);
@@ -237,9 +248,15 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     "invite_unavailable",
     "This invite link has expired or was already used. Ask your coach for a new one.",
   );
-  /** The client's active assignment, when it is scheduled on the calendar (PRD §8.3). */
-  const calendarAssignment = async (clientId: string) => {
-    const assignment = await store.findActiveAssignment(clientId);
+  /**
+   * Whose plan a request about `clientId`'s plan reads: a coach reads their own calendar for the
+   * client; the client reads the plan they train with (one coach's at a time, or solo).
+   */
+  const planOwner = (user: AuthEnv["Variables"]["user"], clientId: string) =>
+    user.id === clientId ? store.trainingWith(clientId) : Promise.resolve(user.id);
+  /** The client's active assignment from `ownerId`, when it's on the calendar (PRD §8.3). */
+  const calendarAssignment = async (clientId: string, ownerId: string) => {
+    const assignment = await store.findActiveAssignment(clientId, ownerId);
     if (!assignment) {
       return {
         kind: "error" as const,
@@ -261,10 +278,13 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     return invite && isInviteOpen(invite, now()) ? invite : null;
   };
 
-  const meBody = async (user: AuthEnv["Variables"]["user"]) => ({
-    ...user,
-    hasActiveCoach: await auth.store.hasActiveCoach(user.id),
-  });
+  const meBody = async (user: AuthEnv["Variables"]["user"]) => {
+    const [hasActiveCoach, trainingWith] = await Promise.all([
+      auth.store.hasActiveCoach(user.id),
+      auth.store.trainingWith(user.id),
+    ]);
+    return { ...user, hasActiveCoach, trainingWith };
+  };
 
   // Chain the typed routes so `AppType` carries them for the RPC client.
   return app
@@ -279,6 +299,43 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       });
       return c.json(await meBody(user), 200);
     })
+    .openapi(getCoachProfileRoute, async (c) => {
+      // Only the caller's own Profile: no ids in the request (PRD §3.6).
+      const user = c.get("user");
+      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a Profile."), 403);
+      return c.json({ profile: await store.coachProfile(user.id) }, 200);
+    })
+    .openapi(saveCoachProfileRoute, async (c) => {
+      const user = c.get("user");
+      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a Profile."), 403);
+      const profile = await store.saveCoachProfile(user.id, c.req.valid("json"));
+      return c.json({ profile }, 200);
+    })
+    .openapi(getInboxRoute, async (c) => {
+      // Only the caller's own inbox: no ids in the request (PRD §3.6).
+      const user = c.get("user");
+      const at = now();
+      const since = new Date(at.getTime() - INBOX_DAYS * 24 * 60 * 60 * 1000);
+      const [events, seenAt] = await Promise.all([
+        store.inboxEvents(user.id, since, INBOX_LIMIT),
+        store.inboxSeenAt(user.id),
+      ]);
+      const items = events.map((event) => ({
+        ...event,
+        at: event.at.toISOString(),
+        // `at` is when the server got it (a late offline sync is still new).
+        unread: seenAt === null || event.at > seenAt,
+      }));
+      const unread = { coach: 0, client: 0 };
+      for (const item of items) if (item.unread) unread[item.view] += 1;
+      return c.json({ items, unread }, 200);
+    })
+    .openapi(markInboxSeenRoute, async (c) => {
+      const upTo = new Date(c.req.valid("json").upTo);
+      const at = now();
+      await store.markInboxSeen(c.get("user").id, upTo > at ? at : upTo);
+      return c.body(null, 204);
+    })
     .openapi(getMeStatsRoute, async (c) => {
       // Only the caller's own counts: no ids in the request, so nobody else's data can be asked for.
       const user = c.get("user");
@@ -290,7 +347,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           store.countFinishedSessions(user.id),
           store.countFinishedSessions(user.id, `${today.slice(0, 8)}01`),
           store.listSessionsBetween(user.id, start, end),
-          store.findActiveAssignment(user.id),
+          store.trainingWith(user.id).then((owner) => store.findActiveAssignment(user.id, owner)),
         ]);
         // In calendar mode, the week counts the scheduled workouts, as on Today (PRD §8.3).
         if (assignment?.scheduleMode === "calendar") {
@@ -340,24 +397,26 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const invite = await findOpenInvite(c.req.valid("json").token);
       if (!invite) return c.json(inviteGone, 404);
       return c.json(
-        { coachName: invite.coachName, expiresAt: invite.expiresAt.toISOString() },
+        {
+          coachName: invite.coachName,
+          coachProfile: await store.coachProfile(invite.coachId),
+          expiresAt: invite.expiresAt.toISOString(),
+        },
         200,
       );
     })
     .openapi(acceptInviteRoute, async (c) => {
       const user = c.get("user");
-      const invite = await findOpenInvite(c.req.valid("json").token);
+      const { token, trainNow = true } = c.req.valid("json");
+      const invite = await findOpenInvite(token);
       if (!invite) return c.json(inviteGone, 404);
       if (invite.coachId === user.id) {
         return c.json(errorBody("own_invite", "This is your own invite link."), 409);
       }
-      const result = await store.acceptInvite(invite.id, user.id, now());
+      const result = await store.acceptInvite(invite.id, user.id, now(), trainNow);
       if (result === "unavailable") return c.json(inviteGone, 404);
-      if (result === "hasCoach") {
-        return c.json(
-          errorBody("has_coach", "You already have a coach. End that first in Profile."),
-          409,
-        );
+      if (result === "alreadyCoached") {
+        return c.json(errorBody("already_coached", "This coach already coaches you."), 409);
       }
       return c.json({ coachName: invite.coachName }, 200);
     })
@@ -407,14 +466,42 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       await store.endRelationship(c.get("user").id, clientId, now());
       return c.body(null, 204);
     })
-    .openapi(getMyCoachRoute, async (c) => {
-      const coach = await store.findCoach(c.get("user").id);
-      return c.json({ coach: coach && { ...coach, since: coach.since.toISOString() } }, 200);
+    .openapi(listMyCoachesRoute, async (c) => {
+      // Only the caller's own coaches: no ids in the request (PRD §3.6).
+      const userId = c.get("user").id;
+      const [links, trainingWith] = await Promise.all([
+        store.listCoaches(userId),
+        store.trainingWith(userId),
+      ]);
+      const coaches = await Promise.all(
+        links.map(async (coach) => ({
+          ...coach,
+          since: coach.since.toISOString(),
+          profile: await store.coachProfile(coach.coachId),
+        })),
+      );
+      return c.json({ trainingWith, coaches }, 200);
+    })
+    .openapi(setTrainingWithRoute, async (c) => {
+      const user = c.get("user");
+      const { coachId } = c.req.valid("json");
+      const coaches = await store.listCoaches(user.id);
+      const allowed = canTrainWith({
+        clientId: user.id,
+        coachId,
+        solo: user.isCoach && user.selfCoached,
+        coachIds: coaches.map((coach) => coach.coachId),
+      });
+      if (!allowed) {
+        return c.json(errorBody("not_your_coach", "You can't train with that plan."), 409);
+      }
+      // Only the client's own row changes: no coach is told (their choice is private).
+      await store.setTrainingWith(user.id, coachId);
+      return c.body(null, 204);
     })
     .openapi(endMyCoachRoute, async (c) => {
       const user = c.get("user");
-      const coach = await store.findCoach(user.id);
-      if (coach) await store.endRelationship(coach.coachId, user.id, now());
+      await store.endRelationship(c.req.valid("param").coachId, user.id, now());
       return c.body(null, 204);
     })
     .openapi(listExercisesRoute, async (c) => {
@@ -547,7 +634,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const { clientId } = c.req.valid("param");
       const { date } = c.req.valid("query");
       await requireClientAccess(auth.store, user, clientId);
-      const targets = await auth.store.getNutritionTargets(clientId, date);
+      // A coach reads the targets they set; the client, those of the plan they train with.
+      const targets = await auth.store.getNutritionTargets(
+        clientId,
+        await planOwner(user, clientId),
+        date,
+      );
       return c.json(targets, 200);
     })
     .openapi(setNutritionTargetsRoute, async (c) => {
@@ -578,6 +670,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       requireSelf(c.get("user"), clientId);
       return c.json({ favorites: await store.listFavoriteMeals(clientId) }, 200);
     })
+    .openapi(listExerciseAvailabilityRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      // The client edits it (through /sync); their active coach reads it.
+      await requireClientAccess(store, c.get("user"), clientId);
+      return c.json({ exercises: await store.listExerciseAvailability(clientId) }, 200);
+    })
     .openapi(syncRoute, async (c) => {
       // Every record belongs to the caller: the client id comes from the token, never the body.
       const clientId = c.get("user").id;
@@ -607,6 +705,17 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             clientId,
             record as Extract<(typeof records)[number], { kind: "workoutSession" }>,
           );
+        } else if (kind === "exerciseAvailability") {
+          const { id, text, updatedAt } = record as Extract<
+            (typeof records)[number],
+            { kind: "exerciseAvailability" }
+          >;
+          // Its result's id is the exercise id; the device maps it back to its outbox item.
+          status = await store.syncExerciseAvailability(clientId, {
+            exerciseId: id,
+            text: normalizeAvailability(text),
+            updatedAt,
+          });
         } else if (kind === "note") {
           status = await store.syncNote(
             clientId,
@@ -688,12 +797,15 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       // This week follows the plan's mode now, so a switch to rotation mid-week counts sessions;
       // a past week with scheduled workouts counts those (PRD §8.3).
       const thisWeek = today <= end;
+      // Only the viewer's own calendar and target (a coach's), or the plan the client trains with:
+      // another coach's plan never shows.
+      const owner = await planOwner(c.get("user"), clientId);
       const [weeklyTarget, all, food, scheduledRows, active] = await Promise.all([
-        store.weeklyTargetFor(clientId, end),
+        store.weeklyTargetFor(clientId, owner, end),
         store.listDigestSessions(clientId, previousStart, end),
         store.listFoodEntries(clientId, start, end),
-        store.listScheduled(clientId, start, end, null),
-        thisWeek ? store.findActiveAssignment(clientId) : null,
+        store.listScheduled(clientId, start, end, null, owner),
+        thisWeek ? store.findActiveAssignment(clientId, owner) : null,
       ]);
       const scheduled = scheduledRows.filter(
         (row) =>
@@ -793,6 +905,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const assignment = await assignmentOverview(
         store,
         clientId,
+        await planOwner(c.get("user"), clientId),
         c.req.valid("query").date,
         now(),
       );
@@ -834,9 +947,10 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const { clientId } = c.req.valid("param");
       await requireClientAccess(store, c.get("user"), clientId);
       const { date } = c.req.valid("query");
-      await store.advanceProgram(clientId, date, now());
+      const owner = await planOwner(c.get("user"), clientId);
+      await store.advanceProgram(clientId, owner, date, now());
       const [blocks, trainingDaysPerWeek] = await Promise.all([
-        store.listProgram(clientId),
+        store.listProgram(clientId, owner),
         store.trainingDaysOf(clientId),
       ]);
       const timeline = programTimeline(blocks, date);
@@ -870,10 +984,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       }
       // A calendar block needs training days: the plan's suggestion when none were picked.
       if (input.scheduleMode === "calendar" && input.weekdays.length === 0) {
-        input.weekdays =
-          plan.suggestedWeekdays.length > 0
-            ? plan.suggestedWeekdays
-            : suggestedWeekdays(plan.weeklyTarget ?? Math.max(1, plan.days.length));
+        input.weekdays = planTrainingWeekdays({ ...plan, dayCount: plan.days.length });
       }
       const result = await store.addBlock(user.id, clientId, input, now(), localDate);
       if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
@@ -930,7 +1041,10 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           422,
         );
       }
-      const assignment = await store.findActiveAssignment(clientId);
+      const assignment = await store.findActiveAssignment(
+        clientId,
+        await planOwner(c.get("user"), clientId),
+      );
       const entries =
         assignment?.scheduleMode === "calendar"
           ? await store.listScheduled(clientId, from, to, assignment.id)
@@ -945,7 +1059,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       // The calendar's planner: the client's coach, or the user themselves in solo mode.
       await requirePlanAuthority(store, c.get("user"), clientId);
       const { date } = c.req.valid("query");
-      const assignment = await store.findActiveAssignment(clientId);
+      const assignment = await store.findActiveAssignment(clientId, c.get("user").id);
       if (assignment?.scheduleMode !== "calendar") return c.json({ workouts: [] }, 200);
       // Every date, not only the weeks Today shows: each date is its own copy of a workout.
       const entries = await store.listScheduled(
@@ -980,7 +1094,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     .openapi(addScheduledRoute, async (c) => {
       const { clientId } = c.req.valid("param");
       await requirePlanAuthority(store, c.get("user"), clientId);
-      const calendar = await calendarAssignment(clientId);
+      const calendar = await calendarAssignment(clientId, c.get("user").id);
       if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
       const { entries, replaceFrom } = c.req.valid("json");
       const result = await store.addScheduled(
@@ -997,7 +1111,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     .openapi(moveScheduledRoute, async (c) => {
       const { clientId, scheduledId } = c.req.valid("param");
       await requirePlanAuthority(store, c.get("user"), clientId);
-      const calendar = await calendarAssignment(clientId);
+      const calendar = await calendarAssignment(clientId, c.get("user").id);
       if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
       const result = await store.moveScheduled(
         clientId,
@@ -1022,7 +1136,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     .openapi(removeScheduledRoute, async (c) => {
       const { clientId, scheduledId } = c.req.valid("param");
       await requirePlanAuthority(store, c.get("user"), clientId);
-      const calendar = await calendarAssignment(clientId);
+      const calendar = await calendarAssignment(clientId, c.get("user").id);
       if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
       const result = await store.removeScheduled(clientId, calendar.id, scheduledId);
       if (result === "notFound") {
@@ -1042,7 +1156,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     .openapi(getSessionRoute, async (c) => {
       const { clientId, scheduledId } = c.req.valid("param");
       await requirePlanAuthority(store, c.get("user"), clientId);
-      const calendar = await calendarAssignment(clientId);
+      const calendar = await calendarAssignment(clientId, c.get("user").id);
       if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
       const session = await store.getScheduledSession(clientId, calendar.id, scheduledId);
       if (!session) return c.json(errorBody("not_found", "Session not found."), 404);
@@ -1052,7 +1166,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const { clientId, scheduledId } = c.req.valid("param");
       const user = c.get("user");
       await requirePlanAuthority(store, user, clientId);
-      const calendar = await calendarAssignment(clientId);
+      const calendar = await calendarAssignment(clientId, c.get("user").id);
       if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
       const input = c.req.valid("json");
       // Supersets are runs of adjacent exercises; renumber so stray numbers can't join far ones.

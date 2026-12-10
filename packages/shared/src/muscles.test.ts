@@ -9,6 +9,7 @@ import {
   isEquipmentFilterGroup,
   isExerciseCategory,
   isTrackingMode,
+  loadBasisOf,
   matchesEquipmentFilter,
   parseDurationSeconds,
   stepDurationSeconds,
@@ -161,5 +162,20 @@ describe("tracking modes, default prescriptions, and duration helpers", () => {
     );
     expect(trackingModeOf([{ targetLoadKg: 40 }], { category: "warmup" })).toBe("reps_load");
     expect(trackingModeOf([{ targetLoadKg: null }], { category: "warmup" })).toBe("reps");
+  });
+
+  it("maps each equipment type to its standard load basis", () => {
+    expect(loadBasisOf("barbell")).toBe("total");
+    expect(loadBasisOf("ezBar")).toBe("total");
+    expect(loadBasisOf("trapBar")).toBe("total");
+    expect(loadBasisOf("dumbbell")).toBe("each");
+    expect(loadBasisOf("kettlebell")).toBe("each");
+    expect(loadBasisOf("bodyweight")).toBe("added");
+    expect(loadBasisOf("cable")).toBe("default");
+    expect(loadBasisOf("machine")).toBe("default");
+    expect(loadBasisOf("smithMachine")).toBe("default");
+    expect(loadBasisOf("band")).toBe("default");
+    expect(loadBasisOf(null)).toBe("default");
+    expect(loadBasisOf(undefined)).toBe("default");
   });
 });

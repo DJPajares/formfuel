@@ -2,6 +2,8 @@
 
 import { isMuscle, type SwapOption } from "@formfuel/shared";
 import { useFormatter, useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
+import { AvailableAtText } from "@/components/available-at";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -21,6 +23,7 @@ export function SwapSheet({
   planned,
   current,
   options,
+  availability,
   onPick,
 }: {
   open: boolean;
@@ -30,6 +33,8 @@ export function SwapSheet({
   /** The exercise swapped in now, if any. */
   current: SwapOption | null;
   options: SwapOption[];
+  /** The client's "Available at" by exercise id, shown on each option. */
+  availability?: ReadonlyMap<string, string>;
   onPick: (option: SwapOption | null) => void;
 }) {
   const t = useTranslations("Live");
@@ -80,6 +85,16 @@ export function SwapSheet({
                         ),
                       )}
                     </span>
+                    {availability?.get(option.id) && (
+                      <AvailableAtText
+                        text={availability.get(option.id)!}
+                        className={cn(
+                          "font-normal whitespace-normal",
+                          current?.id === option.id &&
+                            "text-primary-foreground [&_svg]:text-current",
+                        )}
+                      />
+                    )}
                   </Button>
                 </li>
               ))}

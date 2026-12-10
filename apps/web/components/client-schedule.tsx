@@ -8,7 +8,7 @@ import {
   repeatFillMax,
   SCHEDULE_RANGE_MAX_DAYS,
   SCHEDULE_WRITE_MAX,
-  suggestedWeekdays,
+  planTrainingWeekdays,
   toLocalDateString,
   uuidv7,
 } from "@formfuel/shared";
@@ -270,7 +270,8 @@ async function fetchPlanDays(
     const plan = await res.json();
     return {
       days: plan.days.map((day) => ({ dayId: day.id, title: day.title })),
-      suggested: plan.suggestedWeekdays.filter((d): d is IsoWeekday => d >= 1 && d <= 7),
+      // The plan's sessions a week decide how many days it fills (3 a week: Tue, Thu, Sat).
+      suggested: planTrainingWeekdays({ ...plan, dayCount: plan.days.length }),
     };
   } catch {
     return null;
@@ -1147,9 +1148,7 @@ function AddPlanBody({
       if (!active) return;
       if (!result) return setDaysResult({ planId, load: { kind: "failed" } });
       setDaysResult({ planId, load: { kind: "ready", value: result.days } });
-      setWeekdays(
-        result.suggested.length > 0 ? result.suggested : suggestedWeekdays(result.days.length),
-      );
+      setWeekdays(result.suggested);
     });
     return () => {
       active = false;

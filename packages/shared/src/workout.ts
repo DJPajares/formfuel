@@ -99,6 +99,7 @@ export interface WorkoutDayRecord {
     trackingMode: TrackingMode | null;
     /** Warm-up, main or cool-down as the coach set it; null: worked out from category and place. */
     section: WorkoutSection | null;
+    activeRest: boolean;
     imagePath: string | null;
     videoUrl: string | null;
     /** A looping library animation clip's file name, shown beside the video. */
@@ -136,6 +137,7 @@ export interface WorkoutDayRecord {
 export interface SwapOption {
   id: string;
   name: string;
+  equipment?: string;
   primaryMuscles: string[];
   imagePath: string | null;
   videoUrl: string | null;
@@ -303,8 +305,9 @@ export function nextFocus(exercises: readonly FocusExercise[], current: number):
 
 /**
  * Whether the rest timer starts after a set of `current`, with `next` the exercise shown after it
- * (PRD §9.1). Inside a superset the round goes on without rest until it wraps back or ends. No rest
- * once every set is done.
+ * (PRD §9.1). Inside a superset the round goes on without rest while the next member is still
+ * behind the round just completed; once the round finishes (or the superset ends), rest starts.
+ * No rest once every set is done.
  */
 export function restsAfterSet(
   exercises: readonly FocusExercise[],
@@ -312,12 +315,45 @@ export function restsAfterSet(
   next: number,
 ): boolean {
   if (exercises.every((exercise) => !remaining(exercise))) return false;
-  const group = exercises[current]?.supersetGroup ?? null;
-  if (group === null || next <= current) return true;
-  for (let index = current + 1; index <= next; index++) {
+  const currentEx = exercises[current];
+  const group = currentEx?.supersetGroup ?? null;
+  if (group === null || next === current) return true;
+  const low = Math.min(current, next);
+  const high = Math.max(current, next);
+  for (let index = low; index <= high; index++) {
     if (exercises[index]?.supersetGroup !== group) return true;
   }
-  return false;
+  return (exercises[next]?.doneCount ?? 0) >= currentEx!.doneCount;
+}
+
+/**
+ * How many seconds to rest after completing a set of `current`, with `next` the exercise shown
+ * next (PRD §9.1). Returns `0` when no rest applies. In a superset, the round's rest is stored on
+ * its last member, so finishing a round on an earlier member (unequal set counts or out-of-order
+ * completion) still starts the superset's rest countdown.
+ */
+export function restSecondsAfterSet(
+  exercises: readonly (FocusExercise & { restSeconds: number })[],
+  current: number,
+  next: number,
+): number {
+  if (!restsAfterSet(exercises, current, next)) return 0;
+  return Math.max(0, exercises[restSourceIndex(exercises, current)]?.restSeconds ?? 0);
+}
+
+/**
+ * The exercise whose rest settings apply after a set of `current`: itself, or in a superset its
+ * last member, which holds the round's rest.
+ */
+export function restSourceIndex(
+  exercises: readonly { supersetGroup: number | null }[],
+  current: number,
+): number {
+  const group = exercises[current]?.supersetGroup ?? null;
+  if (group === null) return current;
+  let end = current;
+  while (end < exercises.length - 1 && exercises[end + 1]!.supersetGroup === group) end++;
+  return end;
 }
 
 /** How much a tap on "+15 s" adds to the rest timer. */

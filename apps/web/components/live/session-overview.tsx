@@ -13,12 +13,14 @@ import {
 } from "@formfuel/shared";
 import { ArrowRight, Check, ChevronRight, CirclePlay } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { hasExerciseDemo } from "@/components/exercise-demo";
+import { AvailableAtText } from "@/components/available-at";
 import { ExerciseGuide, type GuideExercise, NewBadge } from "@/components/exercise-guide";
 import { restClock } from "@/components/live/rest-bar";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { Button } from "@/components/ui/button";
+import { SupersetRows, SupersetTag, useSupersets } from "@/components/superset-group";
 import { SECTION_DOT, SectionHeading, workoutGroups } from "@/components/workout-sections";
 import { cn } from "@/lib/utils";
 import type { WorkoutDay } from "@/lib/workout-day";
@@ -59,6 +61,8 @@ export function SessionOverview({
   onGoToExercise,
   started = true,
   starting = false,
+  clientId,
+  availability,
 }: {
   day: WorkoutDay;
   unit: LoadUnit;
@@ -81,12 +85,17 @@ export function SessionOverview({
   started?: boolean;
   /** True while the session is being created locally after pressing Start workout. */
   starting?: boolean;
+  /** The signed-in client, who can edit where they can do each exercise. */
+  clientId: string;
+  /** The client's "Available at" by exercise id. */
+  availability: ReadonlyMap<string, string> | undefined;
 }) {
   const t = useTranslations("Live");
   const tGuide = useTranslations("WorkoutGuide");
   const tPlan = useTranslations("PlanPage");
   const tSection = useTranslations("WorkoutSections");
 
+  const listId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const guideRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -155,15 +164,19 @@ export function SessionOverview({
   const guideGroup = sectioned
     ? groups.find((g) => guideIndex >= g.start && guideIndex < g.start + g.items.length)
     : undefined;
-  const guidePosition = guideGroup
-    ? tSection("position", {
-        section: tSection(guideGroup.section),
-        number: guideIndex - guideGroup.start + 1,
-        count: guideGroup.items.length,
-      })
-    : undefined;
+  // A1, A2... for exercises in a superset, and the guide's position and rest lines.
+  const supersets = useSupersets(exercises);
+  const tagOf = supersets.tagOf;
+  const guidePosition = supersets.positionOf(
+    guideIndex,
+    exercises.length,
+    guideGroup
+      ? { section: guideGroup.section, start: guideGroup.start, count: guideGroup.items.length }
+      : undefined,
+  );
   const guideExercise = exercises[guideIndex];
   const nextExercise = exercises[guideIndex + 1];
+  const guideRestNote = supersets.restNoteOf(guideIndex);
 
   const openGuide = (index: number) => {
     if (window.matchMedia(PHONE_QUERY).matches) pendingFocus.current = "heading";
@@ -179,6 +192,9 @@ export function SessionOverview({
   };
 
   const renderRow = (ex: GuideExercise, idx: number, start: number) => {
+    const tag = tagOf(idx);
+    // In a superset the rest comes after the round, shown on the superset, not on each member.
+    const showRest = ex.restSeconds > 0 && tag === null;
     const setCount = ex.sets.length;
     const done = doneCounts[idx] ?? 0;
     const isComplete = setCount > 0 && done >= setCount;
@@ -210,6 +226,7 @@ export function SessionOverview({
           />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {tag && <SupersetTag tag={tag} />}
               <span className="text-base font-semibold break-words md:text-sm">
                 {tPlan("exerciseRow", { index: idx - start + 1, name: ex.name })}
               </span>
@@ -235,8 +252,12 @@ export function SessionOverview({
                   <span>{tGuide("setsShort", { count: sets.count, reps: sets.reps })}</span>
                 )
               )}
-              {ex.restSeconds > 0 && (
-                <span>{tPlan("restShort", { time: restClock(ex.restSeconds) })}</span>
+              {showRest && (
+                <span>
+                  {tPlan(ex.activeRest ? "restShortActive" : "restShort", {
+                    time: restClock(ex.restSeconds),
+                  })}
+                </span>
               )}
               {hasDemo && (
                 <span className="text-primary inline-flex items-center gap-1">
@@ -245,6 +266,9 @@ export function SessionOverview({
                 </span>
               )}
             </span>
+            {availability?.get(ex.exerciseId) && (
+              <AvailableAtText text={availability.get(ex.exerciseId)!} />
+            )}
           </span>
           <ChevronRight
             className="text-muted-foreground size-5 shrink-0 md:hidden"
@@ -254,6 +278,17 @@ export function SessionOverview({
       </li>
     );
   };
+
+  /** Rows from `start` for `count` exercises, with each superset's members in one block. */
+  const renderRows = (start: number, count: number, numberFrom: number) => (
+    <SupersetRows
+      exercises={exercises}
+      start={start}
+      count={count}
+      idPrefix={listId}
+      renderRow={(idx) => renderRow(exercises[idx]!, idx, numberFrom)}
+    />
+  );
 
   return (
     <section aria-labelledby="session-overview-heading" className="flex flex-col gap-4">
@@ -353,15 +388,13 @@ export function SessionOverview({
                   minutes={group.minutes}
                 />
                 <ol aria-label={tSection(group.section)} className="flex flex-col gap-2.5">
-                  {group.items.map((ex, offset) =>
-                    renderRow(ex, group.start + offset, group.start),
-                  )}
+                  {renderRows(group.start, group.items.length, group.start)}
                 </ol>
               </section>
             ))
           ) : (
             <ol aria-label={tGuide("exercises")} className="flex flex-col gap-2.5">
-              {exercises.map((ex, idx) => renderRow(ex, idx, 0))}
+              {renderRows(0, exercises.length, 0)}
             </ol>
           )}
         </div>
@@ -389,6 +422,11 @@ export function SessionOverview({
               onNext={() => (nextExercise ? stepGuide(guideIndex + 1) : backToList())}
               nextName={nextExercise?.name ?? null}
               positionLabel={guidePosition}
+              restNote={guideRestNote}
+              availableAt={{
+                clientId,
+                text: availability?.get(guideExercise.exerciseId) ?? "",
+              }}
               live
               primaryAction={
                 <div className="hidden pt-1 md:block">

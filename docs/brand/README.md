@@ -2,7 +2,7 @@
 
 Dark-mode first, glanceable, one-thumb. This doc sets the tokens and rules; components come from
 shadcn/ui and are themed with these tokens in `apps/web`. The color values live in
-`apps/web/app/globals.css` (dark by default, light when the system asks for it), and
+`apps/web/app/globals.css` (dark by default; each device picks Auto, which follows the system, Dark or Light), and
 `apps/web/lib/contrast.test.ts` fails `pnpm test` (and CI) if any text or control token drops below WCAG 2.2 AA.
 
 ## Principles
@@ -31,12 +31,14 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 | `background`, `surface`, `surface-raised` | Navy base and two elevation steps (dark); snow and white equivalents (light) |
 | `foreground`, `muted-foreground`          | Primary and secondary text; both AA on every surface                         |
 | `primary` / `primary-foreground`          | The one accent: start workout, complete set, save                            |
+| `coach` / `coach-foreground`              | Coach workspace role badge, avatar silhouette and active nav cue             |
 | `set-warmup`, `set-working`, `set-drop`   | Set-type labels; always paired with a text label                             |
 | `pr`                                      | PR highlights in summaries and history                                       |
 | `danger`                                  | Pain flags and destructive actions                                           |
 | `success`, `warning`                      | Sync status, targets met or exceeded                                         |
 | `muscle-primary`, `muscle-secondary`      | Muscle indicator fills on body diagrams                                      |
 | `muscle-body`, `muscle-idle`              | The body diagram's figure and its muscles that aren't worked                 |
+| `muscle-groove`                           | The thin lines between muscles on the body diagram                           |
 | `radius`                                  | 12 px cards, 999 px pills                                                    |
 
 ## Palette: Cobalt & Cyan
@@ -54,6 +56,8 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 | `muted-foreground`      | `#94A3B8` | `#4B5A70` |
 | `primary`, `ring`       | `#38B0F8` | `#1D4ED8` |
 | `primary-foreground`    | `#041526` | `#FFFFFF` |
+| `coach`                 | `#A78BFA` | `#6D28D9` |
+| `coach-foreground`      | `#0B1120` | `#FFFFFF` |
 | `set-warmup`, `warning` | `#FBBF24` | `#9A4A0A` |
 | `set-working`           | `#A78BFA` | `#6D28D9` |
 | `set-drop`              | `#F472B6` | `#BE185D` |
@@ -64,6 +68,7 @@ other hues. `globals.css` holds these as `oklch()`; the hex values are for desig
 | `muscle-secondary`      | `#367DB6` | `#5780D6` |
 | `muscle-body`           | `#1A2540` | `#E2E8F0` |
 | `muscle-idle`           | `#27365C` | `#C5D0DE` |
+| `muscle-groove`         | `#0F1830` | `#A9B6C8` |
 | `input`                 | `#64748B` | `#7B8799` |
 
 ## Logo
@@ -149,8 +154,12 @@ installed apps only pick up a new icon when its URL changes.
 
 - Exercise images: clean, consistent illustrations or photos on a neutral background, showing the
   key position. Same aspect ratio (4:3) across the library. Alt text names the exercise and position.
-- Muscle indicators: a front and back anatomical body diagram (`packages/shared` muscle map) with
-  primary muscles in `muscle-primary` and secondary ones in the softer `muscle-secondary`.
+- Muscle indicators: a front and back anatomical body diagram (`packages/shared` muscle map),
+  traced from a standing anatomical figure with the arms slightly out, with primary muscles in
+  `muscle-primary` and secondary ones in the softer `muscle-secondary`. Muscles get soft edge
+  shading, and face, hands and feet light shading so the figure reads as a person, at every size.
+  Muscle-fibre texture shows only where the diagram is about 128 px wide or more (previews and
+  guides), not in list thumbnails.
 
 ## Do and don't
 

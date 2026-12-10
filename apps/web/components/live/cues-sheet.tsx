@@ -2,7 +2,7 @@
 
 import { CirclePlay } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { MuscleDiagram } from "@/components/muscle-indicator";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +12,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 const SHEET_CLASS =
   "max-h-[85dvh] rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
@@ -24,23 +25,22 @@ export function CuesSheet({
   open,
   onOpenChange,
   name,
-  imageUrl,
   muscles,
+  secondaryMuscles,
   cues,
   onPlayDemo,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   name: string;
-  imageUrl: string | null;
   muscles: string[];
+  secondaryMuscles: string[];
   cues: string[];
   /** Absent when the exercise has no demo. */
   onPlayDemo?: () => void;
 }) {
   const t = useTranslations("Live");
   const tDemo = useTranslations("ExerciseDemo");
-  const [broken, setBroken] = useState(false);
   // Set by "Play demo", so closing hands focus to the demo's close button, not the Cue row.
   const toDemo = useRef(false);
   return (
@@ -66,17 +66,14 @@ export function CuesSheet({
           <SheetDescription>{t("formCuesDescription")}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-4 px-4">
-          {imageUrl && !broken ? (
-            // oxlint-disable-next-line nextjs/no-img-element -- public bucket, works offline without Next optimizer
-            <img
-              src={imageUrl}
-              alt={name}
-              className="bg-surface aspect-[4/3] w-full rounded-xl border object-contain"
-              onError={() => setBroken(true)}
-            />
-          ) : (
-            <MuscleDiagram tags={muscles} className="bg-surface w-full rounded-xl border p-2" />
-          )}
+          <MuscleZoom
+            name={name}
+            primary={muscles}
+            secondary={secondaryMuscles}
+            className="bg-surface w-full rounded-xl border p-2 hover:bg-surface dark:hover:bg-surface"
+          >
+            <MuscleDiagram tags={muscles} texture className="size-full" />
+          </MuscleZoom>
           {cues.length > 0 && (
             <ol aria-label={t("cues")} className="flex flex-col gap-2">
               {cues.map((cue, index) => (

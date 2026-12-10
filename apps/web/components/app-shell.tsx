@@ -2,7 +2,6 @@
 
 import {
   Apple,
-  ArrowLeftRight,
   CircleUser,
   ClipboardList,
   CloudOff,
@@ -10,7 +9,6 @@ import {
   Library,
   ListChecks,
   type LucideIcon,
-  Settings,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -25,7 +23,9 @@ import {
   VIEW_HOME,
   viewsFor,
 } from "@/components/me-provider";
+import { AccountMenu } from "@/components/account-menu";
 import { BrandMark } from "@/components/brand-mark";
+import { useInbox } from "@/components/inbox";
 import { NamePrompt } from "@/components/name-prompt";
 import { ErrorState, LoadingState } from "@/components/states";
 import { OfflineStatus, useOnline } from "@/components/sync-status";
@@ -33,8 +33,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageScrollShadow } from "@/components/page-scroll-shadow";
 import { cn } from "@/lib/utils";
 
-type NavKey =
-  "today" | "plan" | "nutrition" | "profile" | "clients" | "plans" | "exercises" | "settings";
+type NavKey = "today" | "plan" | "nutrition" | "profile" | "clients" | "plans" | "exercises";
 
 /** The same destinations on every layout (PRD §4.4). */
 const NAV: Record<View, { key: NavKey; href: string; icon: LucideIcon }[]> = {
@@ -48,11 +47,9 @@ const NAV: Record<View, { key: NavKey; href: string; icon: LucideIcon }[]> = {
     { key: "clients", href: "/coach/clients", icon: Users },
     { key: "plans", href: "/coach/plans", icon: ClipboardList },
     { key: "exercises", href: "/coach/exercises", icon: Library },
-    { key: "settings", href: "/coach/settings", icon: Settings },
+    { key: "profile", href: "/coach/profile", icon: CircleUser },
   ],
 };
-
-const OTHER: Record<View, View> = { client: "coach", coach: "client" };
 
 /** Where the user may be: `ok`, or where to send them instead. */
 function access(view: View, me: Me): { ok: true } | { ok: false; to: string } {
@@ -62,25 +59,8 @@ function access(view: View, me: Me): { ok: true } | { ok: false; to: string } {
   return { ok: true };
 }
 
-/** Moves between coach and client views; only shown to users with both capabilities. */
-function ViewSwitch({ to, className }: { to: View; className?: string }) {
-  const t = useTranslations("Nav");
-  return (
-    <Link
-      href={VIEW_HOME[to]}
-      className={cn(
-        "text-muted-foreground hover:text-foreground hover:bg-surface-raised focus-visible:ring-ring flex items-center gap-2 rounded-lg text-sm font-medium outline-none focus-visible:ring-3",
-        className,
-      )}
-    >
-      <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />
-      {t(to === "coach" ? "switchToCoach" : "switchToClient")}
-    </Link>
-  );
-}
-
-/** Pages whose account section edits the name, so the name prompt stays off them. */
-const ACCOUNT_PAGES = ["/profile", "/coach/settings"];
+/** Pages that edit the name in place, so the name prompt stays off them. */
+const ACCOUNT_PAGES = ["/profile", "/coach/profile"];
 
 /**
  * The signed-in frame for one view: a bottom bar on phone, a rail on tablet and a sidebar on
@@ -105,7 +85,9 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
     else if (state.kind === "ready") rememberView(view);
   }, [redirectTo, router, state.kind, view]);
 
-  const canSwitch = state.kind === "ready" && viewsFor(state.me).includes(OTHER[view]);
+  const me = state.kind === "ready" && !redirectTo ? state.me : undefined;
+  // One inbox for both copies of the account menu (header on phone, sidebar from tablet up).
+  const inbox = useInbox();
   // Live workout mode takes the whole screen (PRD §9.1): no navigation, its own header and main.
   const fullscreen = view === "client" && pathname.startsWith("/workout/");
 
@@ -143,6 +125,8 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
     );
   }
 
+  const isCoach = view === "coach";
+
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
       <a
@@ -152,32 +136,46 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         {t("skip")}
       </a>
 
-      <header className="bg-background/95 sticky top-0 z-20 flex min-h-(--shell-top) items-center justify-between gap-3 border-b px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
+      <header
+        className={cn(
+          "bg-background/95 sticky top-0 z-20 flex min-h-(--shell-top) items-center justify-between gap-3 border-b ps-4 pe-2 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden",
+          isCoach && "border-b-coach/35",
+        )}
+      >
         <span className="flex items-center gap-2 font-semibold">
           <BrandMark className="h-5" />
           {tApp("name")}
+          {isCoach && (
+            <span className="bg-coach/15 text-coach border-coach/35 inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs leading-none font-bold tracking-wider uppercase">
+              {t("coachLabel")}
+            </span>
+          )}
         </span>
         <div className="flex items-center gap-3">
           <OfflineStatus short />
-          {canSwitch && <ViewSwitch to={OTHER[view]} className="min-h-11 px-2" />}
+          {me && <AccountMenu me={me} view={view} placement="header" inbox={inbox} />}
         </div>
       </header>
 
       <nav
-        aria-label={t(view === "coach" ? "coachLabel" : "clientLabel")}
-        className="bg-surface fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:overflow-y-auto md:flex-none md:flex-col md:gap-4 md:border-t-0 md:border-r md:py-4 md:pb-4 lg:w-64 lg:px-3"
+        aria-label={t(isCoach ? "coachLabel" : "clientLabel")}
+        className={cn(
+          "bg-surface fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:flex-none md:flex-col md:gap-4 md:overflow-y-auto md:border-t-0 md:border-r md:py-4 md:pb-4 lg:w-64 lg:px-3",
+          isCoach && "md:border-r-coach/35",
+        )}
       >
         <div className="hidden flex-col gap-3 md:flex md:px-2 lg:px-3">
-          <span className="flex items-center justify-center gap-2.5 text-lg font-semibold lg:justify-start">
-            <BrandMark className="h-7 lg:h-6" />
-            <span className="hidden lg:inline">{tApp("name")}</span>
+          <span className="flex flex-col items-center justify-center gap-1.5 text-lg font-semibold lg:flex-row lg:justify-start lg:gap-2">
+            <span className="flex items-center gap-2.5">
+              <BrandMark className="h-7 lg:h-6" />
+              <span className="hidden lg:inline">{tApp("name")}</span>
+            </span>
+            {isCoach && (
+              <span className="bg-coach/15 text-coach border-coach/35 inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs leading-none font-bold tracking-wider uppercase">
+                {t("coachLabel")}
+              </span>
+            )}
           </span>
-          {canSwitch && (
-            <ViewSwitch
-              to={OTHER[view]}
-              className="min-h-11 flex-col justify-center p-2 text-center lg:flex-row lg:justify-start lg:px-3 lg:text-left"
-            />
-          )}
           <OfflineStatus className="px-1 lg:px-0" />
         </div>
         <ul className="grid grid-cols-4 md:flex md:flex-col md:gap-1 md:px-2 lg:px-0">
@@ -195,7 +193,10 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
                   )}
                 >
                   <Icon
-                    className={cn("size-6 lg:size-5", current && "text-primary")}
+                    className={cn(
+                      "size-6 lg:size-5",
+                      current && (isCoach ? "text-coach" : "text-primary"),
+                    )}
                     aria-hidden="true"
                   />
                   {t(key)}
@@ -204,6 +205,11 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
             );
           })}
         </ul>
+        {me && (
+          <div className="hidden md:mt-auto md:flex md:px-2 lg:px-0">
+            <AccountMenu me={me} view={view} placement="sidebar" inbox={inbox} />
+          </div>
+        )}
       </nav>
 
       <main
@@ -213,7 +219,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
       >
         <PageScrollShadow>
           <div className="isolate mx-auto flex w-full max-w-[1200px] flex-col gap-6">
-            {/* Profile and Settings have the name field already, in the account section. */}
+            {/* Both Profile pages edit the name in place already. */}
             {content === children && !ACCOUNT_PAGES.includes(pathname) && <NamePrompt />}
             {content}
           </div>

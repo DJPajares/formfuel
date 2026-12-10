@@ -1,9 +1,10 @@
 "use client";
 
-import { Ellipsis, UserRound } from "lucide-react";
+import { ChevronDown, Ellipsis, UserRound } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
+import { CoachProfileDetails, useCoachWhere } from "@/components/coach-profile-card";
 import { useMe } from "@/components/me-provider";
 import { initialsOf } from "@/components/profile-card";
 import { SectionHeading } from "@/components/section-heading";
@@ -17,87 +18,131 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { type CoachProfile, hasCoachDetails } from "@/lib/coach-profile";
 
 interface Coach {
   coachId: string;
   name: string;
   since: string;
+  profile: CoachProfile | null;
 }
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** The active coach, null for none, or undefined when it couldn't be loaded (offline). */
-async function fetchCoach(): Promise<Coach | null | undefined> {
+type Coaches = { trainingWith: string | null; coaches: Coach[] };
+
+/** The client's coaches, or undefined when they couldn't be loaded (offline). */
+async function fetchCoaches(): Promise<Coaches | undefined> {
   try {
-    const res = await api.me.coach.$get();
-    return res.ok ? (await res.json()).coach : undefined;
+    const res = await api.me.coaches.$get();
+    return res.ok ? await res.json() : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** On Profile: who coaches the client, and a way to stop (PRD §14.1), kept one step away in a
- * sheet so the destructive action isn't always on screen. */
+/** On Profile: who coaches the client, and a way to stop with each (PRD §14.1). */
 export function CoachSection() {
   const t = useTranslations("CoachSection");
-  const format = useFormatter();
-  const { reload } = useMe();
-  // undefined: loading; "failed": couldn't load (offline); null: no coach.
-  const [coach, setCoach] = useState<Coach | null | "failed" | undefined>(undefined);
-  const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<"idle" | "ending" | "failed">("idle");
-  // When the page opened, for "together for N weeks".
-  const [openedAt] = useState(Date.now);
+  // undefined: loading; "failed": couldn't load (offline).
+  const [data, setData] = useState<Coaches | "failed" | undefined>(undefined);
+
+  const load = useCallback(async () => {
+    const found = await fetchCoaches();
+    setData(found === undefined ? "failed" : found);
+  }, []);
 
   useEffect(() => {
-    void fetchCoach().then((found) => setCoach(found === undefined ? "failed" : found));
+    void fetchCoaches().then((found) => setData(found === undefined ? "failed" : found));
   }, []);
 
-  const retry = useCallback(async () => {
-    setCoach(undefined);
-    const found = await fetchCoach();
-    setCoach(found === undefined ? "failed" : found);
-  }, []);
-
-  async function end() {
-    setStep("ending");
-    try {
-      const res = await api.me.coach.$delete();
-      if (!res.ok) return setStep("failed");
-      setOpen(false);
-      setCoach(null);
-      // Without a coach the client view closes (unless solo mode is on), and the shell moves the
-      // user on.
-      await reload();
-    } catch {
-      setStep("failed");
-    }
-  }
-
-  if (coach === null) return null;
+  if (data !== undefined && data !== "failed" && data.coaches.length === 0) return null;
 
   let body;
-  if (coach === undefined) {
+  if (data === undefined) {
     body = <LoadingState rows={1} />;
-  } else if (coach === "failed") {
+  } else if (data === "failed") {
     body = (
       <div className="bg-card flex flex-col gap-3 rounded-2xl border p-4 md:flex-row md:items-center md:justify-between">
         <p className="text-muted-foreground text-base md:text-sm">{t("loadFailed")}</p>
-        <Button variant="outline" className="h-11 w-full md:w-auto" onClick={() => void retry()}>
+        <Button
+          variant="outline"
+          className="h-11 w-full md:w-auto"
+          onClick={() => {
+            setData(undefined);
+            void load();
+          }}
+        >
           {t("retry")}
         </Button>
       </div>
     );
   } else {
-    const since = new Date(coach.since);
-    const name = coach.name || t("unnamed");
-    const weeks = Math.max(0, Math.floor((openedAt - since.getTime()) / WEEK_MS));
-    const together = t("together", {
-      weeks,
-      date: format.dateTime(since, { dateStyle: "medium" }),
-    });
-    body = (
-      <div className="bg-card flex items-center gap-4 rounded-2xl border py-3.5 pr-2 pl-4">
+    // "Your plan now" only helps when there is more than one plan to train with.
+    const several = data.coaches.length > 1 || data.trainingWith !== data.coaches[0]?.coachId;
+    body = data.coaches.map((coach) => (
+      <CoachCard
+        key={coach.coachId}
+        coach={coach}
+        trainingNow={several && coach.coachId === data.trainingWith}
+        onEnded={load}
+      />
+    ));
+  }
+
+  return (
+    <section aria-labelledby="coach-heading" className="flex flex-col gap-2.5">
+      <SectionHeading id="coach-heading">
+        {t("title", { count: data && data !== "failed" ? data.coaches.length : 1 })}
+      </SectionHeading>
+      {body}
+    </section>
+  );
+}
+
+/** One coach, with "stop training" kept one step away in a sheet so it isn't always on screen. */
+function CoachCard({
+  coach,
+  trainingNow,
+  onEnded,
+}: {
+  coach: Coach;
+  trainingNow: boolean;
+  onEnded: () => Promise<void>;
+}) {
+  const t = useTranslations("CoachSection");
+  const format = useFormatter();
+  const { reload } = useMe();
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<"idle" | "ending" | "failed">("idle");
+  // When the page opened, for "together for N weeks".
+  const [openedAt] = useState(Date.now);
+
+  async function end() {
+    setStep("ending");
+    try {
+      const res = await api.me.coaches[":coachId"].$delete({ param: { coachId: coach.coachId } });
+      if (!res.ok) return setStep("failed");
+      setOpen(false);
+      // Without a coach the client view closes (unless solo mode is on), and the shell moves the
+      // user on.
+      await Promise.all([onEnded(), reload()]);
+    } catch {
+      setStep("failed");
+    }
+  }
+
+  const since = new Date(coach.since);
+  const name = coach.name || t("unnamed");
+  const weeks = Math.max(0, Math.floor((openedAt - since.getTime()) / WEEK_MS));
+  const together = t("together", {
+    weeks,
+    date: format.dateTime(since, { dateStyle: "medium" }),
+  });
+  return (
+    <div className="bg-card flex flex-col rounded-2xl border">
+      <div className="flex items-center gap-4 py-3.5 pr-2 pl-4">
         <div
           aria-hidden="true"
           className="border-set-working text-set-working bg-surface-raised flex size-13 shrink-0 items-center justify-center rounded-full border-2 text-lg font-bold"
@@ -105,7 +150,15 @@ export function CoachSection() {
           {initialsOf(coach.name) || <UserRound className="size-6" />}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-semibold">{name}</p>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="truncate text-lg font-semibold">{name}</span>
+            {trainingNow && (
+              <span className="bg-primary/15 text-primary rounded-full px-2 py-0.5 text-xs font-semibold">
+                {t("trainingNow")}
+              </span>
+            )}
+          </p>
+          {coach.profile?.headline && <p className="wrap-anywhere">{coach.profile.headline}</p>}
           <p className="text-muted-foreground text-base md:text-sm">{together}</p>
         </div>
         <Sheet
@@ -162,13 +215,37 @@ export function CoachSection() {
           </SheetContent>
         </Sheet>
       </div>
-    );
-  }
+      {hasCoachDetails(coach.profile) && <CoachAbout profile={coach.profile} />}
+    </div>
+  );
+}
 
+/** What the coach wrote on their Profile, one tap away so the card stays short. */
+function CoachAbout({ profile }: { profile: CoachProfile }) {
+  const t = useTranslations("CoachSection");
+  const where = useCoachWhere(profile);
+  const [open, setOpen] = useState(false);
+  const id = useId();
   return (
-    <section aria-labelledby="coach-heading" className="flex flex-col gap-2.5">
-      <SectionHeading id="coach-heading">{t("title")}</SectionHeading>
-      {body}
-    </section>
+    <div className="border-t px-4 pt-1 pb-3">
+      <Button
+        variant="ghost"
+        className="text-primary -ml-3 h-11"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        <ChevronDown
+          className={cn("size-4 motion-safe:transition-transform", open && "rotate-180")}
+          aria-hidden="true"
+        />
+        {open ? t("hideProfile") : t("showProfile")}
+      </Button>
+      {/* Kept in the page while hidden, so aria-controls always points at it. */}
+      <div id={id} hidden={!open} className="flex flex-col gap-3 pt-1">
+        {where && <p className="text-muted-foreground text-sm">{where}</p>}
+        <CoachProfileDetails profile={profile} />
+      </div>
+    </div>
   );
 }

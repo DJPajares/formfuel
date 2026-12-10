@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
+import { CoachProfileCard } from "@/components/coach-profile-card";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
@@ -12,6 +13,7 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { type CoachProfile, hasCoachDetails } from "@/lib/coach-profile";
 import { clearPendingInvite, savePendingInvite, tokenFromHash } from "@/lib/pending-invite";
 
 type Lookup =
@@ -19,9 +21,9 @@ type Lookup =
   | { kind: "missing" }
   | { kind: "unavailable" }
   | { kind: "failed" }
-  | { kind: "open"; token: string; coachName: string };
+  | { kind: "open"; token: string; coachName: string; coachProfile: CoachProfile | null };
 
-type AcceptStatus = "idle" | "accepting" | "hasCoach" | "ownInvite" | "failed";
+type AcceptStatus = "idle" | "accepting" | "alreadyCoached" | "ownInvite" | "failed";
 
 /** Reads the token from `/invite#<token>` and asks the API whether it can still be accepted. */
 async function lookUp(): Promise<Lookup> {
@@ -30,7 +32,10 @@ async function lookUp(): Promise<Lookup> {
   if (!token) return { kind: "missing" };
   try {
     const res = await api.invites.lookup.$post({ json: { token } });
-    if (res.status === 200) return { kind: "open", token, coachName: (await res.json()).coachName };
+    if (res.status === 200) {
+      const { coachName, coachProfile } = await res.json();
+      return { kind: "open", token, coachName, coachProfile };
+    }
     if (res.status === 404 || res.status === 422) {
       clearPendingInvite();
       return { kind: "unavailable" };
@@ -48,6 +53,8 @@ export function InviteAccept() {
   const { state, reload } = useMe();
   const [lookup, setLookup] = useState<Lookup>({ kind: "loading" });
   const [accept, setAccept] = useState<AcceptStatus>("idle");
+  // For someone who already trains with a plan: start with the new coach now, or keep it.
+  const [trainNow, setTrainNow] = useState(true);
 
   useEffect(() => {
     void lookUp().then(setLookup);
@@ -61,7 +68,7 @@ export function InviteAccept() {
   async function acceptInvite(token: string) {
     setAccept("accepting");
     try {
-      const res = await api.invites.accept.$post({ json: { token } });
+      const res = await api.invites.accept.$post({ json: { token, trainNow } });
       if (res.status === 200) {
         clearPendingInvite();
         // Load the new client role first, so the client view opens instead of first run.
@@ -70,6 +77,8 @@ export function InviteAccept() {
       }
       if (res.status === 401) {
         savePendingInvite(token);
+        // The page stays mounted (hidden) while signing in, so come back to it idle.
+        setAccept("idle");
         return router.push("/sign-in");
       }
       if (res.status === 404) {
@@ -78,7 +87,7 @@ export function InviteAccept() {
       }
       if (res.status === 409) {
         const { error } = await res.json();
-        return setAccept(error.code === "own_invite" ? "ownInvite" : "hasCoach");
+        return setAccept(error.code === "own_invite" ? "ownInvite" : "alreadyCoached");
       }
       setAccept("failed");
     } catch {
@@ -125,19 +134,33 @@ export function InviteAccept() {
     );
   }
 
-  const { token, coachName } = lookup;
+  const { token, coachName, coachProfile } = lookup;
   const coach = coachName || t("someone");
   const acceptError =
-    accept === "hasCoach" || accept === "ownInvite" || accept === "failed"
+    accept === "alreadyCoached" || accept === "ownInvite" || accept === "failed"
       ? t(accept === "failed" ? "acceptFailed" : accept)
       : null;
   const signedIn = state.kind === "ready";
+  // Already training with a coach's plan or their own: ask when to start with this coach.
+  const hasPlan =
+    signedIn &&
+    (state.me.trainingWith === undefined
+      ? state.me.hasActiveCoach
+      : state.me.trainingWith !== null);
+  const choices = [
+    { now: true, title: t("startNow", { coach }), body: t("startNowBody") },
+    { now: false, title: t("startLater"), body: t("startLaterBody", { coach }) },
+  ];
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
         {coachName ? t("heading", { coach: coachName }) : t("headingUnnamed")}
       </h1>
+
+      {coachName && hasCoachDetails(coachProfile) && (
+        <CoachProfileCard name={coachName} profile={coachProfile} />
+      )}
 
       <section
         aria-labelledby="invite-sees"
@@ -157,7 +180,7 @@ export function InviteAccept() {
       </section>
 
       {acceptError && <ErrorNotice>{acceptError}</ErrorNotice>}
-      {accept === "hasCoach" && (
+      {accept === "alreadyCoached" && (
         <Link
           href="/profile"
           className={buttonVariants({
@@ -167,6 +190,26 @@ export function InviteAccept() {
         >
           {t("openProfile")}
         </Link>
+      )}
+
+      {hasPlan && (
+        <section aria-labelledby="invite-when" className="flex flex-col gap-2.5">
+          <h2 id="invite-when" className="font-medium">
+            {t("whenTitle")}
+          </h2>
+          {choices.map((choice) => (
+            <Button
+              key={String(choice.now)}
+              variant="outline"
+              aria-pressed={trainNow === choice.now}
+              onClick={() => setTrainNow(choice.now)}
+              className="bg-surface aria-pressed:border-primary aria-pressed:bg-primary/10 h-auto flex-col items-start gap-1 rounded-lg p-4 text-left font-normal whitespace-normal"
+            >
+              <span className="font-semibold">{choice.title}</span>
+              <span className="text-muted-foreground text-base md:text-sm">{choice.body}</span>
+            </Button>
+          ))}
+        </section>
       )}
 
       {signedIn ? (
@@ -181,15 +224,22 @@ export function InviteAccept() {
               size="lg"
               className="h-11 w-full md:w-auto md:px-6"
               focusableWhenDisabled
-              disabled={accept === "accepting" || accept === "hasCoach" || accept === "ownInvite"}
+              disabled={
+                accept === "accepting" || accept === "alreadyCoached" || accept === "ownInvite"
+              }
               onClick={() => void acceptInvite(token)}
             >
-              {accept === "accepting" ? t("accepting") : t("accept")}
+              {accept === "accepting"
+                ? t("accepting")
+                : hasPlan && !trainNow
+                  ? t("acceptLater")
+                  : t("accept")}
             </Button>
             <SignOutButton
               label={t("useAnother")}
               onSignedOut={() => {
                 savePendingInvite(token);
+                setAccept("idle");
                 router.push("/sign-in");
               }}
             />

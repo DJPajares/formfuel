@@ -35,11 +35,9 @@ export async function requireClientAccess(
 }
 
 /**
- * The caller may set the client's plan and nutrition targets: their active coach, or the client
- * themselves in solo mode (PRD §19). Solo mode pauses while the client has an active coach, so
- * only the coach assigns plans and sets targets then. A self-assigned plan stays active until the
- * coach assigns another. The coach check isn't in the write's transaction: an invite accepted at
- * the same instant can let one last solo write through, which exposes nothing to anyone.
+ * The caller may set the client's plan and nutrition targets: any of their active coaches (each
+ * plans their own calendar for the client), or the client themselves while they train with their
+ * own plan in solo mode (PRD §19). Coaches aren't told which plan the client trains with.
  */
 export async function requirePlanAuthority(
   store: Store,
@@ -47,7 +45,7 @@ export async function requirePlanAuthority(
   clientId: string,
 ): Promise<void> {
   if (user.id !== clientId) return requireActiveCoachOf(store, user, clientId);
-  if (!user.isCoach || !user.selfCoached || (await store.hasActiveCoach(user.id))) {
+  if (!user.isCoach || !user.selfCoached || (await store.trainingWith(user.id)) !== user.id) {
     throw forbidden();
   }
 }

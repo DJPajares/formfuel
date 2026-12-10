@@ -12,12 +12,14 @@ import {
 import { ChevronLeft } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode, Ref } from "react";
+import { AvailableAtLine } from "@/components/available-at";
 import { ExerciseDemo } from "@/components/exercise-demo";
 import { restClock } from "@/components/live/rest-bar";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { Button } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 export type GuideExercise = WorkoutDayRecord["exercises"][number];
 
@@ -53,7 +55,9 @@ export function ExerciseGuide({
   onNext,
   nextName,
   positionLabel,
+  restNote,
   primaryAction,
+  availableAt,
   live = false,
 }: {
   exercise: GuideExercise;
@@ -72,8 +76,12 @@ export function ExerciseGuide({
   nextName: string | null;
   /** Where it sits, such as "Main · 2 of 6"; defaults to its place in the whole workout. */
   positionLabel?: string;
+  /** Replaces the "Rest between sets" line, such as the rest of a superset round. */
+  restNote?: string;
   /** Optional primary CTA rendered above the Previous/Next navigation (e.g. jump to exercise in live mode). */
   primaryAction?: ReactNode;
+  /** The client's own "Available at" for this exercise, editable here. */
+  availableAt?: { clientId: string; text: string };
   /** Keeps all interactive controls at least 48 x 48 px across every breakpoint (live mode). */
   live?: boolean;
 }) {
@@ -129,13 +137,34 @@ export function ExerciseGuide({
         </h3>
         {isNew && <NewBadge />}
       </div>
+      {availableAt && (
+        <AvailableAtLine
+          clientId={availableAt.clientId}
+          exercise={{
+            id: exercise.exerciseId,
+            name: exercise.name,
+            primaryMuscles: exercise.primaryMuscles,
+          }}
+          text={availableAt.text}
+          live={live}
+          className="-mt-2"
+        />
+      )}
 
       <figure className="bg-background flex flex-col gap-2.5 rounded-xl border p-2.5">
-        <ExerciseThumb
+        <MuscleZoom
+          name={exercise.name}
           primary={exercise.primaryMuscles}
           secondary={secondary}
           className="mx-auto aspect-[4/3] w-full max-w-sm rounded-lg"
-        />
+        >
+          <ExerciseThumb
+            primary={exercise.primaryMuscles}
+            secondary={secondary}
+            texture
+            className="size-full rounded-lg"
+          />
+        </MuscleZoom>
         <figcaption className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-base md:text-sm">
           {exercise.primaryMuscles.length > 0 && (
             <span className="inline-flex items-center gap-1.5">
@@ -199,10 +228,16 @@ export function ExerciseGuide({
               {tPlan("dropSets", { count: sets.drops })}
             </li>
           )}
-          {exercise.restSeconds > 0 && (
-            <li className="text-muted-foreground">
-              {t("restBetween", { time: restClock(exercise.restSeconds) })}
-            </li>
+          {restNote ? (
+            <li className="text-muted-foreground">{restNote}</li>
+          ) : (
+            exercise.restSeconds > 0 && (
+              <li className="text-muted-foreground">
+                {t(exercise.activeRest ? "restBetweenActive" : "restBetween", {
+                  time: restClock(exercise.restSeconds),
+                })}
+              </li>
+            )
           )}
           {best && (
             <li className="text-muted-foreground">

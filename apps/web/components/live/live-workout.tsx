@@ -4,9 +4,12 @@ import {
   formatDuration,
   isMuscle,
   latestSetsByExercise,
+  loadBasisOf,
   nextFocus,
   prefillSetForSession,
   restsAfterSet,
+  restSecondsAfterSet,
+  restSourceIndex,
   toDisplayLoad,
   type SetValues,
   supersetRangeOf,
@@ -32,17 +35,20 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
+import * as m from "motion/react-m";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
+import { AvailableAtLine } from "@/components/available-at";
 import { hasExerciseDemo, InlineDemo } from "@/components/exercise-demo";
 import { CuesSheet } from "@/components/live/cues-sheet";
 import { NoteSheet } from "@/components/live/note-sheet";
 import { ReadinessPulse } from "@/components/live/readiness-pulse";
 import { RestBar, restClock } from "@/components/live/rest-bar";
+import { ExerciseJump } from "@/components/live/exercise-jump";
 import { SessionOverview } from "@/components/live/session-overview";
 import { SetRow } from "@/components/live/set-row";
 import { SupersetCard, type SupersetCardCell } from "@/components/live/superset-card";
@@ -54,7 +60,10 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
+import { SPRING_SNAPPY } from "@/lib/motion";
+import { useAvailabilityMap } from "@/lib/offline/availability";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
+import { flushSyncQuick } from "@/lib/offline/sync";
 import {
   activeSession,
   clearRest,
@@ -74,13 +83,12 @@ import {
   updateSet,
 } from "@/lib/offline/workout";
 import { unlockAudio } from "@/lib/rest-alert";
-import { SUPABASE_URL } from "@/lib/supabase/env";
 import { type DayLoad, loadWorkoutDay, type WorkoutDay } from "@/lib/workout-day";
 import { SECTION_DOT, SECTION_TEXT, workoutGroups } from "@/components/workout-sections";
 import { cn } from "@/lib/utils";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 const TODAY_HREF = "/today";
-const IMAGE_BUCKET = "formfuel-exercise-images";
 const EMPTY_SWAPS: Readonly<Record<number, SwapOption>> = {};
 
 type LiveView = "overview" | "sets";
@@ -381,6 +389,7 @@ function Session({
   const format = useFormatter();
   const router = useRouter();
   const syncState = useSyncState(clientId);
+  const availability = useAvailabilityMap(clientId);
   const [startFailed, setStartFailed] = useState(false);
   // The bottom bar asks before finishing early, leaving, restarting, or cancelling a workout.
   const [confirm, setConfirm] = useState<"finish" | "leave" | "restart" | "cancel" | null>(null);
@@ -395,6 +404,8 @@ function Session({
   const [viewState, setViewState] = useState<{ sessionId: string; view: LiveView } | null>(null);
   // Exercise open in the overview guide on phones (null shows the overview list).
   const [overviewSelected, setOverviewSelected] = useState<number | null>(null);
+  // Counts rest alarms; each one closes the exercise jump list so the alarm is never covered.
+  const [restAlarms, setRestAlarms] = useState(0);
   const tDemo = useTranslations("ExerciseDemo");
   const tSection = useTranslations("WorkoutSections");
   // The exercise whose demo is playing, so moving to another exercise closes it.
@@ -465,12 +476,18 @@ function Session({
   const shownFocus = session ? session.focus : null;
   const firstFocus = useRef(true);
   const skipFocusScroll = useRef(false);
+  // A jump from the exercise list moves keyboard/SR focus to the new exercise's name once it shows.
+  const focusNameOnShow = useRef(false);
   const pendingViewFocus = useRef<LiveView | null>(null);
   useEffect(() => {
     if (shownFocus === null) return;
     if (firstFocus.current) {
       firstFocus.current = false;
       return;
+    }
+    if (focusNameOnShow.current) {
+      focusNameOnShow.current = false;
+      document.getElementById("exercise-name")?.focus({ preventScroll: true });
     }
     if (skipFocusScroll.current) {
       skipFocusScroll.current = false;
@@ -519,6 +536,7 @@ function Session({
     supersetGroup: ex.supersetGroup,
     setCount: ex.sets.length,
     doneCount: ex.sets.filter((set) => doneRow(ex.position, set.position)).length,
+    restSeconds: ex.restSeconds,
   }));
   const totalSets = focusExercises.reduce((sum, ex) => sum + ex.setCount, 0);
   const doneSets = focusExercises.reduce((sum, ex) => sum + ex.doneCount, 0);
@@ -526,11 +544,15 @@ function Session({
   const plannedExercise = day.exercises[focus]!;
   // A swap shows the exercise swapped in, with the plan's sets.
   const swap = session?.swaps?.[plannedExercise.position] ?? null;
+  const swapEquipment = swap
+    ? (swap.equipment ?? plannedExercise.alternatives?.find((alt) => alt.id === swap.id)?.equipment)
+    : undefined;
   const exercise = swap
     ? {
         ...plannedExercise,
         exerciseId: swap.id,
         name: swap.name,
+        equipment: swapEquipment ?? "",
         imagePath: swap.imagePath,
         videoUrl: swap.videoUrl,
         // Swaps saved offline before animations existed have none.
@@ -539,6 +561,12 @@ function Session({
         cues: swap.defaultCues,
       }
     : plannedExercise;
+  const exerciseLoadBasis = loadBasisOf(swap ? swapEquipment : exercise.equipment);
+  const equipmentOf = (exerciseId: string): string | undefined =>
+    day.exercises.find((ex) => ex.exerciseId === exerciseId)?.equipment ??
+    day.exercises.flatMap((ex) => ex.alternatives ?? []).find((alt) => alt.id === exerciseId)
+      ?.equipment ??
+    Object.values(session?.swaps ?? {}).find((alt) => alt.id === exerciseId)?.equipment;
   // Supersets: A1, A2... tags, and the run the shown exercise belongs to.
   const supersetSlots = supersetSlotsOf(day.exercises);
   const supersetRange = supersetRangeOf(day.exercises, focus);
@@ -595,6 +623,22 @@ function Session({
       </div>
     );
   };
+  // Every exercise for the jump list, by section, with its superset tag and sets done.
+  const jumpGroups = groups.map((g) => ({
+    section: g.section,
+    items: g.items.map((_, offset) => {
+      const index = g.start + offset;
+      const planned = day.exercises[index]!;
+      return {
+        index,
+        number: sectioned ? offset + 1 : index + 1,
+        name: session?.swaps?.[planned.position]?.name ?? planned.name,
+        tag: supersetRangeOf(day.exercises, index) ? (supersetSlots[index]?.tag ?? null) : null,
+        done: focusExercises[index]!.doneCount,
+        total: focusExercises[index]!.setCount,
+      };
+    }),
+  }));
   // The readiness pulse shows once the session starts, until answered/skipped or a set is done (PRD §16).
   const showPulse =
     session !== null &&
@@ -675,7 +719,6 @@ function Session({
       index === focus ? { ...ex, doneCount: ex.doneCount + 1 } : ex,
     );
     const next = nextFocus(after, focus);
-    if (next !== focus) await setFocus(session!.id, next);
     // The exercise to do after the rest, kept with the timer so the alarm names it even if the
     // user looks at another exercise meanwhile.
     const nextExercise = day.exercises[next]!;
@@ -685,9 +728,24 @@ function Session({
         !doneRow(nextExercise.position, set.position),
     );
     const upNext = upcoming ? { exercisePosition: nextExercise.position } : null;
-    // Rest after the set, or after the round in a superset.
+    // Rest after the set, or after the round in a superset (using the superset's round rest),
+    // advancing focus and starting the timer in one write.
     const rests = restsAfterSet(after, focus, next);
-    await startRest(session!.id, rests ? exercise.restSeconds : 0, upNext);
+    const restSeconds = restSecondsAfterSet(after, focus, next);
+    // An easy pace only between sets of the same exercise or superset: rest that leads into
+    // another exercise is a plain rest, so it never says "go hard again" before a squat.
+    const restGroup = day.exercises[focus]?.supersetGroup ?? null;
+    const sameBlock =
+      next === focus || (restGroup !== null && day.exercises[next]?.supersetGroup === restGroup);
+    const activeRest =
+      sameBlock && (day.exercises[restSourceIndex(after, focus)]?.activeRest ?? false);
+    await startRest(
+      session!.id,
+      restSeconds,
+      upNext,
+      next !== focus ? next : undefined,
+      activeRest,
+    );
     // Within a superset round: say there's no rest, and name the exercise to go into.
     if (
       !rests &&
@@ -737,10 +795,10 @@ function Session({
     else setDrafts((prev) => ({ ...prev, [setKey(exercise.position, planned.position)]: values }));
   }
 
-  function switchExercise(nextIndex: number) {
+  function switchExercise(nextIndex: number): Promise<void> {
     setSelectedSetKey(null);
     setStraightInto(null);
-    void setFocus(session!.id, nextIndex);
+    return setFocus(session!.id, nextIndex);
   }
 
   async function finish() {
@@ -763,6 +821,7 @@ function Session({
     if (doneSets === 0) {
       clearLiveView(session!.id);
       await discardSession(session!, { deleteNotes: false });
+      if (session!.scheduledWorkoutId) await flushSyncQuick();
     }
     router.push(TODAY_HREF);
   }
@@ -791,6 +850,7 @@ function Session({
     try {
       clearLiveView(session!.id);
       await discardSession(session!);
+      if (session!.scheduledWorkoutId) await flushSyncQuick();
     } catch {
       busy.current = false;
       return;
@@ -973,7 +1033,7 @@ function Session({
     const last = members[members.length - 1]!.planned;
     return {
       letter: supersetSlots[supersetRange.start]?.letter ?? "",
-      rest: last.restSeconds > 0 ? formatDuration(last.restSeconds) : null,
+      rest: last.restSeconds > 0 ? restClock(last.restSeconds) : null,
       round: current,
       roundCount: rounds.count,
       members: members.map((member, k) => ({
@@ -1024,7 +1084,7 @@ function Session({
             onSelect: () => {
               if (member.index !== focus) {
                 skipFocusScroll.current = true;
-                switchExercise(member.index);
+                void switchExercise(member.index);
               }
               setSelectedSetKey(key);
               requestAnimationFrame(() => {
@@ -1040,10 +1100,6 @@ function Session({
     };
   })();
 
-  const imageUrl =
-    exercise.imagePath && SUPABASE_URL
-      ? `${SUPABASE_URL}/storage/v1/object/public/${IMAGE_BUCKET}/${exercise.imagePath}`
-      : null;
   const muscleLabels = exercise.primaryMuscles.map((muscle) =>
     isMuscle(muscle) ? tMuscle(muscle) : muscle,
   );
@@ -1127,7 +1183,7 @@ function Session({
     setView("sets");
     if (index !== focus) {
       skipFocusScroll.current = true;
-      switchExercise(index);
+      void switchExercise(index);
     }
     window.scrollTo({ top: 0 });
   };
@@ -1142,46 +1198,47 @@ function Session({
 
       <header className="bg-background/90 sticky top-0 z-20 border-b pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-2 px-3 py-2 md:px-6">
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              className="size-12 shrink-0 rounded-full"
-              aria-label={t("close")}
-              onClick={close}
-            >
-              <X className="size-6" aria-hidden="true" />
-            </Button>
-            <div className="flex min-w-0 flex-1 flex-col items-center text-center">
+          {/* Side columns share the space, so the title stays centered whichever buttons show; on
+              a very narrow screen they keep their buttons and the title truncates instead. */}
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
+            <div className="flex items-center gap-1 justify-self-start">
+              <Button
+                type="button"
+                variant="ghost"
+                className="size-12 shrink-0 rounded-full"
+                aria-label={t("close")}
+                onClick={close}
+              >
+                <X className="size-6" aria-hidden="true" />
+              </Button>
+              {view === "sets" && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-12 min-w-12 shrink-0 gap-1.5 rounded-full px-3 font-semibold sm:px-3.5"
+                  aria-label={t("overviewOpen")}
+                  onClick={openOverview}
+                >
+                  <LayoutList className="size-5" aria-hidden="true" />
+                  <span className="hidden sm:inline">{t("overview")}</span>
+                </Button>
+              )}
+            </div>
+            <div className="flex max-w-md min-w-0 flex-col items-center text-center">
               <h1 className="text-primary max-w-full truncate text-sm font-semibold tracking-wide uppercase">
                 {day.title}
               </h1>
               <SyncStatus state={syncState} className="text-sm" />
             </div>
-            {view === "sets" && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-12 min-w-12 shrink-0 gap-1.5 rounded-full px-3 font-semibold sm:px-3.5"
-                aria-label={t("overviewOpen")}
-                onClick={openOverview}
-              >
-                <LayoutList className="size-5" aria-hidden="true" />
-                <span className="hidden sm:inline">{t("overview")}</span>
-              </Button>
-            )}
-            {session ? (
+            {session && (
               <Button
                 type="button"
                 variant={doneSets === totalSets ? "default" : "outline"}
-                className="h-12 shrink-0 rounded-full px-4 font-semibold"
+                className="h-12 shrink-0 justify-self-end rounded-full px-4 font-semibold"
                 onClick={() => (doneSets === totalSets ? void finish() : setConfirm("finish"))}
               >
                 {t("finishShort")}
               </Button>
-            ) : (
-              // Balance the left Close button so the title stays centered before the session starts.
-              <span aria-hidden="true" className="size-12 shrink-0" />
             )}
           </div>
 
@@ -1254,21 +1311,30 @@ function Session({
         )}
 
         {view === "overview" ? (
-          <SessionOverview
-            day={day}
-            unit={unit}
-            focus={focus}
-            swaps={session?.swaps ?? EMPTY_SWAPS}
-            doneCounts={focusExercises.map((ex) => ex.doneCount)}
-            previousSets={allPreviousSets}
-            totalSets={totalSets}
-            doneSets={doneSets}
-            selected={overviewSelected}
-            onSelect={setOverviewSelected}
-            onGoToExercise={(index) => void goToExercise(index)}
-            started={session !== null}
-            starting={starting}
-          />
+          <m.div
+            key="overview"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={SPRING_SNAPPY}
+          >
+            <SessionOverview
+              day={day}
+              unit={unit}
+              focus={focus}
+              swaps={session?.swaps ?? EMPTY_SWAPS}
+              doneCounts={focusExercises.map((ex) => ex.doneCount)}
+              previousSets={allPreviousSets}
+              totalSets={totalSets}
+              doneSets={doneSets}
+              selected={overviewSelected}
+              onSelect={setOverviewSelected}
+              onGoToExercise={(index) => void goToExercise(index)}
+              started={session !== null}
+              starting={starting}
+              clientId={clientId}
+              availability={availability}
+            />
+          </m.div>
         ) : (
           <>
             {enteringSection && (
@@ -1298,19 +1364,53 @@ function Session({
                   members={superset.members}
                   rounds={superset.rounds}
                   onSelectMember={(index) => {
-                    if (index !== focus) switchExercise(index);
+                    if (index !== focus) void switchExercise(index);
                   }}
                 />
               </div>
             )}
 
-            <section
+            <m.section
+              key={`exercise-${focus}`}
               id={superset ? undefined : "exercise-top"}
               aria-labelledby="exercise-name"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={SPRING_SNAPPY}
               className="grid scroll-mt-24 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-6"
             >
               {/* Exercise header + visual: compact card on phone, full left column on tablet/desktop */}
               <div className="bg-surface flex min-w-0 flex-col gap-3 rounded-2xl border p-3.5 md:rounded-none md:border-0 md:bg-transparent md:p-0">
+                {/* The position label opens a list of every exercise: one tap to jump. */}
+                <ExerciseJump
+                  label={
+                    sectioned
+                      ? tSection(inSuperset ? "positionSuperset" : "position", {
+                          section: tSection(group.section),
+                          tag: supersetTag,
+                          number: focus - group.start + 1,
+                          count: group.items.length,
+                        })
+                      : t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
+                          tag: supersetTag,
+                          number: focus + 1,
+                          count: day.exercises.length,
+                        })
+                  }
+                  labelClassName={
+                    sectioned ? cn("font-semibold", SECTION_TEXT[group.section]) : undefined
+                  }
+                  groups={jumpGroups}
+                  focus={focus}
+                  closeSignal={restAlarms}
+                  onJump={(index) => {
+                    focusNameOnShow.current = true;
+                    // A failed write shows no new exercise: don't move focus on a later one.
+                    switchExercise(index).catch(() => {
+                      focusNameOnShow.current = false;
+                    });
+                  }}
+                />
                 <div className="flex items-center gap-3 md:flex-col md:items-stretch">
                   <div className="md:hidden">
                     {hasDemo ? (
@@ -1328,8 +1428,6 @@ function Session({
                       >
                         <ExerciseThumb
                           key={exercise.exerciseId}
-                          imageUrl={imageUrl}
-                          name=""
                           muscles={exercise.primaryMuscles}
                         />
                         <span className="bg-primary text-primary-foreground ring-surface absolute -right-1.5 -bottom-1.5 grid size-7 place-items-center rounded-full ring-3">
@@ -1337,43 +1435,18 @@ function Session({
                         </span>
                       </Button>
                     ) : (
-                      <ExerciseThumb
+                      <MuscleZoom
                         key={exercise.exerciseId}
-                        imageUrl={imageUrl}
                         name={exercise.name}
-                        muscles={exercise.primaryMuscles}
-                      />
+                        primary={exercise.primaryMuscles}
+                        secondary={exercise.secondaryMuscles}
+                        badge="sm"
+                      >
+                        <ExerciseThumb muscles={exercise.primaryMuscles} />
+                      </MuscleZoom>
                     )}
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {sectioned ? (
-                        <span className={cn("text-sm font-semibold", SECTION_TEXT[group.section])}>
-                          {tSection(inSuperset ? "positionSuperset" : "position", {
-                            section: tSection(group.section),
-                            tag: supersetTag,
-                            number: focus - group.start + 1,
-                            count: group.items.length,
-                          })}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground text-sm font-medium">
-                          {t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
-                            tag: supersetTag,
-                            number: focus + 1,
-                            count: day.exercises.length,
-                          })}
-                        </span>
-                      )}
-                      {muscleLabels.slice(0, 2).map((muscle) => (
-                        <span
-                          key={muscle}
-                          className="bg-surface border-primary/40 text-primary rounded-full border px-2.5 py-0.5 text-sm font-semibold"
-                        >
-                          {muscle}
-                        </span>
-                      ))}
-                    </div>
                     <h2
                       id="exercise-name"
                       tabIndex={-1}
@@ -1386,6 +1459,31 @@ function Session({
                         {t("swappedFrom", { name: plannedExercise.name })}
                       </p>
                     )}
+                    {/* Target muscles under the name, so the position label has its own line. */}
+                    {muscleLabels.length > 0 && (
+                      <ul className="flex flex-wrap gap-1.5" aria-label={t("targetMuscles")}>
+                        {muscleLabels.slice(0, 2).map((muscle) => (
+                          <li
+                            key={muscle}
+                            className="bg-primary/10 text-primary rounded-full px-2.5 py-0.5 text-sm font-semibold"
+                          >
+                            {muscle}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {/* Where this exercise can be done: the client's own list, editable here. */}
+                    <AvailableAtLine
+                      key={exercise.exerciseId}
+                      clientId={clientId}
+                      exercise={{
+                        id: exercise.exerciseId,
+                        name: exercise.name,
+                        primaryMuscles: exercise.primaryMuscles,
+                      }}
+                      text={availability?.get(exercise.exerciseId) ?? ""}
+                      live
+                    />
                   </div>
                 </div>
 
@@ -1444,12 +1542,15 @@ function Session({
                 <div className="hidden flex-col gap-3 md:flex">
                   {!demoOpen && (
                     <div className="relative">
-                      <ExerciseVisual
+                      <MuscleZoom
                         key={exercise.exerciseId}
-                        imageUrl={imageUrl}
                         name={exercise.name}
-                        muscles={exercise.primaryMuscles}
-                      />
+                        primary={exercise.primaryMuscles}
+                        secondary={exercise.secondaryMuscles}
+                        className="w-full max-w-sm md:max-w-none"
+                      >
+                        <ExerciseVisual muscles={exercise.primaryMuscles} />
+                      </MuscleZoom>
                       {hasDemo && (
                         <Button
                           type="button"
@@ -1502,6 +1603,10 @@ function Session({
                       row && row.exerciseId !== exercise.exerciseId
                         ? t("doneAs", { name: exerciseName(row.exerciseId) ?? t("untitled") })
                         : null;
+                    const rowLoadBasis =
+                      row && row.exerciseId !== exercise.exerciseId
+                        ? loadBasisOf(equipmentOf(row.exerciseId))
+                        : exerciseLoadBasis;
                     return (
                       <SetRow
                         key={key}
@@ -1515,6 +1620,7 @@ function Session({
                         active={index === activeIndex}
                         note={doneAs}
                         unit={unit}
+                        loadBasis={rowLoadBasis}
                         onSelect={() => setSelectedSetKey(key)}
                         onChange={(values) => change(planned, values)}
                         onToggle={() => void toggle(planned)}
@@ -1555,7 +1661,7 @@ function Session({
                   </Button>
                 </div>
               </div>
-            </section>
+            </m.section>
           </>
         )}
       </main>
@@ -1566,7 +1672,9 @@ function Session({
           {/* Read out when rest starts or is extended; the bar itself announces the end. */}
           <p className="sr-only" aria-live="polite">
             {session?.rest
-              ? t("restStarted", { time: restClock(session.rest.seconds) })
+              ? t(session.rest.active ? "restStartedActive" : "restStarted", {
+                  time: restClock(session.rest.seconds),
+                })
               : showStraightInto
                 ? `${t("supersetStraightInto", { name: straightInto?.name ?? "" })}. ${t("supersetStraightIntoHint")}`
                 : ""}
@@ -1577,6 +1685,7 @@ function Session({
               nextSet={restNextSet}
               allDone={doneSets === totalSets}
               onExtend={() => void extendRest(session.id, session.rest!)}
+              onOver={() => setRestAlarms((count) => count + 1)}
               onDone={() => {
                 void clearRest(session.id);
                 // The bar or overlay goes away; keep keyboard focus in the workout.
@@ -1585,8 +1694,11 @@ function Session({
             />
           )}
           {showStraightInto && (
-            <div
+            <m.div
               aria-hidden="true"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={SPRING_SNAPPY}
               className="bg-primary/10 border-primary/50 flex items-center gap-3 rounded-2xl border p-3"
             >
               <span className="bg-primary text-primary-foreground grid size-10 shrink-0 place-items-center rounded-full">
@@ -1600,7 +1712,7 @@ function Session({
                   {t("supersetStraightIntoHint")}
                 </span>
               </span>
-            </div>
+            </m.div>
           )}
           {confirm ? (
             confirm === "restart" ? (
@@ -1770,7 +1882,7 @@ function Session({
                 className="size-14 shrink-0 rounded-2xl md:w-auto md:px-4"
                 disabled={focus === 0}
                 aria-label={t("previousExercise")}
-                onClick={() => switchExercise(focus - 1)}
+                onClick={() => void switchExercise(focus - 1)}
               >
                 <ChevronLeft className="size-5" aria-hidden="true" />
                 <span className="hidden md:inline">{t("previous")}</span>
@@ -1816,7 +1928,7 @@ function Session({
                 <Button
                   type="button"
                   className="h-14 flex-1 gap-2 rounded-2xl text-base font-bold"
-                  onClick={() => switchExercise(nextTarget)}
+                  onClick={() => void switchExercise(nextTarget)}
                 >
                   {sectioned && groupOf(nextTarget) !== group
                     ? tSection("startSection", { section: groupOf(nextTarget).section })
@@ -1831,7 +1943,7 @@ function Session({
                 className="size-14 shrink-0 rounded-2xl md:w-auto md:px-4"
                 disabled={focus === day.exercises.length - 1}
                 aria-label={t("nextExercise")}
-                onClick={() => switchExercise(focus + 1)}
+                onClick={() => void switchExercise(focus + 1)}
               >
                 <span className="hidden md:inline">{t("next")}</span>
                 <ChevronRight className="size-5" aria-hidden="true" />
@@ -1846,8 +1958,8 @@ function Session({
         open={cuesOpen}
         onOpenChange={setCuesOpen}
         name={exercise.name}
-        imageUrl={imageUrl}
         muscles={exercise.primaryMuscles}
+        secondaryMuscles={exercise.secondaryMuscles}
         cues={exercise.cues}
         onPlayDemo={
           hasDemo
@@ -1875,6 +1987,7 @@ function Session({
             planned={plannedExercise}
             current={swap}
             options={plannedExercise.alternatives ?? []}
+            availability={availability}
             onPick={pickSwap}
           />
         </>
@@ -1883,63 +1996,19 @@ function Session({
   );
 }
 
-/** Compact 4:3 visual thumbnail for the phone exercise hero card. */
-function ExerciseThumb({
-  imageUrl,
-  name,
-  muscles,
-}: {
-  imageUrl: string | null;
-  name: string;
-  muscles: string[];
-}) {
-  const [broken, setBroken] = useState(false);
-  if (imageUrl && !broken) {
-    return (
-      // oxlint-disable-next-line nextjs/no-img-element -- public bucket, works offline without Next optimizer
-      <img
-        src={imageUrl}
-        alt={name}
-        className="bg-background aspect-[4/3] h-14 shrink-0 rounded-xl border object-contain"
-        onError={() => setBroken(true)}
-      />
-    );
-  }
+/** Compact 4:3 muscle-map thumbnail for the phone exercise hero card. */
+function ExerciseThumb({ muscles }: { muscles: string[] }) {
   return (
-    <div className="bg-background flex aspect-[4/3] h-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-1">
+    <span className="bg-background flex aspect-[4/3] h-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-1">
       {/* size-12 w-16 (not h-12): a Button wrapper shrinks an svg whose classes lack "size-". */}
       <MuscleDiagram tags={muscles} className="size-12 w-16" />
-    </div>
+    </span>
   );
 }
 
-/** The exercise image, or its muscle map when there is no image or it can't load (offline). */
-function ExerciseVisual({
-  imageUrl,
-  name,
-  muscles,
-}: {
-  imageUrl: string | null;
-  name: string;
-  muscles: string[];
-}) {
-  const [broken, setBroken] = useState(false);
-  if (imageUrl && !broken) {
-    return (
-      // A plain img: the bucket is public and Next's optimizer can't run offline.
-      // oxlint-disable-next-line nextjs/no-img-element
-      <img
-        src={imageUrl}
-        alt={name}
-        className="bg-surface aspect-[4/3] w-full max-w-sm rounded-xl border object-contain md:max-w-none"
-        onError={() => setBroken(true)}
-      />
-    );
-  }
+/** The exercise's muscle map, drawn in code from its muscles. */
+function ExerciseVisual({ muscles }: { muscles: string[] }) {
   return (
-    <MuscleDiagram
-      tags={muscles}
-      className={cn("bg-surface w-full max-w-sm rounded-xl border p-2 md:max-w-none")}
-    />
+    <MuscleDiagram tags={muscles} texture className="bg-surface size-full rounded-xl border p-2" />
   );
 }

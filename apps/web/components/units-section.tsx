@@ -14,7 +14,7 @@ const UNITS: LoadUnit[] = ["kg", "lb"];
 /** The example lift: loads are stored in kilograms and converted only for display (PRD §5). */
 const EXAMPLE_KG = 100;
 
-/** Kilograms or pounds, with a live example, on Profile and Settings. */
+/** Kilograms or pounds, with a live example, on Settings. */
 export function UnitsSection() {
   const t = useTranslations("UnitPreference");
   const { state, setMe } = useMe();

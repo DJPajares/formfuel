@@ -103,6 +103,16 @@ async function recordFor(
       const { clientId: _c, createdAt: _t, ...note } = row;
       return { kind: "note", ...note };
     }
+    case "exerciseAvailability": {
+      const row = mine(await db.availability.get(item.id));
+      if (!row || row.updatedAt === null) return undefined;
+      return {
+        kind: "exerciseAvailability",
+        id: row.exerciseId,
+        text: row.text,
+        updatedAt: row.updatedAt,
+      };
+    }
     case "loggedSet": {
       const row = mine(await db.loggedSets.get(item.id));
       if (!row) return undefined;
@@ -135,7 +145,11 @@ async function post(clientId: string, items: OutboxItem[]): Promise<BatchResult>
     if (res.status === 422) return "invalid";
     if (!res.ok) return "failed";
     for (const result of (await res.json()).results) {
-      if (result.status === "retry") waiting.add(outboxKey(result.kind, result.id));
+      if (result.status !== "retry") continue;
+      // An "Available at" goes out under its exercise id; its outbox item is keyed by
+      // `${clientId}:${exerciseId}`.
+      const id = result.kind === "exerciseAvailability" ? `${clientId}:${result.id}` : result.id;
+      waiting.add(outboxKey(result.kind, id));
     }
   }
   // Drop each answered item unless it was queued again after this batch was read.
@@ -212,6 +226,27 @@ export async function flushSync(): Promise<boolean> {
   await run();
   await run();
   return (await db.outbox.where("clientId").equals(clientId).count()) === 0;
+}
+
+/**
+ * Sends pending writes now, returning once synced or after `timeoutMs` so slow networks never
+ * block navigation. Resolves immediately when offline.
+ */
+export function flushSyncQuick(timeoutMs = 1_500): Promise<boolean> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const done = setTimeout(() => resolve(false), timeoutMs);
+    void flushSync().then(
+      (ok) => {
+        clearTimeout(done);
+        resolve(ok);
+      },
+      () => {
+        clearTimeout(done);
+        resolve(false);
+      },
+    );
+  });
 }
 
 function onOnline() {

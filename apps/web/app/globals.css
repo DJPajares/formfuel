@@ -2,9 +2,9 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Dark first (PRD §4.1): the dark tokens are the default, and the light theme follows the system
-   setting. Palette: Cobalt & Cyan (docs/brand/README.md); lib/contrast.test.ts checks WCAG AA. */
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* Dark first (PRD §4.1): the dark tokens are the default. <html data-theme> picks the theme; the
+   script in lib/theme.ts sets it from the device's choice or the system setting before paint. Palette: Cobalt & Cyan (docs/brand/README.md); lib/contrast.test.ts checks WCAG AA. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -17,6 +17,8 @@
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-coach: var(--coach);
+  --color-coach-foreground: var(--coach-foreground);
   --color-secondary: var(--surface-raised);
   --color-secondary-foreground: var(--foreground);
   --color-muted: var(--surface-raised);
@@ -62,6 +64,8 @@
   --muted-foreground: oklch(0.711 0.035 256.8); /* #94A3B8 */
   --primary: oklch(0.724 0.147 240.3); /* #38B0F8 */
   --primary-foreground: oklch(0.191 0.042 249.3); /* #041526 */
+  --coach: oklch(0.709 0.159 293.5); /* #A78BFA */
+  --coach-foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
   --set-warmup: oklch(0.837 0.164 84.4); /* #FBBF24 */
   --set-working: oklch(0.709 0.159 293.5); /* #A78BFA */
   --set-drop: oklch(0.725 0.175 349.8); /* #F472B6 */
@@ -73,36 +77,38 @@
   --muscle-secondary: oklch(0.571 0.113 245.9); /* #367DB6 */
   --muscle-body: oklch(0.269 0.053 266.2); /* #1A2540 */
   --muscle-idle: oklch(0.34 0.07 266.5); /* #27365C */
+  --muscle-groove: oklch(0.215 0.049 266.8); /* #0F1830 */
   --input: oklch(0.554 0.041 257.4); /* #64748B */
   --ring: oklch(0.724 0.147 240.3); /* #38B0F8 */
   --border: oklch(1 0 0 / 12%);
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --background: oklch(0.984 0.003 247.9); /* #F8FAFC */
-    --surface: oklch(1 0 0); /* #FFFFFF */
-    --surface-raised: oklch(0.96 0.008 253.9); /* #EEF2F7 */
-    --foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
-    --muted-foreground: oklch(0.464 0.041 257.9); /* #4B5A70 */
-    --primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
-    --primary-foreground: oklch(1 0 0); /* #FFFFFF */
-    --set-warmup: oklch(0.502 0.126 51.1); /* #9A4A0A */
-    --set-working: oklch(0.491 0.241 292.6); /* #6D28D9 */
-    --set-drop: oklch(0.525 0.199 4); /* #BE185D */
-    --pr: oklch(0.508 0.106 72.6); /* #8A5A06 */
-    --danger: oklch(0.505 0.19 27.5); /* #B91C1C */
-    --success: oklch(0.508 0.105 165.6); /* #047857 */
-    --warning: oklch(0.502 0.126 51.1); /* #9A4A0A */
-    --muscle-primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
-    --muscle-secondary: oklch(0.61 0.139 263.6); /* #5780D6 */
-    --muscle-body: oklch(0.929 0.013 255.5); /* #E2E8F0 */
-    --muscle-idle: oklch(0.853 0.023 254.4); /* #C5D0DE */
-    --input: oklch(0.62 0.031 258.4); /* #7B8799 */
-    --ring: oklch(0.488 0.217 264.4); /* #1D4ED8 */
-    --border: oklch(0.18 0.032 266.6 / 12%);
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: oklch(0.984 0.003 247.9); /* #F8FAFC */
+  --surface: oklch(1 0 0); /* #FFFFFF */
+  --surface-raised: oklch(0.96 0.008 253.9); /* #EEF2F7 */
+  --foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
+  --muted-foreground: oklch(0.464 0.041 257.9); /* #4B5A70 */
+  --primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+  --primary-foreground: oklch(1 0 0); /* #FFFFFF */
+  --coach: oklch(0.491 0.241 292.6); /* #6D28D9 */
+  --coach-foreground: oklch(1 0 0); /* #FFFFFF */
+  --set-warmup: oklch(0.502 0.126 51.1); /* #9A4A0A */
+  --set-working: oklch(0.491 0.241 292.6); /* #6D28D9 */
+  --set-drop: oklch(0.525 0.199 4); /* #BE185D */
+  --pr: oklch(0.508 0.106 72.6); /* #8A5A06 */
+  --danger: oklch(0.505 0.19 27.5); /* #B91C1C */
+  --success: oklch(0.508 0.105 165.6); /* #047857 */
+  --warning: oklch(0.502 0.126 51.1); /* #9A4A0A */
+  --muscle-primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+  --muscle-secondary: oklch(0.61 0.139 263.6); /* #5780D6 */
+  --muscle-body: oklch(0.929 0.013 255.5); /* #E2E8F0 */
+  --muscle-idle: oklch(0.853 0.023 254.4); /* #C5D0DE */
+  --muscle-groove: oklch(0.772 0.03 256.5); /* #A9B6C8 */
+  --input: oklch(0.62 0.031 258.4); /* #7B8799 */
+  --ring: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+  --border: oklch(0.18 0.032 266.6 / 12%);
 }
 
 @media (width >= 48rem) {
@@ -198,16 +204,20 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
     --scroll-shadow-end: var(--scroll-shadow-size);
   }
 
-  /* The body diagram from packages/shared (muscleMapFigures): body, idle, secondary, primary. */
+  /*
+   * The body figure from packages/shared (muscleMapFigures): body, context anatomy, idle,
+   * secondary and primary muscles. Fibre texture and face, hand and foot shading carry their
+   * own attributes, because the mirrored half is a `<use>` that page selectors don't reach.
+   */
   .muscle-map .b {
     fill: var(--muscle-body);
   }
-  .muscle-map :is(.i, .s, .p) {
-    stroke: var(--muscle-body);
-    stroke-width: 0.9;
+  .muscle-map :is(.n, .i, .s, .p) {
+    stroke: var(--muscle-groove);
+    stroke-width: 0.4;
     stroke-linejoin: round;
   }
-  .muscle-map .i {
+  .muscle-map :is(.n, .i) {
     fill: var(--muscle-idle);
   }
   .muscle-map .s {

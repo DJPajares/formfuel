@@ -73,6 +73,34 @@ export function isEquipmentFilter(value: string): value is EquipmentFilter {
   return isEquipment(value) || isEquipmentFilterGroup(value);
 }
 
+/**
+ * How a set's load is read off the equipment (PRD §9.1):
+ * - `total`: bar + plates (barbell, EZ-bar, trap bar)
+ * - `each`: weight of one bell (dumbbell, kettlebell)
+ * - `added`: external load only, 0 if unweighted (bodyweight)
+ * - `default`: stack weight or total plates (cable, machine, Smith machine, band)
+ */
+export const LOAD_BASES = ["total", "each", "added", "default"] as const;
+
+export type LoadBasis = (typeof LOAD_BASES)[number];
+
+/** Standard load basis for an exercise's equipment, used to label load inputs clearly. */
+export function loadBasisOf(equipment?: string | null): LoadBasis {
+  switch (equipment) {
+    case "barbell":
+    case "ezBar":
+    case "trapBar":
+      return "total";
+    case "dumbbell":
+    case "kettlebell":
+      return "each";
+    case "bodyweight":
+      return "added";
+    default:
+      return "default";
+  }
+}
+
 /** Whether an exercise's equipment matches a single equipment value or a filter group. */
 export function matchesEquipmentFilter(equipment: string, filter: EquipmentFilter): boolean {
   if (isEquipmentFilterGroup(filter)) {

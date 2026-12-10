@@ -92,7 +92,11 @@ export function usePrescription(item: PlanExerciseDraft, restMode: "set" | "roun
   }
   if (item.restSeconds > 0 || restMode === "none") {
     parts.push(
-      restMode === "none" ? t("cardNoRest") : t("cardRest", { rest: formatRest(item.restSeconds) }),
+      restMode === "none"
+        ? t("cardNoRest")
+        : t(item.activeRest ? "cardRestActive" : "cardRest", {
+            rest: formatRest(item.restSeconds),
+          }),
     );
   }
   const warmups = item.sets.filter((s) => s.setType === "warmup").length;

@@ -3,6 +3,7 @@
 import {
   formatDuration,
   formatRepRange,
+  type LoadBasis,
   type LoadUnit,
   restSecondsLeft,
   SET_LIMITS,
@@ -20,6 +21,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
+import { SPRING_POP, SPRING_SNAPPY } from "@/lib/motion";
 import type { PlannedSet } from "@/lib/offline/workout";
 import { cn } from "@/lib/utils";
 
@@ -227,7 +229,7 @@ function StepperPod({
   return (
     <fieldset className="bg-surface-raised/60 m-0 flex min-w-0 flex-col items-center gap-2 rounded-xl border p-2.5">
       <legend className="sr-only">{label}</legend>
-      <span className="text-muted-foreground text-sm font-medium">{heading}</span>
+      <span className="text-muted-foreground text-center text-sm font-medium">{heading}</span>
       <output
         aria-live="polite"
         className="text-[2rem] leading-none font-bold tracking-tight tabular-nums"
@@ -277,6 +279,7 @@ export function SetRow({
   active,
   note,
   unit,
+  loadBasis = "default",
   onSelect,
   onChange,
   onToggle,
@@ -295,6 +298,8 @@ export function SetRow({
   /** A line under the target, such as the exercise a set was done as before a swap. */
   note?: string | null;
   unit: LoadUnit;
+  /** How load is read off the exercise's equipment (PRD §9.1). */
+  loadBasis?: LoadBasis;
   onSelect: () => void;
   onChange: (values: SetValues) => void;
   onToggle: () => void;
@@ -348,7 +353,13 @@ export function SetRow({
   // Collapsed completed pill
   if (done && !active) {
     return (
-      <li id={id}>
+      <m.li
+        key="done"
+        id={id}
+        initial={{ opacity: 0, y: -4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={SPRING_SNAPPY}
+      >
         <Button
           type="button"
           variant="ghost"
@@ -357,12 +368,15 @@ export function SetRow({
           onClick={onSelect}
         >
           <span className="flex min-w-0 items-center gap-2.5">
-            <span
+            <m.span
               aria-hidden="true"
+              initial={{ scale: 0.6, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={SPRING_POP}
               className="bg-surface border-success/50 text-success flex size-7 shrink-0 items-center justify-center rounded-full border"
             >
               <Check className="size-4" strokeWidth={2.75} />
-            </span>
+            </m.span>
             <span className="flex min-w-0 flex-col items-start text-left">
               <span className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-semibold">{name}</span>
@@ -385,7 +399,7 @@ export function SetRow({
             <span className="text-sm font-semibold tabular-nums">{summaryReadout}</span>
           </span>
         </Button>
-      </li>
+      </m.li>
     );
   }
 
@@ -457,10 +471,11 @@ export function SetRow({
 
   return (
     <m.li
+      key="active"
       id={id}
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 400, damping: 32 }}
+      transition={SPRING_SNAPPY}
       className={cn(
         "from-primary/10 to-surface relative flex flex-col gap-3.5 rounded-2xl border-2 bg-gradient-to-b p-4 transition-colors",
         done ? "border-success/50" : "border-primary/50",
@@ -547,8 +562,8 @@ export function SetRow({
       ) : (
         <div className="relative grid grid-cols-2 gap-3">
           <StepperPod
-            heading={t("loadHeading", { unit })}
-            label={t("loadLabel", { name })}
+            heading={t(`loadHeading_${loadBasis}`, { unit })}
+            label={t(`loadLabel_${loadBasis}`, { name })}
             value={format.number(toDisplayLoad(values.loadKg, unit), { maximumFractionDigits: 1 })}
             canDecrease={values.loadKg > 0}
             canIncrease={values.loadKg < SET_LIMITS.loadKgMax}

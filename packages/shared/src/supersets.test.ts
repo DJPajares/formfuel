@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  applySupersetScheme,
   countSupersets,
+  freeSupersetGroup,
+  sharedSupersetScheme,
+  splitSupersetQuery,
   isLinkedToNext,
   moveExerciseTo,
   normalizeSupersetGroups,
@@ -178,5 +182,104 @@ describe("supersetRounds", () => {
 
   it("has no current round once everything is done", () => {
     expect(supersetRounds([[true], [true]]).current).toBeNull();
+  });
+});
+
+const sets = (count: number, repMin: number, repMax: number) =>
+  Array.from({ length: count }, () => ({ repMin, repMax }));
+
+describe("sharedSupersetScheme", () => {
+  it("gives the rounds and reps every member shares", () => {
+    expect(sharedSupersetScheme([{ sets: sets(3, 8, 10) }, { sets: sets(3, 8, 10) }])).toEqual({
+      rounds: 3,
+      repMin: 8,
+      repMax: 10,
+    });
+  });
+
+  it("is null when set counts or reps differ, or there are no sets", () => {
+    expect(sharedSupersetScheme([{ sets: sets(3, 8, 10) }, { sets: sets(4, 8, 10) }])).toBeNull();
+    expect(sharedSupersetScheme([{ sets: sets(3, 8, 10) }, { sets: sets(3, 6, 8) }])).toBeNull();
+    expect(sharedSupersetScheme([{ sets: [] }])).toBeNull();
+  });
+
+  it("compares rounds only for timed sets", () => {
+    const plank = Array.from({ length: 3 }, () => ({
+      repMin: 0,
+      repMax: 0,
+      targetDurationSeconds: 45,
+    }));
+    expect(sharedSupersetScheme([{ sets: plank }, { sets: sets(3, 8, 10) }])).toEqual({
+      rounds: 3,
+      repMin: 8,
+      repMax: 10,
+    });
+    expect(sharedSupersetScheme([{ sets: plank }, { sets: sets(2, 8, 10) }])).toBeNull();
+  });
+});
+
+describe("applySupersetScheme", () => {
+  let n = 0;
+  const id = () => `new${++n}`;
+  type S = { id: string; repMin: number; repMax: number; load: number | null };
+  const template: Omit<S, "id"> = { repMin: 8, repMax: 12, load: null };
+
+  it("keeps each set's own fields, sets the reps and adds copies of the last set", () => {
+    const next = applySupersetScheme<S>(
+      [{ id: "a", repMin: 5, repMax: 5, load: 60 }],
+      { rounds: 3, repMin: 8, repMax: 10 },
+      template,
+      id,
+    );
+    expect(next.map((s) => [s.repMin, s.repMax, s.load])).toEqual([
+      [8, 10, 60],
+      [8, 10, 60],
+      [8, 10, 60],
+    ]);
+    expect(next[0]!.id).toBe("a");
+    expect(new Set(next.map((s) => s.id)).size).toBe(3);
+  });
+
+  it("keeps a timed set's own reps and time", () => {
+    const timed = [{ id: "t", repMin: 0, repMax: 0, load: null, targetDurationSeconds: 45 }];
+    const next = applySupersetScheme(timed, { rounds: 2, repMin: 8, repMax: 10 }, timed[0]!, id);
+    expect(next.map((s) => [s.repMin, s.targetDurationSeconds])).toEqual([
+      [0, 45],
+      [0, 45],
+    ]);
+  });
+
+  it("drops sets past the rounds and starts from the template when empty", () => {
+    const three: S[] = [1, 2, 3].map((i) => ({ id: `s${i}`, repMin: 8, repMax: 8, load: i }));
+    expect(
+      applySupersetScheme(three, { rounds: 2, repMin: 6, repMax: 6 }, template, id).map(
+        (s) => s.id,
+      ),
+    ).toEqual(["s1", "s2"]);
+    expect(
+      applySupersetScheme<S>([], { rounds: 2, repMin: 6, repMax: 6 }, template, id).map(
+        (s) => s.load,
+      ),
+    ).toEqual([null, null]);
+  });
+});
+
+describe("freeSupersetGroup", () => {
+  it("is one above the highest group in use", () => {
+    expect(freeSupersetGroup(items("a1 b1 c- d2 e2"))).toBe(3);
+    expect(freeSupersetGroup([])).toBe(1);
+  });
+});
+
+describe("splitSupersetQuery", () => {
+  it("splits 2 to 4 names on +", () => {
+    expect(splitSupersetQuery("incline press + push-up")).toEqual(["incline press", "push-up"]);
+    expect(splitSupersetQuery("a+b+c")).toEqual(["a", "b", "c"]);
+  });
+
+  it("is null for one name, empty parts only, or too many", () => {
+    expect(splitSupersetQuery("bench press")).toBeNull();
+    expect(splitSupersetQuery("bench +")).toBeNull();
+    expect(splitSupersetQuery("a + b + c + d + e")).toBeNull();
   });
 });

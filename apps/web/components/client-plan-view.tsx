@@ -9,11 +9,14 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { ClientWeekSchedule } from "@/components/client-week-schedule";
+import { CoachSwitch } from "@/components/coach-switch";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram, MuscleTags } from "@/components/muscle-indicator";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { WorkoutPreviewSheet } from "@/components/workout-preview-sheet";
+import { SPRING_GENTLE, SPRING_RING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 const MINI_RING_RADIUS = 24;
 const MINI_RING_CIRC = 2 * Math.PI * MINI_RING_RADIUS;
@@ -45,9 +48,16 @@ export function ClientPlanView() {
   const open = useOpenWorkout();
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
 
+  // Whose plan to train with, when the client has more than one (no coach is told).
+  const coachSwitch = <CoachSwitch inProgress={Boolean(open)} onSwitched={retry} />;
   const states = <OverviewStates load={load} retry={retry} namespace="PlanPage" />;
   if (load.kind !== "ready" || !load.assignment || load.assignment.days.length === 0) {
-    return states;
+    return (
+      <div className="flex w-full flex-col gap-5">
+        {coachSwitch}
+        {states}
+      </div>
+    );
   }
 
   const overview = load.assignment;
@@ -91,9 +101,10 @@ export function ClientPlanView() {
     <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      transition={SPRING_GENTLE}
       className="flex w-full flex-col gap-5"
     >
+      {coachSwitch}
       {/* Resume open workout banner if a session is active on this device */}
       {resume && (
         <section className="bg-surface digest-hero-care border-primary/40 flex flex-col gap-3 rounded-2xl border p-4 md:flex-row md:items-center md:justify-between md:p-5">
@@ -146,7 +157,7 @@ export function ClientPlanView() {
               stroke="var(--surface-raised)"
               strokeWidth="6"
             />
-            <circle
+            <m.circle
               cx="30"
               cy="30"
               r={MINI_RING_RADIUS}
@@ -154,9 +165,10 @@ export function ClientPlanView() {
               stroke={targetMet ? "var(--success)" : "var(--primary)"}
               strokeWidth="6"
               strokeLinecap="round"
-              strokeDasharray={MINI_RING_CIRC.toFixed(1)}
-              strokeDashoffset={ringOffset.toFixed(1)}
-              className="digest-ring-progress"
+              strokeDasharray={MINI_RING_CIRC}
+              initial={reducedMotion !== false ? false : { strokeDashoffset: MINI_RING_CIRC }}
+              animate={{ strokeDashoffset: ringOffset }}
+              transition={reducedMotion !== false ? { duration: 0 } : SPRING_RING}
             />
           </svg>
           <span aria-hidden="true" className="absolute text-sm font-bold tabular-nums">
@@ -228,7 +240,14 @@ export function ClientPlanView() {
                 </p>
               )}
             </div>
-            <MuscleDiagram tags={spotlight.muscleTags} className="w-24 shrink-0 md:w-32" />
+            <MuscleZoom
+              name={spotlight.title}
+              primary={spotlight.muscleTags}
+              badge="sm"
+              className="w-24 shrink-0 md:w-32"
+            >
+              <MuscleDiagram tags={spotlight.muscleTags} className="size-full" />
+            </MuscleZoom>
           </div>
 
           <div className="relative flex flex-wrap items-center gap-2.5 pt-1">
@@ -303,7 +322,14 @@ export function ClientPlanView() {
                         </p>
                       )}
                     </div>
-                    <MuscleDiagram tags={day.muscleTags} className="w-20 shrink-0" />
+                    <MuscleZoom
+                      name={day.title}
+                      primary={day.muscleTags}
+                      badge="sm"
+                      className="w-20 shrink-0"
+                    >
+                      <MuscleDiagram tags={day.muscleTags} className="size-full" />
+                    </MuscleZoom>
                   </div>
 
                   <MuscleTags tags={day.muscleTags} />

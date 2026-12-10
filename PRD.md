@@ -155,7 +155,8 @@ docs/         development, environment, decisions (ADRs), brand
 
 - Sign-in with email magic link or Google. No passwords stored by FormFuel.
 - A user has one account and can hold two capabilities: **coach** (owns plans and clients) and
-  **client** (trains under one coach, or under themselves in solo mode).
+  **client** (can have several coaches and trains with one coach's plan at a time, or with their
+  own in solo mode; they switch whenever they like, nothing is deleted and no coach is told).
 - First sign-in asks "I'm a coach" or "I was invited by a coach" (the invite link pre-selects it).
 - Authorization is enforced in the API: a coach reads and writes only data of their own active
   clients; a client reads and writes only their own logs and reads only plans assigned to them.
@@ -176,7 +177,8 @@ No paid per-call providers (AI, maps, SMS) are in the MVP.
 
 ## 4.1 Design Language
 
-Dark-mode first (a light theme exists and follows the system setting). High contrast, large
+Dark-mode first. A light theme exists; by default it follows the system setting, and each device can
+choose Auto, Dark or Light (account menu and Settings). High contrast, large
 numerals for weights and reps, one accent color for the primary action, color reserved for meaning
 (set types, PRs, pain flags). Visual muscle indicators on day cards and exercises. Details in
 `docs/brand/README.md`.
@@ -213,7 +215,9 @@ No feature is phone-only or desktop-only.
 ## 4.4 Navigation
 
 - Client destinations: Today (Next up), Plan, Nutrition, Profile.
-- Coach destinations: Clients, Plans, Exercises, Settings.
+- Coach destinations: Clients, Plans, Exercises, Profile. Settings open from the account menu
+  and hold settings only: units, theme and account in both views, plus solo mode in the coach
+  view.
 - The same destinations appear on every layout: bottom navigation on phone, a navigation rail on
   tablet, a sidebar on desktop. A coach-client view switch sits in the same place when a user has
   both capabilities.
@@ -233,8 +237,8 @@ No feature is phone-only or desktop-only.
 
 | Entity           | Key fields                                                                                                                      | Notes                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| User             | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach, trainingDaysPerWeek? (1 to 7)                   | One account; training days are for the block fit check (§8.5)     |
-| CoachClient      | coachId, clientId, status (invited, active, ended)                                                                              | A client has at most one active coach                             |
+| User             | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach, trainingDaysPerWeek? (1 to 7), trainingWithId?  | One account; trainingWithId: whose plan they train with (private) |
+| CoachClient      | coachId, clientId, status (invited, active, ended)                                                                              | One active link per coach and client; a client can have several   |
 | Invite           | token, coachId, expiresAt, acceptedByUserId                                                                                     | Single use, expires in 14 days                                    |
 | Exercise         | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?                       | `ownerCoachId` null = global library                              |
 | Plan             | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]      | A client's calendar is a plan copy (§8.3)                         |
@@ -446,6 +450,11 @@ On hold with §8.5.
   and its sets.
 - Each set row is pre-filled with the client's last logged reps and load for that exercise and set
   position; if none, with the plan's target. Values are editable with large steppers.
+- **Load logging standard:** clients and coaches log what they read off the equipment, labeled
+  right on the load field: total weight (bar + plates) for barbells, EZ-bars and trap bars; weight
+  of one bell (`each`) for dumbbells and kettlebells; stack weight for pin-loaded machines and
+  cables; total plates for plate-loaded and Smith machines; added external load only (`0` when
+  unweighted) for bodyweight exercises.
 - One tap on the set's check button completes it, saves it locally, and starts the rest timer.
 - The rest timer counts down in a persistent bar, can be extended (+15 s) or skipped, vibrates and
   alerts at zero where the platform allows, and keeps time correctly after the screen locks.
@@ -477,9 +486,11 @@ label and color, and can be changed in live mode before or after completion.
 
 ## 11.1 Behavior
 
-- **Volume** for a session = sum of load x reps over working and drop sets. Warm-ups are excluded.
-- **PRs** per exercise consider working sets only: heaviest load for any reps, best estimated 1RM
-  (Epley: load x (1 + reps / 30), for sets of 1 to 12 reps), and most reps at a given load.
+- **Volume** for a session = sum of logged load x reps over working and drop sets (no hidden
+  multiplier for dumbbells or unilateral exercises). Warm-ups are excluded.
+- **PRs** per exercise consider working sets only and stay in the logged load unit (e.g. per
+  dumbbell): heaviest load for any reps, best estimated 1RM (Epley: load x (1 + reps / 30), for
+  sets of 1 to 12 reps), and most reps at a given load.
 - The workout summary lists new PRs; exercise history shows PR markers.
 
 ## 11.2 Acceptance
@@ -530,6 +541,11 @@ label and color, and can be changed in live mode before or after completion.
 - A coach creates an invite link (optionally with the client's name). Opening it leads to sign-up
   or sign-in and an accept screen stating what the coach will see.
 - Accepting creates an active CoachClient. Either side can end it; the client keeps their history.
+- A coach's Profile holds what they choose to share: headline, where and how they coach (online,
+  in person or both), whether they're taking new clients, a short bio, specialties, experience,
+  check-ins, languages and certifications. Empty parts stay hidden. The accept screen shows it,
+  and so does the client's Profile under their coach. It never shows counts or client data, and
+  there is no public link or coach directory.
 
 ## 14.2 Acceptance
 
@@ -588,8 +604,9 @@ readiness trend and food-logging days. (Email delivery is a future feature.)
 
 ## 19.1 Behavior
 
-A user without a coach can act as their own coach: build or copy a plan, add it to their own calendar,
-set their own nutrition targets. Same data model (the user is both coach and client).
+A user can act as their own coach: build or copy a plan, add it to their own calendar, set their
+own nutrition targets. Same data model (the user is both coach and client). Solo is one more plan
+the client can switch to: it is in effect while they train with their own plan.
 
 ## 19.2 Acceptance
 
@@ -674,6 +691,8 @@ adherence digest (§18), solo mode (§19), programs and blocks (§8.5).
 | 2026-12-02 | Schedule mode per assignment: rotation (default) or calendar                                     | approved              | User choice; coaches with fixed days and timed programs need dates                     | 1.1, 2, 5, 8, 12, 13, 18, 25 |
 | 2026-12-02 | Program of blocks per client; every assignment copies the plan; strict or flexible days per week | on hold 2026-12-02    | User choice; coaches plan in phases, switch styles and tailor plans per client         | 1.3, 5, 6, 8, 13, 17, 21     |
 | 2026-12-02 | Simple calendar-only planning: plans spread onto a client's calendar once; single sessions       | approved              | User choice: blocks were too complex; start simple, add complexity later               | 6.1, 8.3, 8.4, 8.5, 8.6      |
+| 2026-12-09 | Several coaches per client; the client trains with one coach's plan (or solo) at a time          | approved              | User choice: switch freely, nothing deleted, coaches aren't told                       | 3, 5, 19                     |
+| 2026-12-10 | Standardize load logging by equipment (per dumbbell, total barbell, added bodyweight); 1x volume | approved              | User choice: zero mental math mid-set, clear UI labels, no hidden volume multipliers   | 6, 9, 11                     |
 
 # 23. Delivery Phases and Dependency Guidance
 

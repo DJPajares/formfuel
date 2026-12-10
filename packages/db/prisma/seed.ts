@@ -17,7 +17,6 @@ import { getDb } from "../src/index";
 import { DEMO_CLIENT, DEMO_COACH, DEMO_PLAN } from "./seed/demo";
 import { exerciseCategoryOf, EXERCISES } from "./seed/exercises";
 import { exerciseIdFor } from "./seed/ids";
-import { exerciseImagePath } from "./seed/images";
 
 const envFile = process.env.PRISMA_ENV_FILE;
 if (envFile) {
@@ -96,7 +95,7 @@ async function seedExercises(): Promise<void> {
       secondaryMuscles: e.secondary,
       equipment: e.equipment,
       category: exerciseCategoryOf(e),
-      imagePath: exerciseImagePath(e.slug),
+      imagePath: null,
       videoUrl: e.video ?? null,
       animationClip: e.animation ?? null,
       defaultCues: e.cues,
@@ -193,8 +192,8 @@ async function seedDemo(): Promise<void> {
       const assignmentId = fixedId(DEMO_GROUP, 0x20);
       await tx.assignment.upsert({
         where: { id: assignmentId },
-        create: { id: assignmentId, planId, clientId },
-        update: { planId, clientId, endedAt: null },
+        create: { id: assignmentId, planId, clientId, coachId },
+        update: { planId, clientId, coachId, endedAt: null },
       });
     },
     { timeout: 30_000 },

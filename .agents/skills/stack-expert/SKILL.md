@@ -140,7 +140,7 @@ rule below. When a rule here and the current official docs disagree, the docs wi
   user object from `getSession()`.
 - No service role key anywhere (`docs/environment.md`). RLS stays enabled with no policies on
   product tables.
-- Storage: the `formfuel-exercise-images` bucket is public-read (prefixed: the Supabase project is shared). Uploads only through the API or seed.
+- Storage: the `formfuel-exercise-videos` bucket is public-read (prefixed: the Supabase project is shared). Exercise images are drawn in code from muscles, not stored files.
 
 ## Serwist (PWA)
 

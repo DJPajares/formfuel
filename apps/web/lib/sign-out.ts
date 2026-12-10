@@ -1,4 +1,5 @@
 import { clearLastTimeCache } from "@/components/plan-builder/last-time";
+import { clearAvailabilityRefresh } from "@/lib/offline/availability";
 import { db } from "@/lib/offline/db";
 import { flushSync } from "@/lib/offline/sync";
 import { clearPendingInvite } from "@/lib/pending-invite";
@@ -35,6 +36,7 @@ export async function clearOfflineStore(): Promise<void> {
         db.workoutSessions,
         db.loggedSets,
         db.notes,
+        db.availability,
       ]) {
         const ids = (await table.toCollection().primaryKeys()).filter((id) => !pending.has(id));
         await table.bulkDelete(ids);
@@ -62,6 +64,7 @@ export async function signOut(): Promise<void> {
     clearPendingInvite();
     clearCachedOverviews();
     clearLastTimeCache();
+    clearAvailabilityRefresh();
     await clearOfflineStore();
     if ("caches" in globalThis) {
       const names = await caches.keys();

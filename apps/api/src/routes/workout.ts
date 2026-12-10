@@ -98,6 +98,7 @@ const SwapOptionSchema = z
   .object({
     id: z.uuid(),
     name: z.string(),
+    equipment: z.string().optional(),
     primaryMuscles: z.array(z.string()),
     imagePath: z.string().nullable(),
     videoUrl: z.string().nullable(),
@@ -140,6 +141,8 @@ export const WorkoutDaySchema = z
         /** The plan's cues for this exercise, or the library's when the plan has none. */
         cues: z.array(z.string()),
         restSeconds: z.int().min(0),
+        /** Keep moving at an easy pace through the rest (intervals). */
+        activeRest: z.boolean(),
         supersetGroup: z.int().nullable(),
         /** Exercises to swap in for this one, sharing a primary muscle. */
         alternatives: z.array(SwapOptionSchema),

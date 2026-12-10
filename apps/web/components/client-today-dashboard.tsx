@@ -27,6 +27,7 @@ import {
   Trash2,
   Trophy,
 } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -44,6 +45,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { type Digest, fetchDigest, utcDate } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
 import { formatEnergy, formatGrams, formatLoad } from "@/lib/format";
+import { SPRING_GENTLE, SPRING_RING } from "@/lib/motion";
 import { db } from "@/lib/offline/db";
 import {
   addFoodEntry,
@@ -52,9 +54,11 @@ import {
   refreshFood,
   writeCache,
 } from "@/lib/offline/food";
+import { flushSyncQuick } from "@/lib/offline/sync";
 import { discardSession, restartSession } from "@/lib/offline/workout";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 interface NutritionTargetDto {
   id: string;
@@ -115,6 +119,7 @@ export function ClientTodayDashboard() {
   const tUnits = useTranslations("Units");
   const tSchedule = useTranslations("Schedule");
   const format = useFormatter();
+  const reducedMotion = useReducedMotion();
 
   const { state: meState } = useMe();
   const clientId = meState.kind === "ready" ? meState.me.id : null;
@@ -383,7 +388,7 @@ export function ClientTodayDashboard() {
     <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      transition={SPRING_GENTLE}
       className="flex w-full flex-col gap-4"
     >
       {/* Calm Greeting Header + Sync Status Pill */}
@@ -457,6 +462,10 @@ export function ClientTodayDashboard() {
                           if (restartedId !== null) router.push(startHref(resume.planDayId));
                         } else {
                           await discardSession(resume);
+                          if (resume.scheduledWorkoutId) {
+                            await flushSyncQuick();
+                            retry();
+                          }
                           setResumeAction(null);
                           toast(tLive("workoutCancelled"));
                         }
@@ -604,7 +613,14 @@ export function ClientTodayDashboard() {
                   </p>
                 )}
               </div>
-              <MuscleDiagram tags={nextUp.muscleTags} className="w-24 shrink-0 md:w-32" />
+              <MuscleZoom
+                name={nextUp.title}
+                primary={nextUp.muscleTags}
+                badge="sm"
+                className="w-24 shrink-0 md:w-32"
+              >
+                <MuscleDiagram tags={nextUp.muscleTags} className="size-full" />
+              </MuscleZoom>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -723,7 +739,7 @@ export function ClientTodayDashboard() {
                 stroke="var(--surface-raised)"
                 strokeWidth="6"
               />
-              <circle
+              <m.circle
                 cx="30"
                 cy="30"
                 r={MINI_RING_RADIUS}
@@ -731,9 +747,10 @@ export function ClientTodayDashboard() {
                 stroke={targetMet ? "var(--success)" : "var(--primary)"}
                 strokeWidth="6"
                 strokeLinecap="round"
-                strokeDasharray={MINI_RING_CIRC.toFixed(1)}
-                strokeDashoffset={ringOffset.toFixed(1)}
-                className="digest-ring-progress"
+                strokeDasharray={MINI_RING_CIRC}
+                initial={reducedMotion !== false ? false : { strokeDashoffset: MINI_RING_CIRC }}
+                animate={{ strokeDashoffset: ringOffset }}
+                transition={reducedMotion !== false ? { duration: 0 } : SPRING_RING}
               />
             </svg>
             <span className="absolute text-sm font-bold tabular-nums">

@@ -120,15 +120,22 @@ export async function setFocus(sessionId: string, focus: number): Promise<void> 
   await db.workoutSessions.update(sessionId, { focus });
 }
 
-/** Starts the rest timer. Its end time is stored, so a reload or a locked screen keeps it right. */
+/**
+ * Starts the rest timer (and optionally advances focus in the same write). Its end time is stored,
+ * so a reload or a locked screen keeps it right.
+ */
 export async function startRest(
   sessionId: string,
   seconds: number,
   upNext: RestTimer["upNext"] = null,
+  focus?: number,
+  active = false,
 ): Promise<void> {
   const rest: RestTimer | null =
-    seconds > 0 ? { endsAt: Date.now() + seconds * 1000, seconds, upNext } : null;
-  await db.workoutSessions.update(sessionId, { rest });
+    seconds > 0
+      ? { endsAt: Date.now() + seconds * 1000, seconds, upNext, ...(active && { active }) }
+      : null;
+  await db.workoutSessions.update(sessionId, focus === undefined ? { rest } : { focus, rest });
 }
 
 /** +15 s: from now when the rest is already over. */

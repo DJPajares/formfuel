@@ -8,6 +8,8 @@ import {
   nextFocus,
   prefillSet,
   prefillSetForSession,
+  restSecondsAfterSet,
+  restSourceIndex,
   restSecondsLeft,
   restsAfterSet,
   swapSuggestions,
@@ -252,11 +254,21 @@ describe("restsAfterSet", () => {
     expect(restsAfterSet([ex(null, 3, 1), ex(null, 3, 0)], 0, 0)).toBe(true);
   });
 
-  it("goes through a superset round without rest, and rests when it wraps", () => {
-    const day = [ex(1, 3, 1), ex(1, 3, 0), ex(1, 3, 0), ex(null, 3, 0)];
-    expect(restsAfterSet(day, 0, 1)).toBe(false);
-    expect(restsAfterSet(day, 1, 2)).toBe(false);
-    expect(restsAfterSet(day, 2, 0)).toBe(true);
+  it("goes through a superset round without rest, and rests when the round completes", () => {
+    expect(restsAfterSet([ex(1, 3, 1), ex(1, 3, 0), ex(1, 3, 0), ex(null, 3, 0)], 0, 1)).toBe(
+      false,
+    );
+    expect(restsAfterSet([ex(1, 3, 1), ex(1, 3, 1), ex(1, 3, 0), ex(null, 3, 0)], 1, 2)).toBe(
+      false,
+    );
+    expect(restsAfterSet([ex(1, 3, 1), ex(1, 3, 1), ex(1, 3, 1), ex(null, 3, 0)], 2, 0)).toBe(true);
+  });
+
+  it("rests after finishing a superset round out of order (A2 then A1)", () => {
+    // Doing A2 first goes straight into A1 for the rest of round 1.
+    expect(restsAfterSet([ex(1, 3, 0), ex(1, 3, 1)], 1, 0)).toBe(false);
+    // Completing A1 finishes round 1, so rest starts before round 2 on A2.
+    expect(restsAfterSet([ex(1, 3, 1), ex(1, 3, 1)], 0, 1)).toBe(true);
   });
 
   it("rests when a superset ends and the next exercise starts", () => {
@@ -265,6 +277,47 @@ describe("restsAfterSet", () => {
 
   it("doesn't rest once every set is done", () => {
     expect(restsAfterSet([ex(null, 3, 3), ex(null, 3, 3)], 1, 1)).toBe(false);
+  });
+});
+
+const exWithRest = (
+  supersetGroup: number | null,
+  setCount: number,
+  doneCount: number,
+  restSeconds: number,
+) => ({ supersetGroup, setCount, doneCount, restSeconds });
+
+describe("restSecondsAfterSet", () => {
+  it("uses the exercise's restSeconds for straight sets and 0 when done", () => {
+    expect(
+      restSecondsAfterSet([exWithRest(null, 3, 1, 90), exWithRest(null, 3, 0, 60)], 0, 0),
+    ).toBe(90);
+    expect(restSecondsAfterSet([exWithRest(null, 3, 3, 90)], 0, 0)).toBe(0);
+  });
+
+  it("uses the superset's last-member rest even when a round ends on an earlier member", () => {
+    // A1 has 0s rest and more sets than A2 (90s round rest): solo trailing sets of A1 and
+    // leaving the superset from A1 still use the superset's 90s round rest.
+    expect(restSecondsAfterSet([exWithRest(1, 4, 3, 0), exWithRest(1, 2, 2, 90)], 0, 0)).toBe(90);
+    expect(
+      restSecondsAfterSet(
+        [exWithRest(1, 3, 3, 0), exWithRest(1, 2, 2, 90), exWithRest(null, 3, 0, 60)],
+        0,
+        2,
+      ),
+    ).toBe(90);
+    // Out-of-order round completion (A2 then A1): finishing on A1 uses A2's 90s rest.
+    expect(restSecondsAfterSet([exWithRest(1, 3, 1, 0), exWithRest(1, 3, 1, 90)], 0, 1)).toBe(90);
+    // Mid-round inside a superset returns 0.
+    expect(restSecondsAfterSet([exWithRest(1, 3, 1, 0), exWithRest(1, 3, 0, 90)], 0, 1)).toBe(0);
+    // Non-adjacent runs sharing a group number are treated as separate supersets.
+    expect(
+      restSecondsAfterSet(
+        [exWithRest(1, 3, 3, 60), exWithRest(null, 3, 0, 90), exWithRest(1, 3, 0, 120)],
+        0,
+        2,
+      ),
+    ).toBe(60);
   });
 });
 
@@ -340,5 +393,16 @@ describe("bestPreviousSet", () => {
   it("is null without a working set", () => {
     expect(bestPreviousSet([])).toBeNull();
     expect(bestPreviousSet([{ setType: "warmup", reps: 5, loadKg: 20 }])).toBeNull();
+  });
+});
+
+const groups = [null, 1, 1, null].map((supersetGroup) => ({ supersetGroup }));
+
+describe("restSourceIndex", () => {
+  it("is the exercise itself, or the last member of its superset", () => {
+    expect(restSourceIndex(groups, 0)).toBe(0);
+    expect(restSourceIndex(groups, 1)).toBe(2);
+    expect(restSourceIndex(groups, 2)).toBe(2);
+    expect(restSourceIndex(groups, 3)).toBe(3);
   });
 });

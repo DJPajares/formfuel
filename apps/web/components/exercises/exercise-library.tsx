@@ -43,9 +43,11 @@ import {
 } from "@/components/ui/sheet";
 import { api } from "@/lib/api";
 import { searchExercises } from "@/lib/exercise-search";
+import { SPRING_GENTLE } from "@/lib/motion";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { ExerciseForm } from "./exercise-form";
 import type { LibraryExercise } from "./types";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 const ALL = "all";
 type Scope = "all" | "custom";
@@ -238,7 +240,7 @@ export function ExerciseLibrary() {
     <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      transition={SPRING_GENTLE}
       className="flex max-w-5xl flex-col gap-5"
     >
       {/* Library Hero Card */}
@@ -569,11 +571,19 @@ export function ExerciseLibrary() {
 
               {/* Muscle map: the pills' dots tie each name to its fill on the figure */}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <ExerciseThumb
+                <MuscleZoom
+                  name={previewExercise.name}
                   primary={previewExercise.primaryMuscles}
                   secondary={previewExercise.secondaryMuscles}
                   className="mx-auto h-36 w-48 sm:mx-0 sm:h-32 sm:w-44"
-                />
+                >
+                  <ExerciseThumb
+                    primary={previewExercise.primaryMuscles}
+                    texture
+                    secondary={previewExercise.secondaryMuscles}
+                    className="size-full"
+                  />
+                </MuscleZoom>
                 <div className="flex flex-wrap gap-1.5">
                   {previewExercise.primaryMuscles.map((tag) => (
                     <span
