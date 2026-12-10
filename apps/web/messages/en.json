@@ -908,6 +908,7 @@
     "exerciseOfSuperset": "Exercise {number} of {count} · {tag}",
     "jumpOpen": ", jump to another exercise",
     "jumpTitle": "Jump to exercise",
+    "targetMuscles": "Target muscles",
     "supersetTitle": "Superset {letter}",
     "supersetHintRest": "Back to back, no rest. Rest {time} after each round.",
     "supersetHintRestActive": "Back to back, no rest. {time} at an easy pace after each round.",

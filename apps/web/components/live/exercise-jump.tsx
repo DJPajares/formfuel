@@ -79,8 +79,8 @@ export function ExerciseJump({
             type="button"
             variant="ghost"
             className={cn(
-              // 48 px tall for live mode; no left overhang on phone, where the demo thumbnail sits.
-              "-my-2 -mr-2 h-12 gap-1 rounded-full px-2 text-sm md:-ml-2",
+              // 48 px tall for live mode; the overhang lines the text up with the card's edge.
+              "-mx-2 -my-2 h-12 gap-1 self-start rounded-full px-2 text-sm",
               labelClassName ?? "text-muted-foreground font-medium",
             )}
           />
