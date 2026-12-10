@@ -4,6 +4,7 @@ import {
   formatDuration,
   isMuscle,
   latestSetsByExercise,
+  loadBasisOf,
   nextFocus,
   prefillSetForSession,
   restsAfterSet,
@@ -543,11 +544,15 @@ function Session({
   const plannedExercise = day.exercises[focus]!;
   // A swap shows the exercise swapped in, with the plan's sets.
   const swap = session.swaps?.[plannedExercise.position] ?? null;
+  const swapEquipment = swap
+    ? (swap.equipment ?? plannedExercise.alternatives?.find((alt) => alt.id === swap.id)?.equipment)
+    : undefined;
   const exercise = swap
     ? {
         ...plannedExercise,
         exerciseId: swap.id,
         name: swap.name,
+        equipment: swapEquipment ?? "",
         imagePath: swap.imagePath,
         videoUrl: swap.videoUrl,
         // Swaps saved offline before animations existed have none.
@@ -556,6 +561,12 @@ function Session({
         cues: swap.defaultCues,
       }
     : plannedExercise;
+  const exerciseLoadBasis = loadBasisOf(swap ? swapEquipment : exercise.equipment);
+  const equipmentOf = (exerciseId: string): string | undefined =>
+    day.exercises.find((ex) => ex.exerciseId === exerciseId)?.equipment ??
+    day.exercises.flatMap((ex) => ex.alternatives ?? []).find((alt) => alt.id === exerciseId)
+      ?.equipment ??
+    Object.values(session.swaps ?? {}).find((alt) => alt.id === exerciseId)?.equipment;
   // Supersets: A1, A2... tags, and the run the shown exercise belongs to.
   const supersetSlots = supersetSlotsOf(day.exercises);
   const supersetRange = supersetRangeOf(day.exercises, focus);
@@ -1539,6 +1550,10 @@ function Session({
                       row && row.exerciseId !== exercise.exerciseId
                         ? t("doneAs", { name: exerciseName(row.exerciseId) ?? t("untitled") })
                         : null;
+                    const rowLoadBasis =
+                      row && row.exerciseId !== exercise.exerciseId
+                        ? loadBasisOf(equipmentOf(row.exerciseId))
+                        : exerciseLoadBasis;
                     return (
                       <SetRow
                         key={key}
@@ -1552,6 +1567,7 @@ function Session({
                         active={index === activeIndex}
                         note={doneAs}
                         unit={unit}
+                        loadBasis={rowLoadBasis}
                         onSelect={() => setSelectedSetKey(key)}
                         onChange={(values) => change(planned, values)}
                         onToggle={() => void toggle(planned)}

@@ -98,6 +98,7 @@ const SwapOptionSchema = z
   .object({
     id: z.uuid(),
     name: z.string(),
+    equipment: z.string().optional(),
     primaryMuscles: z.array(z.string()),
     imagePath: z.string().nullable(),
     videoUrl: z.string().nullable(),

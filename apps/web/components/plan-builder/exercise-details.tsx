@@ -5,6 +5,7 @@ import {
   formatDuration,
   formatRepRange,
   isTrackingMode,
+  loadBasisOf,
   type LoadUnit,
   normalizeRepRange,
   TRACKING_MODES,
@@ -350,6 +351,7 @@ export function ExerciseDetails({
                 index={index}
                 unit={unit}
                 mode={trackingMode}
+                loadBasis={loadBasisOf(item.exercise.equipment)}
                 onUpdate={(patch) => updateSet(set.id, patch)}
                 onRemove={() => removeSet(set.id)}
               />
@@ -357,7 +359,11 @@ export function ExerciseDetails({
           </div>
         ) : (
           <div className="flex flex-col gap-1">
-            <SetTableHeader unit={unit} mode={trackingMode} />
+            <SetTableHeader
+              unit={unit}
+              mode={trackingMode}
+              loadBasis={loadBasisOf(item.exercise.equipment)}
+            />
             {item.sets.map((set, index) => (
               <SetRow
                 key={set.id}
@@ -365,6 +371,7 @@ export function ExerciseDetails({
                 index={index}
                 unit={unit}
                 mode={trackingMode}
+                loadBasis={loadBasisOf(item.exercise.equipment)}
                 onUpdate={(patch) => updateSet(set.id, patch)}
                 onRemove={() => removeSet(set.id)}
               />
