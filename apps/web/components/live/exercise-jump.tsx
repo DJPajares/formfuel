@@ -52,16 +52,24 @@ export function ExerciseJump({
   const jumped = useRef(false);
   const sectioned = groups.length > 1;
   const [seenSignal, setSeenSignal] = useState(closeSignal);
+  // Closed by the signal: focus stays where it went (the rest alarm), not back on the trigger.
+  const [signalClosed, setSignalClosed] = useState(false);
   if (seenSignal !== closeSignal) {
     setSeenSignal(closeSignal);
-    setOpen(false);
+    if (open) {
+      setOpen(false);
+      setSignalClosed(true);
+    }
   }
 
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
-        if (next) jumped.current = false;
+        if (next) {
+          jumped.current = false;
+          setSignalClosed(false);
+        }
         setOpen(next);
       }}
     >
@@ -89,7 +97,7 @@ export function ExerciseJump({
         initialFocus={currentRef}
         // After a jump the trigger is gone (the page shows another exercise); the page focuses
         // the new exercise's name.
-        finalFocus={() => !jumped.current}
+        finalFocus={() => !jumped.current && !signalClosed}
         className="bg-card w-80 max-w-[calc(100vw-2rem)] gap-1 rounded-3xl p-2 shadow-xl"
       >
         <PopoverTitle className="text-muted-foreground px-3 pt-2 pb-1 text-xs font-medium">
