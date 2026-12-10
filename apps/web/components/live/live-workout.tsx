@@ -1401,7 +1401,7 @@ function Session({
                         {muscleLabels.slice(0, 2).map((muscle) => (
                           <li
                             key={muscle}
-                            className="bg-primary/10 text-primary rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                            className="bg-primary/10 text-primary rounded-full px-2.5 py-0.5 text-sm font-semibold"
                           >
                             {muscle}
                           </li>
