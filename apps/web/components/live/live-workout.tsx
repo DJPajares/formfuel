@@ -63,6 +63,7 @@ import { formatLoad } from "@/lib/format";
 import { SPRING_SNAPPY } from "@/lib/motion";
 import { useAvailabilityMap } from "@/lib/offline/availability";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
+import { flushSyncQuick } from "@/lib/offline/sync";
 import {
   activeSession,
   clearRest,
@@ -412,26 +413,18 @@ function Session({
   // After a superset set with no rest: the member to go straight into, shown until the next tap.
   const [straightInto, setStraightInto] = useState<{ focus: number; name: string } | null>(null);
 
-  // Set while starting (once, even when effects run twice) and while leaving, so finishing or
-  // leaving never starts a new session as the old one closes.
+  // Set while finishing/leaving/restarting/cancelling.
   const busy = useRef(false);
-  // Started from a calendar date (PRD §8.3): finishing it marks that scheduled workout done.
+  // Set while startSession is in flight (until Dexie delivers the new session).
+  const startBusy = useRef(false);
+  const [starting, setStarting] = useState(false);
+  const [prevSession, setPrevSession] = useState(session);
+  if (session !== prevSession) {
+    setPrevSession(session);
+    if (session && starting) setStarting(false);
+  }
+  // Started from a calendar date (PRD §8.3): pressing Start workout moves it to today's date.
   const scheduledWorkoutId = useSearchParams().get("scheduled");
-
-  // Opening a day starts its session, so the first set is one tap away.
-  useEffect(() => {
-    if (session !== null || busy.current) return;
-    busy.current = true;
-    void startSession(
-      clientId,
-      { assignmentId: day.assignmentId, dayId: day.dayId, title: day.title, scheduledWorkoutId },
-      toLocalDateString(),
-    )
-      .catch(() => setStartFailed(true))
-      .finally(() => {
-        busy.current = false;
-      });
-  }, [clientId, day, session, scheduledWorkoutId]);
 
   const sessionId = session?.id ?? null;
   const logged = useLiveQuery(
@@ -506,13 +499,20 @@ function Session({
       ?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
   }, [shownFocus]);
 
+  // Clear the in-flight start lock once the new session arrives from Dexie.
+  useEffect(() => {
+    if (session && startBusy.current) startBusy.current = false;
+  }, [session]);
+
   // Move keyboard/SR focus to the new view's heading when switching between Overview and Sets.
   useEffect(() => {
     const target = pendingViewFocus.current;
     if (!target) return;
-    pendingViewFocus.current = null;
     const id = target === "overview" ? "session-overview-heading" : "exercise-name";
-    document.getElementById(id)?.focus({ preventScroll: true });
+    const el = document.getElementById(id);
+    if (!el) return;
+    pendingViewFocus.current = null;
+    el.focus({ preventScroll: true });
   });
 
   if (startFailed) {
@@ -523,10 +523,10 @@ function Session({
       </Frame>
     );
   }
-  if (!session || !logged) return <LoadingState rows={3} />;
+  if (session && !logged) return <LoadingState rows={3} />;
 
   const byKey = new Map<string, LocalLoggedSet>();
-  for (const row of logged) byKey.set(setKey(row.exercisePosition, row.position), row);
+  for (const row of logged ?? []) byKey.set(setKey(row.exercisePosition, row.position), row);
   const doneRow = (exercisePosition: number, position: number) => {
     const row = byKey.get(setKey(exercisePosition, position));
     return row && row.deletedAt === null ? row : undefined;
@@ -540,10 +540,10 @@ function Session({
   }));
   const totalSets = focusExercises.reduce((sum, ex) => sum + ex.setCount, 0);
   const doneSets = focusExercises.reduce((sum, ex) => sum + ex.doneCount, 0);
-  const focus = Math.min(Math.max(0, session.focus), day.exercises.length - 1);
+  const focus = session ? Math.min(Math.max(0, session.focus), day.exercises.length - 1) : 0;
   const plannedExercise = day.exercises[focus]!;
   // A swap shows the exercise swapped in, with the plan's sets.
-  const swap = session.swaps?.[plannedExercise.position] ?? null;
+  const swap = session?.swaps?.[plannedExercise.position] ?? null;
   const swapEquipment = swap
     ? (swap.equipment ?? plannedExercise.alternatives?.find((alt) => alt.id === swap.id)?.equipment)
     : undefined;
@@ -566,7 +566,7 @@ function Session({
     day.exercises.find((ex) => ex.exerciseId === exerciseId)?.equipment ??
     day.exercises.flatMap((ex) => ex.alternatives ?? []).find((alt) => alt.id === exerciseId)
       ?.equipment ??
-    Object.values(session.swaps ?? {}).find((alt) => alt.id === exerciseId)?.equipment;
+    Object.values(session?.swaps ?? {}).find((alt) => alt.id === exerciseId)?.equipment;
   // Supersets: A1, A2... tags, and the run the shown exercise belongs to.
   const supersetSlots = supersetSlotsOf(day.exercises);
   const supersetRange = supersetRangeOf(day.exercises, focus);
@@ -603,7 +603,7 @@ function Session({
     const setCount = run.reduce((sum, ex) => sum + ex.setCount, 0);
     const doneCount = run.reduce((sum, ex) => sum + ex.doneCount, 0);
     const pct = setCount > 0 ? Math.round((doneCount / setCount) * 100) : 0;
-    const isCurrent = focus >= from && focus <= to;
+    const isCurrent = session !== null && focus >= from && focus <= to;
     return (
       <div
         key={day.exercises[from]!.position}
@@ -632,15 +632,16 @@ function Session({
       return {
         index,
         number: sectioned ? offset + 1 : index + 1,
-        name: session.swaps?.[planned.position]?.name ?? planned.name,
+        name: session?.swaps?.[planned.position]?.name ?? planned.name,
         tag: supersetRangeOf(day.exercises, index) ? (supersetSlots[index]?.tag ?? null) : null,
         done: focusExercises[index]!.doneCount,
         total: focusExercises[index]!.setCount,
       };
     }),
   }));
-  // The readiness pulse shows until it's answered or skipped, or the first set is done (PRD §16).
+  // The readiness pulse shows once the session starts, until answered/skipped or a set is done (PRD §16).
   const showPulse =
+    session !== null &&
     !session.pulseSkipped &&
     doneSets === 0 &&
     ((session.readinessEnergy ?? null) === null || (session.readinessSoreness ?? null) === null);
@@ -786,7 +787,7 @@ function Session({
   const exerciseName = (id: string) =>
     day.exercises.find((ex) => ex.exerciseId === id)?.name ??
     day.exercises.flatMap((ex) => ex.alternatives ?? []).find((alt) => alt.id === id)?.name ??
-    Object.values(session.swaps ?? {}).find((alt) => alt.id === id)?.name;
+    Object.values(session?.swaps ?? {}).find((alt) => alt.id === id)?.name;
 
   function change(planned: (typeof exercise.sets)[number], values: SetValues) {
     const row = doneRow(exercise.position, planned.position);
@@ -801,13 +802,18 @@ function Session({
   }
 
   async function finish() {
+    if (busy.current) return;
     busy.current = true;
     // Nothing logged: dropped, so there is nothing to sum up.
     const categoryByExerciseId = new Map(day.exercises.map((ex) => [ex.exerciseId, ex.category]));
     if (await finishSession(session!, day.recordSets, categoryByExerciseId)) {
       clearLiveView(session!.id);
       onFinished(session!.id);
-    } else router.replace(TODAY_HREF);
+    } else {
+      clearLiveView(session!.id);
+      if (session!.scheduledWorkoutId) await flushSyncQuick();
+      router.replace(TODAY_HREF);
+    }
   }
 
   async function leave() {
@@ -817,6 +823,7 @@ function Session({
     if (doneSets === 0) {
       clearLiveView(session!.id);
       await discardSession(session!, { deleteNotes: false });
+      if (session!.scheduledWorkoutId) await flushSyncQuick();
     }
     router.push(TODAY_HREF);
   }
@@ -845,6 +852,7 @@ function Session({
     try {
       clearLiveView(session!.id);
       await discardSession(session!);
+      if (session!.scheduledWorkoutId) await flushSyncQuick();
     } catch {
       busy.current = false;
       return;
@@ -852,8 +860,14 @@ function Session({
     router.replace(TODAY_HREF);
   }
 
-  // Leaving with sets logged is a choice: finish, keep going, leave open, restart, or cancel.
-  const close = () => (doneSets === 0 ? void leave() : setConfirm("leave"));
+  // Leaving before starting just goes back without creating or touching a session; with sets
+  // logged, ask whether to finish, leave open, restart, or cancel.
+  const close = () => {
+    if (busy.current || startBusy.current) return;
+    if (!session) router.push(TODAY_HREF);
+    else if (doneSets === 0) void leave();
+    else setConfirm("leave");
+  };
 
   // Working and drop sets are numbered; warm-ups aren't.
   const setNumbers = exercise.sets.reduce<(number | null)[]>((numbers, planned) => {
@@ -900,6 +914,7 @@ function Session({
   // exercise, a set the user picks wins, as on the Log button. Without one: the current
   // exercise's set, else the exercise "Next exercise" goes to.
   const restNextSet = (() => {
+    if (!session) return null;
     const pinned = session.rest?.upNext ?? null;
     const pinnedPlanned = pinned
       ? day.exercises.find((ex) => ex.position === pinned.exercisePosition)
@@ -997,7 +1012,7 @@ function Session({
     );
     const members = indexes.map((index) => {
       const planned = day.exercises[index]!;
-      const name = session.swaps?.[planned.position]?.name ?? planned.name;
+      const name = session?.swaps?.[planned.position]?.name ?? planned.name;
       return {
         index,
         planned,
@@ -1110,8 +1125,9 @@ function Session({
     });
   };
 
-  const view: LiveView =
-    viewState && viewState.sessionId === session.id
+  const view: LiveView = !session
+    ? "overview"
+    : viewState && viewState.sessionId === session.id
       ? viewState.view
       : readLiveView(session.id, doneSets);
 
@@ -1119,10 +1135,11 @@ function Session({
     straightInto !== null &&
     straightInto.focus === focus &&
     view === "sets" &&
-    !session.rest &&
+    !session?.rest &&
     !confirm;
 
   const setView = (next: LiveView) => {
+    if (!session) return;
     pendingViewFocus.current = next;
     setViewState({ sessionId: session.id, view: next });
     writeLiveView(session.id, next);
@@ -1135,7 +1152,35 @@ function Session({
     window.scrollTo({ top: 0 });
   };
 
-  const goToExercise = (index: number) => {
+  const goToExercise = async (index: number) => {
+    if (!session) {
+      if (startBusy.current) return;
+      startBusy.current = true;
+      setStarting(true);
+      try {
+        const id = await startSession(
+          clientId,
+          {
+            assignmentId: day.assignmentId,
+            dayId: day.dayId,
+            title: day.title,
+            scheduledWorkoutId,
+          },
+          toLocalDateString(),
+          index,
+        );
+        pendingViewFocus.current = "sets";
+        setOverviewSelected(null);
+        setViewState({ sessionId: id, view: "sets" });
+        writeLiveView(id, "sets");
+        window.scrollTo({ top: 0 });
+      } catch {
+        startBusy.current = false;
+        setStarting(false);
+        setStartFailed(true);
+      }
+      return;
+    }
     setOverviewSelected(null);
     setView("sets");
     if (index !== focus) {
@@ -1187,14 +1232,16 @@ function Session({
               </h1>
               <SyncStatus state={syncState} className="text-sm" />
             </div>
-            <Button
-              type="button"
-              variant={doneSets === totalSets ? "default" : "outline"}
-              className="h-12 shrink-0 justify-self-end rounded-full px-4 font-semibold"
-              onClick={() => (doneSets === totalSets ? void finish() : setConfirm("finish"))}
-            >
-              {t("finishShort")}
-            </Button>
+            {session && (
+              <Button
+                type="button"
+                variant={doneSets === totalSets ? "default" : "outline"}
+                className="h-12 shrink-0 justify-self-end rounded-full px-4 font-semibold"
+                onClick={() => (doneSets === totalSets ? void finish() : setConfirm("finish"))}
+              >
+                {t("finishShort")}
+              </Button>
+            )}
           </div>
 
           {/* Segmented exercise momentum strip */}
@@ -1218,7 +1265,9 @@ function Session({
                   <span
                     className={cn(
                       "truncate text-xs",
-                      g === group ? "text-foreground font-semibold" : "text-muted-foreground",
+                      session !== null && g === group
+                        ? "text-foreground font-semibold"
+                        : "text-muted-foreground",
                     )}
                   >
                     {tSection(g.section)}
@@ -1235,7 +1284,7 @@ function Session({
         tabIndex={-1}
         className={cn(
           "relative z-10 mx-auto w-full max-w-[1200px] flex-1 px-4 pt-4 outline-none md:px-6",
-          session.rest
+          session?.rest
             ? "pb-[calc(17rem+env(safe-area-inset-bottom))] sm:pb-[calc(13.5rem+env(safe-area-inset-bottom))]"
             : showStraightInto
               ? "pb-[calc(12rem+env(safe-area-inset-bottom))]"
@@ -1252,7 +1301,7 @@ function Session({
               })
             : ""}
         </p>
-        {showPulse && (
+        {showPulse && session && (
           <div className="mb-4">
             <ReadinessPulse
               energy={session.readinessEnergy ?? null}
@@ -1274,14 +1323,16 @@ function Session({
               day={day}
               unit={unit}
               focus={focus}
-              swaps={session.swaps ?? EMPTY_SWAPS}
+              swaps={session?.swaps ?? EMPTY_SWAPS}
               doneCounts={focusExercises.map((ex) => ex.doneCount)}
               previousSets={allPreviousSets}
               totalSets={totalSets}
               doneSets={doneSets}
               selected={overviewSelected}
               onSelect={setOverviewSelected}
-              onGoToExercise={goToExercise}
+              onGoToExercise={(index) => void goToExercise(index)}
+              started={session !== null}
+              starting={starting}
               clientId={clientId}
               availability={availability}
             />
@@ -1622,7 +1673,7 @@ function Session({
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-2 px-4 py-3 md:px-6">
           {/* Read out when rest starts or is extended; the bar itself announces the end. */}
           <p className="sr-only" aria-live="polite">
-            {session.rest
+            {session?.rest
               ? t(session.rest.active ? "restStartedActive" : "restStarted", {
                   time: restClock(session.rest.seconds),
                 })
@@ -1630,7 +1681,7 @@ function Session({
                 ? `${t("supersetStraightInto", { name: straightInto?.name ?? "" })}. ${t("supersetStraightIntoHint")}`
                 : ""}
           </p>
-          {session.rest && !confirm && (
+          {session?.rest && !confirm && (
             <RestBar
               rest={session.rest}
               nextSet={restNextSet}
@@ -1770,13 +1821,13 @@ function Session({
             )
           ) : view === "overview" ? (
             <div className="flex items-center gap-2">
-              {doneSets === totalSets ? (
+              {session !== null && doneSets === totalSets ? (
                 <>
                   <Button
                     type="button"
                     variant="outline"
                     className="h-14 shrink-0 rounded-2xl px-4 text-base font-semibold"
-                    onClick={() => goToExercise(overviewSelected ?? focus)}
+                    onClick={() => void goToExercise(overviewSelected ?? focus)}
                   >
                     {overviewSelected !== null && overviewSelected !== focus
                       ? t("overviewGoToExercise")
@@ -1796,10 +1847,11 @@ function Session({
                   {overviewSelected !== null && (
                     <Button
                       type="button"
+                      disabled={starting}
                       className="h-14 flex-1 gap-2 rounded-2xl text-base font-bold md:hidden"
-                      onClick={() => goToExercise(overviewSelected)}
+                      onClick={() => void goToExercise(overviewSelected)}
                     >
-                      {overviewSelected === focus && doneSets > 0 ? (
+                      {session !== null && overviewSelected === focus && doneSets > 0 ? (
                         t("overviewBackToSets")
                       ) : (
                         <>
@@ -1811,14 +1863,15 @@ function Session({
                   )}
                   <Button
                     type="button"
+                    disabled={starting}
                     className={cn(
                       "h-14 flex-1 gap-2 rounded-2xl text-base font-bold",
                       overviewSelected !== null && "hidden md:inline-flex",
                     )}
-                    onClick={() => goToExercise(focus)}
+                    onClick={() => void goToExercise(focus)}
                   >
                     <Play className="size-5 fill-current" aria-hidden="true" />
-                    {doneSets > 0 ? t("overviewContinue") : t("overviewStart")}
+                    {session !== null && doneSets > 0 ? t("overviewContinue") : t("overviewStart")}
                   </Button>
                 </>
               )}
@@ -1919,24 +1972,28 @@ function Session({
             : undefined
         }
       />
-      <NoteSheet
-        key={session.id}
-        open={noteOpen}
-        onOpenChange={setNoteOpen}
-        clientId={clientId}
-        sessionId={session.id}
-        exercisePosition={plannedExercise.position}
-        title={exercise.name}
-      />
-      <SwapSheet
-        open={swapOpen}
-        onOpenChange={setSwapOpen}
-        planned={plannedExercise}
-        current={swap}
-        options={plannedExercise.alternatives ?? []}
-        availability={availability}
-        onPick={pickSwap}
-      />
+      {session && (
+        <>
+          <NoteSheet
+            key={session.id}
+            open={noteOpen}
+            onOpenChange={setNoteOpen}
+            clientId={clientId}
+            sessionId={session.id}
+            exercisePosition={plannedExercise.position}
+            title={exercise.name}
+          />
+          <SwapSheet
+            open={swapOpen}
+            onOpenChange={setSwapOpen}
+            planned={plannedExercise}
+            current={swap}
+            options={plannedExercise.alternatives ?? []}
+            availability={availability}
+            onPick={pickSwap}
+          />
+        </>
+      )}
     </div>
   );
 }

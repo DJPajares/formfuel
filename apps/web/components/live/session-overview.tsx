@@ -59,6 +59,8 @@ export function SessionOverview({
   selected,
   onSelect,
   onGoToExercise,
+  started = true,
+  starting = false,
   clientId,
   availability,
 }: {
@@ -79,6 +81,10 @@ export function SessionOverview({
   onSelect: (index: number | null) => void;
   /** Switches live mode to the sets page on `index`. */
   onGoToExercise: (index: number) => void;
+  /** False before the client presses Start workout (nothing created or moved yet). */
+  started?: boolean;
+  /** True while the session is being created locally after pressing Start workout. */
+  starting?: boolean;
   /** The signed-in client, who can edit where they can do each exercise. */
   clientId: string;
   /** The client's "Available at" by exercise id. */
@@ -192,7 +198,7 @@ export function SessionOverview({
     const setCount = ex.sets.length;
     const done = doneCounts[idx] ?? 0;
     const isComplete = setCount > 0 && done >= setCount;
-    const isCurrent = idx === safeFocus;
+    const isCurrent = started && idx === safeFocus;
     const isSelectedInGuide = idx === guideIndex;
     const sets = rowSets(ex);
     const hasDemo = hasExerciseDemo(ex.videoUrl, ex.animationClip);
@@ -427,6 +433,7 @@ export function SessionOverview({
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={starting}
                     className="border-primary text-primary h-12 w-full gap-2 rounded-full text-base font-semibold lg:h-12"
                     onClick={() => onGoToExercise(guideIndex)}
                   >

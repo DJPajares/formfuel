@@ -54,6 +54,7 @@ import {
   refreshFood,
   writeCache,
 } from "@/lib/offline/food";
+import { flushSyncQuick } from "@/lib/offline/sync";
 import { discardSession, restartSession } from "@/lib/offline/workout";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
@@ -461,6 +462,9 @@ export function ClientTodayDashboard() {
                           if (restartedId !== null) router.push(startHref(resume.planDayId));
                         } else {
                           await discardSession(resume);
+                          if (resume.scheduledWorkoutId && (await flushSyncQuick())) {
+                            retry();
+                          }
                           setResumeAction(null);
                           toast(tLive("workoutCancelled"));
                         }

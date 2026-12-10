@@ -228,6 +228,27 @@ export async function flushSync(): Promise<boolean> {
   return (await db.outbox.where("clientId").equals(clientId).count()) === 0;
 }
 
+/**
+ * Sends pending writes now, returning once synced or after `timeoutMs` so slow networks never
+ * block navigation. Resolves immediately when offline.
+ */
+export function flushSyncQuick(timeoutMs = 1_500): Promise<boolean> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const done = setTimeout(() => resolve(false), timeoutMs);
+    void flushSync().then(
+      (ok) => {
+        clearTimeout(done);
+        resolve(ok);
+      },
+      () => {
+        clearTimeout(done);
+        resolve(false);
+      },
+    );
+  });
+}
+
 function onOnline() {
   failures = 0;
   requestSync();
