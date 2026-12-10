@@ -34,12 +34,15 @@ export function ExerciseJump({
   labelClassName,
   groups,
   focus,
+  closeSignal = 0,
   onJump,
 }: {
   label: ReactNode;
   labelClassName?: string;
   groups: readonly JumpGroup[];
   focus: number;
+  /** Closes the list whenever it changes, for example when the rest alarm covers the screen. */
+  closeSignal?: number;
   onJump: (index: number) => void;
 }) {
   const t = useTranslations("Live");
@@ -48,6 +51,11 @@ export function ExerciseJump({
   const currentRef = useRef<HTMLButtonElement>(null);
   const jumped = useRef(false);
   const sectioned = groups.length > 1;
+  const [seenSignal, setSeenSignal] = useState(closeSignal);
+  if (seenSignal !== closeSignal) {
+    setSeenSignal(closeSignal);
+    setOpen(false);
+  }
 
   return (
     <Popover
@@ -76,7 +84,7 @@ export function ExerciseJump({
       </PopoverTrigger>
       <PopoverContent
         side="bottom"
-        align="start"
+        align="center"
         sideOffset={6}
         initialFocus={currentRef}
         // After a jump the trigger is gone (the page shows another exercise); the page focuses

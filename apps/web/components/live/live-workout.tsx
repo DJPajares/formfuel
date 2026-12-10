@@ -402,6 +402,8 @@ function Session({
   const [viewState, setViewState] = useState<{ sessionId: string; view: LiveView } | null>(null);
   // Exercise open in the overview guide on phones (null shows the overview list).
   const [overviewSelected, setOverviewSelected] = useState<number | null>(null);
+  // Counts rest alarms; each one closes the exercise jump list so the alarm is never covered.
+  const [restAlarms, setRestAlarms] = useState(0);
   const tDemo = useTranslations("ExerciseDemo");
   const tSection = useTranslations("WorkoutSections");
   // The exercise whose demo is playing, so moving to another exercise closes it.
@@ -1373,6 +1375,7 @@ function Session({
                         }
                         groups={jumpGroups}
                         focus={focus}
+                        closeSignal={restAlarms}
                         onJump={(index) => {
                           focusNameOnShow.current = true;
                           // A failed write shows no new exercise: don't move focus on a later one.
@@ -1610,6 +1613,7 @@ function Session({
               nextSet={restNextSet}
               allDone={doneSets === totalSets}
               onExtend={() => void extendRest(session.id, session.rest!)}
+              onOver={() => setRestAlarms((count) => count + 1)}
               onDone={() => {
                 void clearRest(session.id);
                 // The bar or overlay goes away; keep keyboard focus in the workout.
