@@ -618,6 +618,7 @@ function Session({
       const planned = day.exercises[index]!;
       return {
         index,
+        number: sectioned ? offset + 1 : index + 1,
         name: session.swaps?.[planned.position]?.name ?? planned.name,
         tag: supersetRangeOf(day.exercises, index) ? (supersetSlots[index]?.tag ?? null) : null,
         done: focusExercises[index]!.doneCount,
@@ -780,10 +781,10 @@ function Session({
     else setDrafts((prev) => ({ ...prev, [setKey(exercise.position, planned.position)]: values }));
   }
 
-  function switchExercise(nextIndex: number) {
+  function switchExercise(nextIndex: number): Promise<void> {
     setSelectedSetKey(null);
     setStraightInto(null);
-    void setFocus(session!.id, nextIndex);
+    return setFocus(session!.id, nextIndex);
   }
 
   async function finish() {
@@ -1057,7 +1058,7 @@ function Session({
             onSelect: () => {
               if (member.index !== focus) {
                 skipFocusScroll.current = true;
-                switchExercise(member.index);
+                void switchExercise(member.index);
               }
               setSelectedSetKey(key);
               requestAnimationFrame(() => {
@@ -1126,7 +1127,7 @@ function Session({
     setView("sets");
     if (index !== focus) {
       skipFocusScroll.current = true;
-      switchExercise(index);
+      void switchExercise(index);
     }
     window.scrollTo({ top: 0 });
   };
@@ -1297,7 +1298,7 @@ function Session({
                   members={superset.members}
                   rounds={superset.rounds}
                   onSelectMember={(index) => {
-                    if (index !== focus) switchExercise(index);
+                    if (index !== focus) void switchExercise(index);
                   }}
                 />
               </div>
@@ -1374,7 +1375,10 @@ function Session({
                         focus={focus}
                         onJump={(index) => {
                           focusNameOnShow.current = true;
-                          switchExercise(index);
+                          // A failed write shows no new exercise: don't move focus on a later one.
+                          switchExercise(index).catch(() => {
+                            focusNameOnShow.current = false;
+                          });
                         }}
                       />
                       {muscleLabels.slice(0, 2).map((muscle) => (
@@ -1800,7 +1804,7 @@ function Session({
                 className="size-14 shrink-0 rounded-2xl md:w-auto md:px-4"
                 disabled={focus === 0}
                 aria-label={t("previousExercise")}
-                onClick={() => switchExercise(focus - 1)}
+                onClick={() => void switchExercise(focus - 1)}
               >
                 <ChevronLeft className="size-5" aria-hidden="true" />
                 <span className="hidden md:inline">{t("previous")}</span>
@@ -1846,7 +1850,7 @@ function Session({
                 <Button
                   type="button"
                   className="h-14 flex-1 gap-2 rounded-2xl text-base font-bold"
-                  onClick={() => switchExercise(nextTarget)}
+                  onClick={() => void switchExercise(nextTarget)}
                 >
                   {sectioned && groupOf(nextTarget) !== group
                     ? tSection("startSection", { section: groupOf(nextTarget).section })
@@ -1861,7 +1865,7 @@ function Session({
                 className="size-14 shrink-0 rounded-2xl md:w-auto md:px-4"
                 disabled={focus === day.exercises.length - 1}
                 aria-label={t("nextExercise")}
-                onClick={() => switchExercise(focus + 1)}
+                onClick={() => void switchExercise(focus + 1)}
               >
                 <span className="hidden md:inline">{t("next")}</span>
                 <ChevronRight className="size-5" aria-hidden="true" />

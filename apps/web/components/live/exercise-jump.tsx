@@ -13,6 +13,8 @@ import { SECTION_DOT } from "@/components/workout-sections";
 export type JumpItem = {
   /** The exercise's index in the workout. */
   index: number;
+  /** Its number as the position label counts it: within its section when there are sections. */
+  number: number;
   name: string;
   /** Superset tag ("A1"), or null outside a superset. */
   tag: string | null;
@@ -61,7 +63,8 @@ export function ExerciseJump({
             type="button"
             variant="ghost"
             className={cn(
-              "-mx-2 -my-1.5 h-11 gap-1 rounded-full px-2 text-sm",
+              // 48 px tall for live mode; no left overhang on phone, where the demo thumbnail sits.
+              "-my-2 -mr-2 h-12 gap-1 rounded-full px-2 text-sm md:-ml-2",
               labelClassName ?? "text-muted-foreground font-medium",
             )}
           />
@@ -121,7 +124,7 @@ export function ExerciseJump({
                             current ? "text-primary" : "text-muted-foreground",
                           )}
                         >
-                          {item.tag ?? item.index + 1}
+                          {item.tag ?? item.number}
                         </span>
                         <span className="flex min-w-0 flex-1 flex-col leading-tight">
                           <span
