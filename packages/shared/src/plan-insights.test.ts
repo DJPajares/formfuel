@@ -7,6 +7,7 @@ import {
   type MuscleGroup,
   parseQuickAdd,
   setsByMuscleGroup,
+  setsCoverOneWeek,
   weeklySetsByMuscleGroup,
 } from "./plan-insights";
 import type { SetType } from "./plans";
@@ -163,5 +164,16 @@ describe("parseQuickAdd", () => {
 
   it("ignores zero sets", () => {
     expect(parseQuickAdd("curl 0x10")).toMatchObject({ query: "curl", sets: null });
+  });
+});
+
+describe("setsCoverOneWeek", () => {
+  it("is a week whenever there is a weekly target", () => {
+    expect(setsCoverOneWeek(12, 3)).toBe(true);
+  });
+
+  it("is a week without a target only when one pass fits in seven days", () => {
+    expect(setsCoverOneWeek(7, null)).toBe(true);
+    expect(setsCoverOneWeek(8, null)).toBe(false);
   });
 });

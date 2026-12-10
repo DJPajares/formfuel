@@ -14,6 +14,7 @@ import {
   sectionInsertIndex,
   toLocalDateString,
   uuidv7,
+  setsCoverOneWeek,
   weeklySetsByMuscleGroup,
 } from "@formfuel/shared";
 import {
@@ -500,11 +501,14 @@ export function PlanBuilder({ planId }: { planId: string }) {
   }
 
   const hardSets = activeDay ? hardSetCount(activeDay.exercises) : 0;
+  const coversWeek = setsCoverOneWeek(draft.days.length, draft.weeklyTarget);
+  const overviewHeading = coversWeek ? t("weekHeading") : t("planHeading");
 
   const weekOverview = (
     <WeekOverview
       sets={weekSets}
       weeklyTarget={draft.weeklyTarget}
+      coversWeek={coversWeek}
       sessions={sessions}
       suggestion={suggestion}
     />
@@ -853,6 +857,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
               <WeekStrip
                 sets={weekSets}
                 empty={!planHasExercises}
+                coversWeek={coversWeek}
                 onOpen={() => setWeekSheetOpen(true)}
               />
             </div>
@@ -876,10 +881,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
             )}
           </section>
 
-          <aside
-            aria-label={t("weekHeading")}
-            className="sticky top-(--page-fade) hidden 2xl:block"
-          >
+          <aside aria-label={overviewHeading} className="sticky top-(--page-fade) hidden 2xl:block">
             {weekOverview}
           </aside>
         </div>
@@ -894,7 +896,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
           scrollable
           className="bg-surface max-h-[88dvh] gap-4 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:rounded-none md:pb-6 2xl:hidden"
         >
-          <SheetTitle className="sr-only">{t("weekHeading")}</SheetTitle>
+          <SheetTitle className="sr-only">{overviewHeading}</SheetTitle>
           {weekOverview}
         </SheetContent>
       </Sheet>
