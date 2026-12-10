@@ -1317,6 +1317,36 @@ function Session({
             >
               {/* Exercise header + visual: compact card on phone, full left column on tablet/desktop */}
               <div className="bg-surface flex min-w-0 flex-col gap-3 rounded-2xl border p-3.5 md:rounded-none md:border-0 md:bg-transparent md:p-0">
+                {/* The position label opens a list of every exercise: one tap to jump. */}
+                <ExerciseJump
+                  label={
+                    sectioned
+                      ? tSection(inSuperset ? "positionSuperset" : "position", {
+                          section: tSection(group.section),
+                          tag: supersetTag,
+                          number: focus - group.start + 1,
+                          count: group.items.length,
+                        })
+                      : t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
+                          tag: supersetTag,
+                          number: focus + 1,
+                          count: day.exercises.length,
+                        })
+                  }
+                  labelClassName={
+                    sectioned ? cn("font-semibold", SECTION_TEXT[group.section]) : undefined
+                  }
+                  groups={jumpGroups}
+                  focus={focus}
+                  closeSignal={restAlarms}
+                  onJump={(index) => {
+                    focusNameOnShow.current = true;
+                    // A failed write shows no new exercise: don't move focus on a later one.
+                    switchExercise(index).catch(() => {
+                      focusNameOnShow.current = false;
+                    });
+                  }}
+                />
                 <div className="flex items-center gap-3 md:flex-col md:items-stretch">
                   <div className="md:hidden">
                     {hasDemo ? (
@@ -1353,46 +1383,6 @@ function Session({
                     )}
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {/* The position label opens a list of every exercise: one tap to jump. */}
-                      <ExerciseJump
-                        label={
-                          sectioned
-                            ? tSection(inSuperset ? "positionSuperset" : "position", {
-                                section: tSection(group.section),
-                                tag: supersetTag,
-                                number: focus - group.start + 1,
-                                count: group.items.length,
-                              })
-                            : t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
-                                tag: supersetTag,
-                                number: focus + 1,
-                                count: day.exercises.length,
-                              })
-                        }
-                        labelClassName={
-                          sectioned ? cn("font-semibold", SECTION_TEXT[group.section]) : undefined
-                        }
-                        groups={jumpGroups}
-                        focus={focus}
-                        closeSignal={restAlarms}
-                        onJump={(index) => {
-                          focusNameOnShow.current = true;
-                          // A failed write shows no new exercise: don't move focus on a later one.
-                          switchExercise(index).catch(() => {
-                            focusNameOnShow.current = false;
-                          });
-                        }}
-                      />
-                      {muscleLabels.slice(0, 2).map((muscle) => (
-                        <span
-                          key={muscle}
-                          className="bg-surface border-primary/40 text-primary rounded-full border px-2.5 py-0.5 text-sm font-semibold"
-                        >
-                          {muscle}
-                        </span>
-                      ))}
-                    </div>
                     <h2
                       id="exercise-name"
                       tabIndex={-1}
@@ -1404,6 +1394,19 @@ function Session({
                       <p className="text-muted-foreground text-sm">
                         {t("swappedFrom", { name: plannedExercise.name })}
                       </p>
+                    )}
+                    {/* Target muscles under the name, so the position label has its own line. */}
+                    {muscleLabels.length > 0 && (
+                      <ul className="flex flex-wrap gap-1.5" aria-label={t("targetMuscles")}>
+                        {muscleLabels.slice(0, 2).map((muscle) => (
+                          <li
+                            key={muscle}
+                            className="bg-primary/10 text-primary rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                          >
+                            {muscle}
+                          </li>
+                        ))}
+                      </ul>
                     )}
                     {/* Where this exercise can be done: the client's own list, editable here. */}
                     <AvailableAtLine
