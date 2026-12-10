@@ -115,7 +115,7 @@ function SupersetSheetBody({
                   primary={item.exercise.primaryMuscles}
                   secondary={item.exercise.secondaryMuscles}
                   badge="sm"
-                  className="h-9 w-12 shrink-0 rounded-lg"
+                  className="h-11 w-15 shrink-0 rounded-lg"
                 >
                   <ExerciseThumb
                     primary={item.exercise.primaryMuscles}

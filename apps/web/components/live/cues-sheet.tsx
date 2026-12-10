@@ -26,6 +26,7 @@ export function CuesSheet({
   onOpenChange,
   name,
   muscles,
+  secondaryMuscles,
   cues,
   onPlayDemo,
 }: {
@@ -33,6 +34,7 @@ export function CuesSheet({
   onOpenChange: (open: boolean) => void;
   name: string;
   muscles: string[];
+  secondaryMuscles: string[];
   cues: string[];
   /** Absent when the exercise has no demo. */
   onPlayDemo?: () => void;
@@ -67,6 +69,7 @@ export function CuesSheet({
           <MuscleZoom
             name={name}
             primary={muscles}
+            secondary={secondaryMuscles}
             className="bg-surface w-full rounded-xl border p-2 hover:bg-surface dark:hover:bg-surface"
           >
             <MuscleDiagram tags={muscles} texture className="size-full" />

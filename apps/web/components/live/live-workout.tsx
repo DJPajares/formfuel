@@ -1320,6 +1320,7 @@ function Session({
                         key={exercise.exerciseId}
                         name={exercise.name}
                         primary={exercise.primaryMuscles}
+                        secondary={exercise.secondaryMuscles}
                         badge="sm"
                       >
                         <ExerciseThumb muscles={exercise.primaryMuscles} />
@@ -1441,6 +1442,7 @@ function Session({
                         key={exercise.exerciseId}
                         name={exercise.name}
                         primary={exercise.primaryMuscles}
+                        secondary={exercise.secondaryMuscles}
                         className="w-full max-w-sm md:max-w-none"
                       >
                         <ExerciseVisual muscles={exercise.primaryMuscles} />
@@ -1845,6 +1847,7 @@ function Session({
         onOpenChange={setCuesOpen}
         name={exercise.name}
         muscles={exercise.primaryMuscles}
+        secondaryMuscles={exercise.secondaryMuscles}
         cues={exercise.cues}
         onPlayDemo={
           hasDemo
@@ -1880,10 +1883,10 @@ function Session({
 /** Compact 4:3 muscle-map thumbnail for the phone exercise hero card. */
 function ExerciseThumb({ muscles }: { muscles: string[] }) {
   return (
-    <div className="bg-background flex aspect-[4/3] h-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-1">
+    <span className="bg-background flex aspect-[4/3] h-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-1">
       {/* size-12 w-16 (not h-12): a Button wrapper shrinks an svg whose classes lack "size-". */}
       <MuscleDiagram tags={muscles} className="size-12 w-16" />
-    </div>
+    </span>
   );
 }
 

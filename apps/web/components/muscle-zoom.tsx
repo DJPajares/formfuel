@@ -11,6 +11,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
@@ -49,18 +50,24 @@ export function MuscleZoom({
 }) {
   const t = useTranslations("MuscleZoom");
   const [open, setOpen] = useState(false);
-  if (!primary.some(isMuscle) && !secondary.some(isMuscle)) return <>{children}</>;
+  if (!primary.some(isMuscle) && !secondary.some(isMuscle)) {
+    // Nothing to enlarge; keep the caller's size on the figure.
+    return <span className={cn("relative inline-flex shrink-0", className)}>{children}</span>;
+  }
   return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
         aria-label={t("openFor", { name })}
-        onClick={() => setOpen(true)}
-        className={cn(
-          "group/zoom relative h-auto rounded-xl p-0 whitespace-normal hover:bg-transparent active:not-aria-[haspopup]:translate-none dark:hover:bg-transparent",
-          className,
-        )}
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            className={cn(
+              "group/zoom relative h-auto rounded-xl p-0 whitespace-normal hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
+              className,
+            )}
+          />
+        }
       >
         {children}
         <span
@@ -72,18 +79,14 @@ export function MuscleZoom({
         >
           <Maximize2 className={badge === "sm" ? "size-3" : "size-4"} />
         </span>
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        {open && (
-          <MuscleZoomView
-            name={name}
-            primary={primary}
-            secondary={secondary}
-            onClose={() => setOpen(false)}
-          />
-        )}
-      </Dialog>
-    </>
+      </DialogTrigger>
+      <MuscleZoomView
+        name={name}
+        primary={primary}
+        secondary={secondary}
+        onClose={() => setOpen(false)}
+      />
+    </Dialog>
   );
 }
 
@@ -100,19 +103,6 @@ function MuscleZoomView({
 }) {
   const t = useTranslations("MuscleZoom");
   const tMuscles = useTranslations("Muscles");
-  const id = useId();
-  const primaryKey = primary.join(",");
-  const secondaryKey = secondary.join(",");
-  const html = useMemo(() => {
-    const options = { id, texture: true };
-    const [front, back] = muscleMapFigures(
-      primaryKey.split(",").filter(isMuscle),
-      secondaryKey.split(",").filter(isMuscle),
-      "compact",
-      options,
-    );
-    return muscleMapDefs(options) + front + back;
-  }, [id, primaryKey, secondaryKey]);
   const main = primary.filter(isMuscle);
   const also = secondary.filter(isMuscle).filter((m) => !main.includes(m));
 
@@ -124,7 +114,9 @@ function MuscleZoomView({
   };
   const onPointerDown = (event: PointerEvent) => {
     if (event.pointerType !== "touch" || !window.matchMedia("(max-width: 767px)").matches) return;
-    if ((event.target as HTMLElement).closest("button")) return;
+    const target = event.target as HTMLElement;
+    // Drag from the title or the figure; the rest scrolls when it does not fit.
+    if (target.closest("button") || !target.closest("[data-zoom-drag]")) return;
     drag.current = { x: event.clientX, y: event.clientY };
   };
   const onPointerMove = (event: PointerEvent) => {
@@ -150,25 +142,21 @@ function MuscleZoomView({
       onPointerCancel={onPointerEnd}
       className={cn(
         // Phone: full screen, like a sheet. Tablet and desktop: a large centered dialog.
-        "inset-0 flex h-dvh max-w-none translate-x-0 translate-y-0 touch-pan-x flex-col gap-4 rounded-none p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] sm:max-w-none",
-        "md:inset-auto md:top-1/2 md:left-1/2 md:h-auto md:max-h-[92dvh] md:w-full md:max-w-[min(48rem,calc(100%-3rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-3xl md:p-6",
+        "inset-0 flex h-dvh max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto gap-4 rounded-none p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] sm:max-w-none",
+        "md:inset-auto md:top-1/2 md:left-1/2 md:h-auto md:max-h-[92dvh] md:w-full md:overflow-y-auto md:max-w-[min(48rem,calc(100%-3rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-3xl md:p-6",
       )}
     >
-      <DialogHeader className="pr-12">
+      <DialogHeader data-zoom-drag="" className="touch-none pr-12">
         <DialogTitle className="text-xl font-bold tracking-tight md:text-2xl">{name}</DialogTitle>
         <DialogDescription className="text-base md:text-sm">{t("description")}</DialogDescription>
       </DialogHeader>
 
       <figure className="flex min-h-0 flex-1 flex-col justify-center gap-4">
-        <div className="mx-auto flex w-full max-w-[calc((100dvh-21rem)*290/268)] min-w-0 flex-col gap-1.5 md:max-w-[calc((92dvh-19rem)*290/268)]">
-          <svg
-            viewBox={`${VIEWBOX.x} ${VIEWBOX.y} ${VIEWBOX.width} ${VIEWBOX.height}`}
-            aria-hidden="true"
-            focusable="false"
-            className="muscle-map bg-background aspect-[290/268] w-full rounded-2xl border"
-            // Static shapes from packages/shared, never user input.
-            dangerouslySetInnerHTML={{ __html: html }}
-          />
+        <div
+          data-zoom-drag=""
+          className="mx-auto flex w-full max-w-[max(12rem,calc((100dvh-24rem)*290/268))] min-w-0 shrink-0 touch-none flex-col gap-1.5 md:max-w-[max(14rem,calc((92dvh-19rem)*290/268))]"
+        >
+          <ZoomFigure primary={primary} secondary={secondary} />
           <div aria-hidden="true" className="relative h-5">
             {[
               [FRONT_X, t("front")],
@@ -184,9 +172,9 @@ function MuscleZoomView({
             ))}
           </div>
         </div>
-        <figcaption className="flex flex-col gap-2.5">
+        <figcaption className="flex shrink-0 flex-col gap-2.5">
           <MuscleGroup
-            label={secondary.length > 0 ? t("main") : t("targets")}
+            label={also.length > 0 ? t("main") : t("targets")}
             dot="bg-muscle-primary"
             names={main.map((m) => tMuscles(m))}
           />
@@ -207,6 +195,39 @@ function MuscleZoomView({
         {t("close")}
       </Button>
     </DialogContent>
+  );
+}
+
+/** The large textured figure; rendered only while the view is open. */
+function ZoomFigure({
+  primary,
+  secondary,
+}: {
+  primary: readonly string[];
+  secondary: readonly string[];
+}) {
+  const id = useId();
+  const primaryKey = primary.join(",");
+  const secondaryKey = secondary.join(",");
+  const html = useMemo(() => {
+    const options = { id, texture: true };
+    const [front, back] = muscleMapFigures(
+      primaryKey.split(",").filter(isMuscle),
+      secondaryKey.split(",").filter(isMuscle),
+      "compact",
+      options,
+    );
+    return muscleMapDefs(options) + front + back;
+  }, [id, primaryKey, secondaryKey]);
+  return (
+    <svg
+      viewBox={`${VIEWBOX.x} ${VIEWBOX.y} ${VIEWBOX.width} ${VIEWBOX.height}`}
+      aria-hidden="true"
+      focusable="false"
+      className="muscle-map bg-background aspect-[290/268] w-full rounded-2xl border"
+      // Static shapes from packages/shared, never user input.
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
   );
 }
 
