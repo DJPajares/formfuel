@@ -83,6 +83,7 @@ import { unlockAudio } from "@/lib/rest-alert";
 import { type DayLoad, loadWorkoutDay, type WorkoutDay } from "@/lib/workout-day";
 import { SECTION_DOT, SECTION_TEXT, workoutGroups } from "@/components/workout-sections";
 import { cn } from "@/lib/utils";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 const TODAY_HREF = "/today";
 const EMPTY_SWAPS: Readonly<Record<number, SwapOption>> = {};
@@ -1315,7 +1316,14 @@ function Session({
                         </span>
                       </Button>
                     ) : (
-                      <ExerciseThumb key={exercise.exerciseId} muscles={exercise.primaryMuscles} />
+                      <MuscleZoom
+                        key={exercise.exerciseId}
+                        name={exercise.name}
+                        primary={exercise.primaryMuscles}
+                        badge="sm"
+                      >
+                        <ExerciseThumb muscles={exercise.primaryMuscles} />
+                      </MuscleZoom>
                     )}
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -1429,7 +1437,14 @@ function Session({
                 <div className="hidden flex-col gap-3 md:flex">
                   {!demoOpen && (
                     <div className="relative">
-                      <ExerciseVisual key={exercise.exerciseId} muscles={exercise.primaryMuscles} />
+                      <MuscleZoom
+                        key={exercise.exerciseId}
+                        name={exercise.name}
+                        primary={exercise.primaryMuscles}
+                        className="w-full max-w-sm md:max-w-none"
+                      >
+                        <ExerciseVisual muscles={exercise.primaryMuscles} />
+                      </MuscleZoom>
                       {hasDemo && (
                         <Button
                           type="button"
@@ -1875,10 +1890,6 @@ function ExerciseThumb({ muscles }: { muscles: string[] }) {
 /** The exercise's muscle map, drawn in code from its muscles. */
 function ExerciseVisual({ muscles }: { muscles: string[] }) {
   return (
-    <MuscleDiagram
-      tags={muscles}
-      texture
-      className={cn("bg-surface w-full max-w-sm rounded-xl border p-2 md:max-w-none")}
-    />
+    <MuscleDiagram tags={muscles} texture className="bg-surface size-full rounded-xl border p-2" />
   );
 }

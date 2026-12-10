@@ -1750,5 +1750,15 @@
     "undoFailed": "We couldn't undo the switch. Open Training with to try again.",
     "unnamedCoach": "Your coach",
     "manage": "Add or manage coaches in Profile"
+  },
+  "MuscleZoom": {
+    "openFor": "Enlarge {name} muscle map",
+    "description": "Front and back of the body, with the worked muscles filled in.",
+    "front": "Front",
+    "back": "Back",
+    "main": "Main",
+    "also": "Also",
+    "targets": "Targets",
+    "close": "Close"
   }
 }

@@ -11,6 +11,7 @@ import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import type { PlanExerciseDraft } from "@/lib/plan-types";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 interface SupersetSheetProps {
   open: boolean;
@@ -109,11 +110,19 @@ function SupersetSheetBody({
                 <span className="text-primary w-7 shrink-0 text-sm font-bold tabular-nums">
                   {tag}
                 </span>
-                <ExerciseThumb
+                <MuscleZoom
+                  name={item.exercise.name}
                   primary={item.exercise.primaryMuscles}
                   secondary={item.exercise.secondaryMuscles}
+                  badge="sm"
                   className="h-9 w-12 shrink-0 rounded-lg"
-                />
+                >
+                  <ExerciseThumb
+                    primary={item.exercise.primaryMuscles}
+                    secondary={item.exercise.secondaryMuscles}
+                    className="size-full rounded-lg"
+                  />
+                </MuscleZoom>
                 <span className="min-w-0 flex-1 text-sm font-semibold">{item.exercise.name}</span>
                 <Button
                   type="button"

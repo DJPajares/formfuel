@@ -47,6 +47,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { nameFromQuery, searchExercises } from "@/lib/exercise-search";
 import type { ExerciseOption } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 const ALL = "all";
 /** The most exercises one superset made in the picker holds. */
@@ -497,12 +498,19 @@ function PickerBody({
           <ScrollShadow className="flex min-h-0 flex-1 flex-col gap-3 p-4">
             {active && (
               <>
-                <ExerciseThumb
+                <MuscleZoom
+                  name={active.name}
                   primary={active.primaryMuscles}
-                  texture
                   secondary={active.secondaryMuscles}
                   className="h-32 w-full rounded-2xl"
-                />
+                >
+                  <ExerciseThumb
+                    primary={active.primaryMuscles}
+                    texture
+                    secondary={active.secondaryMuscles}
+                    className="size-full rounded-2xl"
+                  />
+                </MuscleZoom>
                 <div className="flex flex-col gap-0.5">
                   <p className="text-base font-bold">{active.name}</p>
                   <p className="text-muted-foreground text-sm">{meta(active)}</p>
