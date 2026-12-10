@@ -12,9 +12,9 @@ import {
   moveItem,
   sectionForCategory,
   sectionInsertIndex,
+  setsCoverOneWeek,
   toLocalDateString,
   uuidv7,
-  setsCoverOneWeek,
   weeklySetsByMuscleGroup,
 } from "@formfuel/shared";
 import {
@@ -476,11 +476,14 @@ export function PlanBuilder({ planId }: { planId: string }) {
     minutes: durationOf(d),
   }));
 
+  const coversWeek = setsCoverOneWeek(draft.days.length, draft.weeklyTarget);
+
   // One suggestion for the lightest group: a library strength exercise for it that the open day lacks.
   let suggestion: WeekSuggestion | null = null;
   const planHasExercises = draft.days.some((d) => d.exercises.length > 0);
   const lightest = lightestMuscleGroup(weekSets);
-  if (lightest && activeDay && planHasExercises) {
+  // Only for weekly numbers: whole-plan totals aren't judged against the weekly band.
+  if (coversWeek && lightest && activeDay && planHasExercises) {
     const inDay = new Set(activeDay.exercises.map((e) => e.exerciseId));
     const candidates = exercises.filter(
       (ex) =>
@@ -501,7 +504,6 @@ export function PlanBuilder({ planId }: { planId: string }) {
   }
 
   const hardSets = activeDay ? hardSetCount(activeDay.exercises) : 0;
-  const coversWeek = setsCoverOneWeek(draft.days.length, draft.weeklyTarget);
   const overviewHeading = coversWeek ? t("weekHeading") : t("planHeading");
 
   const weekOverview = (

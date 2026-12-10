@@ -33,6 +33,11 @@ interface WeekOverviewProps {
   suggestion: WeekSuggestion | null;
 }
 
+/** Whole-plan totals can run past a week's scale, so their bars stretch to the largest one. */
+function scaleFor(sets: Record<MuscleGroup, number>, coversWeek: boolean): number {
+  return coversWeek ? SCALE : Math.max(SCALE, ...MUSCLE_GROUPS.map((g) => sets[g]));
+}
+
 function stateOf(value: number): "low" | "good" | "high" {
   if (value < WEEKLY_SETS_BAND.min) return "low";
   return value > WEEKLY_SETS_BAND.max ? "high" : "good";
@@ -53,8 +58,7 @@ export function WeekOverview({
 }: WeekOverviewProps) {
   const t = useTranslations("PlanBuilder");
   const tGroup = useTranslations("MuscleGroups");
-  // Whole-plan totals can run past a week's scale, so the bars stretch to the largest one.
-  const scale = coversWeek ? SCALE : Math.max(SCALE, ...MUSCLE_GROUPS.map((g) => sets[g]));
+  const scale = scaleFor(sets, coversWeek);
 
   return (
     <div className="flex flex-col gap-4">
@@ -116,7 +120,7 @@ export function WeekOverview({
             max: WEEKLY_SETS_BAND.max,
           })}
         </p>
-        {coversWeek && suggestion && (
+        {suggestion && (
           <div className="bg-primary/10 flex flex-col items-start gap-2.5 rounded-2xl p-3.5">
             <p className="text-sm leading-snug">
               {t("weekTip", {
@@ -185,9 +189,9 @@ export function WeekStrip({
   const judged = !empty && coversWeek;
   const light = judged ? lightestMuscleGroup(sets) : null;
   const high = MUSCLE_GROUPS.find((g) => sets[g] > WEEKLY_SETS_BAND.max);
-  const scale = coversWeek ? SCALE : Math.max(SCALE, ...MUSCLE_GROUPS.map((g) => sets[g]));
+  const scale = scaleFor(sets, coversWeek);
   const summary = empty
-    ? t("weekStripEmpty")
+    ? t(coversWeek ? "weekStripEmpty" : "planStripEmpty")
     : !coversWeek
       ? t("planStripHint")
       : light
