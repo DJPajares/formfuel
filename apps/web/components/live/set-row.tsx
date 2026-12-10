@@ -3,6 +3,7 @@
 import {
   formatDuration,
   formatRepRange,
+  type LoadBasis,
   type LoadUnit,
   restSecondsLeft,
   SET_LIMITS,
@@ -228,7 +229,7 @@ function StepperPod({
   return (
     <fieldset className="bg-surface-raised/60 m-0 flex min-w-0 flex-col items-center gap-2 rounded-xl border p-2.5">
       <legend className="sr-only">{label}</legend>
-      <span className="text-muted-foreground text-sm font-medium">{heading}</span>
+      <span className="text-muted-foreground text-center text-sm font-medium">{heading}</span>
       <output
         aria-live="polite"
         className="text-[2rem] leading-none font-bold tracking-tight tabular-nums"
@@ -278,6 +279,7 @@ export function SetRow({
   active,
   note,
   unit,
+  loadBasis = "default",
   onSelect,
   onChange,
   onToggle,
@@ -296,6 +298,8 @@ export function SetRow({
   /** A line under the target, such as the exercise a set was done as before a swap. */
   note?: string | null;
   unit: LoadUnit;
+  /** How load is read off the exercise's equipment (PRD §9.1). */
+  loadBasis?: LoadBasis;
   onSelect: () => void;
   onChange: (values: SetValues) => void;
   onToggle: () => void;
@@ -558,8 +562,8 @@ export function SetRow({
       ) : (
         <div className="relative grid grid-cols-2 gap-3">
           <StepperPod
-            heading={t("loadHeading", { unit })}
-            label={t("loadLabel", { name })}
+            heading={t(`loadHeading_${loadBasis}`, { unit })}
+            label={t(`loadLabel_${loadBasis}`, { name })}
             value={format.number(toDisplayLoad(values.loadKg, unit), { maximumFractionDigits: 1 })}
             canDecrease={values.loadKg > 0}
             canIncrease={values.loadKg < SET_LIMITS.loadKgMax}

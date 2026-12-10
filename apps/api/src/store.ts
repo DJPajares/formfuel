@@ -4106,6 +4106,7 @@ export function prismaWorkoutStore(
           id: true,
           name: true,
           category: true,
+          equipment: true,
           primaryMuscles: true,
           imagePath: true,
           videoUrl: true,

@@ -450,6 +450,11 @@ On hold with §8.5.
   and its sets.
 - Each set row is pre-filled with the client's last logged reps and load for that exercise and set
   position; if none, with the plan's target. Values are editable with large steppers.
+- **Load logging standard:** clients and coaches log what they read off the equipment, labeled
+  right on the load field: total weight (bar + plates) for barbells, EZ-bars and trap bars; weight
+  of one bell (`each`) for dumbbells and kettlebells; stack weight for pin-loaded machines and
+  cables; total plates for plate-loaded and Smith machines; added external load only (`0` when
+  unweighted) for bodyweight exercises.
 - One tap on the set's check button completes it, saves it locally, and starts the rest timer.
 - The rest timer counts down in a persistent bar, can be extended (+15 s) or skipped, vibrates and
   alerts at zero where the platform allows, and keeps time correctly after the screen locks.
@@ -481,9 +486,11 @@ label and color, and can be changed in live mode before or after completion.
 
 ## 11.1 Behavior
 
-- **Volume** for a session = sum of load x reps over working and drop sets. Warm-ups are excluded.
-- **PRs** per exercise consider working sets only: heaviest load for any reps, best estimated 1RM
-  (Epley: load x (1 + reps / 30), for sets of 1 to 12 reps), and most reps at a given load.
+- **Volume** for a session = sum of logged load x reps over working and drop sets (no hidden
+  multiplier for dumbbells or unilateral exercises). Warm-ups are excluded.
+- **PRs** per exercise consider working sets only and stay in the logged load unit (e.g. per
+  dumbbell): heaviest load for any reps, best estimated 1RM (Epley: load x (1 + reps / 30), for
+  sets of 1 to 12 reps), and most reps at a given load.
 - The workout summary lists new PRs; exercise history shows PR markers.
 
 ## 11.2 Acceptance
@@ -685,6 +692,7 @@ adherence digest (§18), solo mode (§19), programs and blocks (§8.5).
 | 2026-12-02 | Program of blocks per client; every assignment copies the plan; strict or flexible days per week | on hold 2026-12-02    | User choice; coaches plan in phases, switch styles and tailor plans per client         | 1.3, 5, 6, 8, 13, 17, 21     |
 | 2026-12-02 | Simple calendar-only planning: plans spread onto a client's calendar once; single sessions       | approved              | User choice: blocks were too complex; start simple, add complexity later               | 6.1, 8.3, 8.4, 8.5, 8.6      |
 | 2026-12-09 | Several coaches per client; the client trains with one coach's plan (or solo) at a time          | approved              | User choice: switch freely, nothing deleted, coaches aren't told                       | 3, 5, 19                     |
+| 2026-12-10 | Standardize load logging by equipment (per dumbbell, total barbell, added bodyweight); 1x volume | approved              | User choice: zero mental math mid-set, clear UI labels, no hidden volume multipliers   | 6, 9, 11                     |
 
 # 23. Delivery Phases and Dependency Guidance
 

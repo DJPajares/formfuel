@@ -3,6 +3,7 @@
 import {
   formatDuration,
   formatRepRange,
+  type LoadBasis,
   type LoadUnit,
   normalizeRepRange,
   parseDurationSeconds,
@@ -179,12 +180,21 @@ interface SetRowProps {
   index: number;
   unit: LoadUnit;
   mode: TrackingMode;
+  loadBasis?: LoadBasis;
   onUpdate: (patch: Partial<PlanSetDraft>) => void;
   onRemove: () => void;
 }
 
 /** The set table's column headings, adapted to the exercise's tracking mode. */
-export function SetTableHeader({ unit, mode }: { unit: LoadUnit; mode: TrackingMode }) {
+export function SetTableHeader({
+  unit,
+  mode,
+  loadBasis = "default",
+}: {
+  unit: LoadUnit;
+  mode: TrackingMode;
+  loadBasis?: LoadBasis;
+}) {
   const t = useTranslations("PlanBuilder");
   const head = "text-muted-foreground text-xs font-bold tracking-wider uppercase";
   if (mode === "duration") {
@@ -211,7 +221,7 @@ export function SetTableHeader({ unit, mode }: { unit: LoadUnit; mode: TrackingM
       <span className={head}>{t("setColSet")}</span>
       <span className={head}>{t("setColType")}</span>
       <span className={head}>{t("setColReps")}</span>
-      <span className={head}>{t("setColLoad", { unit })}</span>
+      <span className={head}>{t(`setColLoad_${loadBasis}`, { unit })}</span>
       <span className={head}>{t("setColRir")}</span>
       <span />
     </div>
@@ -222,7 +232,15 @@ export function SetTableHeader({ unit, mode }: { unit: LoadUnit; mode: TrackingM
  * One row of the set table (tablet and desktop), showing only the fields that make sense for the
  * exercise's tracking mode.
  */
-export function SetRow({ set, index, unit, mode, onUpdate, onRemove }: SetRowProps) {
+export function SetRow({
+  set,
+  index,
+  unit,
+  mode,
+  loadBasis = "default",
+  onUpdate,
+  onRemove,
+}: SetRowProps) {
   const t = useTranslations("PlanBuilder");
   const fields = useSetFields(set, unit, onUpdate);
   const number = index + 1;
@@ -317,8 +335,8 @@ export function SetRow({ set, index, unit, mode, onUpdate, onRemove }: SetRowPro
         <Input
           type="text"
           inputMode="decimal"
-          aria-label={t("loadLabel", { number, unit })}
-          placeholder={t("loadPlaceholder", { unit })}
+          aria-label={t(`loadLabel_${loadBasis}`, { number, unit })}
+          placeholder={t(`loadPlaceholder_${loadBasis}`, { unit })}
           className={cn(field, "@[26rem]:col-start-4 @[26rem]:row-start-1")}
           {...bind(fields.load)}
         />
@@ -402,7 +420,15 @@ function Stepper({
 /**
  * One set as a card for the phone sets sheet: adapts steppers to the exercise's tracking mode.
  */
-export function SetStepperCard({ set, index, unit, mode, onUpdate, onRemove }: SetRowProps) {
+export function SetStepperCard({
+  set,
+  index,
+  unit,
+  mode,
+  loadBasis = "default",
+  onUpdate,
+  onRemove,
+}: SetRowProps) {
   const t = useTranslations("PlanBuilder");
   const fields = useSetFields(set, unit, onUpdate);
   const number = index + 1;
@@ -475,8 +501,8 @@ export function SetStepperCard({ set, index, unit, mode, onUpdate, onRemove }: S
           {mode === "reps_load" && (
             <>
               <Stepper
-                heading={t("setColLoad", { unit })}
-                label={t("loadLabel", { number, unit })}
+                heading={t(`setColLoad_${loadBasis}`, { unit })}
+                label={t(`loadLabel_${loadBasis}`, { number, unit })}
                 inputMode="decimal"
                 field={fields.load}
                 canDecrease={(set.targetLoadKg ?? 0) > 0}

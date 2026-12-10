@@ -137,6 +137,7 @@ export interface WorkoutDayRecord {
 export interface SwapOption {
   id: string;
   name: string;
+  equipment?: string;
   primaryMuscles: string[];
   imagePath: string | null;
   videoUrl: string | null;
