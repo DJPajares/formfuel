@@ -57,6 +57,7 @@ import {
 import { discardSession, restartSession } from "@/lib/offline/workout";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 interface NutritionTargetDto {
   id: string;
@@ -607,7 +608,14 @@ export function ClientTodayDashboard() {
                   </p>
                 )}
               </div>
-              <MuscleDiagram tags={nextUp.muscleTags} className="w-24 shrink-0 md:w-32" />
+              <MuscleZoom
+                name={nextUp.title}
+                primary={nextUp.muscleTags}
+                badge="sm"
+                className="w-24 shrink-0 md:w-32"
+              >
+                <MuscleDiagram tags={nextUp.muscleTags} className="size-full" />
+              </MuscleZoom>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">

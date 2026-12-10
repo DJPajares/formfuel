@@ -16,6 +16,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { WorkoutPreviewSheet } from "@/components/workout-preview-sheet";
 import { SPRING_GENTLE, SPRING_RING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 const MINI_RING_RADIUS = 24;
 const MINI_RING_CIRC = 2 * Math.PI * MINI_RING_RADIUS;
@@ -239,7 +240,14 @@ export function ClientPlanView() {
                 </p>
               )}
             </div>
-            <MuscleDiagram tags={spotlight.muscleTags} className="w-24 shrink-0 md:w-32" />
+            <MuscleZoom
+              name={spotlight.title}
+              primary={spotlight.muscleTags}
+              badge="sm"
+              className="w-24 shrink-0 md:w-32"
+            >
+              <MuscleDiagram tags={spotlight.muscleTags} className="size-full" />
+            </MuscleZoom>
           </div>
 
           <div className="relative flex flex-wrap items-center gap-2.5 pt-1">
@@ -314,7 +322,14 @@ export function ClientPlanView() {
                         </p>
                       )}
                     </div>
-                    <MuscleDiagram tags={day.muscleTags} className="w-20 shrink-0" />
+                    <MuscleZoom
+                      name={day.title}
+                      primary={day.muscleTags}
+                      badge="sm"
+                      className="w-20 shrink-0"
+                    >
+                      <MuscleDiagram tags={day.muscleTags} className="size-full" />
+                    </MuscleZoom>
                   </div>
 
                   <MuscleTags tags={day.muscleTags} />

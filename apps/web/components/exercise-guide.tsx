@@ -19,6 +19,7 @@ import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { Button } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 export type GuideExercise = WorkoutDayRecord["exercises"][number];
 
@@ -151,12 +152,19 @@ export function ExerciseGuide({
       )}
 
       <figure className="bg-background flex flex-col gap-2.5 rounded-xl border p-2.5">
-        <ExerciseThumb
+        <MuscleZoom
+          name={exercise.name}
           primary={exercise.primaryMuscles}
           secondary={secondary}
-          texture
           className="mx-auto aspect-[4/3] w-full max-w-sm rounded-lg"
-        />
+        >
+          <ExerciseThumb
+            primary={exercise.primaryMuscles}
+            secondary={secondary}
+            texture
+            className="size-full rounded-lg"
+          />
+        </MuscleZoom>
         <figcaption className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-base md:text-sm">
           {exercise.primaryMuscles.length > 0 && (
             <span className="inline-flex items-center gap-1.5">

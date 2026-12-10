@@ -62,6 +62,7 @@ import { SectionHeading, workoutGroups } from "@/components/workout-sections";
 import { closeMatch } from "@/lib/exercise-search";
 import { createExerciseDraft, type ExerciseOption, type PlanExerciseDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 /** Undo toasts stay longer; hovering them, or Alt+T to reach them by keyboard, pauses them. */
 export const UNDO_TOAST_MS = 10_000;
@@ -178,11 +179,19 @@ function ExercisePanel({
       className="bg-card sticky top-(--page-fade) flex max-h-[calc(100dvh-var(--page-fade)-1.5rem)] flex-col rounded-3xl border shadow-xl shadow-black/15"
     >
       <div className="flex items-center gap-3 border-b p-4">
-        <ExerciseThumb
+        <MuscleZoom
+          name={exercise.exercise.name}
           primary={exercise.exercise.primaryMuscles}
           secondary={exercise.exercise.secondaryMuscles}
+          badge="sm"
           className="h-14 w-19"
-        />
+        >
+          <ExerciseThumb
+            primary={exercise.exercise.primaryMuscles}
+            secondary={exercise.exercise.secondaryMuscles}
+            className="size-full"
+          />
+        </MuscleZoom>
         <div className="flex min-w-0 flex-col">
           <h3 id={`panel-title-${exercise.id}`} className="text-lg leading-tight font-bold">
             {exercise.exercise.name}
@@ -268,11 +277,19 @@ function MobileSetsSheet({
         {exercise && (
           <>
             <div className="flex items-center gap-3">
-              <ExerciseThumb
+              <MuscleZoom
+                name={exercise.exercise.name}
                 primary={exercise.exercise.primaryMuscles}
                 secondary={exercise.exercise.secondaryMuscles}
+                badge="sm"
                 className="h-12 w-16"
-              />
+              >
+                <ExerciseThumb
+                  primary={exercise.exercise.primaryMuscles}
+                  secondary={exercise.exercise.secondaryMuscles}
+                  className="size-full"
+                />
+              </MuscleZoom>
               <div className="flex min-w-0 flex-1 flex-col">
                 <SheetTitle className="text-lg leading-tight font-bold">
                   {exercise.exercise.name}

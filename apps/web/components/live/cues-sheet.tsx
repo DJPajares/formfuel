@@ -12,6 +12,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { MuscleZoom } from "@/components/muscle-zoom";
 
 const SHEET_CLASS =
   "max-h-[85dvh] rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
@@ -25,6 +26,7 @@ export function CuesSheet({
   onOpenChange,
   name,
   muscles,
+  secondaryMuscles,
   cues,
   onPlayDemo,
 }: {
@@ -32,6 +34,7 @@ export function CuesSheet({
   onOpenChange: (open: boolean) => void;
   name: string;
   muscles: string[];
+  secondaryMuscles: string[];
   cues: string[];
   /** Absent when the exercise has no demo. */
   onPlayDemo?: () => void;
@@ -63,11 +66,14 @@ export function CuesSheet({
           <SheetDescription>{t("formCuesDescription")}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-4 px-4">
-          <MuscleDiagram
-            tags={muscles}
-            texture
-            className="bg-surface w-full rounded-xl border p-2"
-          />
+          <MuscleZoom
+            name={name}
+            primary={muscles}
+            secondary={secondaryMuscles}
+            className="bg-surface w-full rounded-xl border p-2 hover:bg-surface dark:hover:bg-surface"
+          >
+            <MuscleDiagram tags={muscles} texture className="size-full" />
+          </MuscleZoom>
           {cues.length > 0 && (
             <ol aria-label={t("cues")} className="flex flex-col gap-2">
               {cues.map((cue, index) => (
