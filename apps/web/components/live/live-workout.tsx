@@ -47,6 +47,7 @@ import { CuesSheet } from "@/components/live/cues-sheet";
 import { NoteSheet } from "@/components/live/note-sheet";
 import { ReadinessPulse } from "@/components/live/readiness-pulse";
 import { RestBar, restClock } from "@/components/live/rest-bar";
+import { ExerciseJump } from "@/components/live/exercise-jump";
 import { SessionOverview } from "@/components/live/session-overview";
 import { SetRow } from "@/components/live/set-row";
 import { SupersetCard, type SupersetCardCell } from "@/components/live/superset-card";
@@ -479,12 +480,18 @@ function Session({
   const shownFocus = session ? session.focus : null;
   const firstFocus = useRef(true);
   const skipFocusScroll = useRef(false);
+  // A jump from the exercise list moves keyboard/SR focus to the new exercise's name once it shows.
+  const focusNameOnShow = useRef(false);
   const pendingViewFocus = useRef<LiveView | null>(null);
   useEffect(() => {
     if (shownFocus === null) return;
     if (firstFocus.current) {
       firstFocus.current = false;
       return;
+    }
+    if (focusNameOnShow.current) {
+      focusNameOnShow.current = false;
+      document.getElementById("exercise-name")?.focus({ preventScroll: true });
     }
     if (skipFocusScroll.current) {
       skipFocusScroll.current = false;
@@ -603,6 +610,21 @@ function Session({
       </div>
     );
   };
+  // Every exercise for the jump list, by section, with its superset tag and sets done.
+  const jumpGroups = groups.map((g) => ({
+    section: g.section,
+    items: g.items.map((_, offset) => {
+      const index = g.start + offset;
+      const planned = day.exercises[index]!;
+      return {
+        index,
+        name: session.swaps?.[planned.position]?.name ?? planned.name,
+        tag: supersetRangeOf(day.exercises, index) ? (supersetSlots[index]?.tag ?? null) : null,
+        done: focusExercises[index]!.doneCount,
+        total: focusExercises[index]!.setCount,
+      };
+    }),
+  }));
   // The readiness pulse shows until it's answered or skipped, or the first set is done (PRD §16).
   const showPulse =
     !session.pulseSkipped &&
@@ -1329,24 +1351,32 @@ function Session({
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {sectioned ? (
-                        <span className={cn("text-sm font-semibold", SECTION_TEXT[group.section])}>
-                          {tSection(inSuperset ? "positionSuperset" : "position", {
-                            section: tSection(group.section),
-                            tag: supersetTag,
-                            number: focus - group.start + 1,
-                            count: group.items.length,
-                          })}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground text-sm font-medium">
-                          {t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
-                            tag: supersetTag,
-                            number: focus + 1,
-                            count: day.exercises.length,
-                          })}
-                        </span>
-                      )}
+                      {/* The position label opens a list of every exercise: one tap to jump. */}
+                      <ExerciseJump
+                        label={
+                          sectioned
+                            ? tSection(inSuperset ? "positionSuperset" : "position", {
+                                section: tSection(group.section),
+                                tag: supersetTag,
+                                number: focus - group.start + 1,
+                                count: group.items.length,
+                              })
+                            : t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
+                                tag: supersetTag,
+                                number: focus + 1,
+                                count: day.exercises.length,
+                              })
+                        }
+                        labelClassName={
+                          sectioned ? cn("font-semibold", SECTION_TEXT[group.section]) : undefined
+                        }
+                        groups={jumpGroups}
+                        focus={focus}
+                        onJump={(index) => {
+                          focusNameOnShow.current = true;
+                          switchExercise(index);
+                        }}
+                      />
                       {muscleLabels.slice(0, 2).map((muscle) => (
                         <span
                           key={muscle}
