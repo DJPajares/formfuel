@@ -5,7 +5,7 @@ import { Zap } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { SPRING_SNAPPY } from "@/lib/motion";
@@ -64,6 +64,7 @@ export function RestBar({
   allDone = false,
   onExtend,
   onDone,
+  onOver,
 }: {
   rest: RestTimer;
   /** Upcoming exercise and set details, if any remain. */
@@ -72,6 +73,8 @@ export function RestBar({
   allDone?: boolean;
   onExtend: () => void;
   onDone: () => void;
+  /** Called when rest runs out and the full-screen alarm shows, so open menus can close. */
+  onOver?: () => void;
 }) {
   const t = useTranslations("Live");
   const reducedMotion = useReducedMotion();
@@ -89,8 +92,11 @@ export function RestBar({
   // The overlay covers everything, so it takes focus: Enter or Space then closes it, never an
   // Undo button hidden underneath.
   const overlay = useRef<HTMLButtonElement>(null);
+  const notifyOver = useEffectEvent(() => onOver?.());
   useEffect(() => {
-    if (over) overlay.current?.focus();
+    if (!over) return;
+    overlay.current?.focus();
+    notifyOver();
   }, [over]);
 
   const progress = rest.seconds > 0 ? Math.min(1, left / rest.seconds) : 0;
