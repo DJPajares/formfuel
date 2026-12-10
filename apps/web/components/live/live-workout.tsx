@@ -1144,38 +1144,41 @@ function Session({
 
       <header className="bg-background/90 sticky top-0 z-20 border-b pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-2 px-3 py-2 md:px-6">
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              className="size-12 shrink-0 rounded-full"
-              aria-label={t("close")}
-              onClick={close}
-            >
-              <X className="size-6" aria-hidden="true" />
-            </Button>
-            <div className="flex min-w-0 flex-1 flex-col items-center text-center">
+          {/* Three columns with equal sides, so the title stays centred whichever buttons show. */}
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
+            <div className="flex items-center gap-1 justify-self-start">
+              <Button
+                type="button"
+                variant="ghost"
+                className="size-12 shrink-0 rounded-full"
+                aria-label={t("close")}
+                onClick={close}
+              >
+                <X className="size-6" aria-hidden="true" />
+              </Button>
+              {view === "sets" && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-12 min-w-12 shrink-0 gap-1.5 rounded-full px-3 font-semibold sm:px-3.5"
+                  aria-label={t("overviewOpen")}
+                  onClick={openOverview}
+                >
+                  <LayoutList className="size-5" aria-hidden="true" />
+                  <span className="hidden sm:inline">{t("overview")}</span>
+                </Button>
+              )}
+            </div>
+            <div className="flex max-w-40 min-w-0 flex-col items-center text-center sm:max-w-xs">
               <h1 className="text-primary max-w-full truncate text-sm font-semibold tracking-wide uppercase">
                 {day.title}
               </h1>
               <SyncStatus state={syncState} className="text-sm" />
             </div>
-            {view === "sets" && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-12 min-w-12 shrink-0 gap-1.5 rounded-full px-3 font-semibold sm:px-3.5"
-                aria-label={t("overviewOpen")}
-                onClick={openOverview}
-              >
-                <LayoutList className="size-5" aria-hidden="true" />
-                <span className="hidden sm:inline">{t("overview")}</span>
-              </Button>
-            )}
             <Button
               type="button"
               variant={doneSets === totalSets ? "default" : "outline"}
-              className="h-12 shrink-0 rounded-full px-4 font-semibold"
+              className="h-12 shrink-0 justify-self-end rounded-full px-4 font-semibold"
               onClick={() => (doneSets === totalSets ? void finish() : setConfirm("finish"))}
             >
               {t("finishShort")}
