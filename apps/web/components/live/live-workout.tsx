@@ -802,6 +802,7 @@ function Session({
   }
 
   async function finish() {
+    if (busy.current) return;
     busy.current = true;
     // Nothing logged: dropped, so there is nothing to sum up.
     const categoryByExerciseId = new Map(day.exercises.map((ex) => [ex.exerciseId, ex.category]));
@@ -810,6 +811,7 @@ function Session({
       onFinished(session!.id);
     } else {
       clearLiveView(session!.id);
+      if (session!.scheduledWorkoutId) await flushSyncQuick();
       router.replace(TODAY_HREF);
     }
   }

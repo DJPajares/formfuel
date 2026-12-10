@@ -462,8 +462,7 @@ export function ClientTodayDashboard() {
                           if (restartedId !== null) router.push(startHref(resume.planDayId));
                         } else {
                           await discardSession(resume);
-                          if (resume.scheduledWorkoutId) {
-                            await flushSyncQuick();
+                          if (resume.scheduledWorkoutId && (await flushSyncQuick())) {
                             retry();
                           }
                           setResumeAction(null);
