@@ -47,6 +47,7 @@ import { CuesSheet } from "@/components/live/cues-sheet";
 import { NoteSheet } from "@/components/live/note-sheet";
 import { ReadinessPulse } from "@/components/live/readiness-pulse";
 import { RestBar, restClock } from "@/components/live/rest-bar";
+import { ExerciseJump } from "@/components/live/exercise-jump";
 import { SessionOverview } from "@/components/live/session-overview";
 import { SetRow } from "@/components/live/set-row";
 import { SupersetCard, type SupersetCardCell } from "@/components/live/superset-card";
@@ -479,12 +480,18 @@ function Session({
   const shownFocus = session ? session.focus : null;
   const firstFocus = useRef(true);
   const skipFocusScroll = useRef(false);
+  // A jump from the exercise list moves keyboard/SR focus to the new exercise's name once it shows.
+  const focusNameOnShow = useRef(false);
   const pendingViewFocus = useRef<LiveView | null>(null);
   useEffect(() => {
     if (shownFocus === null) return;
     if (firstFocus.current) {
       firstFocus.current = false;
       return;
+    }
+    if (focusNameOnShow.current) {
+      focusNameOnShow.current = false;
+      document.getElementById("exercise-name")?.focus({ preventScroll: true });
     }
     if (skipFocusScroll.current) {
       skipFocusScroll.current = false;
@@ -603,6 +610,22 @@ function Session({
       </div>
     );
   };
+  // Every exercise for the jump list, by section, with its superset tag and sets done.
+  const jumpGroups = groups.map((g) => ({
+    section: g.section,
+    items: g.items.map((_, offset) => {
+      const index = g.start + offset;
+      const planned = day.exercises[index]!;
+      return {
+        index,
+        number: sectioned ? offset + 1 : index + 1,
+        name: session.swaps?.[planned.position]?.name ?? planned.name,
+        tag: supersetRangeOf(day.exercises, index) ? (supersetSlots[index]?.tag ?? null) : null,
+        done: focusExercises[index]!.doneCount,
+        total: focusExercises[index]!.setCount,
+      };
+    }),
+  }));
   // The readiness pulse shows until it's answered or skipped, or the first set is done (PRD §16).
   const showPulse =
     !session.pulseSkipped &&
@@ -758,10 +781,10 @@ function Session({
     else setDrafts((prev) => ({ ...prev, [setKey(exercise.position, planned.position)]: values }));
   }
 
-  function switchExercise(nextIndex: number) {
+  function switchExercise(nextIndex: number): Promise<void> {
     setSelectedSetKey(null);
     setStraightInto(null);
-    void setFocus(session!.id, nextIndex);
+    return setFocus(session!.id, nextIndex);
   }
 
   async function finish() {
@@ -1035,7 +1058,7 @@ function Session({
             onSelect: () => {
               if (member.index !== focus) {
                 skipFocusScroll.current = true;
-                switchExercise(member.index);
+                void switchExercise(member.index);
               }
               setSelectedSetKey(key);
               requestAnimationFrame(() => {
@@ -1104,7 +1127,7 @@ function Session({
     setView("sets");
     if (index !== focus) {
       skipFocusScroll.current = true;
-      switchExercise(index);
+      void switchExercise(index);
     }
     window.scrollTo({ top: 0 });
   };
@@ -1275,7 +1298,7 @@ function Session({
                   members={superset.members}
                   rounds={superset.rounds}
                   onSelectMember={(index) => {
-                    if (index !== focus) switchExercise(index);
+                    if (index !== focus) void switchExercise(index);
                   }}
                 />
               </div>
@@ -1329,24 +1352,35 @@ function Session({
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {sectioned ? (
-                        <span className={cn("text-sm font-semibold", SECTION_TEXT[group.section])}>
-                          {tSection(inSuperset ? "positionSuperset" : "position", {
-                            section: tSection(group.section),
-                            tag: supersetTag,
-                            number: focus - group.start + 1,
-                            count: group.items.length,
-                          })}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground text-sm font-medium">
-                          {t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
-                            tag: supersetTag,
-                            number: focus + 1,
-                            count: day.exercises.length,
-                          })}
-                        </span>
-                      )}
+                      {/* The position label opens a list of every exercise: one tap to jump. */}
+                      <ExerciseJump
+                        label={
+                          sectioned
+                            ? tSection(inSuperset ? "positionSuperset" : "position", {
+                                section: tSection(group.section),
+                                tag: supersetTag,
+                                number: focus - group.start + 1,
+                                count: group.items.length,
+                              })
+                            : t(inSuperset ? "exerciseOfSuperset" : "exerciseOf", {
+                                tag: supersetTag,
+                                number: focus + 1,
+                                count: day.exercises.length,
+                              })
+                        }
+                        labelClassName={
+                          sectioned ? cn("font-semibold", SECTION_TEXT[group.section]) : undefined
+                        }
+                        groups={jumpGroups}
+                        focus={focus}
+                        onJump={(index) => {
+                          focusNameOnShow.current = true;
+                          // A failed write shows no new exercise: don't move focus on a later one.
+                          switchExercise(index).catch(() => {
+                            focusNameOnShow.current = false;
+                          });
+                        }}
+                      />
                       {muscleLabels.slice(0, 2).map((muscle) => (
                         <span
                           key={muscle}
@@ -1770,7 +1804,7 @@ function Session({
                 className="size-14 shrink-0 rounded-2xl md:w-auto md:px-4"
                 disabled={focus === 0}
                 aria-label={t("previousExercise")}
-                onClick={() => switchExercise(focus - 1)}
+                onClick={() => void switchExercise(focus - 1)}
               >
                 <ChevronLeft className="size-5" aria-hidden="true" />
                 <span className="hidden md:inline">{t("previous")}</span>
@@ -1816,7 +1850,7 @@ function Session({
                 <Button
                   type="button"
                   className="h-14 flex-1 gap-2 rounded-2xl text-base font-bold"
-                  onClick={() => switchExercise(nextTarget)}
+                  onClick={() => void switchExercise(nextTarget)}
                 >
                   {sectioned && groupOf(nextTarget) !== group
                     ? tSection("startSection", { section: groupOf(nextTarget).section })
@@ -1831,7 +1865,7 @@ function Session({
                 className="size-14 shrink-0 rounded-2xl md:w-auto md:px-4"
                 disabled={focus === day.exercises.length - 1}
                 aria-label={t("nextExercise")}
-                onClick={() => switchExercise(focus + 1)}
+                onClick={() => void switchExercise(focus + 1)}
               >
                 <span className="hidden md:inline">{t("next")}</span>
                 <ChevronRight className="size-5" aria-hidden="true" />
