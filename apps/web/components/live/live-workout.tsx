@@ -1144,8 +1144,9 @@ function Session({
 
       <header className="bg-background/90 sticky top-0 z-20 border-b pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-2 px-3 py-2 md:px-6">
-          {/* Three columns with equal sides, so the title stays centred whichever buttons show. */}
-          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
+          {/* Side columns share the space, so the title stays centered whichever buttons show; on
+              a very narrow screen they keep their buttons and the title truncates instead. */}
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
             <div className="flex items-center gap-1 justify-self-start">
               <Button
                 type="button"
@@ -1169,7 +1170,7 @@ function Session({
                 </Button>
               )}
             </div>
-            <div className="flex max-w-40 min-w-0 flex-col items-center text-center sm:max-w-xs">
+            <div className="flex max-w-md min-w-0 flex-col items-center text-center">
               <h1 className="text-primary max-w-full truncate text-sm font-semibold tracking-wide uppercase">
                 {day.title}
               </h1>
