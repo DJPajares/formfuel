@@ -128,6 +128,15 @@ export function weeklySetsByMuscleGroup(
   >;
 }
 
+/**
+ * Whether the muscle overview's numbers describe one week. With a weekly target they are scaled to
+ * a week. Without one, a pass of up to seven sessions can fit in a week, but a longer pass can't, so
+ * its numbers cover the whole plan and the weekly band doesn't apply to them.
+ */
+export function setsCoverOneWeek(dayCount: number, weeklyTarget: number | null): boolean {
+  return weeklyTarget !== null || dayCount <= 7;
+}
+
 export interface QuickAddInput {
   /** The text left once the set scheme is taken out: what to search the library for. */
   query: string;
