@@ -22,7 +22,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { SectionHeading, workoutGroups } from "@/components/workout-sections";
-import { useAvailabilityMap } from "@/lib/offline/availability";
+import { useAvailability } from "@/lib/offline/availability";
 import { cn } from "@/lib/utils";
 import { type DayLoad, loadWorkoutDay, type WorkoutDay } from "@/lib/workout-day";
 
@@ -220,7 +220,7 @@ function WorkoutExercises({
   const { state: meState } = useMe();
   const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
   const meId = meState.kind === "ready" ? meState.me.id : null;
-  const availability = useAvailabilityMap(meId);
+  const availability = useAvailability(meId);
   const listId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const guideRef = useRef<HTMLDivElement>(null);
@@ -352,8 +352,11 @@ function WorkoutExercises({
                 </span>
               )}
             </span>
-            {availability?.get(ex.exerciseId) && (
-              <AvailableAtText text={availability.get(ex.exerciseId)!} />
+            {availability && (
+              <AvailableAtText
+                gyms={availability.gyms}
+                sets={availability.byExercise.get(ex.exerciseId)}
+              />
             )}
           </span>
           <ChevronRight
@@ -451,7 +454,11 @@ function WorkoutExercises({
           restNote={supersets.restNoteOf(guideIndex)}
           availableAt={
             meId
-              ? { clientId: meId, text: availability?.get(exercise.exerciseId) ?? "" }
+              ? {
+                  clientId: meId,
+                  gyms: availability?.gyms ?? [],
+                  sets: availability?.byExercise.get(exercise.exerciseId),
+                }
               : undefined
           }
         />

@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  type GymStatus,
+  statusAt,
   EQUIPMENT,
   type EquipmentFilter,
   EQUIPMENT_FILTER_GROUPS,
@@ -21,7 +23,7 @@ import { Plus, RotateCcw, Search } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type RefObject, useId, useMemo, useRef, useState } from "react";
 import { ExerciseDemo } from "@/components/exercise-demo";
-import { LastTimeNote } from "@/components/plan-builder/last-time";
+import { LastTimeNote, useClientAvailability } from "@/components/plan-builder/last-time";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { useWide } from "@/components/plan-builder/session-editor";
 import { Button } from "@/components/ui/button";
@@ -146,6 +148,13 @@ function PickerBody({
   const [picked, setPicked] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [setup, setSetup] = useState<SupersetSetup>(DEFAULT_SUPERSET_SETUP);
+  // The client's gyms (read-only): narrow to what they can do at one of them.
+  const clientAvailability = useClientAvailability(clientId);
+  const clientGyms = clientAvailability?.gyms ?? [];
+  const [gymFilter, setGymFilter] = useState<string | null>(null);
+  const gym = clientGyms.find((g) => g.id === gymFilter) ?? null;
+  const gymStatus = (id: string): GymStatus =>
+    gym ? statusAt(clientAvailability?.byExercise.get(id), gym.id) : "unknown";
   const wide = useWide();
   // A superset needs room for two.
   const superset = mode === "superset" && target === null && room >= 2;
@@ -181,13 +190,18 @@ function PickerBody({
       ),
     [options, query, category, group, equipment, tMuscle, tEquipment, tCategory],
   );
+  // With a gym picked, ones the client can do there come first and ones they can't go last.
+  const rank = { yes: 0, unknown: 1, no: 2 } as const;
+  const byGym = (items: ExerciseOption[]) =>
+    gym ? items.toSorted((a, b) => rank[gymStatus(a.id)] - rank[gymStatus(b.id)]) : items;
   // Browsing: Recent first, then the whole library. Searching or filtering: the matches.
-  const sections = browsing
+  const unsortedSections = browsing
     ? [
         ...(recent.length > 0 ? [{ heading: t("pickerRecent"), items: recent }] : []),
         { heading: t("pickerAll"), items: results },
       ]
     : [{ heading: t("pickerMatches", { count: results.length }), items: results }];
+  const sections = unsortedSections.map((section) => ({ ...section, items: byGym(section.items) }));
   const listId = useId();
   const active = options.find((o) => o.id === activeId) ?? sections[0]?.items[0] ?? null;
   const pickedOptions = picked
@@ -349,6 +363,32 @@ function PickerBody({
           </fieldset>
         </ScrollShadow>
 
+        {/* The client's gyms, when they've named any: what they can do where. */}
+        {clientGyms.length > 0 && (
+          <ScrollShadow orientation="horizontal" className="-mx-4 px-4 py-1 md:mx-0 md:px-0">
+            <fieldset className="flex w-max items-center gap-1.5 border-0 p-0 md:w-auto md:flex-wrap">
+              <legend className="text-muted-foreground float-left mr-1 text-sm">
+                {t("pickerGymLabel")}
+              </legend>
+              {[null, ...clientGyms].map((item) => {
+                const selected = (item?.id ?? null) === gymFilter;
+                return (
+                  <Button
+                    key={item?.id ?? ALL}
+                    type="button"
+                    variant={selected ? "default" : "outline"}
+                    aria-pressed={selected}
+                    className="h-11 max-w-48 shrink-0 rounded-full px-3.5 text-sm font-medium lg:h-9"
+                    onClick={() => setGymFilter(item?.id ?? null)}
+                  >
+                    <span className="truncate">{item ? item.name : t("pickerGymAny")}</span>
+                  </Button>
+                );
+              })}
+            </fieldset>
+          </ScrollShadow>
+        )}
+
         {/* Row 3: Compact Muscle Group + Equipment Selects + Reset */}
         <div className="flex flex-wrap items-center gap-2">
           <Select
@@ -467,6 +507,16 @@ function PickerBody({
                             {meta(option)}
                           </span>
                         </span>
+                        {gym && gymStatus(option.id) !== "unknown" && (
+                          <span
+                            className={cn(
+                              "shrink-0 text-xs font-medium",
+                              gymStatus(option.id) === "yes" ? "text-primary" : "text-warning",
+                            )}
+                          >
+                            {gymStatus(option.id) === "yes" ? t("pickerGymYes") : t("pickerGymNo")}
+                          </span>
+                        )}
                         {option.isCustom && (
                           <span className="text-muted-foreground shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold">
                             {t("pickerYours")}

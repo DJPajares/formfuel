@@ -1,3 +1,4 @@
+import { GYM_LIMITS } from "@formfuel/shared";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../create-app";
 import {
@@ -10,8 +11,8 @@ import {
   testKeys,
 } from "../test-support";
 
-// "Available at" (where a client can do an exercise): the client writes it through /sync; they
-// and their active coach read it.
+// Exercise availability by gym: a person names their gyms (/me/gyms), the client writes each
+// exercise's gyms through /sync; they and their active coach read both.
 
 const EX_HACK = "0193a8f0-0000-7000-8000-000000000301";
 const EX_PRESS = "0193a8f0-0000-7000-8000-000000000302";
@@ -35,15 +36,19 @@ const exercise = (id: string, name: string, ownerCoachId: string | null): Memory
   ownerCoachId,
 });
 
-const availability = (id: string, text: string, updatedAt = "2026-12-08T10:00:00.000Z") => ({
-  kind: "exerciseAvailability",
-  id,
-  text,
-  updatedAt,
-});
+const availability = (
+  id: string,
+  gymIds: string[],
+  notGymIds: string[] = [],
+  updatedAt = "2026-12-08T10:00:00.000Z",
+) => ({ kind: "exerciseAvailability", id, gymIds, notGymIds, updatedAt });
+
+const status = async (res: Response) =>
+  ((await res.json()) as { results: { status: string }[] }).results[0]?.status;
 
 interface ListBody {
-  exercises: { exerciseId: string; name: string; text: string | null }[];
+  gyms: { id: string; name: string }[];
+  exercises: { exerciseId: string; name: string; gymIds: string[]; notGymIds: string[] }[];
 }
 
 describe("exercise availability API", () => {
@@ -92,7 +97,15 @@ describe("exercise availability API", () => {
         `/clients/${clientId}/exercise-availability`,
         token ? { headers: { Authorization: `Bearer ${token}` } } : {},
       );
-    return { ...memory, tokens, sync, list };
+    const gymCall = (token: string, method: string, path = "", body?: unknown) =>
+      app.request(`/me/gyms${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    const addGym = async (token: string, name: string) =>
+      (await (await gymCall(token, "POST", "", { name })).json()) as { id: string; name: string };
+    return { ...memory, tokens, sync, list, gymCall, addGym };
   }
 
   it("lets only the client and their active coach read it", async () => {
@@ -106,26 +119,43 @@ describe("exercise availability API", () => {
     expect((await list(tokens.client2)).status).toBe(403);
   });
 
-  it("stores the caller's own text per exercise, and the coach reads it", async () => {
-    const { sync, list, tokens, availability: rows } = await setup();
-    const res = await sync(tokens.client1, [availability(EX_HACK, "  AF Labrador Park ")]);
+  it("stores the caller's own gyms per exercise, and the coach reads them", async () => {
+    const { sync, list, tokens, addGym } = await setup();
+    const lp = await addGym(tokens.client1, "  Labrador   Park ");
+    const home = await addGym(tokens.client1, "Home");
+    expect(lp.name).toBe("Labrador Park");
+    const res = await sync(tokens.client1, [availability(EX_HACK, [lp.id], [home.id])]);
     expect(await res.json()).toEqual({
       results: [{ kind: "exerciseAvailability", id: EX_HACK, status: "applied" }],
     });
-    expect(rows.get(`${CLIENT_1}:${EX_HACK}`)?.text).toBe("AF Labrador Park");
 
-    // Another client's text on the same exercise is their own and doesn't touch client 1's.
-    await sync(tokens.client2, [availability(EX_HACK, "Home gym")]);
+    // Another client's record on the same exercise is their own and doesn't touch client 1's.
+    const theirs = await addGym(tokens.client2, "Condo gym");
+    await sync(tokens.client2, [availability(EX_HACK, [theirs.id])]);
     const body = (await (await list(tokens.coachA)).json()) as ListBody;
+    expect(body.gyms).toEqual([lp, home]);
     expect(body.exercises).toEqual([
       {
         exerciseId: EX_HACK,
         name: "Hack Squat",
         primaryMuscles: ["quads"],
-        text: "AF Labrador Park",
+        gymIds: [lp.id],
+        notGymIds: [home.id],
         updatedAt: "2026-12-08T10:00:00.000Z",
       },
     ]);
+  });
+
+  it("drops gym ids that aren't the client's, and skips deleted gyms on read", async () => {
+    const { sync, list, tokens, addGym, gymCall } = await setup();
+    const lp = await addGym(tokens.client1, "Labrador Park");
+    const home = await addGym(tokens.client1, "Home");
+    const theirs = await addGym(tokens.client2, "Condo gym");
+    await sync(tokens.client1, [availability(EX_HACK, [lp.id, theirs.id], [home.id])]);
+    expect((await gymCall(tokens.client1, "DELETE", `/${home.id}`)).status).toBe(204);
+    const body = (await (await list(tokens.client1)).json()) as ListBody;
+    expect(body.gyms).toEqual([lp]);
+    expect(body.exercises[0]).toMatchObject({ gymIds: [lp.id], notGymIds: [] });
   });
 
   it("lists every exercise in the client's plans and logged history", async () => {
@@ -156,41 +186,55 @@ describe("exercise availability API", () => {
       deletedAt: null,
     } as never);
     const body = (await (await list(tokens.client1)).json()) as ListBody;
-    expect(body.exercises.map((e) => [e.name, e.text])).toEqual([
-      ["Coach A Sled", null],
-      ["Hack Squat", null],
-      ["Leg Press", null],
+    expect(body.exercises.map((e) => [e.name, e.gymIds])).toEqual([
+      ["Coach A Sled", []],
+      ["Hack Squat", []],
+      ["Leg Press", []],
     ]);
   });
 
   it("keeps the latest change, replays as stale, and a clear syncs too", async () => {
-    const { sync, list, tokens } = await setup();
-    await sync(tokens.client1, [availability(EX_HACK, "Labrador Park", "2026-12-08T10:00:00Z")]);
-    const replay = await sync(tokens.client1, [
-      availability(EX_HACK, "Labrador Park", "2026-12-08T10:00:00Z"),
-    ]);
-    expect(((await replay.json()) as { results: { status: string }[] }).results[0]?.status).toBe(
-      "stale",
-    );
-    const older = await sync(tokens.client1, [
-      availability(EX_HACK, "Old", "2026-12-08T09:00:00Z"),
-    ]);
-    expect(((await older.json()) as { results: { status: string }[] }).results[0]?.status).toBe(
-      "stale",
-    );
-    await sync(tokens.client1, [availability(EX_HACK, "", "2026-12-08T11:00:00Z")]);
-    // Cleared: still listed (empty), so every device learns of the clear.
+    const { sync, list, tokens, addGym } = await setup();
+    const lp = await addGym(tokens.client1, "Labrador Park");
+    await sync(tokens.client1, [availability(EX_HACK, [lp.id], [], "2026-12-08T10:00:00Z")]);
     expect(
-      ((await (await list(tokens.client1)).json()) as ListBody).exercises.map((e) => e.text),
-    ).toEqual([""]);
+      await status(
+        await sync(tokens.client1, [availability(EX_HACK, [lp.id], [], "2026-12-08T10:00:00Z")]),
+      ),
+    ).toBe("stale");
+    expect(
+      await status(
+        await sync(tokens.client1, [availability(EX_HACK, [], [lp.id], "2026-12-08T09:00:00Z")]),
+      ),
+    ).toBe("stale");
+    await sync(tokens.client1, [availability(EX_HACK, [], [], "2026-12-08T11:00:00Z")]);
+    // Cleared: still listed (empty), so every device learns of the clear.
+    const body = (await (await list(tokens.client1)).json()) as ListBody;
+    expect(body.exercises.map((e) => [e.gymIds, e.notGymIds])).toEqual([[[], []]]);
+  });
+
+  it("answers a free-text record from an older build as stale", async () => {
+    const { sync, tokens, availability: rows } = await setup();
+    const res = await sync(tokens.client1, [
+      {
+        kind: "exerciseAvailability",
+        id: EX_HACK,
+        text: "Home",
+        updatedAt: "2026-12-08T10:00:00Z",
+      },
+    ]);
+    expect(((await res.json()) as { results: { status: string }[] }).results[0]?.status).toBe(
+      "stale",
+    );
+    expect(rows.size).toBe(0);
   });
 
   it("refuses unknown exercises and other coaches' custom ones", async () => {
     const { sync, tokens } = await setup();
     const res = await sync(tokens.client1, [
-      availability(EX_MISSING, "Somewhere"),
-      availability(EX_STRANGER, "Somewhere"),
-      availability(EX_A_CUSTOM, "Coach A's studio"),
+      availability(EX_MISSING, []),
+      availability(EX_STRANGER, []),
+      availability(EX_A_CUSTOM, []),
     ]);
     expect(((await res.json()) as { results: { status: string }[] }).results).toEqual([
       { kind: "exerciseAvailability", id: EX_MISSING, status: "forbidden" },
@@ -198,9 +242,73 @@ describe("exercise availability API", () => {
       { kind: "exerciseAvailability", id: EX_A_CUSTOM, status: "applied" },
     ]);
   });
+});
 
-  it("validates the text length", async () => {
-    const { sync, tokens } = await setup();
-    expect((await sync(tokens.client1, [availability(EX_HACK, "a".repeat(301))])).status).toBe(422);
+describe("gyms API", () => {
+  let keys: Awaited<ReturnType<typeof testKeys>>;
+
+  beforeAll(async () => {
+    keys = await testKeys();
+  });
+
+  async function setup() {
+    const memory = memoryStore([], []);
+    const app = createApp({
+      webOrigins: [],
+      auth: { verifyToken: keys.verifyToken, store: memory.store },
+    });
+    const tokens = { client1: await keys.sign(CLIENT_1), client2: await keys.sign(CLIENT_2) };
+    const call = (token: string | null, method: string, path = "", body?: unknown) =>
+      app.request(`/me/gyms${path}`, {
+        method,
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          "Content-Type": "application/json",
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    return { ...memory, tokens, call };
+  }
+
+  it("needs a signed-in user", async () => {
+    const { call } = await setup();
+    expect((await call(null, "POST", "", { name: "Home" })).status).toBe(401);
+  });
+
+  it("adds, renames and removes the caller's own gyms", async () => {
+    const { call, tokens, gyms } = await setup();
+    const created = await call(tokens.client1, "POST", "", { name: "Home" });
+    expect(created.status).toBe(201);
+    const gym = (await created.json()) as { id: string; name: string };
+    const renamed = await call(tokens.client1, "PATCH", `/${gym.id}`, { name: "Home gym" });
+    expect(await renamed.json()).toEqual({ id: gym.id, name: "Home gym" });
+    expect((await call(tokens.client1, "DELETE", `/${gym.id}`)).status).toBe(204);
+    expect(gyms).toHaveLength(0);
+  });
+
+  it("never lets one person rename or remove another's gym", async () => {
+    const { call, tokens, gyms } = await setup();
+    const gym = (await (await call(tokens.client1, "POST", "", { name: "Home" })).json()) as {
+      id: string;
+    };
+    expect((await call(tokens.client2, "PATCH", `/${gym.id}`, { name: "Mine" })).status).toBe(404);
+    expect((await call(tokens.client2, "DELETE", `/${gym.id}`)).status).toBe(404);
+    expect(gyms[0]?.name).toBe("Home");
+  });
+
+  it("refuses a repeated name (any case), blank names and more than the limit", async () => {
+    const { call, tokens } = await setup();
+    await call(tokens.client1, "POST", "", { name: "Home" });
+    const repeat = await call(tokens.client1, "POST", "", { name: "home" });
+    expect(repeat.status).toBe(409);
+    expect(((await repeat.json()) as { error: { code: string } }).error.code).toBe("gym_exists");
+    // Another person can use the same name.
+    expect((await call(tokens.client2, "POST", "", { name: "Home" })).status).toBe(201);
+    expect((await call(tokens.client1, "POST", "", { name: "   " })).status).toBe(422);
+    for (let i = 1; i < GYM_LIMITS.maxPerUser; i++) {
+      await call(tokens.client1, "POST", "", { name: `Gym ${i}` });
+    }
+    const full = await call(tokens.client1, "POST", "", { name: "One more" });
+    expect(((await full.json()) as { error: { code: string } }).error.code).toBe("too_many_gyms");
   });
 });

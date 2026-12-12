@@ -4,6 +4,7 @@ import {
   blockCalendar,
   type DayType,
   E1RM_MAX_REPS,
+  cleanGymSets,
   type ExerciseAvailabilityRecord,
   type FavoriteMealRecord,
   type FoodEntryRecord,
@@ -52,6 +53,7 @@ import {
   type PlanDetailRecord,
   type ScheduledWorkoutInput,
   type ScheduledWorkoutRecord,
+  sameGymName,
   sortAssignees,
   sortProgram,
   type Store,
@@ -270,8 +272,12 @@ export function memoryStore(
   const checkIns = new Map<string, NutritionCheckInRecord & { clientId: string }>();
   const favoriteMeals = new Map<string, FavoriteMealRecord & { clientId: string }>();
   const loggedSets = new Map<string, LoggedSetRecord>();
-  /** "Available at" by `${clientId}:${exerciseId}`. */
+  /** Where a client can do an exercise, by `${clientId}:${exerciseId}`. */
   const availability = new Map<string, ExerciseAvailabilityRecord & { clientId: string }>();
+  /** Each person's gyms, oldest first. */
+  const gyms: { id: string; userId: string; name: string }[] = [];
+  const gymIdsOf = (userId: string) =>
+    new Set(gyms.filter((gym) => gym.userId === userId).map((gym) => gym.id));
   /** Notes by id, with their author and the coach's acknowledgement. */
   const notes = new Map<
     string,
@@ -1836,6 +1842,7 @@ export function memoryStore(
         sessions.filter((x) => x.clientId === clientId && !x.deletedAt).map((x) => x.id),
       );
       const rows = [...availability.values()].filter((row) => row.clientId === clientId);
+      const known = gymIdsOf(clientId);
       const ids = new Set([
         ...[...plans.entries()]
           .filter(
@@ -1850,17 +1857,19 @@ export function memoryStore(
           .map((set) => set.exerciseId),
         ...rows.map((row) => row.exerciseId),
       ]);
-      return [...ids]
+      const list = [...ids]
         .flatMap((id) => {
           const exercise = exercises.get(id);
           if (!exercise) return [];
           const row = availability.get(`${clientId}:${id}`);
+          const sets = row ? cleanGymSets(row, known) : { gymIds: [], notGymIds: [] };
           return [
             {
               exerciseId: id,
               name: exercise.name,
               primaryMuscles: exercise.primaryMuscles,
-              text: row ? row.text : null,
+              gymIds: sets.gymIds,
+              notGymIds: sets.notGymIds,
               updatedAt: row ? row.updatedAt : null,
             },
           ];
@@ -1868,6 +1877,12 @@ export function memoryStore(
         .toSorted(
           (a, b) => a.name.localeCompare(b.name) || a.exerciseId.localeCompare(b.exerciseId),
         );
+      return {
+        gyms: gyms
+          .filter((gym) => gym.userId === clientId)
+          .map((gym) => ({ id: gym.id, name: gym.name })),
+        exercises: list,
+      };
     },
     async syncExerciseAvailability(clientId, record) {
       const exercise = exercises.get(record.exerciseId);
@@ -1887,11 +1902,35 @@ export function memoryStore(
       const key = `${clientId}:${record.exerciseId}`;
       if (!incomingWins(availability.get(key) ?? null, record.updatedAt)) return "stale";
       availability.set(key, {
-        ...record,
+        exerciseId: record.exerciseId,
+        ...cleanGymSets(record, gymIdsOf(clientId)),
         updatedAt: new Date(record.updatedAt).toISOString(),
         clientId,
       });
       return "applied";
+    },
+    async createGym(userId, name, max) {
+      const mine = gyms.filter((gym) => gym.userId === userId);
+      if (mine.length >= max) return "full";
+      if (mine.some((gym) => sameGymName(gym.name, name))) return "duplicate";
+      const gym = { id: uuidv7(), userId, name };
+      gyms.push(gym);
+      return { id: gym.id, name };
+    },
+    async renameGym(userId, gymId, name) {
+      const gym = gyms.find((g) => g.id === gymId && g.userId === userId);
+      if (!gym) return "notFound";
+      if (gyms.some((g) => g.userId === userId && g.id !== gymId && sameGymName(g.name, name))) {
+        return "duplicate";
+      }
+      gym.name = name;
+      return { id: gym.id, name };
+    },
+    async deleteGym(userId, gymId) {
+      const index = gyms.findIndex((g) => g.id === gymId && g.userId === userId);
+      if (index < 0) return false;
+      gyms.splice(index, 1);
+      return true;
     },
     async getWorkoutDay(clientId, dayId) {
       // Any of the client's current plans (one per coach), as the Prisma store.
@@ -2197,6 +2236,7 @@ export function memoryStore(
     loggedSets,
     notes,
     availability,
+    gyms,
   };
 }
 
