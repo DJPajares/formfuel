@@ -20,3 +20,4 @@ export * from "./program";
 export * from "./sections";
 export * from "./availability";
 export * from "./coaches";
+export * from "./progress";

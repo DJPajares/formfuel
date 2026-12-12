@@ -35,10 +35,12 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
+import { type ClientProgress, fetchClientProgress } from "@/components/client-progress-data";
 import { ClientWeekSchedule, nextScheduledAfter } from "@/components/client-week-schedule";
 import { FoodEntrySheet } from "@/components/food-entry-sheet";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram, MuscleTags } from "@/components/muscle-indicator";
+import { useMeStats } from "@/components/profile-stats";
 import { LoadingState } from "@/components/states";
 import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -213,6 +215,15 @@ export function ClientTodayDashboard() {
   const digestKey = clientId && thisWeek ? `${clientId}:${thisWeek}` : null;
   const digest = digestKey && digestState?.key === digestKey ? digestState.digest : null;
 
+  const meStats = useMeStats(clientId);
+  const [progressState, setProgressState] = useState<{
+    key: string;
+    progress: ClientProgress | null;
+  } | null>(null);
+  const progressKey = clientId && today ? `${clientId}:${today}` : null;
+  const progress =
+    progressKey && progressState?.key === progressKey ? progressState.progress : null;
+
   useEffect(() => {
     if (!clientId || !thisWeek || !digestKey) return;
     let active = true;
@@ -224,14 +235,27 @@ export function ClientTodayDashboard() {
     };
   }, [clientId, thisWeek, digestKey]);
 
+  useEffect(() => {
+    if (!clientId || !today || !progressKey) return;
+    let active = true;
+    void fetchClientProgress(clientId, today).then((next) => {
+      if (active) setProgressState({ key: progressKey, progress: next });
+    });
+    return () => {
+      active = false;
+    };
+  }, [clientId, today, progressKey]);
+
   const activeTargetKeyRef = useRef(targetKey);
   const activeDigestKeyRef = useRef(digestKey);
+  const activeProgressKeyRef = useRef(progressKey);
   useEffect(() => {
     activeTargetKeyRef.current = targetKey;
     activeDigestKeyRef.current = digestKey;
-  }, [targetKey, digestKey]);
+    activeProgressKeyRef.current = progressKey;
+  }, [targetKey, digestKey, progressKey]);
 
-  // Silently refresh digest, nutrition targets, and food entries when returning or foregrounding.
+  // Silently refresh digest, progress, nutrition targets, and food entries when returning or foregrounding.
   useRevalidateOnReturn(() => {
     if (!clientId) return;
     if (thisWeek && digestKey) {
@@ -239,6 +263,14 @@ export function ClientTodayDashboard() {
       void fetchDigest(clientId, thisWeek).then((next) => {
         if (activeDigestKeyRef.current === reqDigestKey && next) {
           setDigestState({ key: reqDigestKey, digest: next });
+        }
+      });
+    }
+    if (today && progressKey) {
+      const reqProgressKey = progressKey;
+      void fetchClientProgress(clientId, today).then((next) => {
+        if (activeProgressKeyRef.current === reqProgressKey && next) {
+          setProgressState({ key: reqProgressKey, progress: next });
         }
       });
     }
@@ -349,8 +381,12 @@ export function ClientTodayDashboard() {
       })
     : [];
 
-  // Latest PR this week (sessions are oldest-first, so the newest PR is at the end).
-  const latestPr = digest?.prs.at(-1) ?? null;
+  const currentStreak = progress?.streak.current ?? meStats?.client?.streak.current ?? 0;
+
+  // Latest PR this week, falling back to the most recent PR in the last 30 days.
+  const weekPr = digest?.prs.at(-1) ?? null;
+  const latestPr = weekPr ?? progress?.recentPr ?? null;
+  const latestPrIsThisWeek = weekPr !== null;
   const latestPrValue = latestPr
     ? latestPr.kind === "reps"
       ? latestPr.loadKg === 0
@@ -659,10 +695,19 @@ export function ClientTodayDashboard() {
         >
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground text-sm font-semibold tracking-wider uppercase">
-                {t("thisWeekHeading")}
-              </span>
-              <ArrowRight className="text-muted-foreground size-4" aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-muted-foreground text-sm font-semibold tracking-wider uppercase">
+                  {t("thisWeekHeading")}
+                </span>
+                {currentStreak > 0 && (
+                  <span className="bg-primary/15 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-semibold tabular-nums">
+                    <Flame className="size-3.5" aria-hidden="true" />
+                    <span aria-hidden="true">{t("streakPill", { weeks: currentStreak })}</span>
+                    <span className="sr-only">{t("streakSr", { weeks: currentStreak })}</span>
+                  </span>
+                )}
+              </div>
+              <ArrowRight className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
             </div>
             <div className="text-base font-semibold">
               {calendar
@@ -842,16 +887,19 @@ export function ClientTodayDashboard() {
           )}
         </article>
 
-        {/* Card 3: Latest PR Celebration (when a PR was hit this week) */}
+        {/* Card 3: Latest PR Celebration (this week or last 30 days) -> /profile/progress#prs */}
         {latestPr && latestPrValue && (
-          <article className="bg-surface flex items-center justify-between gap-3 rounded-2xl border p-5 md:col-span-2">
+          <Link
+            href="/profile/progress#prs"
+            className="bg-surface digest-tile focus-visible:ring-ring flex items-center justify-between gap-3 rounded-2xl border p-5 outline-none focus-visible:ring-2 md:col-span-2"
+          >
             <div className="flex min-w-0 items-center gap-3">
               <div className="bg-pr/15 text-pr flex size-11 shrink-0 items-center justify-center rounded-xl">
                 <Trophy className="size-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <div className="text-pr text-sm font-semibold tracking-wider uppercase">
-                  {t("latestPrBadge")}
+                  {latestPrIsThisWeek ? t("latestPrBadge") : t("latestPrRecentBadge")}
                 </div>
                 <div className="flex flex-wrap items-baseline gap-2 text-base font-semibold tabular-nums">
                   <span className="truncate">
@@ -865,7 +913,9 @@ export function ClientTodayDashboard() {
                 </div>
               </div>
             </div>
-          </article>
+            <ArrowRight className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+            <span className="sr-only">{t("viewProgress")}</span>
+          </Link>
         )}
       </section>
 

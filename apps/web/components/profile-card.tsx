@@ -35,7 +35,7 @@ export function ProfileCard() {
   const t = useTranslations("ProfileCard");
   const tName = useTranslations("DisplayName");
   const { state } = useMe();
-  const stats = useMeStats();
+  const stats = useMeStats(state.kind === "ready" ? state.me.id : null);
   const [editing, setEditing] = useState(false);
   const [returnFocus, setReturnFocus] = useState(false);
 
@@ -189,7 +189,7 @@ export function ProfileNumbers({ view, stats }: { view: View; stats: MeStats | n
   }[];
   if (view === "client") {
     const client = stats?.client;
-    const week = client?.week;
+    const streak = client?.streak;
     tiles = [
       {
         key: "workouts",
@@ -198,17 +198,15 @@ export function ProfileNumbers({ view, stats }: { view: View; stats: MeStats | n
       },
       { key: "month", value: client?.thisMonth, label: t("thisMonth") },
       {
-        key: "week",
+        key: "streak",
         value:
-          week &&
-          (week.target
-            ? t("weekValue", { completed: week.completed, target: week.target })
-            : week.completed),
-        label: t("thisWeek"),
-        ...(week?.target && {
-          sr: t("weekSr", { completed: week.completed, target: week.target }),
+          streak &&
+          (streak.current > 0 ? t("streakValue", { weeks: streak.current }) : t("streakNone")),
+        label: t("weekStreak"),
+        ...(streak && {
+          sr: t("streakSr", { weeks: streak.current }),
         }),
-        tone: week?.target && week.completed >= week.target ? "text-success" : undefined,
+        tone: streak && streak.current > 0 ? "text-primary" : undefined,
       },
     ];
   } else {

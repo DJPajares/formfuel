@@ -37,6 +37,10 @@ import {
   weeklyProgress,
   weekOf,
   planTrainingWeekdays,
+  consistencyWeeks,
+  exerciseProgressSummary,
+  weeklyMuscleSets,
+  weeklyStreak,
 } from "@formfuel/shared";
 
 import { hashInviteToken, newInviteToken } from "./invite-token";
@@ -80,6 +84,7 @@ import { getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
 import { getCoachProfileRoute, saveCoachProfileRoute } from "./routes/coach-profile";
 import {
   acknowledgePainFlagRoute,
+  getClientProgressRoute,
   getWorkoutDayRoute,
   listPainFlagsRoute,
   getWeeklyDigestRoute,
@@ -343,12 +348,22 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const hasCoach = await store.hasActiveCoach(user.id);
       const { start, end } = weekOf(today);
       const clientStats = async () => {
-        const [workouts, thisMonth, weekSessions, assignment] = await Promise.all([
-          store.countFinishedSessions(user.id),
-          store.countFinishedSessions(user.id, `${today.slice(0, 8)}01`),
-          store.listSessionsBetween(user.id, start, end),
-          store.trainingWith(user.id).then((owner) => store.findActiveAssignment(user.id, owner)),
-        ]);
+        const owner = await store.trainingWith(user.id);
+        const [workouts, thisMonth, weekSessions, assignment, allDates, targetChanges] =
+          await Promise.all([
+            store.countFinishedSessions(user.id),
+            store.countFinishedSessions(user.id, `${today.slice(0, 8)}01`),
+            store.listSessionsBetween(user.id, start, end),
+            store.findActiveAssignment(user.id, owner),
+            store.listFinishedSessionDates(user.id),
+            store.listWeeklyTargetChanges(user.id, owner),
+          ]);
+        const streak = weeklyStreak({
+          today,
+          sessionDates: allDates,
+          targetChanges,
+          fallbackTarget: assignment?.weeklyTarget ?? null,
+        });
         // In calendar mode, the week counts the scheduled workouts, as on Today (PRD §8.3).
         if (assignment?.scheduleMode === "calendar") {
           const scheduled = await store.listScheduled(user.id, start, end, assignment.id);
@@ -357,6 +372,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             workouts,
             thisMonth,
             week: { completed: week.completed, target: week.target || null },
+            streak,
           };
         }
         // Counted with or without a plan; the target needs one, as on Today (PRD §8).
@@ -365,7 +381,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           weeklyTarget: assignment?.weeklyTarget ?? null,
           sessions: weekSessions,
         });
-        return { workouts, thisMonth, week: { completed: week.completed, target: week.target } };
+        return {
+          workouts,
+          thisMonth,
+          week: { completed: week.completed, target: week.target },
+          streak,
+        };
       };
       const coachStats = async () => {
         const counts = await store.coachCounts(user.id, start, end);
@@ -878,6 +899,79 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           readiness: readinessAverages(week),
           previousReadiness: readinessAverages(live.filter((s) => s.localDate < start)),
           foodLogDays: new Set(food.map((entry) => entry.localDate)).size,
+        },
+        200,
+      );
+    })
+    .openapi(getClientProgressRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      await requireClientAccess(store, c.get("user"), clientId);
+
+      const today = c.req.valid("query").date;
+      const { start, end } = weekOf(today);
+      const owner = await planOwner(c.get("user"), clientId);
+      const [sessions, targetChanges, assignment] = await Promise.all([
+        store.listProgressSessions(clientId),
+        store.listWeeklyTargetChanges(clientId, owner),
+        store.findActiveAssignment(clientId, owner),
+      ]);
+      const sessionDates = sessions.map((s) => s.localDate);
+      const fallbackTarget = assignment?.weeklyTarget ?? null;
+      const streak = weeklyStreak({ today, sessionDates, targetChanges, fallbackTarget });
+      const weeks = consistencyWeeks({
+        today,
+        count: 12,
+        sessionDates,
+        targetChanges,
+        fallbackTarget,
+      });
+      const weekSets = sessions
+        .filter((s) => s.localDate >= start && s.localDate <= end)
+        .flatMap((s) => s.sets);
+      const muscleSetsThisWeek = weeklyMuscleSets(weekSets);
+
+      // Most recent PR within the last 30 days (PRD §11: warm-ups and drop sets excluded).
+      const recentCutoff = addDays(today, -30);
+      const prsPerSession = personalRecordsBySession(sessions);
+      let recentPr: {
+        exerciseId: string;
+        exerciseName: string;
+        kind: "load" | "e1rm" | "reps";
+        loadKg: number;
+        reps: number;
+        value: number;
+        previous: number;
+        localDate: string;
+        sessionId: string;
+      } | null = null;
+      for (let i = sessions.length - 1; i >= 0; i -= 1) {
+        const session = sessions[i]!;
+        if (session.localDate < recentCutoff) continue;
+        const list = prsPerSession[i]!;
+        if (list.length === 0) continue;
+        const picked =
+          list.find((pr) => pr.kind === "load") ??
+          list.find((pr) => pr.kind === "e1rm") ??
+          list[0]!;
+        recentPr = {
+          ...picked,
+          exerciseName:
+            session.sets.find((set) => set.exerciseId === picked.exerciseId)?.exerciseName ?? "",
+          localDate: session.localDate,
+          sessionId: session.id,
+        };
+        break;
+      }
+
+      const exercises = exerciseProgressSummary(sessions);
+      return c.json(
+        {
+          totalWorkouts: sessions.length,
+          streak,
+          weeks,
+          muscleSetsThisWeek,
+          recentPr,
+          exercises,
         },
         200,
       );
