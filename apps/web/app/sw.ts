@@ -33,6 +33,11 @@ const serwist = new Serwist({
 const REST_TAG = "formfuel-rest";
 let pendingRest: { key: string; cancel: () => void } | null = null;
 let notifiedRest: string | null = null;
+/**
+ * How late a rest may still notify. The page's backup can arrive up to a minute late (hidden tabs'
+ * timers are throttled); later than this, or when a frozen page wakes, the moment has passed.
+ */
+const REST_LATE_MS = 90_000;
 
 /** Whether the session still has this rest in the device store (not skipped, changed or ended). */
 async function restStillDue(sessionId: string, endsAt: number): Promise<boolean> {
@@ -76,7 +81,7 @@ async function restStillDue(sessionId: string, endsAt: number): Promise<boolean>
 
 async function notifyRestOver(message: RestNotifyMessage): Promise<void> {
   const key = `${message.sessionId}:${message.endsAt}`;
-  if (notifiedRest === key) return;
+  if (notifiedRest === key || Date.now() - message.endsAt > REST_LATE_MS) return;
   if (!(await restStillDue(message.sessionId, message.endsAt))) return;
   // The live workout in front of the user shows its own full-screen alarm.
   const windows = await self.clients.matchAll({ type: "window" });
@@ -87,14 +92,17 @@ async function notifyRestOver(message: RestNotifyMessage): Promise<void> {
       new URL(client.url).pathname === new URL(message.url, self.location.origin).pathname,
   );
   if (onScreen || notifiedRest === key) return;
+  // The worker may have restarted since it showed this rest, so the shown one carries its key too.
+  const shown = await self.registration.getNotifications({ tag: REST_TAG });
+  if (shown.some((old) => (old.data as { key?: string } | null)?.key === key)) return;
   notifiedRest = key;
   // Closing the last one first makes the new one alert again instead of replacing it silently.
-  for (const old of await self.registration.getNotifications({ tag: REST_TAG })) old.close();
+  for (const old of shown) old.close();
   await self.registration.showNotification(message.title, {
     body: message.body,
     tag: REST_TAG,
     icon: "/icons/icon-192.v2.png",
-    data: { url: message.url },
+    data: { url: message.url, key },
   });
 }
 
@@ -102,7 +110,6 @@ self.addEventListener("message", (event) => {
   const message = event.data as RestNotifyMessage | null;
   if (message?.type !== "rest-notify") return;
   if (message.when === "due") {
-    // Permission taken back since: nothing to show.
     event.waitUntil(notifyRestOver(message).catch(() => undefined));
     return;
   }
@@ -115,6 +122,7 @@ self.addEventListener("message", (event) => {
         () => {
           if (pendingRest?.key === key) pendingRest = null;
           void notifyRestOver(message)
+            // Permission taken back since: nothing to show.
             .catch(() => undefined)
             .finally(resolve);
         },

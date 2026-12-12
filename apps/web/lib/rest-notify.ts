@@ -21,30 +21,23 @@ export interface RestNotifyMessage {
   url: string;
 }
 
-const ASKED_KEY = "formfuel:rest-notify-asked";
-
 let backup: number | undefined;
 
 const supported = () =>
   typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator;
 
-/** True while the device hasn't answered, and the app hasn't offered yet on this device. */
-export function shouldOfferRestNotifications(): boolean {
-  if (!supported() || Notification.permission !== "default") return false;
-  try {
-    return localStorage.getItem(ASKED_KEY) === null;
-  } catch {
-    return false;
-  }
-}
+/** iPhone and iPad (iPadOS reports a Mac with touch): an installed app is suspended there. */
+const isIos = () =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-/** Remembers the offer was made, so it shows once per device. */
-export function markRestNotificationsOffered(): void {
-  try {
-    localStorage.setItem(ASKED_KEY, "1");
-  } catch {
-    // Private mode: the offer may show again next time.
-  }
+/**
+ * True while the device hasn't answered and a notification can actually arrive in the
+ * background, so the rest bar offers "Notify me". Not offered on iPhone or iPad, where nothing
+ * can fire while the app is in the background.
+ */
+export function canOfferRestNotifications(): boolean {
+  return supported() && Notification.permission === "default" && !isIos();
 }
 
 /** Call from a tap. Resolves true when notifications are allowed. */
@@ -55,6 +48,11 @@ export async function requestRestNotifications(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Stops the page's backup timer (sign-out). A due rest is checked against the store anyway. */
+export function cancelRestNotification(): void {
+  if (typeof window !== "undefined") window.clearTimeout(backup);
 }
 
 async function post(message: RestNotifyMessage): Promise<void> {
