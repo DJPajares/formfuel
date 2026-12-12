@@ -422,7 +422,7 @@ function LastWeek({ clientId }: { clientId: string }) {
                 has ? "bg-card" : "border-dashed",
               )}
             >
-              <span className="text-muted-foreground text-xs">
+              <span className="text-muted-foreground text-sm">
                 {format.dateTime(date, { weekday: "short" })}
               </span>
               <span
@@ -439,10 +439,10 @@ function LastWeek({ clientId }: { clientId: string }) {
                 ) : result ? (
                   t(`weekCheckIn_${result}`)
                 ) : (
-                  "–"
+                  <span aria-hidden="true">{t("weekNone")}</span>
                 )}
               </span>
-              {day.checkIn?.proteinHit && (
+              {has && day.checkIn?.proteinHit && (
                 <span className="text-primary w-full truncate text-xs leading-tight">
                   {t("weekProteinHit")}
                 </span>

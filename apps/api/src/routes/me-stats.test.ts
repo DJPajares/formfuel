@@ -73,7 +73,12 @@ describe("GET /me/stats", () => {
     const res = await s.get(CLIENT_1);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      client: { workouts: 3, thisMonth: 1, week: { completed: 2, target: null } },
+      client: {
+        workouts: 3,
+        thisMonth: 1,
+        week: { completed: 2, target: null },
+        streak: { current: 1, best: 1 },
+      },
       coach: null,
     });
   });
@@ -115,6 +120,7 @@ describe("GET /me/stats", () => {
       workouts: 3,
       thisMonth: 1,
       week: { completed: 2, target: 4 },
+      streak: { current: 0, best: 1 },
     });
     const coach = (await (await s.get(COACH_A)).json()) as { coach: unknown };
     expect(coach.coach).toEqual({ activeClients: 1, plans: 1, clientWorkoutsThisWeek: 2 });

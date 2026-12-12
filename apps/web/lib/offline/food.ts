@@ -47,17 +47,22 @@ async function writeEntries(clientId: string, entries: FoodEntryRecord[]) {
   requestSync();
 }
 
-export function addFoodEntry(clientId: string, localDate: string, input: FoodInput) {
+/** Logs a new entry and returns it (for an undo). */
+export async function addFoodEntry(
+  clientId: string,
+  localDate: string,
+  input: FoodInput,
+): Promise<FoodEntryRecord> {
   const now = new Date();
-  return writeEntries(clientId, [
-    {
-      id: uuidv7(now.getTime()),
-      localDate,
-      ...cleanInput(input),
-      updatedAt: now.toISOString(),
-      deletedAt: null,
-    },
-  ]);
+  const entry: FoodEntryRecord = {
+    id: uuidv7(now.getTime()),
+    localDate,
+    ...cleanInput(input),
+    updatedAt: now.toISOString(),
+    deletedAt: null,
+  };
+  await writeEntries(clientId, [entry]);
+  return entry;
 }
 
 export function updateFoodEntry(clientId: string, entry: FoodEntryRecord, input: FoodInput) {

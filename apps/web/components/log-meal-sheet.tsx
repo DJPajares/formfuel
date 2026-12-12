@@ -94,7 +94,7 @@ function LogMeal({ level, onLog }: { level: NutritionLevel; onLog: (input: FoodI
             <ToggleGroupItem
               key={key}
               value={key}
-              className="text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground h-11 min-w-0 rounded-lg px-1 text-sm font-medium aria-pressed:shadow-sm lg:h-9"
+              className="text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground h-12 min-w-0 rounded-lg px-1 text-sm font-medium aria-pressed:shadow-sm lg:h-9"
             >
               {t(key === "foods" ? "tabFoods" : key === "hands" ? "tabHands" : "tabNumbers")}
             </ToggleGroupItem>
@@ -133,7 +133,13 @@ function FoodsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: Food
     const macros = scaleMacros(picked, multiplier);
     const base = name(picked);
     onLog({
-      name: multiplier === 1 ? base : `${base} × ${t(`servingLabels.${SERVING_KEYS[multiplier]}`)}`,
+      name:
+        multiplier === 1
+          ? base
+          : t("servingsOf", {
+              serving: base,
+              count: t(`servingLabels.${SERVING_KEYS[multiplier]}`),
+            }),
       ...macros,
     });
   }
@@ -170,7 +176,7 @@ function FoodsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: Food
                 <section key={category} aria-labelledby={`${id}-${category}`}>
                   <h3
                     id={`${id}-${category}`}
-                    className="text-muted-foreground mb-1.5 text-xs font-semibold tracking-wide uppercase"
+                    className="text-muted-foreground mb-1.5 text-sm font-semibold"
                   >
                     {tFood(`category_${category}`)}
                   </h3>

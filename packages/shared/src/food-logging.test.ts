@@ -102,6 +102,23 @@ describe("suggestUsualMeals", () => {
     expect(meals.map((meal) => meal.name)).toEqual(["Eggs", "Toast", "Oats"]);
   });
 
+  it("skips copied batches and excluded generic names", () => {
+    const meals = suggestUsualMeals(
+      [
+        { ...recent("Dinner pasta", "2026-12-09", 8), loggedAtMs: 1000 },
+        { ...recent("Toast", "2026-12-09", 8), loggedAtMs: 1000 },
+        { ...recent("Dinner pasta", "2026-12-10", 8), loggedAtMs: 2000 },
+        { ...recent("Toast", "2026-12-10", 8), loggedAtMs: 2000 },
+        recent("Meal by hand portions", "2026-12-09", 8),
+        recent("Meal by hand portions", "2026-12-10", 8),
+        { ...recent("Oats", "2026-12-09", 8), loggedAtMs: 3000 },
+        { ...recent("Oats", "2026-12-10", 8), loggedAtMs: 4000 },
+      ],
+      { hour: 8, today: "2026-12-12", exclude: ["meal by hand portions"] },
+    );
+    expect(meals.map((meal) => meal.name)).toEqual(["Oats"]);
+  });
+
   it("groups late-night meals with the evening", () => {
     expect(mealWindow(23)).toBe("evening");
     expect(mealWindow(2)).toBe("evening");

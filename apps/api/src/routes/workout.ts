@@ -362,6 +362,83 @@ export const getWeeklyDigestRoute = createRoute({
   },
 });
 
+const ExerciseProgressPointSchema = z.object({
+  localDate: z.iso.date(),
+  bestE1rmKg: z.number().nullable(),
+  bestLoadKg: z.number(),
+  bestLoadReps: z.int().min(1),
+  bestReps: z.int().min(1),
+});
+
+const ExerciseProgressSchema = z.object({
+  exerciseId: z.uuid(),
+  exerciseName: z.string(),
+  primaryMuscles: z.array(z.string()),
+  bestLoadKg: z.number(),
+  bestLoadReps: z.int().min(1),
+  bestLoadDate: z.iso.date(),
+  bestE1rmKg: z.number().nullable(),
+  bestE1rmLoadKg: z.number().nullable(),
+  bestE1rmReps: z.int().min(1).nullable(),
+  bestE1rmDate: z.iso.date().nullable(),
+  bestReps: z.int().min(1),
+  bestRepsLoadKg: z.number(),
+  bestRepsDate: z.iso.date(),
+  sessionCount: z.int().min(1),
+  latestDate: z.iso.date(),
+  points: z.array(ExerciseProgressPointSchema),
+});
+
+export const ClientProgressSchema = z
+  .object({
+    totalWorkouts: z.int().min(0),
+    streak: z.object({ current: z.int().min(0), best: z.int().min(0) }),
+    weeks: z.array(
+      z.object({
+        weekStart: z.iso.date(),
+        weekEnd: z.iso.date(),
+        completed: z.int().min(0),
+        target: z.int().min(1).nullable(),
+        met: z.boolean(),
+        dates: z.array(z.iso.date()),
+      }),
+    ),
+    muscleSetsThisWeek: z.array(z.object({ muscle: z.string(), sets: z.int().min(1) })),
+    recentPr: PersonalRecordSchema.extend({
+      exerciseName: z.string(),
+      localDate: z.iso.date(),
+      sessionId: z.uuid(),
+    }).nullable(),
+    exercises: z.array(ExerciseProgressSchema),
+  })
+  .openapi("ClientProgress");
+
+export const getClientProgressRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/progress",
+  tags: ["Workout"],
+  summary:
+    "The client's workout progress: streaks, 12-week rhythm, muscle focus, PR wall and trends",
+  description: "The client themselves or their active coach.",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({ clientId: z.uuid() }),
+    query: z.object({
+      /** Today's calendar date on the viewer's device. */
+      date: z.iso.date(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "The client's workout progress",
+      content: { "application/json": { schema: ClientProgressSchema } },
+    },
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Not the client or their active coach"),
+    422: errorResponse("The request is not valid"),
+  },
+});
+
 export const acknowledgePainFlagRoute = createRoute({
   method: "post",
   path: "/clients/{clientId}/notes/{noteId}/acknowledge",

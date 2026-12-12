@@ -28,7 +28,15 @@ export function NutritionCheckIn({ clientId, localDate }: { clientId: string; lo
   const [saved, setSaved] = useState(0);
 
   useEffect(() => {
-    if (online) void refreshCheckIns(clientId, [previousLocalDate(localDate), localDate]);
+    if (!online) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") {
+        void refreshCheckIns(clientId, [previousLocalDate(localDate), localDate]);
+      }
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
   }, [clientId, localDate, online]);
 
   function answer(change: { result?: CheckInResult | null; proteinHit?: boolean | null }) {
@@ -79,9 +87,9 @@ export function NutritionCheckIn({ clientId, localDate }: { clientId: string; lo
         />
         {t("checkInProtein")}
       </Toggle>
-      {/* Keyed so a repeat of the same text is announced too. */}
-      <output key={saved} className="text-muted-foreground min-h-5 text-sm">
-        {saved > 0 ? t("checkInSaved") : ""}
+      {/* One persistent live region; the trailing no-break space alternates so a repeat is announced. */}
+      <output className="text-muted-foreground min-h-5 text-sm">
+        {saved > 0 ? `${t("checkInSaved")}${saved % 2 === 0 ? "\u00a0" : ""}` : ""}
       </output>
     </section>
   );

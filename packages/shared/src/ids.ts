@@ -26,3 +26,13 @@ export function uuidv7(now: number = Date.now(), random?: Uint8Array): string {
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
+
+/**
+ * When a UUIDv7 was made, in epoch milliseconds on the device that made it, or null for an id
+ * that isn't a UUIDv7.
+ */
+export function uuidv7Time(id: string): number | null {
+  const hex = id.replace(/-/g, "");
+  if (!/^[0-9a-f]{32}$/i.test(hex) || hex[12] !== "7") return null;
+  return Number.parseInt(hex.slice(0, 12), 16);
+}

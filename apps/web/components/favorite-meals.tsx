@@ -43,9 +43,9 @@ export function MacroLine({
     <span className="text-muted-foreground block max-w-full truncate text-sm tabular-nums">
       {level === "portions"
         ? t("handsLine", {
-            palm: format.number(hands.palm),
-            cupped: format.number(hands.cupped),
-            thumb: format.number(hands.thumb),
+            palm: hands.palm,
+            cupped: hands.cupped,
+            thumb: hands.thumb,
           })
         : level === "full"
           ? t("entryMacros", {

@@ -116,6 +116,11 @@ export interface RecentFood extends NutritionMacros {
   localDate: string;
   /** 0 to 23, on the device's clock. */
   hour: number;
+  /**
+   * When it was logged, in epoch ms (from its UUIDv7 id). Entries sharing one were logged together
+   * (copy yesterday, a whole saved day), so they don't say when that meal is usually eaten.
+   */
+  loggedAtMs?: number | null | undefined;
 }
 
 export interface UsualMeal extends NutritionMacros {
@@ -137,21 +142,36 @@ const nameKey = (name: string) => name.trim().toLocaleLowerCase();
 /**
  * The client's usual meals for this time of day: named entries logged in the same meal window on
  * at least `minDays` different days, most days first, then most recent. Each uses the macros of
- * its latest log. Meals already logged today are left out.
+ * its latest log. Meals already logged today, entries logged together in one batch, and the
+ * `exclude` names (generic ones, like a meal by hand portions) are left out.
  */
 export function suggestUsualMeals(
   recent: readonly RecentFood[],
-  input: { hour: number; today: string; limit?: number; minDays?: number },
+  input: {
+    hour: number;
+    today: string;
+    limit?: number;
+    minDays?: number;
+    exclude?: readonly string[];
+  },
 ): UsualMeal[] {
   const window = mealWindow(input.hour);
   const minDays = input.minDays ?? 2;
+  const excluded = new Set((input.exclude ?? []).map(nameKey));
+  const batchSizes = new Map<number, number>();
+  for (const food of recent) {
+    if (food.loggedAtMs == null) continue;
+    batchSizes.set(food.loggedAtMs, (batchSizes.get(food.loggedAtMs) ?? 0) + 1);
+  }
   const loggedToday = new Set(
     recent.filter((food) => food.localDate === input.today).map((food) => nameKey(food.name)),
   );
   const groups = new Map<string, { latest: RecentFood; dates: Set<string> }>();
   for (const food of recent) {
     const key = nameKey(food.name);
-    if (!key || food.localDate >= input.today || mealWindow(food.hour) !== window) continue;
+    if (!key || excluded.has(key) || food.localDate >= input.today) continue;
+    if (mealWindow(food.hour) !== window) continue;
+    if (food.loggedAtMs != null && (batchSizes.get(food.loggedAtMs) ?? 0) > 1) continue;
     const group = groups.get(key);
     if (!group) {
       groups.set(key, { latest: food, dates: new Set([food.localDate]) });

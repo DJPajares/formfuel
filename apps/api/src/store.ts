@@ -35,6 +35,7 @@ import {
   type NutritionLevel,
   DEFAULT_NUTRITION_LEVEL,
   latestCheckInPerDate,
+  uuidv7Time,
   type RecordSet,
   resolveNutritionDay,
   resolveTrainingWith,
@@ -42,6 +43,8 @@ import {
   type SetType,
   swapSuggestions,
   targetChangeDate,
+  type ExerciseProgressSet,
+  type WeeklyTargetChangeRecord,
   lengthKeepsEnd,
   remainingLength,
 } from "@formfuel/shared";
@@ -337,7 +340,7 @@ export interface MealPickRecord extends NutritionMacros {
 export interface RecentFoodRecord extends NutritionMacros {
   name: string;
   localDate: string;
-  /** ISO timestamp the server stored it at; the device turns it into its own local hour. */
+  /** When the device logged it (from its UUIDv7 id); the device turns it into its local hour. */
   loggedAt: string;
 }
 
@@ -542,6 +545,13 @@ export interface DigestSessionRecord {
   sets: (RecordSet & { exerciseName: string })[];
   /** The client's pain flags on the workout and its exercises. */
   painFlags: { acknowledged: boolean }[];
+}
+
+/** A finished workout with sets and muscle metadata, oldest first, for client progress. */
+export interface ProgressSessionRecord {
+  id: string;
+  localDate: string;
+  sets: ExerciseProgressSet[];
 }
 
 export interface SessionHistoryRecord {
@@ -888,6 +898,15 @@ export interface Store {
   /** How many of the client's non-deleted sessions are finished, only those dated on or after
    * `from` when it is given. */
   countFinishedSessions(clientId: string, from?: string): Promise<number>;
+  /** Local dates of every finished, non-deleted session for the client. */
+  listFinishedSessionDates(clientId: string): Promise<string[]>;
+  /** Historical weekly target changes for the client under `coachId`, oldest first. */
+  listWeeklyTargetChanges(
+    clientId: string,
+    coachId: string | null,
+  ): Promise<WeeklyTargetChangeRecord[]>;
+  /** Every finished, non-deleted session for the client, oldest first, with sets and muscles. */
+  listProgressSessions(clientId: string): Promise<ProgressSessionRecord[]>;
   /** For the coach's profile: their active clients, their plans, and the workouts those clients
    * finished with a date between `from` and `to`, inclusive. Counts only. */
   coachCounts(
@@ -2801,6 +2820,9 @@ export function prismaAssignmentStore(
   | "latestCompletionsByDay"
   | "listSessionsBetween"
   | "countFinishedSessions"
+  | "listFinishedSessionDates"
+  | "listWeeklyTargetChanges"
+  | "listProgressSessions"
   | "coachCounts"
   | "clientActivity"
   | "weeklyTargetFor"
@@ -3618,6 +3640,64 @@ export function prismaAssignmentStore(
       });
     },
 
+    async listFinishedSessionDates(clientId) {
+      const rows = await getDb().workoutSession.findMany({
+        where: { clientId, deletedAt: null, completedAt: { not: null } },
+        select: { localDate: true },
+      });
+      return rows.map((row) => fromUtcDate(row.localDate));
+    },
+
+    async listWeeklyTargetChanges(clientId, coachId) {
+      if (coachId === null) return [];
+      const rows = await getDb().weeklyTargetChange.findMany({
+        where: { clientId, coachId },
+        orderBy: { effectiveFrom: "asc" },
+        select: { effectiveFrom: true, weeklyTarget: true },
+      });
+      return rows.map((row) => ({
+        effectiveFrom: fromUtcDate(row.effectiveFrom),
+        weeklyTarget: row.weeklyTarget,
+      }));
+    },
+
+    async listProgressSessions(clientId) {
+      const rows = await getDb().workoutSession.findMany({
+        where: { clientId, deletedAt: null, completedAt: { not: null } },
+        orderBy: [{ completedAt: "asc" }, { id: "asc" }],
+        select: {
+          id: true,
+          localDate: true,
+          sets: {
+            where: { deletedAt: null },
+            orderBy: [{ exercisePosition: "asc" }, { position: "asc" }],
+            select: {
+              exerciseId: true,
+              setType: true,
+              reps: true,
+              loadKg: true,
+              durationSeconds: true,
+              exercise: { select: { name: true, primaryMuscles: true, category: true } },
+            },
+          },
+        },
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        localDate: fromUtcDate(row.localDate),
+        sets: row.sets.map((set) => ({
+          exerciseId: set.exerciseId,
+          exerciseName: set.exercise.name,
+          primaryMuscles: set.exercise.primaryMuscles,
+          category: set.exercise.category,
+          setType: set.setType,
+          reps: set.reps,
+          loadKg: Number(set.loadKg),
+          durationSeconds: set.durationSeconds,
+        })),
+      }));
+    },
+
     async coachCounts(coachId, from, to) {
       const db = getDb();
       const [activeClients, plans, clientWorkouts] = await Promise.all([
@@ -3957,12 +4037,13 @@ export function prismaFoodStore(
         },
         orderBy: [{ localDate: "desc" }, { id: "desc" }],
         take: limit,
-        select: { name: true, localDate: true, createdAt: true, ...macroSelect },
+        select: { id: true, name: true, localDate: true, createdAt: true, ...macroSelect },
       });
       return rows.map((row) => ({
         name: row.name ?? "",
         localDate: fromUtcDate(row.localDate),
-        loggedAt: row.createdAt.toISOString(),
+        // When the device logged it (its UUIDv7 id), not when it synced: offline logs sync late.
+        loggedAt: new Date(uuidv7Time(row.id) ?? row.createdAt.getTime()).toISOString(),
         ...fromDecimalMacros(row),
       }));
     },

@@ -11,6 +11,7 @@ import {
   remainingMacros,
   sumMacros,
   suggestUsualMeals,
+  uuidv7Time,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Copy, Plus, Star } from "lucide-react";
@@ -245,6 +246,7 @@ function useQuickAdds(
   todayEntries: FoodEntryRecord[] | undefined,
   picks: readonly MealPick[],
 ): QuickAdd[] {
+  const t = useTranslations("Nutrition");
   const online = useOnline();
   useEffect(() => {
     if (online) void refreshRecentFood(clientId, localDate);
@@ -260,10 +262,19 @@ function useQuickAdds(
   const loggedToday = (todayEntries ?? []).filter((entry) => entry.name !== null);
   const usuals = suggestUsualMeals(
     [
-      ...recent.map((food) => ({ ...food, hour: new Date(food.loggedAt).getHours() })),
-      ...loggedToday.map((entry) => ({ ...entry, name: entry.name ?? "", hour })),
+      ...recent.map((food) => {
+        const at = new Date(food.loggedAt);
+        return { ...food, hour: at.getHours(), loggedAtMs: at.getTime() };
+      }),
+      ...loggedToday.map((entry) => ({
+        ...entry,
+        name: entry.name ?? "",
+        hour,
+        loggedAtMs: uuidv7Time(entry.id),
+      })),
     ],
-    { hour, today: localDate },
+    // A meal by hand portions has a generic name, so it never says what was eaten.
+    { hour, today: localDate, exclude: [t("handsMealName")] },
   );
   const taken = new Set(
     [...usuals.map((meal) => meal.name), ...loggedToday.map((entry) => entry.name ?? "")].map(
@@ -374,16 +385,23 @@ export function FoodLog({
     }
   }
 
+  /** Logs an entry, with an undo: a one-tap add is easy to make by mistake. */
+  function addWithUndo(input: FoodInput) {
+    const added = addFoodEntry(clientId, localDate, input);
+    announce(t("announceAdded", { name: input.name ?? t("unnamedEntry") }), () => {
+      void added.then((entry) => deleteFoodEntry(clientId, entry));
+      announce(t("announceUndone"));
+    });
+  }
+
   function logMeal(input: FoodInput) {
     setLogOpen(false);
-    void addFoodEntry(clientId, localDate, input);
-    announce(t("announceAdded", { name: input.name ?? t("unnamedEntry") }));
+    addWithUndo(input);
   }
 
   function addQuick(item: QuickAdd) {
     const { kcal, proteinG, carbsG, fatG, name } = item;
-    void addFoodEntry(clientId, localDate, { name, kcal, proteinG, carbsG, fatG });
-    announce(t("announceAdded", { name }));
+    addWithUndo({ name, kcal, proteinG, carbsG, fatG });
   }
 
   function remove(entry: FoodEntryRecord) {

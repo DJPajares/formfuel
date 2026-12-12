@@ -22,3 +22,4 @@ export * from "./availability";
 export * from "./coaches";
 export * from "./food-logging";
 export * from "./food-catalog";
+export * from "./progress";
