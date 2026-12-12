@@ -7,8 +7,14 @@ import type {
   SwapOption,
   WorkoutDayRecord,
 } from "@formfuel/shared";
-import { newPersonalRecords, REST_EXTEND_SECONDS, uuidv7 } from "@formfuel/shared";
+import {
+  newPersonalRecords,
+  REST_EXTEND_SECONDS,
+  uuidv7,
+  workoutMilestone,
+} from "@formfuel/shared";
 import { db, enqueue, type LocalLoggedSet, type LocalWorkoutSession, type RestTimer } from "./db";
+import { readCache } from "./food";
 import { requestSync } from "./sync";
 
 // Live workout logging on the device (PRD §9, §20.1). Every tap writes to IndexedDB and queues
@@ -194,9 +200,27 @@ export async function finishSession(
   const prs = recordSets
     ? await sessionRecords(session, logged, recordSets, categoryByExerciseId)
     : null;
+  const milestone = await snapshotMilestone(session.clientId, session.id);
   const now = new Date().toISOString();
-  await writeSession({ ...session, completedAt: now, updatedAt: now, prs });
+  await writeSession({ ...session, completedAt: now, updatedAt: now, prs, milestone });
   return true;
+}
+
+async function snapshotMilestone(clientId: string, sessionId: string): Promise<number | null> {
+  const cached = await readCache<{
+    client?: { workouts: number } | null;
+    fetchedAt?: string;
+  }>(clientId, "me-stats").catch(() => undefined);
+  if (!cached?.client || !cached.fetchedAt) return null;
+  const rows = await db.workoutSessions.where({ clientId }).toArray();
+  const completedAfterCache = rows.filter(
+    (row) =>
+      row.id !== sessionId &&
+      row.deletedAt === null &&
+      row.completedAt !== null &&
+      row.completedAt > cached.fetchedAt!,
+  ).length;
+  return workoutMilestone(cached.client.workouts + completedAfterCache + 1);
 }
 
 /**

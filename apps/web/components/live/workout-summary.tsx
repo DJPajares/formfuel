@@ -1,8 +1,13 @@
 "use client";
 
-import { type LoadUnit, type PersonalRecord, sessionVolumeKg } from "@formfuel/shared";
+import {
+  type LoadUnit,
+  type PersonalRecord,
+  sessionComparison,
+  sessionVolumeKg,
+} from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Check, MessageSquarePlus, Trophy } from "lucide-react";
+import { Check, MessageSquarePlus, Sparkles, TrendingUp, Trophy } from "lucide-react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
@@ -14,6 +19,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { formatLoad, formatVolume } from "@/lib/format";
 import { FADE_UP_ITEM, SPRING_POP, STAGGER_CONTAINER } from "@/lib/motion";
 import { db } from "@/lib/offline/db";
+import { localPreviousSets } from "@/lib/offline/workout";
 import type { WorkoutDay } from "@/lib/workout-day";
 
 /**
@@ -56,6 +62,13 @@ export function WorkoutSummary({
         .filter((row) => row.clientId === clientId && row.deletedAt === null)
         .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position),
     [clientId, sessionId],
+  );
+  const loggedExerciseIds = sets ? [...new Set(sets.map((set) => set.exerciseId))] : [];
+  const loggedExerciseKey = loggedExerciseIds.join(",");
+  const localPrev = useLiveQuery(
+    async () =>
+      loggedExerciseIds.length > 0 ? localPreviousSets(clientId, loggedExerciseIds) : [],
+    [clientId, loggedExerciseKey],
   );
 
   // The page was showing the workout: focus moves to the title once, for keyboards and screen
@@ -156,21 +169,50 @@ export function WorkoutSummary({
     }
   };
 
+  const milestoneCount = session.milestone ?? null;
   const categoryByExerciseId = new Map(day.exercises.map((ex) => [ex.exerciseId, ex.category]));
-  const volume = formatVolume(
-    format,
-    sessionVolumeKg(
-      sets.map((set) => {
-        const category =
-          categoryByExerciseId.get(set.exerciseId) ??
-          (set.swappedFromExerciseId
-            ? categoryByExerciseId.get(set.swappedFromExerciseId)
-            : undefined);
-        return category ? { ...set, category } : set;
-      }),
-    ),
-    unit,
+  for (const set of sets) {
+    if (!categoryByExerciseId.has(set.exerciseId) && set.swappedFromExerciseId) {
+      const inherited = categoryByExerciseId.get(set.swappedFromExerciseId);
+      if (inherited) categoryByExerciseId.set(set.exerciseId, inherited);
+    }
+  }
+  const currentRecordSets = sets.map((set) => {
+    const category = categoryByExerciseId.get(set.exerciseId);
+    return category ? { ...set, category } : set;
+  });
+  // Merge server and local previous sets, excluding this session and anything completed at/after
+  // this session started so reloads after sync never compare a session against itself.
+  const startedMs = Date.parse(session.startedAt);
+  const earlierSets = [...day.previousSets, ...(localPrev ?? [])].filter(
+    (set) => set.sessionId !== sessionId && Date.parse(set.completedAt) < startedMs,
   );
+  const latestSessionByExercise = new Map<string, { sessionId: string; completedMs: number }>();
+  for (const set of earlierSets) {
+    const ms = Date.parse(set.completedAt);
+    const prev = latestSessionByExercise.get(set.exerciseId);
+    if (!prev || ms > prev.completedMs) {
+      latestSessionByExercise.set(set.exerciseId, { sessionId: set.sessionId, completedMs: ms });
+    }
+  }
+  const seenPrevKeys = new Set<string>();
+  const previousRecordSets = earlierSets
+    .filter((set) => {
+      if (latestSessionByExercise.get(set.exerciseId)?.sessionId !== set.sessionId) return false;
+      const key = `${set.exerciseId}:${set.sessionId}:${set.position}`;
+      if (seenPrevKeys.has(key)) return false;
+      seenPrevKeys.add(key);
+      return true;
+    })
+    .map((set) => {
+      const category = categoryByExerciseId.get(set.exerciseId);
+      return category ? { ...set, category } : set;
+    });
+  const comparison = sessionComparison({
+    currentSets: currentRecordSets,
+    previousSets: previousRecordSets,
+  });
+  const volume = formatVolume(format, sessionVolumeKg(currentRecordSets), unit);
   const stats = [
     { label: t("summaryDuration"), value: duration, highlight: false },
     {
@@ -199,15 +241,23 @@ export function WorkoutSummary({
         className="relative z-10 mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-6 p-4 pt-[calc(1.5rem+env(safe-area-inset-top))] md:px-6 md:pb-6"
       >
         <m.header variants={FADE_UP_ITEM} className="flex flex-col items-start gap-2">
-          <m.span
-            initial={{ scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={SPRING_POP}
-            className="bg-surface border-success/50 text-success inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold"
-          >
-            <Check className="size-4" strokeWidth={2.75} aria-hidden="true" />
-            {t("summaryCompleteBadge")}
-          </m.span>
+          <div className="flex flex-wrap items-center gap-2">
+            <m.span
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={SPRING_POP}
+              className="bg-surface border-success/50 text-success inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold"
+            >
+              <Check className="size-4" strokeWidth={2.75} aria-hidden="true" />
+              {t("summaryCompleteBadge")}
+            </m.span>
+            {milestoneCount !== null && milestoneCount !== undefined && (
+              <span className="bg-pr/15 text-pr inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold tabular-nums">
+                <Sparkles className="size-4" aria-hidden="true" />
+                {t("summaryMilestoneBadge", { count: milestoneCount })}
+              </span>
+            )}
+          </div>
           <h1
             id="summary-title"
             tabIndex={-1}
@@ -223,7 +273,7 @@ export function WorkoutSummary({
         <m.section
           variants={FADE_UP_ITEM}
           aria-label={t("summaryVolume")}
-          className="from-primary/10 to-surface border-primary/40 flex flex-col items-center gap-1 rounded-2xl border-2 bg-gradient-to-b p-5 text-center"
+          className="from-primary/10 to-surface border-primary/40 flex flex-col items-center gap-1.5 rounded-2xl border-2 bg-gradient-to-b p-5 text-center"
         >
           <span className="text-primary text-sm font-semibold tracking-wide uppercase">
             {t("summaryVolumeLabel")}
@@ -231,7 +281,40 @@ export function WorkoutSummary({
           <span className="text-4xl font-bold tracking-tight tabular-nums md:text-5xl">
             {volume}
           </span>
+          {comparison && comparison.previousVolumeKg > 0 && (
+            <span
+              className={
+                comparison.volumeDeltaKg > 0
+                  ? "bg-success/15 text-success inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-sm font-semibold tabular-nums"
+                  : "text-muted-foreground text-sm font-medium tabular-nums"
+              }
+            >
+              {comparison.volumeDeltaKg > 0
+                ? comparison.volumeDeltaPercent !== null
+                  ? t("summaryVolumeUp", {
+                      delta: formatVolume(format, comparison.volumeDeltaKg, unit),
+                      percent: format.number(comparison.volumeDeltaPercent, {
+                        maximumFractionDigits: 1,
+                      }),
+                    })
+                  : t("summaryVolumeUpNoPercent", {
+                      delta: formatVolume(format, comparison.volumeDeltaKg, unit),
+                    })
+                : comparison.volumeDeltaKg === 0
+                  ? t("summaryVolumeMatched")
+                  : t("summaryVolumeLighter")}
+            </span>
+          )}
           <span className="text-muted-foreground text-sm">{t("summaryVolumeNote")}</span>
+          {comparison && comparison.progressedExercises > 0 && (
+            <span className="bg-surface text-foreground mt-1 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium tabular-nums">
+              <TrendingUp className="text-success size-4" aria-hidden="true" />
+              {t("summaryProgressed", {
+                progressed: comparison.progressedExercises,
+                total: comparison.comparedExercises,
+              })}
+            </span>
+          )}
         </m.section>
 
         <m.dl

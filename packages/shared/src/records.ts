@@ -101,18 +101,40 @@ function bestsByExercise(sets: readonly RecordSet[]): Map<string, Bests> {
   return result;
 }
 
-/**
- * The PRs a session sets against earlier sessions (PRD §11), at most one of each kind per
- * exercise, and one "reps" PR per load. Bodyweight sets (no load) can only set "reps" PRs.
- * `history` is every earlier set of the exercises; this session's own sets are not in it.
- */
-export function newPersonalRecords(
-  session: readonly RecordSet[],
-  history: readonly RecordSet[],
+function mergeBests(target: Map<string, Bests>, source: Map<string, Bests>): void {
+  for (const [exerciseId, incoming] of source) {
+    const existing = target.get(exerciseId);
+    if (!existing) {
+      target.set(exerciseId, {
+        load: incoming.load,
+        e1rm: incoming.e1rm,
+        e1rmSet: incoming.e1rmSet,
+        loadSet: incoming.loadSet,
+        reps: new Map(incoming.reps),
+      });
+      continue;
+    }
+    if (incoming.load > existing.load) {
+      existing.load = incoming.load;
+      existing.loadSet = incoming.loadSet;
+    }
+    if (incoming.e1rm > existing.e1rm) {
+      existing.e1rm = incoming.e1rm;
+      existing.e1rmSet = incoming.e1rmSet;
+    }
+    for (const [load, entry] of incoming.reps) {
+      const prev = existing.reps.get(load);
+      if (!prev || entry.reps > prev.reps) existing.reps.set(load, entry);
+    }
+  }
+}
+
+function recordsAgainstBests(
+  current: Map<string, Bests>,
+  before: Map<string, Bests>,
 ): PersonalRecord[] {
-  const before = bestsByExercise(history);
   const records: PersonalRecord[] = [];
-  for (const [exerciseId, now] of bestsByExercise(session)) {
+  for (const [exerciseId, now] of current) {
     const past = before.get(exerciseId);
     if (!past) continue;
     // After bodyweight only, added load is a new way of doing it, not a heavier one.
@@ -154,17 +176,31 @@ export function newPersonalRecords(
 }
 
 /**
+ * The PRs a session sets against earlier sessions (PRD §11), at most one of each kind per
+ * exercise, and one "reps" PR per load. Bodyweight sets (no load) can only set "reps" PRs.
+ * `history` is every earlier set of the exercises; this session's own sets are not in it.
+ */
+export function newPersonalRecords(
+  session: readonly RecordSet[],
+  history: readonly RecordSet[],
+): PersonalRecord[] {
+  return recordsAgainstBests(bestsByExercise(session), bestsByExercise(history));
+}
+
+/**
  * The PRs each session set, for a history of sessions in the order they were done (oldest first).
- * Each session is measured against `before` (earlier sets) and every session ahead of it.
+ * Each session is measured against `before` (earlier sets) and every session ahead of it, in
+ * O(totalSets) time.
  */
 export function personalRecordsBySession(
   sessions: readonly { sets: readonly RecordSet[] }[],
   before: readonly RecordSet[] = [],
 ): PersonalRecord[][] {
-  const history = [...before];
+  const running = bestsByExercise(before);
   return sessions.map(({ sets }) => {
-    const records = newPersonalRecords(sets, history);
-    history.push(...sets);
+    const current = bestsByExercise(sets);
+    const records = recordsAgainstBests(current, running);
+    mergeBests(running, current);
     return records;
   });
 }

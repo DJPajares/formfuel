@@ -92,6 +92,8 @@ export const MeStatsSchema = z
         thisMonth: CountSchema,
         /** This week's finished workouts, against the active plan's target (null without one). */
         week: z.object({ completed: CountSchema, target: CountSchema.nullable() }),
+        /** Consecutive Mon–Sun weeks meeting the weekly target (or >= 1 workout without one). */
+        streak: z.object({ current: CountSchema, best: CountSchema }),
       })
       .nullable(),
     /** Set for coaches. */

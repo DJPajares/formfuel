@@ -1587,6 +1587,50 @@ export function memoryStore(
           (from === undefined || s.localDate >= from),
       ).length;
     },
+    async listFinishedSessionDates(clientId) {
+      return sessions
+        .filter((s) => s.clientId === clientId && !s.deletedAt && s.completedAt)
+        .map((s) => s.localDate);
+    },
+    async listWeeklyTargetChanges(clientId, coachId) {
+      if (coachId === null) return [];
+      return [...(weeklyTargets.get(`${clientId}:${coachId}`) ?? [])].toSorted((a, b) =>
+        a.effectiveFrom.localeCompare(b.effectiveFrom),
+      );
+    },
+    async listProgressSessions(clientId) {
+      return sessions
+        .filter((x) => x.clientId === clientId && !x.deletedAt && x.completedAt)
+        .toSorted(
+          (a, b) =>
+            Date.parse(a.completedAt!) - Date.parse(b.completedAt!) ||
+            (a.id ?? "").localeCompare(b.id ?? ""),
+        )
+        .map((x) => ({
+          id: x.id ?? `session-${x.localDate}`,
+          localDate: x.localDate,
+          sets: x.id
+            ? [...loggedSets.values()]
+                .filter((set) => set.sessionId === x.id && !set.deletedAt)
+                .toSorted(
+                  (a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position,
+                )
+                .map(({ exerciseId, setType, reps, loadKg, durationSeconds }) => {
+                  const ex = exercises.get(exerciseId);
+                  return {
+                    exerciseId,
+                    exerciseName: nameOf(exerciseId),
+                    primaryMuscles: ex?.primaryMuscles ?? [],
+                    category: ex?.category ?? "strength",
+                    setType,
+                    reps,
+                    loadKg,
+                    durationSeconds: durationSeconds ?? null,
+                  };
+                })
+            : [],
+        }));
+    },
     async coachCounts(coachId, from, to) {
       const activeIds = new Set(
         links.filter((l) => l.coachId === coachId && l.status === "active").map((l) => l.clientId),

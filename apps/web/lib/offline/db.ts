@@ -46,6 +46,8 @@ export type LocalWorkoutSession = WorkoutSessionRecord & {
   /** The PRs set, worked out once at finish so the summary reads the same after a reload (when
    *  the server's best sets already include this session). null when they couldn't be. */
   prs?: PersonalRecord[] | null;
+  /** Workout milestone hit when finishing this session (snapshotted so sync never clears it). */
+  milestone?: number | null;
   /** The readiness pulse was skipped (PRD §16), so it stays hidden. */
   pulseSkipped?: boolean;
 };
