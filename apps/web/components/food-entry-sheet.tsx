@@ -17,6 +17,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import type { FoodInput } from "@/lib/offline/food";
+import { cn } from "@/lib/utils";
 
 /** Bottom sheet on phones; centered modal from tablet up (via SheetContent). */
 export const FOOD_SHEET_CLASS =
@@ -25,6 +26,7 @@ export const FOOD_SHEET_CLASS =
 type Fields = Record<"name" | "kcal" | "proteinG" | "carbsG" | "fatG", string>;
 
 const MACRO_FIELDS = ["proteinG", "carbsG", "fatG"] as const;
+type MacroField = (typeof MACRO_FIELDS)[number];
 
 function toFields(entry: FoodEntryRecord | null): Fields {
   if (!entry) return { name: "", kcal: "", proteinG: "", carbsG: "", fatG: "" };
@@ -78,10 +80,13 @@ function parse(fields: Fields): { input: FoodInput } | { bad: Set<NumberField> }
 /**
  * Quick-add or edit one food entry: optional name, kcal, and macros (blank is zero). Editing also
  * offers delete and save-as-favorite. The sheet closes as soon as the change is saved locally.
+ * `macroFields` are the macros the client's tracking level asks for (PRD §12.3); hidden ones keep
+ * the entry's values, or zero for a new entry.
  */
 export function FoodEntrySheet({
   open,
   entry,
+  macroFields = MACRO_FIELDS,
   onOpenChange,
   onSave,
   onDelete,
@@ -90,6 +95,7 @@ export function FoodEntrySheet({
   open: boolean;
   /** The entry being edited, or null to add a new one. */
   entry: FoodEntryRecord | null;
+  macroFields?: readonly MacroField[];
   onOpenChange: (open: boolean) => void;
   onSave: (input: FoodInput) => void;
   onDelete: (entry: FoodEntryRecord) => void;
@@ -104,6 +110,7 @@ export function FoodEntrySheet({
           <EntryForm
             key={entry?.id ?? "new"}
             entry={entry}
+            macroFields={macroFields}
             onSave={onSave}
             onDelete={onDelete}
             onSaveFavorite={onSaveFavorite}
@@ -114,16 +121,21 @@ export function FoodEntrySheet({
   );
 }
 
-function EntryForm({
+/** The entry form. `embedded` drops the sheet title, for use inside another sheet. */
+export function EntryForm({
   entry,
+  macroFields = MACRO_FIELDS,
+  embedded = false,
   onSave,
   onDelete,
   onSaveFavorite,
 }: {
   entry: FoodEntryRecord | null;
+  macroFields?: readonly MacroField[];
+  embedded?: boolean;
   onSave: (input: FoodInput) => void;
-  onDelete: (entry: FoodEntryRecord) => void;
-  onSaveFavorite: (entry: FoodEntryRecord) => void;
+  onDelete?: (entry: FoodEntryRecord) => void;
+  onSaveFavorite?: (entry: FoodEntryRecord) => void;
 }) {
   const t = useTranslations("Nutrition");
   const id = useId();
@@ -160,34 +172,37 @@ function EntryForm({
     className: "h-12 text-base tabular-nums lg:h-10",
   });
 
+  const macroInput = (key: MacroField) => (
+    <div key={key} className="flex flex-col gap-2">
+      <Label htmlFor={`${id}-${key}`}>
+        {t(key === "proteinG" ? "proteinLabel" : key === "carbsG" ? "carbsLabel" : "fatLabel")}
+      </Label>
+      <Input {...numberProps(key)} inputMode="decimal" />
+    </div>
+  );
+
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-      <SheetHeader>
-        <SheetTitle>{entry ? t("editEntryTitle") : t("addEntryTitle")}</SheetTitle>
-        <SheetDescription>{t("entryFormDescription")}</SheetDescription>
-      </SheetHeader>
+      {embedded ? (
+        <p className="text-muted-foreground px-4 text-sm">{t("numbersDescription")}</p>
+      ) : (
+        <SheetHeader>
+          <SheetTitle>{entry ? t("editEntryTitle") : t("addEntryTitle")}</SheetTitle>
+          <SheetDescription>{t("entryFormDescription")}</SheetDescription>
+        </SheetHeader>
+      )}
 
       <div className="flex flex-col gap-4 px-4">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${id}-kcal`}>{t("kcalLabel")}</Label>
-          <Input {...numberProps("kcal")} inputMode="numeric" required />
+        <div className={cn("grid gap-3", macroFields.length === 1 && "grid-cols-2")}>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${id}-kcal`}>{t("kcalLabel")}</Label>
+            <Input {...numberProps("kcal")} inputMode="numeric" required />
+          </div>
+          {macroFields.length === 1 && macroInput(macroFields[0]!)}
         </div>
-        <div className="grid grid-cols-3 gap-3">
-          {MACRO_FIELDS.map((key) => (
-            <div key={key} className="flex flex-col gap-2">
-              <Label htmlFor={`${id}-${key}`}>
-                {t(
-                  key === "proteinG"
-                    ? "proteinLabel"
-                    : key === "carbsG"
-                      ? "carbsLabel"
-                      : "fatLabel",
-                )}
-              </Label>
-              <Input {...numberProps(key)} inputMode="decimal" />
-            </div>
-          ))}
-        </div>
+        {macroFields.length > 1 && (
+          <div className="grid grid-cols-3 gap-3">{macroFields.map(macroInput)}</div>
+        )}
         {bad.has("kcal") && <ErrorNotice id={kcalErrorId}>{t("kcalInvalid")}</ErrorNotice>}
         {gramsBad && <ErrorNotice id={gramsErrorId}>{t("gramsInvalid")}</ErrorNotice>}
         <div className="flex flex-col gap-2">
@@ -208,7 +223,7 @@ function EntryForm({
         <Button type="submit" className="h-12 w-full text-base lg:h-10">
           {entry ? t("save") : t("add")}
         </Button>
-        {entry && (
+        {entry && onSaveFavorite && onDelete && (
           <div className="grid grid-cols-2 gap-2">
             <Button
               type="button"

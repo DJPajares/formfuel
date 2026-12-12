@@ -3,10 +3,15 @@
 import {
   type FavoriteMealRecord,
   type FoodEntryRecord,
+  handsFromMacros,
+  macroFieldsFor,
+  type NutritionLevel,
   type NutritionMacros,
   previousLocalDate,
   remainingMacros,
   sumMacros,
+  suggestUsualMeals,
+  uuidv7Time,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Copy, Plus, Star } from "lucide-react";
@@ -14,6 +19,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { FavoritesSheet, MacroLine, SaveFavoriteSheet } from "@/components/favorite-meals";
 import { FoodEntrySheet } from "@/components/food-entry-sheet";
+import { LogMealSheet } from "@/components/log-meal-sheet";
 import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status";
 import { Button } from "@/components/ui/button";
 import { db } from "@/lib/offline/db";
@@ -26,7 +32,11 @@ import {
   favoritesOf,
   type FoodInput,
   logFavorite,
+  readCache,
+  RECENT_FOOD_CACHE_KEY,
+  type RecentFoodDto,
   refreshFood,
+  refreshRecentFood,
   restoreFavorite,
   restoreFoodEntry,
   saveFavorite,
@@ -77,17 +87,22 @@ export function RemainingSummary({
   localDate,
   target,
   heading,
+  level = "full",
 }: {
   clientId: string;
   localDate: string;
   target: NutritionMacros | null;
   heading: string;
+  /** The client's tracking level (PRD §12.3): hands, calories and protein, or every macro. */
+  level?: NutritionLevel;
 }) {
   const t = useTranslations("Nutrition");
   const tUnits = useTranslations("Units");
   const format = useFormatter();
   const entries = useEntries(clientId, localDate) ?? [];
   const eaten = sumMacros(entries);
+
+  if (level === "portions") return <HandsSummary eaten={eaten} target={target} />;
 
   if (!target) {
     return (
@@ -99,7 +114,7 @@ export function RemainingSummary({
         <p className="text-3xl font-semibold tracking-tight tabular-nums">
           {formatEnergy(tUnits, eaten.kcal)}
         </p>
-        <MacroLine macros={eaten} />
+        <MacroLine macros={eaten} level={level} />
         <p className="text-muted-foreground text-sm">{t("noTargetForTotals")}</p>
       </section>
     );
@@ -110,11 +125,13 @@ export function RemainingSummary({
     left.kcal >= 0
       ? t("amountLeft", { value: formatEnergy(tUnits, left.kcal) })
       : t("amountOver", { value: formatEnergy(tUnits, -left.kcal) });
-  const macros = [
-    { key: "proteinG", label: t("protein") },
-    { key: "carbsG", label: t("carbs") },
-    { key: "fatG", label: t("fat") },
-  ] as const;
+  const macros = (
+    [
+      { key: "proteinG", label: t("protein") },
+      { key: "carbsG", label: t("carbs") },
+      { key: "fatG", label: t("fat") },
+    ] as const
+  ).filter(({ key }) => macroFieldsFor(level).includes(key));
 
   return (
     <section
@@ -132,7 +149,7 @@ export function RemainingSummary({
           })}
         </p>
       </div>
-      <div className="grid gap-4 @lg:grid-cols-3">
+      <div className={cn("grid gap-4", macros.length > 1 && "@lg:grid-cols-3")}>
         {macros.map(({ key, label }) => {
           const valueText = t("eatenOfTarget", {
             eaten: formatGrams(format, eaten[key]),
@@ -158,6 +175,125 @@ export function RemainingSummary({
   );
 }
 
+/**
+ * At the portions level (PRD §12.3): the day as palms, cupped hands and thumbs, estimated from
+ * the logged macros, against the target turned into hands the same way.
+ */
+function HandsSummary({
+  eaten,
+  target,
+}: {
+  eaten: NutritionMacros;
+  target: NutritionMacros | null;
+}) {
+  const t = useTranslations("Nutrition");
+  const format = useFormatter();
+  const eatenHands = handsFromMacros(eaten);
+  const targetHands = target ? handsFromMacros(target) : null;
+  return (
+    <section
+      aria-labelledby="hands-summary-heading"
+      className="bg-card flex flex-col gap-4 rounded-xl border p-5"
+    >
+      <div className="flex flex-col gap-0.5">
+        <h2 id="hands-summary-heading" className="text-base font-semibold">
+          {t("handsSection")}
+        </h2>
+        <p className="text-muted-foreground text-sm">
+          {t(targetHands ? "handsHint" : "handsHintNoTarget")}
+        </p>
+      </div>
+      <ul className="flex flex-col gap-3">
+        {(["palm", "cupped", "thumb"] as const).map((portion) => {
+          const value = eatenHands[portion];
+          const goal = targetHands?.[portion] ?? 0;
+          return (
+            <li key={portion} className="flex flex-col gap-1.5">
+              <div className="flex items-baseline justify-between gap-2 text-sm">
+                <span className="font-medium">{t(`hand_${portion}`)}</span>
+                <span className="text-muted-foreground tabular-nums">
+                  {targetHands
+                    ? t("handsOf", {
+                        eaten: format.number(value),
+                        target: format.number(goal),
+                      })
+                    : format.number(value)}
+                </span>
+              </div>
+              {targetHands && <Bar eaten={value} target={goal} />}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** A one-tap add: a usual meal from the client's own log, or one their coach picked. */
+interface QuickAdd extends NutritionMacros {
+  key: string;
+  name: string;
+  source: "usual" | "pick";
+}
+
+/**
+ * The client's usual meals for this time of day (from the last four weeks of named entries saved
+ * on this device), then their coach's picks, leaving out what is already logged today.
+ */
+function useQuickAdds(
+  clientId: string,
+  localDate: string,
+  todayEntries: FoodEntryRecord[] | undefined,
+  picks: readonly MealPick[],
+): QuickAdd[] {
+  const t = useTranslations("Nutrition");
+  const online = useOnline();
+  useEffect(() => {
+    if (online) void refreshRecentFood(clientId, localDate);
+  }, [clientId, localDate, online]);
+  // The hour is read with the cache, outside render; it updates whenever the cache does.
+  const { recent, hour } = useLiveQuery(
+    async () => ({
+      recent: (await readCache<RecentFoodDto[]>(clientId, RECENT_FOOD_CACHE_KEY)) ?? [],
+      hour: new Date().getHours(),
+    }),
+    [clientId, localDate],
+  ) ?? { recent: [], hour: 12 };
+  const loggedToday = (todayEntries ?? []).filter((entry) => entry.name !== null);
+  const usuals = suggestUsualMeals(
+    [
+      ...recent.map((food) => {
+        const at = new Date(food.loggedAt);
+        return { ...food, hour: at.getHours(), loggedAtMs: at.getTime() };
+      }),
+      ...loggedToday.map((entry) => ({
+        ...entry,
+        name: entry.name ?? "",
+        hour,
+        loggedAtMs: uuidv7Time(entry.id),
+      })),
+    ],
+    // A meal by hand portions has a generic name, so it never says what was eaten.
+    { hour, today: localDate, exclude: [t("handsMealName")] },
+  );
+  const taken = new Set(
+    [...usuals.map((meal) => meal.name), ...loggedToday.map((entry) => entry.name ?? "")].map(
+      (name) => name.trim().toLocaleLowerCase(),
+    ),
+  );
+  return [
+    ...usuals.map((meal) => ({ ...meal, key: `usual:${meal.name}`, source: "usual" as const })),
+    ...picks
+      .filter((pick) => !taken.has(pick.name.trim().toLocaleLowerCase()))
+      .map((pick) => ({ ...pick, key: `pick:${pick.id}`, source: "pick" as const })),
+  ];
+}
+
+export interface MealPick extends NutritionMacros {
+  id: string;
+  name: string;
+}
+
 interface Notice {
   text: string;
   undo?: (() => void) | undefined;
@@ -172,7 +308,17 @@ type Editing = { kind: "closed" } | { kind: "add" } | { kind: "edit"; entry: Foo
  * Today's food: quick-add, favorites, copy yesterday, and the entries (tap to edit or delete).
  * Every action writes to the device first, so it works offline and syncs later (PRD §20.1).
  */
-export function FoodLog({ clientId, localDate }: { clientId: string; localDate: string }) {
+export function FoodLog({
+  clientId,
+  localDate,
+  level = "full",
+  picks = [],
+}: {
+  clientId: string;
+  localDate: string;
+  level?: NutritionLevel;
+  picks?: readonly MealPick[];
+}) {
   const t = useTranslations("Nutrition");
   const tUnits = useTranslations("Units");
   const online = useOnline();
@@ -182,6 +328,8 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
   const yesterdayEntries = useEntries(clientId, yesterday) ?? [];
   const favorites = useLiveQuery(() => favoritesOf(clientId), [clientId]) ?? [];
 
+  const quickAdds = useQuickAdds(clientId, localDate, entries, picks);
+  const [logOpen, setLogOpen] = useState(false);
   const [editing, setEditing] = useState<Editing>({ kind: "closed" });
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [saveSource, setSaveSource] = useState<{
@@ -235,6 +383,25 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
       void addFoodEntry(clientId, localDate, input);
       announce(t("announceAdded", { name: input.name ?? t("unnamedEntry") }));
     }
+  }
+
+  /** Logs an entry, with an undo: a one-tap add is easy to make by mistake. */
+  function addWithUndo(input: FoodInput) {
+    const added = addFoodEntry(clientId, localDate, input);
+    announce(t("announceAdded", { name: input.name ?? t("unnamedEntry") }), () => {
+      void added.then((entry) => deleteFoodEntry(clientId, entry));
+      announce(t("announceUndone"));
+    });
+  }
+
+  function logMeal(input: FoodInput) {
+    setLogOpen(false);
+    addWithUndo(input);
+  }
+
+  function addQuick(item: QuickAdd) {
+    const { kcal, proteinG, carbsG, fatG, name } = item;
+    addWithUndo({ name, kcal, proteinG, carbsG, fatG });
   }
 
   function remove(entry: FoodEntryRecord) {
@@ -294,10 +461,10 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
         <Button
           type="button"
           className="h-12 gap-2 text-base lg:h-10"
-          onClick={() => setEditing({ kind: "add" })}
+          onClick={() => setLogOpen(true)}
         >
           <Plus className="size-5" aria-hidden="true" />
-          {t("quickAdd")}
+          {t("logMeal")}
         </Button>
         <Button
           type="button"
@@ -309,6 +476,39 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
           {t("favorites")}
         </Button>
       </div>
+
+      {quickAdds.length > 0 && (
+        <section aria-labelledby="quick-adds-heading" className="flex flex-col gap-2">
+          <h3 id="quick-adds-heading" className="text-muted-foreground text-sm font-medium">
+            {t("tapToAdd")}
+          </h3>
+          <ul className="flex flex-col gap-2">
+            {quickAdds.map((item) => (
+              <li key={item.key}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-auto min-h-14 w-full justify-between gap-3 px-4 py-2.5 text-left font-normal"
+                  aria-label={t("addQuick", { name: item.name })}
+                  onClick={() => addQuick(item)}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate font-medium">{item.name}</span>
+                    <span className="text-muted-foreground truncate text-sm">
+                      {t(item.source === "usual" ? "usualMeta" : "pickMeta")}
+                      {level !== "portions" && ` · ${formatEnergy(tUnits, item.kcal)}`}
+                    </span>
+                  </span>
+                  <span className="text-primary flex shrink-0 items-center gap-1 text-sm font-semibold">
+                    <Plus className="size-4" aria-hidden="true" />
+                    {t("addShort")}
+                  </span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {entries === undefined ? null : entries.length === 0 ? (
         <div className="bg-card flex flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center">
@@ -358,9 +558,11 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
                       >
                         {name}
                       </span>
-                      <MacroLine macros={entry} />
+                      <MacroLine macros={entry} level={level} />
                     </span>
-                    <span className="shrink-0 font-semibold tabular-nums">{kcal}</span>
+                    {level !== "portions" && (
+                      <span className="shrink-0 font-semibold tabular-nums">{kcal}</span>
+                    )}
                   </Button>
                 </li>
               );
@@ -399,8 +601,10 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
         )}
       </div>
 
+      <LogMealSheet open={logOpen} level={level} onOpenChange={setLogOpen} onLog={logMeal} />
       <FoodEntrySheet
         open={editing.kind !== "closed"}
+        macroFields={macroFieldsFor(level)}
         entry={editing.kind === "edit" ? editing.entry : null}
         onOpenChange={(open) => {
           if (!open) setEditing({ kind: "closed" });
@@ -414,6 +618,7 @@ export function FoodLog({ clientId, localDate }: { clientId: string; localDate: 
       />
       <FavoritesSheet
         open={favoritesOpen}
+        level={level}
         favorites={favorites}
         onOpenChange={setFavoritesOpen}
         onAdd={addFavorite}

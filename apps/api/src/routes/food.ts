@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AVAILABILITY_LIMITS, FOOD_LIMITS } from "@formfuel/shared";
+import { AVAILABILITY_LIMITS, CHECK_IN_RESULTS, FOOD_LIMITS } from "@formfuel/shared";
 import { LoggedSetSchema, WorkoutNoteSchema, WorkoutSessionSchema } from "./workout";
 
 // Food logging (PRD §12) and the offline sync endpoint (PRD §20.1). The device writes locally
@@ -44,6 +44,16 @@ export const FavoriteMealSchema = z
   })
   .openapi("FavoriteMeal");
 
+/** A day's check-in at the check-in level (PRD §12.3). */
+export const NutritionCheckInSchema = z
+  .object({
+    ...syncFields,
+    localDate: z.iso.date(),
+    result: z.enum(CHECK_IN_RESULTS).nullable(),
+    proteinHit: z.boolean().nullable(),
+  })
+  .openapi("NutritionCheckIn");
+
 /**
  * A client's "Available at" for one exercise. `id` is the exercise's id: there is one per client
  * and exercise. Empty `text` clears it.
@@ -60,6 +70,7 @@ export const ExerciseAvailabilitySyncSchema = z
 const SyncRecordSchema = z.discriminatedUnion("kind", [
   FoodEntrySchema.extend({ kind: z.literal("foodEntry") }).strict(),
   FavoriteMealSchema.extend({ kind: z.literal("favoriteMeal") }).strict(),
+  NutritionCheckInSchema.extend({ kind: z.literal("nutritionCheckIn") }).strict(),
   WorkoutSessionSchema.extend({ kind: z.literal("workoutSession") }).strict(),
   WorkoutNoteSchema.extend({ kind: z.literal("note") })
     .strict()
@@ -85,6 +96,7 @@ export const SYNC_KINDS = [
   "loggedSet",
   "note",
   "exerciseAvailability",
+  "nutritionCheckIn",
 ] as const;
 
 export const SYNC_BATCH_MAX = 100;
@@ -177,6 +189,62 @@ export const syncRoute = createRoute({
       content: { "application/json": { schema: SyncResultSchema } },
     },
     401: { ...errorResponse, description: "Not signed in" },
+    422: { ...errorResponse, description: "The request is not valid" },
+  },
+});
+
+/** How far back "usual" meal suggestions look, in days, and how many entries they read at most. */
+export const RECENT_FOOD_DAYS = 28;
+export const RECENT_FOOD_MAX = 400;
+
+export const RecentFoodSchema = z
+  .object({
+    name: z.string(),
+    localDate: z.iso.date(),
+    loggedAt: z.iso.datetime({ offset: true }),
+    ...macros,
+  })
+  .openapi("RecentFood");
+
+export const listRecentFoodRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/nutrition/recent",
+  tags: ["Nutrition"],
+  summary: "The client's own named food entries from the last four weeks, for usual meals",
+  security: [{ bearerAuth: [] }],
+  request: { params: ClientIdParamSchema, query: z.object({ to: z.iso.date() }) },
+  responses: {
+    200: {
+      description: "Named entries that are not deleted, newest first",
+      content: {
+        "application/json": { schema: z.object({ entries: z.array(RecentFoodSchema) }) },
+      },
+    },
+    401: { ...errorResponse, description: "Not signed in" },
+    403: { ...errorResponse, description: "Only the client may read this" },
+    422: { ...errorResponse, description: "The request is not valid" },
+  },
+});
+
+export const listCheckInsRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/nutrition/check-ins",
+  tags: ["Nutrition"],
+  summary: "A client's daily check-ins between two local dates, inclusive",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: ClientIdParamSchema,
+    query: z.object({ from: z.iso.date(), to: z.iso.date() }),
+  },
+  responses: {
+    200: {
+      description: "The latest check-in for each date, by date",
+      content: {
+        "application/json": { schema: z.object({ checkIns: z.array(NutritionCheckInSchema) }) },
+      },
+    },
+    401: { ...errorResponse, description: "Not signed in" },
+    403: { ...errorResponse, description: "Not allowed to view this client's check-ins" },
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });

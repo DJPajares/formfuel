@@ -73,8 +73,12 @@ import {
 } from "./routes/exercises";
 import {
   FOOD_RANGE_MAX_DAYS,
+  listCheckInsRoute,
   listFavoriteMealsRoute,
   listFoodEntriesRoute,
+  listRecentFoodRoute,
+  RECENT_FOOD_DAYS,
+  RECENT_FOOD_MAX,
   syncRoute,
 } from "./routes/food";
 import { listExerciseAvailabilityRoute } from "./routes/availability";
@@ -100,8 +104,12 @@ import {
   setTrainingWithRoute,
 } from "./routes/relationships";
 import {
+  addMealPickRoute,
+  deleteMealPickRoute,
   getNutritionTargetsRoute,
   listClientsRoute,
+  MEAL_PICKS_MAX,
+  setNutritionLevelRoute,
   setNutritionTargetsRoute,
 } from "./routes/nutrition";
 import {
@@ -670,6 +678,65 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const targets = await auth.store.setNutritionTargets(clientId, user.id, c.req.valid("json"));
       return c.json(targets, 200);
     })
+    .openapi(setNutritionLevelRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId } = c.req.valid("param");
+      await requirePlanAuthority(store, user, clientId);
+      const { level } = c.req.valid("json");
+      await store.setNutritionLevel(clientId, user.id, level);
+      return c.json({ level }, 200);
+    })
+    .openapi(addMealPickRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId } = c.req.valid("param");
+      await requirePlanAuthority(store, user, clientId);
+      const pick = await store.addMealPick(clientId, user.id, c.req.valid("json"), MEAL_PICKS_MAX);
+      if (!pick) {
+        return c.json(
+          errorBody("too_many_picks", `A client can have up to ${MEAL_PICKS_MAX} meal picks.`),
+          409,
+        );
+      }
+      return c.json(pick, 201);
+    })
+    .openapi(deleteMealPickRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId, pickId } = c.req.valid("param");
+      await requirePlanAuthority(store, user, clientId);
+      if (!(await store.deleteMealPick(clientId, user.id, pickId))) {
+        return c.json(errorBody("not_found", "Meal pick not found."), 404);
+      }
+      return c.body(null, 204);
+    })
+    .openapi(listRecentFoodRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      // Only for the client's own suggestions; a coach reads the log itself.
+      requireSelf(c.get("user"), clientId);
+      const { to } = c.req.valid("query");
+      const entries = await store.listRecentFood(
+        clientId,
+        addDays(to, -(RECENT_FOOD_DAYS - 1)),
+        to,
+        RECENT_FOOD_MAX,
+      );
+      return c.json({ entries }, 200);
+    })
+    .openapi(listCheckInsRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      const { from, to } = c.req.valid("query");
+      await requireClientAccess(store, c.get("user"), clientId);
+      const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+      if (days < 1 || days > FOOD_RANGE_MAX_DAYS) {
+        return c.json(
+          errorBody(
+            "validation_error",
+            `Pick a range of 1 to ${FOOD_RANGE_MAX_DAYS} days, with from on or before to.`,
+          ),
+          422,
+        );
+      }
+      return c.json({ checkIns: await store.listCheckIns(clientId, from, to) }, 200);
+    })
     .openapi(listFoodEntriesRoute, async (c) => {
       const { clientId } = c.req.valid("param");
       const { from, to } = c.req.valid("query");
@@ -716,6 +783,11 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         if (kind === "foodEntry") {
           const entry = record as Extract<(typeof records)[number], { kind: "foodEntry" }>;
           status = await store.syncFoodEntry(clientId, { ...entry, name: entry.name || null });
+        } else if (kind === "nutritionCheckIn") {
+          status = await store.syncCheckIn(
+            clientId,
+            record as Extract<(typeof records)[number], { kind: "nutritionCheckIn" }>,
+          );
         } else if (kind === "favoriteMeal") {
           status = await store.syncFavoriteMeal(
             clientId,
@@ -821,10 +893,11 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       // Only the viewer's own calendar and target (a coach's), or the plan the client trains with:
       // another coach's plan never shows.
       const owner = await planOwner(c.get("user"), clientId);
-      const [weeklyTarget, all, food, scheduledRows, active] = await Promise.all([
+      const [weeklyTarget, all, food, checkIns, scheduledRows, active] = await Promise.all([
         store.weeklyTargetFor(clientId, owner, end),
         store.listDigestSessions(clientId, previousStart, end),
         store.listFoodEntries(clientId, start, end),
+        store.listCheckIns(clientId, start, end),
         store.listScheduled(clientId, start, end, null, owner),
         thisWeek ? store.findActiveAssignment(clientId, owner) : null,
       ]);
@@ -898,7 +971,11 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           },
           readiness: readinessAverages(week),
           previousReadiness: readinessAverages(live.filter((s) => s.localDate < start)),
-          foodLogDays: new Set(food.map((entry) => entry.localDate)).size,
+          // A day counts when food was logged or the day's check-in was answered (PRD §12.3).
+          foodLogDays: new Set([
+            ...food.map((entry) => entry.localDate),
+            ...checkIns.filter((row) => row.result !== null).map((row) => row.localDate),
+          ]).size,
         },
         200,
       );

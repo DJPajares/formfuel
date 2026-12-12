@@ -10,6 +10,8 @@ import {
   toLocalDateString,
   weekOf,
   weeklyPace,
+  DEFAULT_NUTRITION_LEVEL,
+  type NutritionLevel,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
@@ -37,7 +39,9 @@ import { toast } from "sonner";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { type ClientProgress, fetchClientProgress } from "@/components/client-progress-data";
 import { ClientWeekSchedule, nextScheduledAfter } from "@/components/client-week-schedule";
-import { FoodEntrySheet } from "@/components/food-entry-sheet";
+import { MacroLine } from "@/components/favorite-meals";
+import { LogMealSheet } from "@/components/log-meal-sheet";
+import { NutritionCheckIn } from "@/components/nutrition-check-in";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram, MuscleTags } from "@/components/muscle-indicator";
 import { useMeStats } from "@/components/profile-stats";
@@ -80,6 +84,8 @@ interface NutritionTargetsDayDto {
   training: NutritionTargetDto | null;
   rest: NutritionTargetDto | null;
   activeTarget: NutritionTargetDto | null;
+  /** How much the coach asks the client to track (PRD §12.3); absent in older cached copies. */
+  level?: NutritionLevel;
 }
 
 const TARGETS_CACHE_KEY = "nutrition-targets";
@@ -105,8 +111,6 @@ function subscribeVisibility(onChange: () => void) {
 
 const getClientToday = () => toLocalDateString();
 const getServerToday = () => null;
-
-const noopHandler = () => {};
 
 /**
  * Client Home Dashboard ("Today"): calm, phone-first, one-thumb overview combining Today's
@@ -345,6 +349,7 @@ export function ClientTodayDashboard() {
       })()
     : null;
 
+  const level = targetsData?.level ?? DEFAULT_NUTRITION_LEVEL;
   // Compute today's fuel totals using shared macro summation rule.
   const entries = todayEntries ?? [];
   const totals = sumMacros(entries);
@@ -806,86 +811,98 @@ export function ClientTodayDashboard() {
           <span className="sr-only">{t("viewPlan")}</span>
         </Link>
 
-        {/* Card 2: Today's Fuel + One-Tap Quick Add */}
-        <article className="bg-surface flex flex-col justify-between gap-3 rounded-2xl border p-5">
-          <div className="flex items-center justify-between gap-2">
-            <Link
-              href="/nutrition"
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold tracking-wider uppercase outline-none focus-visible:ring-2 lg:min-h-8"
-            >
-              <span className="bg-success/15 text-success flex size-7 items-center justify-center rounded-lg">
-                <Flame className="size-4" aria-hidden="true" />
-              </span>
-              {t("fuelHeading")}
-              <span className="sr-only">{t("viewNutrition")}</span>
-            </Link>
-            <Button
-              type="button"
-              variant="secondary"
-              className="bg-primary/15 text-primary hover:bg-primary/20 h-12 shrink-0 gap-1 rounded-full px-3.5 text-sm font-semibold lg:h-10"
-              onClick={() => setQuickAddOpen(true)}
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              {t("quickAdd")}
-            </Button>
-          </div>
+        {/* Card 2: Today's Fuel + One-Tap Quick Add, or the day's check-in at that level */}
+        {level === "check_in" && clientId ? (
+          <NutritionCheckIn clientId={clientId} localDate={today} />
+        ) : (
+          <article className="bg-surface flex flex-col justify-between gap-3 rounded-2xl border p-5">
+            <div className="flex items-center justify-between gap-2">
+              <Link
+                href="/nutrition"
+                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold tracking-wider uppercase outline-none focus-visible:ring-2 lg:min-h-8"
+              >
+                <span className="bg-success/15 text-success flex size-7 items-center justify-center rounded-lg">
+                  <Flame className="size-4" aria-hidden="true" />
+                </span>
+                {t("fuelHeading")}
+                <span className="sr-only">{t("viewNutrition")}</span>
+              </Link>
+              <Button
+                type="button"
+                variant="secondary"
+                className="bg-primary/15 text-primary hover:bg-primary/20 h-12 shrink-0 gap-1 rounded-full px-3.5 text-sm font-semibold lg:h-10"
+                onClick={() => setQuickAddOpen(true)}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                {t("quickAdd")}
+              </Button>
+            </div>
 
-          <div>
-            <div className="flex items-baseline justify-between gap-2 tabular-nums">
-              <div className="flex flex-wrap items-baseline gap-1.5">
-                <span className="text-xl font-bold">{formatEnergy(tUnits, totals.kcal)}</span>
+            {level !== "portions" && (
+              <div>
+                <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                  <div className="flex flex-wrap items-baseline gap-1.5">
+                    <span className="text-xl font-bold">{formatEnergy(tUnits, totals.kcal)}</span>
+                    {activeTarget && (
+                      <span className="text-muted-foreground text-sm font-medium">
+                        {t("fuelOfTarget", { target: formatEnergy(tUnits, activeTarget.kcal) })}
+                      </span>
+                    )}
+                  </div>
+                  {activeTarget ? (
+                    <span
+                      className={cn(
+                        "text-sm font-semibold",
+                        overTarget ? "text-warning" : "text-success",
+                      )}
+                    >
+                      {t("fuelPercent", { percent: calPct })}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground text-sm">{t("fuelNoTarget")}</span>
+                  )}
+                </div>
+
                 {activeTarget && (
-                  <span className="text-muted-foreground text-sm font-medium">
-                    {t("fuelOfTarget", { target: formatEnergy(tUnits, activeTarget.kcal) })}
-                  </span>
+                  <div
+                    className="bg-surface-raised mt-2 h-2 overflow-hidden rounded-full"
+                    aria-hidden="true"
+                  >
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-[width] duration-200",
+                        overTarget ? "bg-warning" : "bg-success",
+                      )}
+                      style={{ width: `${Math.min(100, calPct)}%` }}
+                    />
+                  </div>
                 )}
               </div>
-              {activeTarget ? (
-                <span
-                  className={cn(
-                    "text-sm font-semibold",
-                    overTarget ? "text-warning" : "text-success",
-                  )}
-                >
-                  {t("fuelPercent", { percent: calPct })}
-                </span>
-              ) : (
-                <span className="text-muted-foreground text-sm">{t("fuelNoTarget")}</span>
-              )}
-            </div>
-
-            {activeTarget && (
-              <div
-                className="bg-surface-raised mt-2 h-2 overflow-hidden rounded-full"
-                aria-hidden="true"
-              >
-                <div
-                  className={cn(
-                    "h-full rounded-full transition-[width] duration-200",
-                    overTarget ? "bg-warning" : "bg-success",
-                  )}
-                  style={{ width: `${Math.min(100, calPct)}%` }}
-                />
-              </div>
             )}
-          </div>
 
-          {entries.length > 0 ? (
-            <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm tabular-nums">
-              <span className="bg-surface-raised text-foreground rounded-full px-2.5 py-0.5 font-medium">
-                {t("macroP", { grams: formatGrams(format, totals.proteinG) })}
-              </span>
-              <span className="bg-surface-raised rounded-full px-2.5 py-0.5">
-                {t("macroC", { grams: formatGrams(format, totals.carbsG) })}
-              </span>
-              <span className="bg-surface-raised rounded-full px-2.5 py-0.5">
-                {t("macroF", { grams: formatGrams(format, totals.fatG) })}
-              </span>
-            </div>
-          ) : (
-            <p className="text-muted-foreground text-sm">{t("fuelEmpty")}</p>
-          )}
-        </article>
+            {entries.length > 0 && level === "portions" ? (
+              <MacroLine macros={totals} level="portions" />
+            ) : entries.length > 0 ? (
+              <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm tabular-nums">
+                <span className="bg-surface-raised text-foreground rounded-full px-2.5 py-0.5 font-medium">
+                  {t("macroP", { grams: formatGrams(format, totals.proteinG) })}
+                </span>
+                {level === "full" && (
+                  <>
+                    <span className="bg-surface-raised rounded-full px-2.5 py-0.5">
+                      {t("macroC", { grams: formatGrams(format, totals.carbsG) })}
+                    </span>
+                    <span className="bg-surface-raised rounded-full px-2.5 py-0.5">
+                      {t("macroF", { grams: formatGrams(format, totals.fatG) })}
+                    </span>
+                  </>
+                )}
+              </div>
+            ) : (
+              <p className="text-muted-foreground text-sm">{t("fuelEmpty")}</p>
+            )}
+          </article>
+        )}
 
         {/* Card 3: Latest PR Celebration (this week or last 30 days) -> /profile/progress#prs */}
         {latestPr && latestPrValue && (
@@ -920,13 +937,11 @@ export function ClientTodayDashboard() {
       </section>
 
       {/* Offline-first Quick Add Food Sheet */}
-      <FoodEntrySheet
+      <LogMealSheet
         open={quickAddOpen}
-        entry={null}
+        level={level}
         onOpenChange={setQuickAddOpen}
-        onSave={handleQuickAddSave}
-        onDelete={noopHandler}
-        onSaveFavorite={noopHandler}
+        onLog={handleQuickAddSave}
       />
     </m.div>
   );

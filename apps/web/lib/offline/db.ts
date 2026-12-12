@@ -2,6 +2,7 @@ import {
   type FavoriteMealRecord,
   type FoodEntryRecord,
   type LoggedSetRecord,
+  type NutritionCheckInRecord,
   type PersonalRecord,
   type SwapOption,
   uuidv7,
@@ -16,10 +17,18 @@ import { Dexie, type EntityTable } from "dexie";
 
 /** Record kinds the sync endpoint accepts. */
 export type SyncKind =
-  "foodEntry" | "favoriteMeal" | "workoutSession" | "loggedSet" | "note" | "exerciseAvailability";
+  | "foodEntry"
+  | "favoriteMeal"
+  | "workoutSession"
+  | "loggedSet"
+  | "note"
+  | "exerciseAvailability"
+  | "nutritionCheckIn";
 
 export type LocalFoodEntry = FoodEntryRecord & { clientId: string };
 export type LocalFavoriteMeal = FavoriteMealRecord & { clientId: string };
+/** A day's nutrition check-in (PRD §12.3). */
+export type LocalCheckIn = NutritionCheckInRecord & { clientId: string };
 /** The rest timer: computed from its end time (epoch ms), so a locked screen never drifts it. */
 export interface RestTimer {
   endsAt: number;
@@ -99,6 +108,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   loggedSets: EntityTable<LocalLoggedSet, "id">;
   notes: EntityTable<LocalWorkoutNote, "id">;
   availability: EntityTable<LocalAvailability, "key">;
+  checkIns: EntityTable<LocalCheckIn, "id">;
   outbox: EntityTable<OutboxItem, "key">;
   cache: EntityTable<CachedRead, "key">;
 };
@@ -124,6 +134,11 @@ db.version(3).stores({
 // "Available at" per exercise (2026-12-08).
 db.version(4).stores({
   availability: "key, clientId",
+});
+
+// Daily nutrition check-ins (2026-12-12).
+db.version(5).stores({
+  checkIns: "id, [clientId+localDate]",
 });
 
 export const outboxKey = (kind: SyncKind, id: string) => `${kind}:${id}`;

@@ -2,8 +2,10 @@
 
 import {
   DAY_TYPES,
+  DEFAULT_NUTRITION_LEVEL,
   type DayType,
   type DayTypeSource,
+  type NutritionLevel,
   resolveDayType,
   toLocalDateString,
 } from "@formfuel/shared";
@@ -11,7 +13,8 @@ import { Apple, Dumbbell, Moon, RotateCcw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { FoodLog, RemainingSummary } from "@/components/food-log";
+import { FoodLog, type MealPick, RemainingSummary } from "@/components/food-log";
+import { NutritionCheckIn } from "@/components/nutrition-check-in";
 import { cachedScheduledOn } from "@/components/client-plan";
 import { useMe } from "@/components/me-provider";
 import { SoloSetupLink, useIsSolo } from "@/components/solo-setup-link";
@@ -42,6 +45,9 @@ interface NutritionTargetsDayDto {
   training: NutritionTargetDto | null;
   rest: NutritionTargetDto | null;
   activeTarget: NutritionTargetDto | null;
+  /** Absent in targets saved on the device before tracking levels existed. */
+  level?: NutritionLevel;
+  picks?: MealPick[];
 }
 
 function overrideStorageKey(clientId: string, localDate: string) {
@@ -157,17 +163,31 @@ export function ClientNutrition() {
 
   if (!clientId) return <LoadingState rows={2} />;
 
+  // The coach's tracking level and picks come with the targets; until they load, or when they
+  // can't, the default level applies (PRD §12.3).
+  const level = data?.level ?? DEFAULT_NUTRITION_LEVEL;
+  const picks = data?.picks ?? [];
+
   // The food log never waits on the targets: it reads and writes the device's store, so it
   // works while targets load, offline, or when they fail to load (PRD §20.1).
   const layout = (top: ReactNode, bottom: ReactNode) => (
     <div className="grid w-full gap-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start">
       <div className="flex flex-col gap-6 md:col-start-1 md:row-start-1">{top}</div>
       <div className="md:col-start-2 md:row-span-2 md:row-start-1">
-        <FoodLog clientId={clientId} localDate={today} />
+        <FoodLog clientId={clientId} localDate={today} level={level} picks={picks} />
       </div>
       <div className="flex flex-col gap-6 md:col-start-1 md:row-start-2">{bottom}</div>
     </div>
   );
+
+  // Check-in only: one card, no food log or numbers.
+  if (loadState === "ready" && level === "check_in") {
+    return (
+      <div className="w-full max-w-xl">
+        <NutritionCheckIn clientId={clientId} localDate={today} />
+      </div>
+    );
+  }
 
   if (loadState === "loading") return layout(<LoadingState rows={2} />, null);
   if (loadState === "failed" || !data) {
@@ -224,6 +244,7 @@ export function ClientNutrition() {
       <RemainingSummary
         clientId={clientId}
         localDate={loadedFor}
+        level={level}
         target={activeTarget}
         heading={
           activeTarget

@@ -21,6 +21,8 @@ export type ApiErrorCode =
   | "program_full"
   | "block_too_short"
   | "calendar_full"
+  // Nutrition (PRD §12.3): a coach already keeps the most meal picks for the client.
+  | "too_many_picks"
   // Exercises (PRD §7.1): a plan or logged set still uses the custom exercise.
   | "exercise_in_use"
   // Schedule (PRD §8.3): the plan isn't on the calendar, or the workout is already done.

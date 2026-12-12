@@ -4,6 +4,8 @@ import {
   type FavoriteMealRecord,
   favoriteFromEntries,
   type FoodEntryRecord,
+  latestCheckInPerDate,
+  type NutritionCheckInRecord,
   type NutritionMacros,
   roundGrams,
   uuidv7,
@@ -12,6 +14,7 @@ import { api } from "@/lib/api";
 import {
   db,
   enqueue,
+  type LocalCheckIn,
   type LocalFavoriteMeal,
   type LocalFoodEntry,
   outboxKey,
@@ -44,17 +47,22 @@ async function writeEntries(clientId: string, entries: FoodEntryRecord[]) {
   requestSync();
 }
 
-export function addFoodEntry(clientId: string, localDate: string, input: FoodInput) {
+/** Logs a new entry and returns it (for an undo). */
+export async function addFoodEntry(
+  clientId: string,
+  localDate: string,
+  input: FoodInput,
+): Promise<FoodEntryRecord> {
   const now = new Date();
-  return writeEntries(clientId, [
-    {
-      id: uuidv7(now.getTime()),
-      localDate,
-      ...cleanInput(input),
-      updatedAt: now.toISOString(),
-      deletedAt: null,
-    },
-  ]);
+  const entry: FoodEntryRecord = {
+    id: uuidv7(now.getTime()),
+    localDate,
+    ...cleanInput(input),
+    updatedAt: now.toISOString(),
+    deletedAt: null,
+  };
+  await writeEntries(clientId, [entry]);
+  return entry;
 }
 
 export function updateFoodEntry(clientId: string, entry: FoodEntryRecord, input: FoodInput) {
@@ -220,4 +228,113 @@ export async function readCache<T>(clientId: string, key: string): Promise<T | u
 
 export async function writeCache(clientId: string, key: string, value: unknown): Promise<void> {
   await db.cache.put({ key: `${clientId}:${key}`, clientId, value, savedAt: Date.now() });
+}
+
+/** The day's check-in on this device (the newest, when two devices made one), or null. */
+export async function checkInOn(
+  clientId: string,
+  localDate: string,
+): Promise<NutritionCheckInRecord | null> {
+  const rows = await db.checkIns.where({ clientId, localDate }).toArray();
+  const latest = latestCheckInPerDate(rows)[0];
+  return latest ? withoutClient(latest) : null;
+}
+
+/**
+ * Answers part of the day's check-in (PRD §12.3), written to the device first and synced later.
+ * Changes the day's existing check-in, so a day keeps one record on this device.
+ */
+export async function saveCheckIn(
+  clientId: string,
+  localDate: string,
+  change: Partial<Pick<NutritionCheckInRecord, "result" | "proteinHit">>,
+): Promise<void> {
+  await db.transaction("rw", db.checkIns, db.outbox, async () => {
+    const now = new Date();
+    const current = await checkInOn(clientId, localDate);
+    const next: LocalCheckIn = {
+      id: current?.id ?? uuidv7(now.getTime()),
+      localDate,
+      result: current?.result ?? null,
+      proteinHit: current?.proteinHit ?? null,
+      ...change,
+      updatedAt: now.toISOString(),
+      deletedAt: null,
+      clientId,
+    };
+    await db.checkIns.put(next);
+    await enqueue("nutritionCheckIn", next.id, clientId);
+  });
+  requestSync();
+}
+
+/**
+ * Replaces the local check-ins for `localDates` with the server's, keeping any that still wait to
+ * sync, as refreshFood does for entries.
+ */
+export async function refreshCheckIns(clientId: string, localDates: string[]): Promise<boolean> {
+  const sorted = [...localDates].toSorted();
+  const from = sorted[0];
+  const to = sorted.at(-1);
+  if (!from || !to) return true;
+  const startedAt = new Date().toISOString();
+  try {
+    const pendingBefore = await pendingKeys(clientId);
+    const res = await api.clients[":clientId"].nutrition["check-ins"].$get({
+      param: { clientId },
+      query: { from, to },
+    });
+    if (!res.ok) return false;
+    const { checkIns } = await res.json();
+    if (syncUser() !== clientId) return false;
+    await db.transaction("rw", db.checkIns, db.outbox, async () => {
+      const pending = new Set([...pendingBefore, ...(await pendingKeys(clientId))]);
+      const now = new Date().toISOString();
+      const kept = new Set<string>();
+      const local: LocalCheckIn[] = [];
+      for (const localDate of sorted) {
+        local.push(...(await db.checkIns.where({ clientId, localDate }).toArray()));
+      }
+      const stale = local.filter((row) => {
+        const keep =
+          pending.has(outboxKey("nutritionCheckIn", row.id)) ||
+          (row.updatedAt >= startedAt && row.updatedAt <= now);
+        if (keep) kept.add(row.id);
+        return !keep;
+      });
+      await db.checkIns.bulkDelete(stale.map((row) => row.id));
+      await db.checkIns.bulkPut(
+        checkIns
+          .filter((row) => !kept.has(row.id) && !pending.has(outboxKey("nutritionCheckIn", row.id)))
+          .map((row) => ({ ...row, clientId })),
+      );
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const RECENT_FOOD_CACHE_KEY = "recent-food";
+
+/** A named entry from the last four weeks, as the server sends it (for usual meals). */
+export interface RecentFoodDto extends NutritionMacros {
+  name: string;
+  localDate: string;
+  loggedAt: string;
+}
+
+/** Saves the client's recent named food on this device, so usual meals show offline too. */
+export async function refreshRecentFood(clientId: string, today: string): Promise<void> {
+  try {
+    const res = await api.clients[":clientId"].nutrition.recent.$get({
+      param: { clientId },
+      query: { to: today },
+    });
+    if (!res.ok || syncUser() !== clientId) return;
+    const { entries } = await res.json();
+    await writeCache(clientId, RECENT_FOOD_CACHE_KEY, entries satisfies RecentFoodDto[]);
+  } catch {
+    // Offline or failed: the copy saved last time stays.
+  }
 }

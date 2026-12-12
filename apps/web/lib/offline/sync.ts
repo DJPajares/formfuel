@@ -68,6 +68,12 @@ async function recordFor(
       const { clientId: _c, ...entry } = row;
       return { kind: "foodEntry", ...entry };
     }
+    case "nutritionCheckIn": {
+      const row = mine(await db.checkIns.get(item.id));
+      if (!row) return undefined;
+      const { clientId: _c, ...checkIn } = row;
+      return { kind: "nutritionCheckIn", ...checkIn };
+    }
     case "favoriteMeal": {
       const row = mine(await db.favoriteMeals.get(item.id));
       if (!row) return undefined;

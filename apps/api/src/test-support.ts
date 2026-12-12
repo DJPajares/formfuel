@@ -14,6 +14,11 @@ import {
   MAX_QUEUED_BLOCKS,
   nextBlockStart,
   type NutritionMacros,
+  type NutritionCheckInRecord,
+  type NutritionLevel,
+  DEFAULT_NUTRITION_LEVEL,
+  latestCheckInPerDate,
+  uuidv7Time,
   resolveNutritionDay,
   resolveTrainingWith,
   roundGrams,
@@ -42,6 +47,7 @@ import {
   type InboxEventRecord,
   mergeInbox,
   type NutritionTargetRecord,
+  type MealPickRecord,
   type CoachProfileRecord,
   type PlanDetailRecord,
   type ScheduledWorkoutInput,
@@ -258,6 +264,10 @@ export function memoryStore(
     );
   };
   const foodEntries = new Map<string, FoodEntryRecord & { clientId: string }>();
+  /** Tracking levels by `${clientId}:${coachId}`. */
+  const nutritionLevels = new Map<string, NutritionLevel>();
+  const mealPicks: (MealPickRecord & { clientId: string; coachId: string })[] = [];
+  const checkIns = new Map<string, NutritionCheckInRecord & { clientId: string }>();
   const favoriteMeals = new Map<string, FavoriteMealRecord & { clientId: string }>();
   const loggedSets = new Map<string, LoggedSetRecord>();
   /** "Available at" by `${clientId}:${exerciseId}`. */
@@ -1416,7 +1426,7 @@ export function memoryStore(
           const assignment = currentOf(clientId, coachId);
           const finished = mine.filter((x) => x.completedAt).map((x) => x.localDate);
           const foodDays = new Set(
-            [...foodEntries.values()]
+            [...foodEntries.values(), ...[...checkIns.values()].filter((c) => c.result !== null)]
               .filter(
                 (e) =>
                   e.clientId === clientId &&
@@ -1701,7 +1711,78 @@ export function memoryStore(
         training: resolved.trainingTarget,
         rest: resolved.restTarget,
         activeTarget: resolved.activeTarget,
+        level:
+          (coachId !== null && nutritionLevels.get(`${clientId}:${coachId}`)) ||
+          DEFAULT_NUTRITION_LEVEL,
+        picks: mealPicks
+          .filter((pick) => pick.clientId === clientId && pick.coachId === coachId)
+          .map(({ clientId: _c, coachId: _o, ...pick }) => pick),
       };
+    },
+    async setNutritionLevel(clientId, coachId, level) {
+      nutritionLevels.set(`${clientId}:${coachId}`, level);
+    },
+    async addMealPick(clientId, coachId, input, max) {
+      const mine = mealPicks.filter((p) => p.clientId === clientId && p.coachId === coachId);
+      if (mine.length >= max) return null;
+      const pick = {
+        id: uuidv7(),
+        name: input.name,
+        kcal: input.kcal,
+        proteinG: roundGrams(input.proteinG),
+        carbsG: roundGrams(input.carbsG),
+        fatG: roundGrams(input.fatG),
+      };
+      mealPicks.push({ ...pick, clientId, coachId });
+      return pick;
+    },
+    async deleteMealPick(clientId, coachId, pickId) {
+      const index = mealPicks.findIndex(
+        (pick) => pick.id === pickId && pick.clientId === clientId && pick.coachId === coachId,
+      );
+      if (index < 0) return false;
+      mealPicks.splice(index, 1);
+      return true;
+    },
+    async listRecentFood(clientId, from, to, limit) {
+      return [...foodEntries.values()]
+        .filter(
+          (e) =>
+            e.clientId === clientId &&
+            !e.deletedAt &&
+            e.name !== null &&
+            e.localDate >= from &&
+            e.localDate <= to,
+        )
+        .toSorted((a, b) => b.localDate.localeCompare(a.localDate) || b.id.localeCompare(a.id))
+        .slice(0, limit)
+        .map((e) => ({
+          name: e.name ?? "",
+          localDate: e.localDate,
+          loggedAt: new Date(uuidv7Time(e.id) ?? Date.parse(e.updatedAt)).toISOString(),
+          kcal: e.kcal,
+          proteinG: e.proteinG,
+          carbsG: e.carbsG,
+          fatG: e.fatG,
+        }));
+    },
+    async listCheckIns(clientId, from, to) {
+      return latestCheckInPerDate(
+        [...checkIns.values()].filter(
+          (c) => c.clientId === clientId && c.localDate >= from && c.localDate <= to,
+        ),
+      ).map(strip);
+    },
+    async syncCheckIn(clientId, record) {
+      const existing = checkIns.get(record.id);
+      if (existing && existing.clientId !== clientId) return "forbidden";
+      if (!incomingWins(existing ?? null, record.updatedAt)) return "stale";
+      checkIns.set(record.id, {
+        ...record,
+        updatedAt: new Date(record.updatedAt).toISOString(),
+        clientId,
+      });
+      return "applied";
     },
     async setNutritionTargets(clientId, coachId, input) {
       const key = `${clientId}:${coachId}`;
@@ -2110,6 +2191,9 @@ export function memoryStore(
     scheduled,
     foodEntries,
     favoriteMeals,
+    nutritionLevels,
+    mealPicks,
+    checkIns,
     loggedSets,
     notes,
     availability,

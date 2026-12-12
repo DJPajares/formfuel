@@ -38,6 +38,7 @@ export async function clearOfflineStore(): Promise<void> {
         db.loggedSets,
         db.notes,
         db.availability,
+        db.checkIns,
       ]) {
         const ids = (await table.toCollection().primaryKeys()).filter((id) => !pending.has(id));
         await table.bulkDelete(ids);
