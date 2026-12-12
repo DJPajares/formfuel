@@ -35,3 +35,29 @@ export function restOverAlert(): void {
     tone.stop(start + offset + 0.2);
   }
 }
+
+/**
+ * One short beep for a timed set's countdown: a low tick for 3-2-1, a higher one for "go".
+ * Silent until a tap has unlocked audio; "go" also buzzes where vibration exists.
+ */
+export function countdownBeep(kind: "tick" | "go"): void {
+  if (kind === "go") {
+    try {
+      navigator.vibrate?.(150);
+    } catch {
+      // Not allowed: the visual count still shows.
+    }
+  }
+  if (!audio || audio.state !== "running") return;
+  const start = audio.currentTime;
+  const length = kind === "go" ? 0.32 : 0.12;
+  const tone = audio.createOscillator();
+  const gain = audio.createGain();
+  tone.frequency.value = kind === "go" ? 1175 : 660;
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(0.25, start + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+  tone.connect(gain).connect(audio.destination);
+  tone.start(start);
+  tone.stop(start + length + 0.02);
+}

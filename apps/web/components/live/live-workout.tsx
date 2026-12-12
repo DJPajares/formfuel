@@ -1613,6 +1613,7 @@ function Session({
                       <SetRow
                         key={key}
                         id={`set-${key}`}
+                        exerciseName={exercise.name}
                         number={setNumbers[index] ?? null}
                         planned={planned}
                         mode={exerciseMode}
