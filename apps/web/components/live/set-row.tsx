@@ -5,7 +5,6 @@ import {
   formatRepRange,
   type LoadBasis,
   type LoadUnit,
-  restSecondsLeft,
   SET_LIMITS,
   type SetType,
   type SetValues,
@@ -14,11 +13,11 @@ import {
   toDisplayLoad,
   type TrackingMode,
 } from "@formfuel/shared";
-import { Check, Minus, Pause, Play, Plus, RotateCcw, Timer, TrendingUp } from "lucide-react";
+import { Check, Minus, Plus, RotateCcw, TrendingUp } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { SetTimer } from "@/components/live/set-timer";
 import { Button } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
 import { SPRING_POP, SPRING_SNAPPY } from "@/lib/motion";
@@ -59,154 +58,6 @@ function setTypeStyles(setType: SetType) {
     pill: "bg-surface border border-set-working/50 text-set-working",
     text: "text-set-working",
   };
-}
-
-const padTwo = (n: number) => String(n).padStart(2, "0");
-
-/** Formats countdown seconds as M:SS (or H:MM:SS) for the live set timer readout. */
-function formatCountdown(seconds: number): string {
-  const clamped = Math.max(0, Math.ceil(seconds));
-  const hours = Math.floor(clamped / 3600);
-  const mins = Math.floor((clamped % 3600) / 60);
-  const secs = clamped % 60;
-  return hours > 0 ? `${hours}:${padTwo(mins)}:${padTwo(secs)}` : `${mins}:${padTwo(secs)}`;
-}
-
-/**
- * Timestamp-based countdown timer for timed sets (stretches, planks, cardio intervals).
- * Computes remaining time from `endsAt - Date.now()` so locking the phone never drifts.
- */
-function SetCountdownTimer({ targetSeconds }: { targetSeconds: number }) {
-  const t = useTranslations("Live");
-  const [timerState, setTimerState] = useState<{
-    target: number;
-    endsAt: number | null;
-    pausedLeftMs: number | null;
-    finished: boolean;
-  }>({ target: targetSeconds, endsAt: null, pausedLeftMs: null, finished: false });
-  const [now, setNow] = useState(() => Date.now());
-
-  const active = timerState.target === targetSeconds;
-  const endsAt = active ? timerState.endsAt : null;
-  const pausedLeftMs = active ? timerState.pausedLeftMs : null;
-  const finished = active ? timerState.finished : false;
-
-  useEffect(() => {
-    if (endsAt === null) return;
-    const tick = () => {
-      const current = Date.now();
-      setNow(current);
-      if (current >= endsAt) {
-        setTimerState({
-          target: targetSeconds,
-          endsAt: null,
-          pausedLeftMs: null,
-          finished: true,
-        });
-        if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-          navigator.vibrate(150);
-        }
-      }
-    };
-    const interval = window.setInterval(tick, 250);
-    return () => window.clearInterval(interval);
-  }, [endsAt, targetSeconds]);
-
-  const running = endsAt !== null;
-  const paused = !running && pausedLeftMs !== null;
-  const secondsLeft = running
-    ? restSecondsLeft(endsAt, now)
-    : paused
-      ? Math.ceil(pausedLeftMs / 1000)
-      : finished
-        ? 0
-        : targetSeconds;
-
-  function startOrResume() {
-    const durationMs = paused ? pausedLeftMs : Math.max(1, targetSeconds) * 1000;
-    const current = Date.now();
-    setNow(current);
-    setTimerState({
-      target: targetSeconds,
-      endsAt: current + durationMs,
-      pausedLeftMs: null,
-      finished: false,
-    });
-  }
-
-  function pause() {
-    if (endsAt === null) return;
-    const left = Math.max(0, endsAt - Date.now());
-    setTimerState({
-      target: targetSeconds,
-      endsAt: null,
-      pausedLeftMs: left > 0 ? left : null,
-      finished: false,
-    });
-  }
-
-  function reset() {
-    setTimerState({ target: targetSeconds, endsAt: null, pausedLeftMs: null, finished: false });
-  }
-
-  return (
-    <div
-      className={cn(
-        "bg-surface-raised/60 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5",
-        finished && "border-success/60 bg-success/10",
-      )}
-    >
-      <div className="flex items-center gap-2.5">
-        <Timer
-          className={cn("size-5 shrink-0", finished ? "text-success" : "text-primary")}
-          aria-hidden="true"
-        />
-        <span
-          className={cn("text-2xl leading-none font-bold tabular-nums", finished && "text-success")}
-        >
-          {finished ? t("setTimerDone") : formatCountdown(secondsLeft)}
-        </span>
-        <span className="sr-only" aria-live="polite">
-          {finished ? t("setTimerDone") : ""}
-        </span>
-      </div>
-      <div className="flex items-center gap-2">
-        {(running || paused || finished) && (
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="bg-surface size-12 rounded-xl"
-            aria-label={t("setTimerReset")}
-            onClick={reset}
-          >
-            <RotateCcw className="size-4" aria-hidden="true" />
-          </Button>
-        )}
-        {running ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="bg-surface h-12 gap-1.5 rounded-xl px-4 font-semibold"
-            onClick={pause}
-          >
-            <Pause className="size-4" aria-hidden="true" />
-            {t("setTimerPause")}
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            variant={finished ? "outline" : "secondary"}
-            className="h-12 gap-1.5 rounded-xl px-4 font-semibold"
-            onClick={startOrResume}
-          >
-            <Play className="size-4" aria-hidden="true" />
-            {paused ? t("setTimerResume") : t("setTimerStart")}
-          </Button>
-        )}
-      </div>
-    </div>
-  );
 }
 
 /** One tactile stepper pod: label, oversized tabular readout, and 48 px minus/plus controls. */
@@ -270,6 +121,7 @@ function StepperPod({
  */
 export function SetRow({
   id,
+  exerciseName,
   number,
   planned,
   mode,
@@ -285,6 +137,8 @@ export function SetRow({
   onToggle,
 }: {
   id?: string;
+  /** Shown on the full-screen timer of a timed set. */
+  exerciseName?: string;
   /** The set's label number among working and drop sets; null for a warm-up. */
   number: number | null;
   planned: PlannedSet;
@@ -541,7 +395,14 @@ export function SetRow({
               })
             }
           />
-          {!done && <SetCountdownTimer targetSeconds={durationSeconds} />}
+          {!done && (
+            <SetTimer
+              targetSeconds={durationSeconds}
+              exerciseName={exerciseName}
+              setName={name}
+              onLog={onToggle}
+            />
+          )}
         </div>
       ) : mode === "reps" ? (
         <div className="relative">
