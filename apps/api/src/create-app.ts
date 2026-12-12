@@ -27,7 +27,7 @@ import {
   scheduledStatus,
   scheduledWeek,
   isInviteOpen,
-  normalizeAvailability,
+  GYM_LIMITS,
   normalizeSupersetGroups,
   personalRecordsBySession,
   programTimeline,
@@ -81,7 +81,12 @@ import {
   RECENT_FOOD_MAX,
   syncRoute,
 } from "./routes/food";
-import { listExerciseAvailabilityRoute } from "./routes/availability";
+import {
+  createGymRoute,
+  deleteGymRoute,
+  listExerciseAvailabilityRoute,
+  renameGymRoute,
+} from "./routes/availability";
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
@@ -249,6 +254,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   app.use("/me/stats", signedIn);
   app.use("/me/inbox", signedIn);
   app.use("/me/inbox/seen", signedIn);
+  app.use("/me/gyms", signedIn);
+  app.use("/me/gyms/*", signedIn);
   app.use("/invites", signedIn);
   app.use("/invites/accept", signedIn);
   app.use("/coach/clients/*", signedIn);
@@ -762,7 +769,40 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const { clientId } = c.req.valid("param");
       // The client edits it (through /sync); their active coach reads it.
       await requireClientAccess(store, c.get("user"), clientId);
-      return c.json({ exercises: await store.listExerciseAvailability(clientId) }, 200);
+      return c.json(await store.listExerciseAvailability(clientId), 200);
+    })
+    .openapi(createGymRoute, async (c) => {
+      const result = await store.createGym(
+        c.get("user").id,
+        c.req.valid("json").name,
+        GYM_LIMITS.maxPerUser,
+      );
+      if (result === "full") {
+        return c.json(
+          errorBody("too_many_gyms", `You can have up to ${GYM_LIMITS.maxPerUser} gyms.`),
+          409,
+        );
+      }
+      if (result === "duplicate") {
+        return c.json(errorBody("gym_exists", "You already have a gym with this name."), 409);
+      }
+      return c.json(result, 201);
+    })
+    .openapi(renameGymRoute, async (c) => {
+      const { gymId } = c.req.valid("param");
+      const result = await store.renameGym(c.get("user").id, gymId, c.req.valid("json").name);
+      if (result === "notFound") return c.json(errorBody("not_found", "Gym not found."), 404);
+      if (result === "duplicate") {
+        return c.json(errorBody("gym_exists", "You already have a gym with this name."), 409);
+      }
+      return c.json(result, 200);
+    })
+    .openapi(deleteGymRoute, async (c) => {
+      const { gymId } = c.req.valid("param");
+      if (!(await store.deleteGym(c.get("user").id, gymId))) {
+        return c.json(errorBody("not_found", "Gym not found."), 404);
+      }
+      return c.body(null, 204);
     })
     .openapi(syncRoute, async (c) => {
       // Every record belongs to the caller: the client id comes from the token, never the body.
@@ -777,6 +817,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             Number(records[a]!.kind === "workoutSession"),
         );
       const statuses: SyncStatus[] = [];
+      // The caller's gyms, read once per batch for its availability records.
+      let gymIds: Set<string> | undefined;
       for (const index of order) {
         const { kind, ...record } = records[index]!;
         let status: SyncStatus;
@@ -799,16 +841,23 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             record as Extract<(typeof records)[number], { kind: "workoutSession" }>,
           );
         } else if (kind === "exerciseAvailability") {
-          const { id, text, updatedAt } = record as Extract<
-            (typeof records)[number],
-            { kind: "exerciseAvailability" }
-          >;
-          // Its result's id is the exercise id; the device maps it back to its outbox item.
-          status = await store.syncExerciseAvailability(clientId, {
-            exerciseId: id,
-            text: normalizeAvailability(text),
+          const {
+            id,
+            gymIds: yes,
+            notGymIds: no,
             updatedAt,
-          });
+          } = record as Extract<(typeof records)[number], { kind: "exerciseAvailability" }>;
+          // Its result's id is the exercise id; the device maps it back to its outbox item. A
+          // build from before gyms sends free text and no gym lists: nothing to store, so the
+          // device drops it.
+          status =
+            yes === undefined || no === undefined
+              ? "stale"
+              : await store.syncExerciseAvailability(
+                  clientId,
+                  { exerciseId: id, gymIds: yes, notGymIds: no, updatedAt },
+                  (gymIds ??= await store.listGymIds(clientId)),
+                );
         } else if (kind === "note") {
           status = await store.syncNote(
             clientId,

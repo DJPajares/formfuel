@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AVAILABILITY_LIMITS, CHECK_IN_RESULTS, FOOD_LIMITS } from "@formfuel/shared";
+import { CHECK_IN_RESULTS, FOOD_LIMITS, GYM_LIMITS } from "@formfuel/shared";
 import { LoggedSetSchema, WorkoutNoteSchema, WorkoutSessionSchema } from "./workout";
 
 // Food logging (PRD §12) and the offline sync endpoint (PRD §20.1). The device writes locally
@@ -55,13 +55,16 @@ export const NutritionCheckInSchema = z
   .openapi("NutritionCheckIn");
 
 /**
- * A client's "Available at" for one exercise. `id` is the exercise's id: there is one per client
- * and exercise. Empty `text` clears it.
+ * Where a client can do one exercise, by gym. `id` is the exercise's id: there is one per client
+ * and exercise. Both lists empty = not set. `text` is what builds before 2026-12-12 sent (a
+ * free-text "Available at"); such a record has no gym lists and is answered `stale`.
  */
 export const ExerciseAvailabilitySyncSchema = z
   .object({
     id: z.uuid(),
-    text: z.string().trim().max(AVAILABILITY_LIMITS.textMaxLength),
+    gymIds: z.array(z.uuid()).max(GYM_LIMITS.maxPerUser).optional(),
+    notGymIds: z.array(z.uuid()).max(GYM_LIMITS.maxPerUser).optional(),
+    text: z.string().max(1000).optional(),
     updatedAt: z.iso.datetime({ offset: true }),
   })
   .openapi("ExerciseAvailabilitySync");

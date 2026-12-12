@@ -1,8 +1,12 @@
 "use client";
 
 import {
+  EMPTY_GYM_SETS,
   formatDuration,
   isMuscle,
+  learnAvailable,
+  markNotAvailable,
+  statusAt,
   latestSetsByExercise,
   loadBasisOf,
   nextFocus,
@@ -42,7 +46,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
-import { AvailableAtLine } from "@/components/available-at";
+import { AvailableAtLine, gymNames } from "@/components/available-at";
 import { hasExerciseDemo, InlineDemo } from "@/components/exercise-demo";
 import { CuesSheet } from "@/components/live/cues-sheet";
 import { NoteSheet } from "@/components/live/note-sheet";
@@ -53,6 +57,7 @@ import { SessionOverview } from "@/components/live/session-overview";
 import { SetRow } from "@/components/live/set-row";
 import { SupersetCard, type SupersetCardCell } from "@/components/live/superset-card";
 import { SwapSheet } from "@/components/live/swap-sheet";
+import { TrainingAtPicker } from "@/components/live/training-at";
 import { WorkoutSummary } from "@/components/live/workout-summary";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram } from "@/components/muscle-indicator";
@@ -61,7 +66,7 @@ import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status"
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
 import { SPRING_SNAPPY } from "@/lib/motion";
-import { useAvailabilityMap } from "@/lib/offline/availability";
+import { saveExerciseGyms, useAvailability, useTrainingAt } from "@/lib/offline/availability";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
 import { flushSyncQuick } from "@/lib/offline/sync";
 import {
@@ -389,7 +394,18 @@ function Session({
   const format = useFormatter();
   const router = useRouter();
   const syncState = useSyncState(clientId);
-  const availability = useAvailabilityMap(clientId);
+  const tAvail = useTranslations("AvailableAt");
+  const availability = useAvailability(clientId);
+  const trainingAt = useTrainingAt(clientId, availability?.gyms ?? [], session?.id ?? null);
+  // "Marked available at Home · Undo" under the exercise after a set taught it; cleared by the
+  // next set or exercise.
+  const [gymNote, setGymNote] = useState<{
+    exerciseId: string;
+    text: string;
+    undo: () => void;
+  } | null>(null);
+  const undoneLearning = useRef(new Set<string>());
+  const here = availability?.gyms.find((gym) => gym.id === trainingAt.gymId) ?? null;
   const [startFailed, setStartFailed] = useState(false);
   // The bottom bar asks before finishing early, leaving, restarting, or cancelling a workout.
   const [confirm, setConfirm] = useState<"finish" | "leave" | "restart" | "cancel" | null>(null);
@@ -562,6 +578,10 @@ function Session({
       }
     : plannedExercise;
   const exerciseLoadBasis = loadBasisOf(swap ? swapEquipment : exercise.equipment);
+  // Where the shown exercise can be done; flagged when it's known not to be at this gym.
+  const currentSets = availability?.byExercise.get(exercise.exerciseId);
+  const notHere = here !== null && statusAt(currentSets, here.id) === "no";
+  const usualGyms = availability ? gymNames(availability.gyms, currentSets?.gymIds ?? []) : [];
   const equipmentOf = (exerciseId: string): string | undefined =>
     day.exercises.find((ex) => ex.exerciseId === exerciseId)?.equipment ??
     day.exercises.flatMap((ex) => ex.alternatives ?? []).find((alt) => alt.id === exerciseId)
@@ -705,6 +725,7 @@ function Session({
     // This tap lets the browser play the rest alert later.
     unlockAudio();
     setStraightInto(null);
+    setGymNote(null);
     const row = doneRow(exercise.position, planned.position);
     if (row) return undoSet(row);
     const performed = {
@@ -714,6 +735,7 @@ function Session({
     };
     if (!(await completeSet(session!, performed, planned, valuesFor(planned)))) return;
     setSelectedSetKey(null);
+    learnHere(exercise);
     // Move on: the next superset member, or the next exercise once this one is done.
     const after = focusExercises.map((ex, index) =>
       index === focus ? { ...ex, doneCount: ex.doneCount + 1 } : ex,
@@ -771,7 +793,46 @@ function Session({
     }
   }
 
-  function pickSwap(option: Parameters<typeof swapExercise>[2]) {
+  /**
+   * A set logged at a known gym: the exercise is available there. Learned quietly, with one line
+   * under the exercise to undo it until the next set. An undone pair isn't learned again in this
+   * workout. A failed write to the device's store (private mode, storage full) changes nothing
+   * and says nothing: the workout itself matters more.
+   */
+  function learnHere(ex: { exerciseId: string; name: string; primaryMuscles: readonly string[] }) {
+    if (!here || !availability) return;
+    const pair = `${ex.exerciseId}:${here.id}`;
+    if (undoneLearning.current.has(pair)) return;
+    const before = availability.byExercise.get(ex.exerciseId) ?? EMPTY_GYM_SETS;
+    const next = learnAvailable(before, here.id);
+    if (!next) return;
+    const target = { id: ex.exerciseId, name: ex.name, primaryMuscles: ex.primaryMuscles };
+    const gymName = here.name;
+    void saveExerciseGyms(clientId, target, next)
+      .then(() =>
+        setGymNote({
+          exerciseId: ex.exerciseId,
+          text: tAvail("learnedShort", { gym: gymName }),
+          undo: () => {
+            undoneLearning.current.add(pair);
+            setGymNote(null);
+            void saveExerciseGyms(clientId, target, before).catch(() => {});
+          },
+        }),
+      )
+      .catch(() => {});
+  }
+
+  function pickSwap(option: Parameters<typeof swapExercise>[2], rememberNotHere = false) {
+    // Saved quietly: the exercise is gone from view, and its chips can change it back.
+    if (rememberNotHere && here) {
+      void saveExerciseGyms(
+        clientId,
+        { id: exercise.exerciseId, name: exercise.name, primaryMuscles: exercise.primaryMuscles },
+        markNotAvailable(availability?.byExercise.get(exercise.exerciseId), here.id),
+      ).catch(() => {});
+    }
+    setGymNote(null);
     setSwapOpen(false);
     setSelectedSetKey(null);
     // Values typed for the old exercise don't carry over to the new one.
@@ -797,6 +858,7 @@ function Session({
 
   function switchExercise(nextIndex: number): Promise<void> {
     setSelectedSetKey(null);
+    setGymNote(null);
     setStraightInto(null);
     return setFocus(session!.id, nextIndex);
   }
@@ -1474,20 +1536,74 @@ function Session({
                         ))}
                       </ul>
                     )}
-                    {/* Where this exercise can be done: the client's own list, editable here. */}
-                    <AvailableAtLine
-                      key={exercise.exerciseId}
-                      clientId={clientId}
-                      exercise={{
-                        id: exercise.exerciseId,
-                        name: exercise.name,
-                        primaryMuscles: exercise.primaryMuscles,
-                      }}
-                      text={availability?.get(exercise.exerciseId) ?? ""}
-                      live
-                    />
+                    {/* Where the client trains now, and which of their gyms have this exercise. */}
+                    {availability && (
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                        {availability.gyms.length > 0 && (
+                          <TrainingAtPicker
+                            clientId={clientId}
+                            sessionId={session?.id ?? null}
+                            gyms={availability.gyms}
+                            gymId={trainingAt.gymId}
+                            needsPick={trainingAt.needsPick}
+                          />
+                        )}
+                        <AvailableAtLine
+                          key={exercise.exerciseId}
+                          clientId={clientId}
+                          exercise={{
+                            id: exercise.exerciseId,
+                            name: exercise.name,
+                            primaryMuscles: exercise.primaryMuscles,
+                          }}
+                          gyms={availability.gyms}
+                          sets={currentSets}
+                          live
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
+
+                {gymNote?.exerciseId === exercise.exerciseId && (
+                  <div className="text-muted-foreground -my-1 flex items-center justify-between gap-3 text-sm">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Check className="text-primary size-4 shrink-0" aria-hidden="true" />
+                      <output className="min-w-0">{gymNote.text}</output>
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-12 shrink-0 rounded-full px-4 font-semibold"
+                      onClick={gymNote.undo}
+                    >
+                      {tAvail("undo")}
+                    </Button>
+                  </div>
+                )}
+
+                {/* Known not to be at this gym: say so before they walk over to it. */}
+                {notHere && here && (
+                  <div className="border-warning/40 bg-warning/10 flex items-center gap-3 rounded-xl border py-2 pr-2 pl-3.5">
+                    <p className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-warning font-semibold">
+                        {tAvail("notHere", { gym: here.name })}
+                      </span>
+                      {usualGyms.length > 0 && (
+                        <span className="text-muted-foreground text-sm">
+                          {tAvail("usuallyAt", { gyms: format.list(usualGyms, { type: "unit" }) })}
+                        </span>
+                      )}
+                    </p>
+                    <Button
+                      type="button"
+                      className="bg-warning text-background hover:bg-warning/90 h-12 shrink-0 rounded-full px-6 font-semibold"
+                      onClick={() => setSwapOpen(true)}
+                    >
+                      {tAvail("swap")}
+                    </Button>
+                  </div>
+                )}
 
                 {/* One tap plays the demo right here, on every layout (PRD §7). */}
                 {demoOpen && (
@@ -1992,6 +2108,12 @@ function Session({
             current={swap}
             options={plannedExercise.alternatives ?? []}
             availability={availability}
+            gym={here}
+            askNotHere={
+              here && statusAt(currentSets, here.id) === "unknown"
+                ? { name: exercise.name, gymName: here.name }
+                : null
+            }
             onPick={pickSwap}
           />
         </>

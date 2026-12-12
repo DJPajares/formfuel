@@ -16,6 +16,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef } from "react";
 import { hasExerciseDemo } from "@/components/exercise-demo";
 import { AvailableAtText } from "@/components/available-at";
+import type { AvailabilityState } from "@/lib/offline/availability";
 import { ExerciseGuide, type GuideExercise, NewBadge } from "@/components/exercise-guide";
 import { restClock } from "@/components/live/rest-bar";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
@@ -87,8 +88,8 @@ export function SessionOverview({
   starting?: boolean;
   /** The signed-in client, who can edit where they can do each exercise. */
   clientId: string;
-  /** The client's "Available at" by exercise id. */
-  availability: ReadonlyMap<string, string> | undefined;
+  /** The client's gyms and where they can do each exercise. */
+  availability: AvailabilityState | undefined;
 }) {
   const t = useTranslations("Live");
   const tGuide = useTranslations("WorkoutGuide");
@@ -266,8 +267,11 @@ export function SessionOverview({
                 </span>
               )}
             </span>
-            {availability?.get(ex.exerciseId) && (
-              <AvailableAtText text={availability.get(ex.exerciseId)!} />
+            {availability && (
+              <AvailableAtText
+                gyms={availability.gyms}
+                sets={availability.byExercise.get(ex.exerciseId)}
+              />
             )}
           </span>
           <ChevronRight
@@ -425,7 +429,8 @@ export function SessionOverview({
               restNote={guideRestNote}
               availableAt={{
                 clientId,
-                text: availability?.get(guideExercise.exerciseId) ?? "",
+                gyms: availability?.gyms ?? [],
+                sets: availability?.byExercise.get(guideExercise.exerciseId),
               }}
               live
               primaryAction={
