@@ -7,6 +7,7 @@ import {
   ChevronsUpDown,
   ClipboardList,
   Dumbbell,
+  LogOut,
   Moon,
   Settings,
   Sun,
@@ -20,6 +21,7 @@ import { type Me, type View, VIEW_HOME, viewsFor } from "@/components/me-provide
 import { initialsOf } from "@/components/profile-card";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { signOut } from "@/lib/sign-out";
 import { setThemePref, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -72,8 +74,8 @@ function Avatar({
 
 /**
  * The account popover: the user's name and theme toggle, stacked Coach/Client workspace rows (for
- * users with both), Notifications, and Settings. `placement` is where its avatar button sits: the
- * phone header, or the foot of the tablet rail and desktop sidebar.
+ * users with both), Notifications, Settings, and Sign out. `placement` is where its avatar button
+ * sits: the phone header, or the foot of the tablet rail and desktop sidebar.
  */
 export function AccountMenu({
   me,
@@ -89,9 +91,11 @@ export function AccountMenu({
 }) {
   const t = useTranslations("AccountMenu");
   const tNav = useTranslations("Nav");
+  const tAccount = useTranslations("Account");
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<"menu" | "inbox">("menu");
+  const [signOutStatus, setSignOutStatus] = useState<"idle" | "signingOut" | "failed">("idle");
   const backToMenu = useRef(false);
   const count = inbox.unreadTotal;
   const views = viewsFor(me);
@@ -101,6 +105,19 @@ export function AccountMenu({
   const viewName = tNav(isCoach ? "coachLabel" : "clientLabel");
   const nextTheme = theme === "dark" ? "light" : "dark";
   const triggerRing = placement === "header" ? "ring-background" : "ring-surface";
+
+  async function handleSignOut() {
+    if (signOutStatus === "signingOut") return;
+    setSignOutStatus("signingOut");
+    try {
+      await signOut();
+    } catch {
+      setSignOutStatus("failed");
+      return;
+    }
+    setSignOutStatus("idle");
+    setOpen(false);
+  }
 
   const actionRow =
     "hover:bg-surface-raised dark:hover:bg-surface-raised focus-visible:ring-ring flex h-11 w-full items-center gap-3 rounded-xl px-2.5 text-sm font-medium outline-none focus-visible:ring-3 motion-safe:transition-colors";
@@ -113,6 +130,7 @@ export function AccountMenu({
         // Each opening starts on the menu, with the latest count.
         if (next) {
           setPanel("menu");
+          setSignOutStatus((current) => (current === "failed" ? "idle" : current));
           void inbox.reload();
         }
       }}
@@ -184,7 +202,7 @@ export function AccountMenu({
         side={placement === "header" ? "bottom" : "inline-end"}
         align="end"
         sideOffset={8}
-        className="bg-card w-72 gap-2.5 rounded-3xl p-2 shadow-xl"
+        className="bg-card max-h-(--available-height) w-72 gap-2.5 overflow-y-auto rounded-3xl p-2 shadow-xl"
       >
         {panel === "inbox" ? (
           <InboxPanel
@@ -323,6 +341,30 @@ export function AccountMenu({
                   aria-hidden="true"
                 />
               </Link>
+            </div>
+            <div className="border-border/60 border-t pt-1">
+              <Button
+                variant="ghost"
+                className={cn(actionRow, "justify-start font-medium aria-disabled:opacity-50")}
+                focusableWhenDisabled
+                disabled={signOutStatus === "signingOut"}
+                aria-busy={signOutStatus === "signingOut"}
+                onClick={() => void handleSignOut()}
+              >
+                <LogOut className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+                <span className="flex-1 text-left">
+                  {signOutStatus === "signingOut" ? tAccount("signingOut") : tAccount("signOut")}
+                </span>
+              </Button>
+              <p
+                aria-live="polite"
+                className={cn(
+                  "text-destructive px-2.5 text-sm",
+                  signOutStatus === "failed" ? "pt-1 pb-0.5" : "sr-only",
+                )}
+              >
+                {signOutStatus === "failed" ? tAccount("signOutFailed") : ""}
+              </p>
             </div>
           </>
         )}
