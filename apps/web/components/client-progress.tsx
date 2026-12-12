@@ -132,7 +132,10 @@ export function ClientProgressView() {
             onSelect={setSelectedExercise}
           />
 
-          <section aria-label={t("historyHeading")} className="flex flex-col gap-3">
+          <section aria-labelledby="progress-history-heading" className="flex flex-col gap-3">
+            <h2 id="progress-history-heading" className="sr-only">
+              {t("historyHeading")}
+            </h2>
             <ClientSessions clientId={clientId} name={displayName} unit={unit} self />
           </section>
 
@@ -213,11 +216,14 @@ function ConsistencyCard({ data }: { data: ClientProgress }) {
             return (
               <li
                 key={week.weekStart}
-                aria-label={label}
                 title={label}
                 className="flex h-full flex-col items-center justify-end gap-1"
               >
-                <span className="text-muted-foreground text-sm font-medium tabular-nums">
+                <span className="sr-only">{label}</span>
+                <span
+                  aria-hidden="true"
+                  className="text-muted-foreground text-sm font-medium tabular-nums"
+                >
                   {week.completed > 0 ? format.number(week.completed) : ""}
                 </span>
                 <span

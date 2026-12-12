@@ -17,6 +17,11 @@ export interface MeStats {
   coach: { activeClients: number; plans: number; clientWorkoutsThisWeek: number } | null;
 }
 
+export type CachedMeStats = MeStats & {
+  /** ISO timestamp captured right before the server read, so local completions after it count once. */
+  fetchedAt: string;
+};
+
 /** The profile's counts: undefined while loading, null when they couldn't load (offline). */
 export function useMeStats(clientId?: string | null): MeStats | null | undefined {
   const [stats, setStats] = useState<MeStats | null | undefined>(undefined);
@@ -24,10 +29,12 @@ export function useMeStats(clientId?: string | null): MeStats | null | undefined
     let live = true;
     void (async () => {
       try {
+        const fetchedAt = new Date().toISOString();
         const res = await api.me.stats.$get({ query: { date: toLocalDateString() } });
         const next = res.ok ? await res.json() : null;
         if (next && clientId) {
-          void writeCache(clientId, ME_STATS_CACHE_KEY, next).catch(() => undefined);
+          const cached: CachedMeStats = { ...next, fetchedAt };
+          void writeCache(clientId, ME_STATS_CACHE_KEY, cached).catch(() => undefined);
         }
         if (live) setStats(next);
       } catch {

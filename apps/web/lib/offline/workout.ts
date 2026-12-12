@@ -207,20 +207,20 @@ export async function finishSession(
 }
 
 async function snapshotMilestone(clientId: string, sessionId: string): Promise<number | null> {
-  const cached = await readCache<{ client?: { workouts: number } | null }>(
-    clientId,
-    "me-stats",
-  ).catch(() => undefined);
-  if (!cached?.client) return null;
-  const outboxSessions = await db.outbox
-    .where({ clientId })
-    .filter((item) => item.kind === "workoutSession" && item.id !== sessionId)
-    .toArray();
-  const unsyncedRows = await db.workoutSessions.bulkGet(outboxSessions.map((item) => item.id));
-  const otherUnsyncedCompleted = unsyncedRows.filter(
-    (row) => row && row.completedAt !== null && row.deletedAt === null,
+  const cached = await readCache<{
+    client?: { workouts: number } | null;
+    fetchedAt?: string;
+  }>(clientId, "me-stats").catch(() => undefined);
+  if (!cached?.client || !cached.fetchedAt) return null;
+  const rows = await db.workoutSessions.where({ clientId }).toArray();
+  const completedAfterCache = rows.filter(
+    (row) =>
+      row.id !== sessionId &&
+      row.deletedAt === null &&
+      row.completedAt !== null &&
+      row.completedAt > cached.fetchedAt!,
   ).length;
-  return workoutMilestone(cached.client.workouts + otherUnsyncedCompleted + 1);
+  return workoutMilestone(cached.client.workouts + completedAfterCache + 1);
 }
 
 /**

@@ -171,10 +171,14 @@ export function WorkoutSummary({
 
   const milestoneCount = session.milestone ?? null;
   const categoryByExerciseId = new Map(day.exercises.map((ex) => [ex.exerciseId, ex.category]));
+  for (const set of sets) {
+    if (!categoryByExerciseId.has(set.exerciseId) && set.swappedFromExerciseId) {
+      const inherited = categoryByExerciseId.get(set.swappedFromExerciseId);
+      if (inherited) categoryByExerciseId.set(set.exerciseId, inherited);
+    }
+  }
   const currentRecordSets = sets.map((set) => {
-    const category =
-      categoryByExerciseId.get(set.exerciseId) ??
-      (set.swappedFromExerciseId ? categoryByExerciseId.get(set.swappedFromExerciseId) : undefined);
+    const category = categoryByExerciseId.get(set.exerciseId);
     return category ? { ...set, category } : set;
   });
   // Merge server and local previous sets, excluding this session and anything completed at/after

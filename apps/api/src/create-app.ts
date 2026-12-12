@@ -946,7 +946,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       } | null = null;
       for (let i = sessions.length - 1; i >= 0; i -= 1) {
         const session = sessions[i]!;
-        if (session.localDate < recentCutoff) continue;
+        if (session.localDate < recentCutoff || session.localDate > today) continue;
         const list = prsPerSession[i]!;
         if (list.length === 0) continue;
         const picked =
