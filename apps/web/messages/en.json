@@ -261,7 +261,7 @@
     "copyYesterday": "Copy yesterday",
     "copyYesterdayHint": "{count, plural, one {Adds yesterday's # entry, {kcal}.} other {Adds yesterday's # entries, {kcal}.}}",
     "noEntriesTitle": "Nothing logged today",
-    "noEntriesBody": "Quick-add what you ate, tap a favorite, or copy yesterday.",
+    "noEntriesBody": "Tap a usual meal, log a meal, or copy yesterday.",
     "unnamedEntry": "Unnamed entry",
     "entryMacros": "P {protein} · C {carbs} · F {fat}",
     "editEntryLabel": "Edit {name}, {kcal}",
@@ -301,7 +301,68 @@
     "gramsInvalid": "Enter protein, carbs and fat in grams from 0 to 2,000, or leave them blank.",
     "undo": "Undo",
     "announceRestored": "Restored.",
-    "favoriteTooLarge": "This meal is over 20,000 kcal or 2,000 g of a macro. Save fewer entries."
+    "favoriteTooLarge": "This meal is over 20,000 kcal or 2,000 g of a macro. Save fewer entries.",
+    "logMeal": "Log a meal",
+    "tapToAdd": "Tap to add",
+    "usualMeta": "Your usual",
+    "pickMeta": "From your coach",
+    "addQuick": "Add {name}",
+    "addShort": "Add",
+    "proteinOnly": "{protein} protein",
+    "handsLine": "{palm} palm · {cupped} cupped · {thumb} thumb",
+    "handsSection": "Today's hands",
+    "handsHint": "Estimated from your coach's targets",
+    "handsHintNoTarget": "Estimated from what you logged",
+    "handsOf": "{eaten} of {target}",
+    "hand_palm": "Palms",
+    "hand_cupped": "Cupped hands",
+    "hand_thumb": "Thumbs",
+    "logMealTitle": "Log a meal",
+    "logMealDescription": "Pick a food, measure with your hand, or enter numbers.",
+    "tabFoods": "Foods",
+    "tabHands": "Hand portions",
+    "tabNumbers": "Numbers",
+    "logMethod": "How to log",
+    "foodSearchLabel": "Search foods",
+    "foodSearchPlaceholder": "Search foods",
+    "foodNoMatch": "No foods match. Try Numbers to enter it yourself.",
+    "servingsLabel": "Servings",
+    "servingsOf": "{count} × {serving}",
+    "logFood": "Log {name}",
+    "logFoodKcal": "Log {name}, {kcal}",
+    "pickFoodFirst": "Pick a food",
+    "handsIntro": "Use your hand as the measure. Tap + once for each portion on your plate.",
+    "handName_palm": "Palm",
+    "handHint_palm": "Meat, fish, tofu, eggs",
+    "handName_cupped": "Cupped hand",
+    "handHint_cupped": "Rice, pasta, bread, fruit",
+    "handName_thumb": "Thumb",
+    "handHint_thumb": "Oil, butter, nuts, sauces",
+    "handName_fist": "Fist",
+    "handHint_fist": "Vegetables",
+    "handLess": "One less {portion}",
+    "handMore": "One more {portion}",
+    "handsEstimate": "About {kcal} and {protein} protein",
+    "handsEstimatePortions": "Your coach sees an estimate from these.",
+    "handsCount": "{count, plural, one {Log # portion} other {Log # portions}}",
+    "handsMealName": "Meal by hand portions",
+    "addHandsFirst": "Add a portion",
+    "numbersDescription": "Only calories are needed. Leave the rest blank if you don't know.",
+    "checkInTitle": "How did eating go today?",
+    "checkInBody": "Your coach asked for a one-tap check-in. No numbers needed.",
+    "checkIn_under": "Under",
+    "checkIn_on_plan": "On plan",
+    "checkIn_over": "Over",
+    "checkInProtein": "I hit my protein",
+    "checkInSaved": "Saved. Your coach sees it.",
+    "checkInLabel": "How eating went today",
+    "servingLabels": {
+      "half": "½",
+      "one": "1",
+      "oneHalf": "1½",
+      "two": "2"
+    },
+    "kcalAndProtein": "{kcal} · {protein} protein"
   },
   "Profile": {
     "title": "Profile"
@@ -402,7 +463,45 @@
     "invalidInput": "Fill in calories, protein, carbs and fat with valid numbers for at least one day type.",
     "saveFailed": "We couldn't save those targets. Try again.",
     "loadFailedTitle": "Couldn't load nutrition targets",
-    "loadFailedBody": "Check your connection and try again."
+    "loadFailedBody": "Check your connection and try again.",
+    "levelHeading": "How should they track food?",
+    "levelHeadingSelf": "How do you want to track food?",
+    "levelHint": "Start light. Raise the detail once logging is a habit.",
+    "level_check_in": "Check-in only",
+    "levelDesc_check_in": "One tap a day: under, on plan or over, plus \"hit protein?\". No numbers.",
+    "level_portions": "Hand portions",
+    "levelDesc_portions": "Palm, cupped hand, thumb and fist. You still see estimated calories.",
+    "level_calories_protein": "Calories and protein",
+    "levelDesc_calories_protein": "Foods, usual meals and hand portions, shown as calories and protein.",
+    "level_full": "Full macros",
+    "levelDesc_full": "Adds carbs and fat, for clients who want the detail.",
+    "levelSaved": "Saved. They see it next time they open Nutrition.",
+    "levelSavedSelf": "Saved.",
+    "levelFailed": "Couldn't save the tracking level. Try again.",
+    "picksHeading": "Meal picks",
+    "picksHint": "Meals you add here show on their Nutrition screen as one-tap adds.",
+    "picksHintSelf": "Meals you add here show on your Nutrition screen as one-tap adds.",
+    "picksEmpty": "No picks yet.",
+    "addPick": "Add a pick",
+    "pickFromFoods": "Pick from foods",
+    "pickNameLabel": "Meal name",
+    "pickNamePlaceholder": "Chicken and rice",
+    "pickSave": "Add pick",
+    "pickCancel": "Cancel",
+    "pickInvalid": "Give the meal a name, and calories as a whole number from 0 to 20,000. Grams from 0 to 2,000.",
+    "pickFailed": "Couldn't save the pick. Try again.",
+    "pickTooMany": "That's the most picks for one client. Remove one first.",
+    "removePick": "Remove {name}",
+    "removePickFailed": "Couldn't remove the pick. Try again.",
+    "weekHeading": "Last 7 days",
+    "weekEmpty": "Nothing logged",
+    "weekKcal": "{kcal}",
+    "weekCheckIn_under": "Under",
+    "weekCheckIn_on_plan": "On plan",
+    "weekCheckIn_over": "Over",
+    "weekProteinHit": "Protein hit",
+    "weekSummary": "{days, plural, =0 {No days logged} one {Logged # of 7 days} other {Logged # of 7 days}}",
+    "weekFailed": "Couldn't load the last 7 days."
   },
   "CoachPlans": {
     "title": "Plans",
@@ -1787,5 +1886,276 @@
     "also": "Also",
     "targets": "Targets",
     "close": "Close"
+  },
+  "FoodCatalog": {
+    "category_meals": "Meals",
+    "category_protein": "Protein",
+    "category_carbs": "Carbs",
+    "category_fruitVeg": "Fruit and veg",
+    "category_dairy": "Dairy",
+    "category_snacks": "Snacks and fats",
+    "category_drinks": "Drinks",
+    "items": {
+      "chickenRicePlate": {
+        "name": "Chicken and rice plate",
+        "serving": "1 plate"
+      },
+      "friedRice": {
+        "name": "Fried rice",
+        "serving": "1 plate"
+      },
+      "noodleSoup": {
+        "name": "Noodle soup",
+        "serving": "1 bowl"
+      },
+      "curryRice": {
+        "name": "Curry with rice",
+        "serving": "1 plate"
+      },
+      "chickenSalad": {
+        "name": "Chicken salad",
+        "serving": "1 bowl, with dressing"
+      },
+      "sandwich": {
+        "name": "Sandwich",
+        "serving": "1 sandwich"
+      },
+      "burger": {
+        "name": "Burger",
+        "serving": "1 burger"
+      },
+      "pizzaSlice": {
+        "name": "Pizza",
+        "serving": "1 slice"
+      },
+      "burrito": {
+        "name": "Burrito",
+        "serving": "1 burrito"
+      },
+      "sushi": {
+        "name": "Sushi rolls",
+        "serving": "6 pieces"
+      },
+      "omelette": {
+        "name": "Omelette",
+        "serving": "2 eggs, with cheese"
+      },
+      "pancakes": {
+        "name": "Pancakes",
+        "serving": "3 pancakes, with syrup"
+      },
+      "friedChicken": {
+        "name": "Fried chicken",
+        "serving": "1 piece"
+      },
+      "fries": {
+        "name": "Fries",
+        "serving": "1 medium serving"
+      },
+      "chickenBreast": {
+        "name": "Chicken breast",
+        "serving": "1 breast, 150 g cooked"
+      },
+      "chickenThigh": {
+        "name": "Chicken thigh",
+        "serving": "1 thigh, 100 g cooked"
+      },
+      "beefSteak": {
+        "name": "Steak",
+        "serving": "150 g cooked"
+      },
+      "groundBeef": {
+        "name": "Minced beef",
+        "serving": "100 g cooked"
+      },
+      "porkChop": {
+        "name": "Pork chop",
+        "serving": "150 g cooked"
+      },
+      "salmon": {
+        "name": "Salmon",
+        "serving": "1 fillet, 150 g"
+      },
+      "whiteFish": {
+        "name": "White fish",
+        "serving": "1 fillet, 150 g"
+      },
+      "tunaCan": {
+        "name": "Tuna",
+        "serving": "1 can, drained"
+      },
+      "shrimp": {
+        "name": "Prawns",
+        "serving": "100 g cooked"
+      },
+      "tofu": {
+        "name": "Tofu",
+        "serving": "150 g, firm"
+      },
+      "eggs": {
+        "name": "Eggs",
+        "serving": "2 large"
+      },
+      "eggWhites": {
+        "name": "Egg whites",
+        "serving": "4 whites"
+      },
+      "proteinShake": {
+        "name": "Protein shake",
+        "serving": "1 scoop, in water"
+      },
+      "whiteRice": {
+        "name": "White rice",
+        "serving": "1 cup cooked"
+      },
+      "brownRice": {
+        "name": "Brown rice",
+        "serving": "1 cup cooked"
+      },
+      "pasta": {
+        "name": "Pasta",
+        "serving": "1 cup cooked"
+      },
+      "noodles": {
+        "name": "Noodles",
+        "serving": "1 cup cooked"
+      },
+      "bread": {
+        "name": "Bread",
+        "serving": "1 slice"
+      },
+      "oats": {
+        "name": "Oats",
+        "serving": "½ cup dry"
+      },
+      "potato": {
+        "name": "Potato",
+        "serving": "1 medium"
+      },
+      "sweetPotato": {
+        "name": "Sweet potato",
+        "serving": "1 medium"
+      },
+      "tortilla": {
+        "name": "Tortilla wrap",
+        "serving": "1 wrap"
+      },
+      "cereal": {
+        "name": "Cereal",
+        "serving": "1 bowl, no milk"
+      },
+      "banana": {
+        "name": "Banana",
+        "serving": "1 medium"
+      },
+      "apple": {
+        "name": "Apple",
+        "serving": "1 medium"
+      },
+      "orange": {
+        "name": "Orange",
+        "serving": "1 medium"
+      },
+      "berries": {
+        "name": "Berries",
+        "serving": "1 cup"
+      },
+      "mango": {
+        "name": "Mango",
+        "serving": "1 cup sliced"
+      },
+      "mixedVeg": {
+        "name": "Mixed vegetables",
+        "serving": "1 cup cooked"
+      },
+      "salad": {
+        "name": "Green salad",
+        "serving": "1 bowl, no dressing"
+      },
+      "avocado": {
+        "name": "Avocado",
+        "serving": "½ avocado"
+      },
+      "greekYogurt": {
+        "name": "Greek yogurt",
+        "serving": "1 cup, plain"
+      },
+      "milk": {
+        "name": "Milk",
+        "serving": "1 glass"
+      },
+      "cheese": {
+        "name": "Cheese",
+        "serving": "1 slice"
+      },
+      "cottageCheese": {
+        "name": "Cottage cheese",
+        "serving": "½ cup"
+      },
+      "peanutButter": {
+        "name": "Peanut butter",
+        "serving": "1 tablespoon"
+      },
+      "nuts": {
+        "name": "Nuts",
+        "serving": "1 small handful"
+      },
+      "oliveOil": {
+        "name": "Oil",
+        "serving": "1 tablespoon"
+      },
+      "butter": {
+        "name": "Butter",
+        "serving": "1 tablespoon"
+      },
+      "darkChocolate": {
+        "name": "Dark chocolate",
+        "serving": "2 squares"
+      },
+      "proteinBar": {
+        "name": "Protein bar",
+        "serving": "1 bar"
+      },
+      "chips": {
+        "name": "Chips",
+        "serving": "1 small bag"
+      },
+      "cookie": {
+        "name": "Cookie",
+        "serving": "1 cookie"
+      },
+      "iceCream": {
+        "name": "Ice cream",
+        "serving": "1 scoop"
+      },
+      "latte": {
+        "name": "Latte",
+        "serving": "1 cup"
+      },
+      "blackCoffee": {
+        "name": "Black coffee",
+        "serving": "1 cup"
+      },
+      "milkTea": {
+        "name": "Milk tea",
+        "serving": "1 cup, sweetened"
+      },
+      "softDrink": {
+        "name": "Soft drink",
+        "serving": "1 can"
+      },
+      "juice": {
+        "name": "Fruit juice",
+        "serving": "1 glass"
+      },
+      "beer": {
+        "name": "Beer",
+        "serving": "1 can"
+      },
+      "wine": {
+        "name": "Wine",
+        "serving": "1 glass"
+      }
+    }
   }
 }

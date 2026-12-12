@@ -15,6 +15,7 @@ import {
 } from "@/components/client-workspace";
 import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
+import { CoachNutritionTracking } from "@/components/coach-nutrition-tracking";
 import { NutritionTargetForm } from "@/components/nutrition-target-form";
 import { PainFlagsReview } from "@/components/pain-flags-review";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -66,7 +67,12 @@ export function ClientNutritionPage({ clientId }: { clientId: string }) {
   const t = useTranslations("ClientHub");
   return (
     <ClientSubPage clientId={clientId} title={t("pageNutrition")}>
-      {() => <NutritionTargetForm clientId={clientId} />}
+      {(who) => (
+        <div className="@container flex flex-col gap-8">
+          <CoachNutritionTracking clientId={clientId} self={who.self} />
+          <NutritionTargetForm clientId={clientId} />
+        </div>
+      )}
     </ClientSubPage>
   );
 }

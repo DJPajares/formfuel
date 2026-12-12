@@ -3,6 +3,8 @@
 import {
   FOOD_LIMITS,
   type FavoriteMealRecord,
+  handsFromMacros,
+  type NutritionLevel,
   type NutritionMacros,
   sumMacros,
 } from "@formfuel/shared";
@@ -25,17 +27,33 @@ import {
 import { formatEnergy, formatGrams } from "@/lib/format";
 
 /** "P 30 g · C 40 g · F 10 g", the compact macro line under an entry or meal. */
-export function MacroLine({ macros }: { macros: NutritionMacros }) {
+export function MacroLine({
+  macros,
+  level = "full",
+}: {
+  macros: NutritionMacros;
+  /** The client's tracking level (PRD §12.3): only what it tracks is shown. */
+  level?: NutritionLevel;
+}) {
   // Truncates rather than widening its row on narrow phones.
   const t = useTranslations("Nutrition");
   const format = useFormatter();
+  const hands = handsFromMacros(macros);
   return (
     <span className="text-muted-foreground block max-w-full truncate text-sm tabular-nums">
-      {t("entryMacros", {
-        protein: formatGrams(format, macros.proteinG),
-        carbs: formatGrams(format, macros.carbsG),
-        fat: formatGrams(format, macros.fatG),
-      })}
+      {level === "portions"
+        ? t("handsLine", {
+            palm: format.number(hands.palm),
+            cupped: format.number(hands.cupped),
+            thumb: format.number(hands.thumb),
+          })
+        : level === "full"
+          ? t("entryMacros", {
+              protein: formatGrams(format, macros.proteinG),
+              carbs: formatGrams(format, macros.carbsG),
+              fat: formatGrams(format, macros.fatG),
+            })
+          : t("proteinOnly", { protein: formatGrams(format, macros.proteinG) })}
     </span>
   );
 }
@@ -43,12 +61,14 @@ export function MacroLine({ macros }: { macros: NutritionMacros }) {
 /** The saved meals: tap one to log it today (one tap), or remove it. */
 export function FavoritesSheet({
   open,
+  level = "full",
   favorites,
   onOpenChange,
   onAdd,
   onDelete,
 }: {
   open: boolean;
+  level?: NutritionLevel;
   favorites: FavoriteMealRecord[];
   onOpenChange: (open: boolean) => void;
   onAdd: (favorite: FavoriteMealRecord) => void;
@@ -82,7 +102,7 @@ export function FavoritesSheet({
                       <span className="max-w-full truncate text-base font-medium">
                         {favorite.name}
                       </span>
-                      <MacroLine macros={favorite} />
+                      <MacroLine macros={favorite} level={level} />
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
                       <span className="font-semibold tabular-nums">{kcal}</span>

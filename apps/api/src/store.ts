@@ -31,6 +31,10 @@ import {
   type WorkoutNoteRecord,
   type WorkoutSessionRecord,
   type NutritionMacros,
+  type NutritionCheckInRecord,
+  type NutritionLevel,
+  DEFAULT_NUTRITION_LEVEL,
+  latestCheckInPerDate,
   type RecordSet,
   resolveNutritionDay,
   resolveTrainingWith,
@@ -317,6 +321,24 @@ export interface NutritionTargetsDayRecord {
   training: NutritionTargetRecord | null;
   rest: NutritionTargetRecord | null;
   activeTarget: NutritionTargetRecord | null;
+  /** How much detail the same coach asks the client to track (PRD §12.3). */
+  level: NutritionLevel;
+  /** The same coach's meal picks for the client, oldest first. */
+  picks: MealPickRecord[];
+}
+
+/** A meal a coach suggests to a client, added by the client with one tap (PRD §12.3). */
+export interface MealPickRecord extends NutritionMacros {
+  id: string;
+  name: string;
+}
+
+/** A named food entry with when it was logged, for "usual" meal suggestions (PRD §12.3). */
+export interface RecentFoodRecord extends NutritionMacros {
+  name: string;
+  localDate: string;
+  /** ISO timestamp the server stored it at; the device turns it into its own local hour. */
+  loggedAt: string;
 }
 
 export interface NutritionTargetsSetInput {
@@ -500,7 +522,7 @@ export interface ClientActivityRecord {
   sessions: { localDate: string; completed: boolean }[];
   /** The local date of the last finished session, or null. */
   lastSessionDate: string | null;
-  /** Days in the week with at least one food entry. */
+  /** Days in the week with at least one food entry or an answered check-in (PRD §12.3). */
   foodLogDays: number;
   /** Pain flags on the client's sessions the coach hasn't acknowledged, from any week. */
   openPainFlags: number;
@@ -895,6 +917,31 @@ export interface Store {
   listFoodEntries(clientId: string, from: string, to: string): Promise<FoodEntryRecord[]>;
   /** The client's favorite meals that are not deleted, by name. */
   listFavoriteMeals(clientId: string): Promise<FavoriteMealRecord[]>;
+  /** Sets how much detail `coachId` asks the client to track (PRD §12.3). */
+  setNutritionLevel(clientId: string, coachId: string, level: NutritionLevel): Promise<void>;
+  /** Adds one of `coachId`'s meal picks for the client; null when they already have `max`. */
+  addMealPick(
+    clientId: string,
+    coachId: string,
+    input: Omit<MealPickRecord, "id">,
+    max: number,
+  ): Promise<MealPickRecord | null>;
+  /** Deletes one of `coachId`'s picks for the client; false when there is no such pick. */
+  deleteMealPick(clientId: string, coachId: string, pickId: string): Promise<boolean>;
+  /**
+   * The client's named, live food entries with `localDate` from `from` to `to`, newest first, at
+   * most `limit`.
+   */
+  listRecentFood(
+    clientId: string,
+    from: string,
+    to: string,
+    limit: number,
+  ): Promise<RecentFoodRecord[]>;
+  /** The client's latest live check-in for each date from `from` to `to`, by date. */
+  listCheckIns(clientId: string, from: string, to: string): Promise<NutritionCheckInRecord[]>;
+  /** Like syncFoodEntry, for a day's check-in. */
+  syncCheckIn(clientId: string, record: NutritionCheckInRecord): Promise<SyncStatus>;
   /**
    * The client's "Available at" list, by exercise name: every exercise in their plans or logged
    * history, and any other they ever set one on (cleared ones too, so devices learn of a clear).
@@ -1945,7 +1992,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     async getNutritionTargets(clientId, coachId, localDate) {
       const db = getDb();
       const dateObj = toUtcDate(localDate);
-      const [targets, session, scheduled] = await Promise.all([
+      const [targets, session, scheduled, settings, picks] = await Promise.all([
         coachId === null
           ? []
           : db.nutritionTarget.findMany({
@@ -1981,6 +2028,19 @@ export function prismaStore(getDb: () => PrismaClient): Store {
               },
               select: { id: true },
             }),
+        coachId === null
+          ? null
+          : db.nutritionSettings.findUnique({
+              where: { clientId_coachId: { clientId, coachId } },
+              select: { level: true },
+            }),
+        coachId === null
+          ? []
+          : db.mealPick.findMany({
+              where: { clientId, coachId },
+              orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+              select: { id: true, name: true, ...macroSelect },
+            }),
       ]);
 
       const mapped: NutritionTargetRecord[] = targets.map((t) => ({
@@ -2007,7 +2067,44 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         training: resolved.trainingTarget,
         rest: resolved.restTarget,
         activeTarget: resolved.activeTarget,
+        level: settings?.level ?? DEFAULT_NUTRITION_LEVEL,
+        picks: picks.map((pick) => ({ id: pick.id, name: pick.name, ...fromDecimalMacros(pick) })),
       };
+    },
+
+    async setNutritionLevel(clientId, coachId, level) {
+      await getDb().nutritionSettings.upsert({
+        where: { clientId_coachId: { clientId, coachId } },
+        create: { clientId, coachId, level },
+        update: { level },
+      });
+    },
+
+    async addMealPick(clientId, coachId, input, max) {
+      const db = getDb();
+      // Two coach tabs adding at once may pass max by one; picks are a coach's own suggestions,
+      // so a cap that holds approximately is enough.
+      if ((await db.mealPick.count({ where: { clientId, coachId } })) >= max) return null;
+      const row = await db.mealPick.create({
+        data: {
+          clientId,
+          coachId,
+          name: input.name,
+          kcal: input.kcal,
+          proteinG: roundMacro(input.proteinG),
+          carbsG: roundMacro(input.carbsG),
+          fatG: roundMacro(input.fatG),
+        },
+        select: { id: true, name: true, ...macroSelect },
+      });
+      return { id: row.id, name: row.name, ...fromDecimalMacros(row) };
+    },
+
+    async deleteMealPick(clientId, coachId, pickId) {
+      const { count } = await getDb().mealPick.deleteMany({
+        where: { id: pickId, clientId, coachId },
+      });
+      return count > 0;
     },
 
     async setNutritionTargets(clientId, coachId, input) {
@@ -3548,7 +3645,7 @@ export function prismaAssignmentStore(
       if (clientIds.length === 0) return [];
       const week = { gte: toUtcDate(from), lte: toUtcDate(to) };
       // One query each, for every client at once.
-      const [sessions, last, food, assignments] = await Promise.all([
+      const [sessions, last, food, checkIns, assignments] = await Promise.all([
         db.workoutSession.findMany({
           where: { clientId: { in: clientIds }, deletedAt: null, localDate: week },
           select: { clientId: true, localDate: true, completedAt: true },
@@ -3561,6 +3658,15 @@ export function prismaAssignmentStore(
         db.foodEntry.groupBy({
           by: ["clientId", "localDate"],
           where: { clientId: { in: clientIds }, deletedAt: null, localDate: week },
+        }),
+        db.nutritionCheckIn.groupBy({
+          by: ["clientId", "localDate"],
+          where: {
+            clientId: { in: clientIds },
+            deletedAt: null,
+            result: { not: null },
+            localDate: week,
+          },
         }),
         db.assignment.findMany({
           where: { clientId: { in: clientIds }, coachId, endedAt: null, queued: false },
@@ -3591,7 +3697,11 @@ export function prismaAssignmentStore(
               completed: row.completedAt !== null,
             })),
           lastSessionDate: lastDate ? fromUtcDate(lastDate) : null,
-          foodLogDays: food.filter((row) => row.clientId === clientId).length,
+          foodLogDays: new Set(
+            [...food, ...checkIns]
+              .filter((row) => row.clientId === clientId)
+              .map((row) => row.localDate.getTime()),
+          ).size,
           openPainFlags: openPainFlags.get(clientId) ?? 0,
         };
       });
@@ -3826,8 +3936,83 @@ async function lwwUpsert(ops: {
 
 export function prismaFoodStore(
   getDb: () => PrismaClient,
-): Pick<Store, "listFoodEntries" | "listFavoriteMeals" | "syncFoodEntry" | "syncFavoriteMeal"> {
+): Pick<
+  Store,
+  | "listFoodEntries"
+  | "listFavoriteMeals"
+  | "syncFoodEntry"
+  | "syncFavoriteMeal"
+  | "listRecentFood"
+  | "listCheckIns"
+  | "syncCheckIn"
+> {
   return {
+    async listRecentFood(clientId, from, to, limit) {
+      const rows = await getDb().foodEntry.findMany({
+        where: {
+          clientId,
+          deletedAt: null,
+          name: { not: null },
+          localDate: { gte: toUtcDate(from), lte: toUtcDate(to) },
+        },
+        orderBy: [{ localDate: "desc" }, { id: "desc" }],
+        take: limit,
+        select: { name: true, localDate: true, createdAt: true, ...macroSelect },
+      });
+      return rows.map((row) => ({
+        name: row.name ?? "",
+        localDate: fromUtcDate(row.localDate),
+        loggedAt: row.createdAt.toISOString(),
+        ...fromDecimalMacros(row),
+      }));
+    },
+
+    async listCheckIns(clientId, from, to) {
+      const rows = await getDb().nutritionCheckIn.findMany({
+        where: {
+          clientId,
+          deletedAt: null,
+          localDate: { gte: toUtcDate(from), lte: toUtcDate(to) },
+        },
+        select: { id: true, localDate: true, result: true, proteinHit: true, updatedAt: true },
+      });
+      return latestCheckInPerDate(
+        rows.map((row) => ({
+          id: row.id,
+          localDate: fromUtcDate(row.localDate),
+          result: row.result,
+          proteinHit: row.proteinHit,
+          updatedAt: row.updatedAt.toISOString(),
+          deletedAt: null,
+        })),
+      );
+    },
+
+    syncCheckIn(clientId, record) {
+      const db = getDb();
+      const data = {
+        localDate: toUtcDate(record.localDate),
+        result: record.result,
+        proteinHit: record.proteinHit,
+        ...syncTimes(record),
+      };
+      return lwwUpsert({
+        clientId,
+        updatedAt: record.updatedAt,
+        updateIfOlder: () =>
+          db.nutritionCheckIn.updateMany({
+            where: { id: record.id, clientId, updatedAt: { lt: data.updatedAt } },
+            data,
+          }),
+        create: () => db.nutritionCheckIn.create({ data: { id: record.id, clientId, ...data } }),
+        findOwner: () =>
+          db.nutritionCheckIn.findUnique({
+            where: { id: record.id },
+            select: { clientId: true, updatedAt: true },
+          }),
+      });
+    },
+
     async listFoodEntries(clientId, from, to) {
       const rows = await getDb().foodEntry.findMany({
         where: {

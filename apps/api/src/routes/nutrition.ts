@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { DAY_TYPES } from "@formfuel/shared";
+import { DAY_TYPES, FOOD_LIMITS, NUTRITION_LEVELS } from "@formfuel/shared";
 
 const DayTypeSchema = z.enum(DAY_TYPES);
 
@@ -35,8 +35,39 @@ export const NutritionTargetsDaySchema = z
     training: NutritionTargetSchema.nullable(),
     rest: NutritionTargetSchema.nullable(),
     activeTarget: NutritionTargetSchema.nullable(),
+    /** How much detail the same coach asks the client to track (PRD §12.3). */
+    level: z.enum(NUTRITION_LEVELS),
+    /** The same coach's meal picks for the client, shown as one-tap adds. */
+    picks: z.array(z.lazy(() => MealPickSchema)),
   })
   .openapi("NutritionTargetsDay");
+
+export const MealPickSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    kcal: z.int().min(0),
+    proteinG: z.number().min(0),
+    carbsG: z.number().min(0),
+    fatG: z.number().min(0),
+  })
+  .openapi("MealPick");
+
+export const MealPickInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(FOOD_LIMITS.nameMaxLength),
+    kcal: z.int().min(0).max(FOOD_LIMITS.kcalMax),
+    proteinG: z.number().min(0).max(FOOD_LIMITS.gramsMax),
+    carbsG: z.number().min(0).max(FOOD_LIMITS.gramsMax),
+    fatG: z.number().min(0).max(FOOD_LIMITS.gramsMax),
+  })
+  .strict()
+  .openapi("MealPickInput");
+
+export const NutritionLevelSetSchema = z
+  .object({ level: z.enum(NUTRITION_LEVELS) })
+  .strict()
+  .openapi("NutritionLevelSet");
 
 const MacroInputSchema = z
   .object({
@@ -60,6 +91,9 @@ export const NutritionTargetsSetSchema = z
   .openapi("NutritionTargetsSet");
 
 const ClientIdParamSchema = z.object({ clientId: z.uuid() });
+
+/** Most meal picks one coach keeps for a client. */
+export const MEAL_PICKS_MAX = 20;
 
 const errorResponse = {
   description: "Error",
@@ -134,6 +168,77 @@ export const setNutritionTargetsRoute = createRoute({
       ...errorResponse,
       description: "Only the client's active coach, or the client in solo mode, may set targets",
     },
+    422: { ...errorResponse, description: "The request is not valid" },
+  },
+});
+
+export const setNutritionLevelRoute = createRoute({
+  method: "put",
+  path: "/clients/{clientId}/nutrition/level",
+  tags: ["Nutrition"],
+  summary: "Set how much food detail an active client tracks (PRD §12.3)",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: ClientIdParamSchema,
+    body: {
+      required: true,
+      content: { "application/json": { schema: NutritionLevelSetSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "The level now set",
+      content: { "application/json": { schema: NutritionLevelSetSchema } },
+    },
+    401: { ...errorResponse, description: "Not signed in" },
+    403: {
+      ...errorResponse,
+      description: "Only the client's active coach, or the client in solo mode, may set it",
+    },
+    422: { ...errorResponse, description: "The request is not valid" },
+  },
+});
+
+export const addMealPickRoute = createRoute({
+  method: "post",
+  path: "/clients/{clientId}/nutrition/picks",
+  tags: ["Nutrition"],
+  summary: "Suggest a meal to an active client as a one-tap add",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: ClientIdParamSchema,
+    body: { required: true, content: { "application/json": { schema: MealPickInputSchema } } },
+  },
+  responses: {
+    201: {
+      description: "The new pick",
+      content: { "application/json": { schema: MealPickSchema } },
+    },
+    401: { ...errorResponse, description: "Not signed in" },
+    403: {
+      ...errorResponse,
+      description: "Only the client's active coach, or the client in solo mode, may add picks",
+    },
+    409: { ...errorResponse, description: "The client already has the most picks allowed" },
+    422: { ...errorResponse, description: "The request is not valid" },
+  },
+});
+
+export const deleteMealPickRoute = createRoute({
+  method: "delete",
+  path: "/clients/{clientId}/nutrition/picks/{pickId}",
+  tags: ["Nutrition"],
+  summary: "Remove one of your meal picks for a client",
+  security: [{ bearerAuth: [] }],
+  request: { params: ClientIdParamSchema.extend({ pickId: z.uuid() }) },
+  responses: {
+    204: { description: "Removed" },
+    401: { ...errorResponse, description: "Not signed in" },
+    403: {
+      ...errorResponse,
+      description: "Only the client's active coach, or the client in solo mode, may remove picks",
+    },
+    404: { ...errorResponse, description: "No such pick of yours for this client" },
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });

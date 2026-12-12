@@ -90,6 +90,25 @@ enum PlanFrequency {
   @@schema("formfuel")
 }
 
+/// How much food detail a client tracks (PRD §12.3), set per client by each coach.
+enum NutritionLevel {
+  check_in
+  portions
+  calories_protein
+  full
+
+  @@schema("formfuel")
+}
+
+/// A client's answer to "how did eating go today?" at the check-in level (PRD §12.3).
+enum CheckInResult {
+  under
+  on_plan
+  over
+
+  @@schema("formfuel")
+}
+
 /// How a coach works with clients, on their Profile.
 enum CoachingFormat {
   online
@@ -103,47 +122,52 @@ enum CoachingFormat {
 /// in Supabase and is not copied here. No time zone: dates are the client's own calendar dates,
 /// recorded by their device (PRD §8).
 model User {
-  id             String         @id @db.Uuid
-  displayName    String
-  unitPreference UnitPreference @default(kg)
-  locale         String         @default("en")
-  isCoach        Boolean        @default(false)
+  id                  String         @id @db.Uuid
+  displayName         String
+  unitPreference      UnitPreference @default(kg)
+  locale              String         @default("en")
+  isCoach             Boolean        @default(false)
   /// Solo mode (PRD §19): plans and nutrition targets for themselves. In effect while they train
   /// with themselves (`trainingWithId` is their own id, or no coach is connected).
-  selfCoached    Boolean        @default(false)
+  selfCoached         Boolean        @default(false)
   /// Whose plan the client trains with: one of their active coaches, or themselves in solo mode.
   /// Only the client sees or sets it; coaches are never told. Null or stale: their oldest active
   /// coach, else solo.
-  trainingWithId String?        @db.Uuid
+  trainingWithId      String?        @db.Uuid
   /// Days a week the person can train (1 to 7), for the block fit check (PRD §8.5). Null: no check.
-  trainingDaysPerWeek Int?     @db.SmallInt
+  trainingDaysPerWeek Int?           @db.SmallInt
   /// When the user last opened their inbox; activity after it shows as new. Null: never opened.
-  inboxSeenAt    DateTime?      @db.Timestamptz(3)
-  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+  inboxSeenAt         DateTime?      @db.Timestamptz(3)
+  createdAt           DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @db.Timestamptz(3)
 
-  trainingWith       User?                @relation("TrainingWith", fields: [trainingWithId], references: [id], onDelete: SetNull)
-  trainees           User[]               @relation("TrainingWith")
-  coachedAssignments Assignment[]         @relation("AssignmentCoach")
-  coachTargets       NutritionTarget[]    @relation("TargetCoach")
-  coachWeeklyTargets WeeklyTargetChange[] @relation("WeeklyTargetCoach")
-  coachLinks         CoachClient[]        @relation("CoachLinks")
-  clientLinks        CoachClient[]        @relation("ClientLinks")
-  invitesSent        Invite[]             @relation("InvitesSent")
-  invitesAccepted    Invite[]             @relation("InvitesAccepted")
+  trainingWith       User?                  @relation("TrainingWith", fields: [trainingWithId], references: [id], onDelete: SetNull)
+  trainees           User[]                 @relation("TrainingWith")
+  coachedAssignments Assignment[]           @relation("AssignmentCoach")
+  coachTargets       NutritionTarget[]      @relation("TargetCoach")
+  coachWeeklyTargets WeeklyTargetChange[]   @relation("WeeklyTargetCoach")
+  coachLinks         CoachClient[]          @relation("CoachLinks")
+  clientLinks        CoachClient[]          @relation("ClientLinks")
+  invitesSent        Invite[]               @relation("InvitesSent")
+  invitesAccepted    Invite[]               @relation("InvitesAccepted")
   exercises          Exercise[]
   plans              Plan[]
-  planCopies         Plan[]               @relation("ClientCopies")
-  assignments        Assignment[]         @relation("AssignmentClient")
+  planCopies         Plan[]                 @relation("ClientCopies")
+  assignments        Assignment[]           @relation("AssignmentClient")
   sessions           WorkoutSession[]
   notes              Note[]
-  nutritionTargets   NutritionTarget[]    @relation("TargetClient")
-  nutritionTargetSet NutritionTarget[]    @relation("TargetSetBy")
+  nutritionTargets   NutritionTarget[]      @relation("TargetClient")
+  nutritionTargetSet NutritionTarget[]      @relation("TargetSetBy")
   foodEntries        FoodEntry[]
   favoriteMeals      FavoriteMeal[]
-  weeklyTargets      WeeklyTargetChange[] @relation("WeeklyTargetClient")
+  weeklyTargets      WeeklyTargetChange[]   @relation("WeeklyTargetClient")
   coachProfile       CoachProfile?
   availability       ExerciseAvailability[]
+  nutritionSettings  NutritionSettings[]    @relation("NutritionSettingsClient")
+  coachNutrition     NutritionSettings[]    @relation("NutritionSettingsCoach")
+  mealPicks          MealPick[]             @relation("MealPickClient")
+  coachMealPicks     MealPick[]             @relation("MealPickCoach")
+  checkIns           NutritionCheckIn[]
 
   @@index([trainingWithId])
   @@schema("formfuel")
@@ -230,10 +254,10 @@ model Exercise {
   createdAt        DateTime @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime @updatedAt @db.Timestamptz(3)
 
-  ownerCoach    User?          @relation(fields: [ownerCoachId], references: [id], onDelete: Restrict)
+  ownerCoach    User?                  @relation(fields: [ownerCoachId], references: [id], onDelete: Restrict)
   planExercises PlanExercise[]
-  loggedSets    LoggedSet[]    @relation("Performed")
-  swappedFrom   LoggedSet[]    @relation("SwappedFrom")
+  loggedSets    LoggedSet[]            @relation("Performed")
+  swappedFrom   LoggedSet[]            @relation("SwappedFrom")
   availability  ExerciseAvailability[]
 
   @@index([ownerCoachId])
@@ -395,9 +419,9 @@ model Assignment {
 /// comes from the device that placed it (UUIDv7), so a repeated write never duplicates it. Its
 /// day's title is copied in: when the day is deleted, past ones stay as history.
 model ScheduledWorkout {
-  id           String   @id @db.Uuid
-  assignmentId String   @db.Uuid
-  planDayId    String?  @db.Uuid
+  id                String    @id @db.Uuid
+  assignmentId      String    @db.Uuid
+  planDayId         String?   @db.Uuid
   dayTitle          String
   localDate         DateTime  @db.Date
   /// Date originally scheduled before a started session moved `localDate`, so cancelling
@@ -441,23 +465,23 @@ model WeeklyTargetChange {
 /// data (PRD §20.3): never in URLs, logs or analytics. `localDate` is the calendar date on the
 /// client's device when the session started; the week (Monday to Sunday) is counted from it.
 model WorkoutSession {
-  id                 String    @id @db.Uuid
-  clientId           String    @db.Uuid
-  assignmentId       String?   @db.Uuid
-  planDayId          String?   @db.Uuid
-  planDayTitle       String?
-  scheduledWorkoutId String?   @db.Uuid
-  localDate          DateTime  @db.Date
-  startedAt          DateTime  @db.Timestamptz(3)
-  completedAt        DateTime? @db.Timestamptz(3)
+  id                  String    @id @db.Uuid
+  clientId            String    @db.Uuid
+  assignmentId        String?   @db.Uuid
+  planDayId           String?   @db.Uuid
+  planDayTitle        String?
+  scheduledWorkoutId  String?   @db.Uuid
+  localDate           DateTime  @db.Date
+  startedAt           DateTime  @db.Timestamptz(3)
+  completedAt         DateTime? @db.Timestamptz(3)
   /// When the server first stored the completion (`completedAt` is the device's clock and can
   /// sync late, offline). The coach's inbox orders and marks new by this.
   completedReceivedAt DateTime? @db.Timestamptz(3)
-  readinessEnergy    Int?      @db.SmallInt
-  readinessSoreness  Int?      @db.SmallInt
-  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime  @db.Timestamptz(3)
-  deletedAt          DateTime? @db.Timestamptz(3)
+  readinessEnergy     Int?      @db.SmallInt
+  readinessSoreness   Int?      @db.SmallInt
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @db.Timestamptz(3)
+  deletedAt           DateTime? @db.Timestamptz(3)
 
   client           User              @relation(fields: [clientId], references: [id], onDelete: Cascade)
   assignment       Assignment?       @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
@@ -477,13 +501,13 @@ model WorkoutSession {
 /// Client-generated id. Records what was done, with the prescribed targets copied in; it never
 /// references PlanSet or PlanExercise, so plan edits and deletes can't change it.
 model LoggedSet {
-  id                    String    @id @db.Uuid
-  sessionId             String    @db.Uuid
-  exerciseId            String    @db.Uuid
-  swappedFromExerciseId String?   @db.Uuid
-  exercisePosition      Int       @db.SmallInt
-  position              Int       @db.SmallInt
-  setType               SetType
+  id                        String    @id @db.Uuid
+  sessionId                 String    @db.Uuid
+  exerciseId                String    @db.Uuid
+  swappedFromExerciseId     String?   @db.Uuid
+  exercisePosition          Int       @db.SmallInt
+  position                  Int       @db.SmallInt
+  setType                   SetType
   reps                      Int       @db.SmallInt
   loadKg                    Decimal   @db.Decimal(7, 3)
   durationSeconds           Int?      @db.SmallInt
@@ -493,9 +517,9 @@ model LoggedSet {
   prescribedRir             Int?      @db.SmallInt
   prescribedDurationSeconds Int?      @db.SmallInt
   completedAt               DateTime  @db.Timestamptz(3)
-  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime  @db.Timestamptz(3)
-  deletedAt             DateTime? @db.Timestamptz(3)
+  createdAt                 DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime  @db.Timestamptz(3)
+  deletedAt                 DateTime? @db.Timestamptz(3)
 
   session     WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   exercise    Exercise       @relation("Performed", fields: [exerciseId], references: [id], onDelete: Restrict)
@@ -600,5 +624,64 @@ model FavoriteMeal {
   client User @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@index([clientId])
+  @@schema("formfuel")
+}
+
+/// How much food detail a coach asks a client to track (PRD §12.3). One per coach and client, like
+/// targets: the client follows the settings of the coach whose plan they train with (themselves
+/// in solo mode). No row: `calories_protein`.
+model NutritionSettings {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  clientId  String         @db.Uuid
+  coachId   String         @db.Uuid
+  level     NutritionLevel
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(3)
+
+  client User @relation("NutritionSettingsClient", fields: [clientId], references: [id], onDelete: Cascade)
+  coach  User @relation("NutritionSettingsCoach", fields: [coachId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, coachId])
+  @@index([coachId])
+  @@schema("formfuel")
+}
+
+/// A meal a coach suggests to a client, shown to them as a one-tap add (PRD §12.3). Written online
+/// by the coach. Adding it logs a food entry with a copy of its values, so editing or deleting a
+/// pick never changes logged history.
+model MealPick {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  clientId  String   @db.Uuid
+  coachId   String   @db.Uuid
+  name      String
+  kcal      Int
+  proteinG  Decimal  @db.Decimal(6, 1)
+  carbsG    Decimal  @db.Decimal(6, 1)
+  fatG      Decimal  @db.Decimal(6, 1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  client User @relation("MealPickClient", fields: [clientId], references: [id], onDelete: Cascade)
+  coach  User @relation("MealPickCoach", fields: [coachId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, coachId])
+  @@index([coachId])
+  @@schema("formfuel")
+}
+
+/// One day's check-in at the check-in level (PRD §12.3). Client-generated id, synced like
+/// FoodEntry. Two devices may each make one for the same date; the latest `updatedAt` counts.
+model NutritionCheckIn {
+  id         String         @id @db.Uuid
+  clientId   String         @db.Uuid
+  localDate  DateTime       @db.Date
+  result     CheckInResult?
+  proteinHit Boolean?
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime       @db.Timestamptz(3)
+  deletedAt  DateTime?      @db.Timestamptz(3)
+
+  client User @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, localDate])
   @@schema("formfuel")
 }
