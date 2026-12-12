@@ -1683,6 +1683,7 @@ function Session({
           </p>
           {session?.rest && !confirm && (
             <RestBar
+              sessionId={session.id}
               rest={session.rest}
               nextSet={restNextSet}
               allDone={doneSets === totalSets}
