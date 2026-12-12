@@ -3,6 +3,7 @@ import { clearAvailabilityRefresh } from "@/lib/offline/availability";
 import { db } from "@/lib/offline/db";
 import { flushSync } from "@/lib/offline/sync";
 import { clearPendingInvite } from "@/lib/pending-invite";
+import { cancelRestNotification } from "@/lib/rest-notify";
 import { getSupabase } from "@/lib/supabase/client";
 
 /** Prefix of the client's last plan overview kept on this device (components/client-plan.tsx). */
@@ -41,7 +42,11 @@ export async function clearOfflineStore(): Promise<void> {
         const ids = (await table.toCollection().primaryKeys()).filter((id) => !pending.has(id));
         await table.bulkDelete(ids);
       }
+      // A kept session's rest timer is device-only: dropping it means no rest notification shows
+      // the last person's next set after sign-out (lib/rest-notify.ts checks it when due).
+      await db.workoutSessions.toCollection().modify({ rest: null });
     });
+    cancelRestNotification();
   } catch {
     // IndexedDB may be unavailable; then nothing was stored.
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { REST_EXTEND_SECONDS, restSecondsLeft } from "@formfuel/shared";
-import { Zap } from "lucide-react";
+import { Bell, Zap } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { useTranslations } from "next-intl";
@@ -11,6 +11,11 @@ import { Button } from "@/components/ui/button";
 import { SPRING_SNAPPY } from "@/lib/motion";
 import type { RestTimer } from "@/lib/offline/db";
 import { restOverAlert } from "@/lib/rest-alert";
+import {
+  canOfferRestNotifications,
+  requestRestNotifications,
+  scheduleRestNotification,
+} from "@/lib/rest-notify";
 
 /** An alert only when rest ends while live mode is open, not long after (a reload, a locked phone). */
 const ALERT_WINDOW_MS = 10_000;
@@ -59,6 +64,7 @@ export interface RestNextSet {
  * sound or vibrates where the platform allows (#6 spike). A tap anywhere closes it.
  */
 export function RestBar({
+  sessionId,
   rest,
   nextSet,
   allDone = false,
@@ -66,6 +72,7 @@ export function RestBar({
   onDone,
   onOver,
 }: {
+  sessionId: string;
   rest: RestTimer;
   /** Upcoming exercise and set details, if any remain. */
   nextSet?: RestNextSet | null;
@@ -88,6 +95,41 @@ export function RestBar({
     alerted.current = rest.endsAt;
     if (Date.now() - rest.endsAt < ALERT_WINDOW_MS) restOverAlert();
   }, [over, rest.endsAt]);
+
+  // A system notification for when rest ends off screen (lib/rest-notify.ts), set again when more
+  // time is added or the next set changes. Never cancelled here: leaving the page keeps it.
+  const notifyTitle = rest.active ? t("restOverKickerActive") : t("restOverKicker");
+  const notifyBody = nextSet
+    ? t("upNext", { summary: nextSet.summary })
+    : allDone
+      ? t("allSetsDone")
+      : t("upNextExercise");
+  // Kept for the offer below, which sets it up as soon as notifications are allowed.
+  const scheduleLatest = useRef<() => void>(() => {});
+  useEffect(() => {
+    const schedule = () => {
+      if (Date.now() >= rest.endsAt) return;
+      scheduleRestNotification({
+        sessionId,
+        endsAt: rest.endsAt,
+        title: notifyTitle,
+        body: notifyBody,
+        url: window.location.pathname + window.location.search,
+      });
+    };
+    scheduleLatest.current = schedule;
+    schedule();
+  }, [sessionId, rest.endsAt, notifyTitle, notifyBody]);
+
+  // "Notify me" shows while the device hasn't answered; its tap brings the browser's prompt.
+  // The bar only renders on the device (the rest lives in IndexedDB), so this reads it directly.
+  const [canOffer, setCanOffer] = useState(canOfferRestNotifications);
+  const allowNotifications = () => {
+    void requestRestNotifications().then((granted) => {
+      setCanOffer(canOfferRestNotifications());
+      if (granted) scheduleLatest.current();
+    });
+  };
 
   // The overlay covers everything, so it takes focus: Enter or Space then closes it, never an
   // Undo button hidden underneath.
@@ -262,6 +304,18 @@ export function RestBar({
           </div>
 
           <div className="relative grid shrink-0 grid-cols-2 gap-2 sm:flex sm:items-center">
+            {canOffer && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="col-span-2 h-12 rounded-xl px-4 font-semibold"
+                aria-label={t("restNotifyLabel")}
+                onClick={allowNotifications}
+              >
+                <Bell aria-hidden="true" />
+                {t("restNotify")}
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

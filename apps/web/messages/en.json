@@ -968,6 +968,8 @@
     "restOverAnnounceNext": "Rest over. Up next: {exercise}, {set}, {prescription}.",
     "restStarted": "Rest {time}",
     "restStartedActive": "{time} at an easy pace. Keep moving.",
+    "restNotify": "Notify me",
+    "restNotifyLabel": "Notify me when rest ends while FormFuel is in the background",
     "cues": "Cues",
     "sets": "Sets for {name}",
     "warmup": "Warm-up",
