@@ -289,6 +289,9 @@ model ExerciseAvailability {
   exerciseId String   @db.Uuid
   gymIds     String[] @default([]) @db.Uuid
   notGymIds  String[] @default([]) @db.Uuid
+  /// Unused since 2026-12-12: the free text from before gyms, kept until a later migration drops
+  /// it so the previous API release still runs against this schema.
+  text       String   @default("")
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
   updatedAt  DateTime @db.Timestamptz(3)
 

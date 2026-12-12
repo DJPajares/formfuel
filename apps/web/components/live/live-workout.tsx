@@ -3,7 +3,6 @@
 import {
   EMPTY_GYM_SETS,
   formatDuration,
-  type GymSets,
   isMuscle,
   learnAvailable,
   markNotAvailable,
@@ -44,7 +43,6 @@ import * as m from "motion/react-m";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { toast } from "sonner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
@@ -68,12 +66,7 @@ import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status"
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
 import { SPRING_SNAPPY } from "@/lib/motion";
-import {
-  type AvailabilityExercise,
-  saveExerciseGyms,
-  useAvailability,
-  useTrainingAt,
-} from "@/lib/offline/availability";
+import { saveExerciseGyms, useAvailability, useTrainingAt } from "@/lib/offline/availability";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
 import { flushSyncQuick } from "@/lib/offline/sync";
 import {
@@ -403,7 +396,15 @@ function Session({
   const syncState = useSyncState(clientId);
   const tAvail = useTranslations("AvailableAt");
   const availability = useAvailability(clientId);
-  const trainingAt = useTrainingAt(clientId, availability?.gyms ?? []);
+  const trainingAt = useTrainingAt(clientId, availability?.gyms ?? [], session?.id ?? null);
+  // "Marked available at Home · Undo" under the exercise after a set taught it; cleared by the
+  // next set or exercise.
+  const [gymNote, setGymNote] = useState<{
+    exerciseId: string;
+    text: string;
+    undo: () => void;
+  } | null>(null);
+  const undoneLearning = useRef(new Set<string>());
   const here = availability?.gyms.find((gym) => gym.id === trainingAt.gymId) ?? null;
   const [startFailed, setStartFailed] = useState(false);
   // The bottom bar asks before finishing early, leaving, restarting, or cancelling a workout.
@@ -724,6 +725,7 @@ function Session({
     // This tap lets the browser play the rest alert later.
     unlockAudio();
     setStraightInto(null);
+    setGymNote(null);
     const row = doneRow(exercise.position, planned.position);
     if (row) return undoSet(row);
     const performed = {
@@ -792,44 +794,45 @@ function Session({
   }
 
   /**
-   * Saves a change to where an exercise is available, with a toast that can undo it. A failed
-   * write to the device's store (private mode, storage full) changes nothing and says nothing:
-   * the workout itself matters more.
+   * A set logged at a known gym: the exercise is available there. Learned quietly, with one line
+   * under the exercise to undo it until the next set. An undone pair isn't learned again in this
+   * workout. A failed write to the device's store (private mode, storage full) changes nothing
+   * and says nothing: the workout itself matters more.
    */
-  function saveWithUndo(ex: AvailabilityExercise, next: GymSets, message: string) {
-    const before = availability?.byExercise.get(ex.id) ?? EMPTY_GYM_SETS;
-    void saveExerciseGyms(clientId, ex, next)
+  function learnHere(ex: { exerciseId: string; name: string; primaryMuscles: readonly string[] }) {
+    if (!here || !availability) return;
+    const pair = `${ex.exerciseId}:${here.id}`;
+    if (undoneLearning.current.has(pair)) return;
+    const before = availability.byExercise.get(ex.exerciseId) ?? EMPTY_GYM_SETS;
+    const next = learnAvailable(before, here.id);
+    if (!next) return;
+    const target = { id: ex.exerciseId, name: ex.name, primaryMuscles: ex.primaryMuscles };
+    const gymName = here.name;
+    void saveExerciseGyms(clientId, target, next)
       .then(() =>
-        toast(message, {
-          action: {
-            label: tAvail("undo"),
-            onClick: () => void saveExerciseGyms(clientId, ex, before).catch(() => {}),
+        setGymNote({
+          exerciseId: ex.exerciseId,
+          text: tAvail("learnedShort", { gym: gymName }),
+          undo: () => {
+            undoneLearning.current.add(pair);
+            setGymNote(null);
+            void saveExerciseGyms(clientId, target, before).catch(() => {});
           },
         }),
       )
       .catch(() => {});
   }
 
-  /** A set logged at a known gym: the exercise is available there. */
-  function learnHere(ex: { exerciseId: string; name: string; primaryMuscles: readonly string[] }) {
-    if (!here || !availability) return;
-    const next = learnAvailable(availability.byExercise.get(ex.exerciseId), here.id);
-    if (!next) return;
-    saveWithUndo(
-      { id: ex.exerciseId, name: ex.name, primaryMuscles: ex.primaryMuscles },
-      next,
-      tAvail("learned", { name: ex.name, gym: here.name }),
-    );
-  }
-
   function pickSwap(option: Parameters<typeof swapExercise>[2], rememberNotHere = false) {
+    // Saved quietly: the exercise is gone from view, and its chips can change it back.
     if (rememberNotHere && here) {
-      saveWithUndo(
+      void saveExerciseGyms(
+        clientId,
         { id: exercise.exerciseId, name: exercise.name, primaryMuscles: exercise.primaryMuscles },
         markNotAvailable(availability?.byExercise.get(exercise.exerciseId), here.id),
-        tAvail("rememberedNotHere", { name: exercise.name, gym: here.name }),
-      );
+      ).catch(() => {});
     }
+    setGymNote(null);
     setSwapOpen(false);
     setSelectedSetKey(null);
     // Values typed for the old exercise don't carry over to the new one.
@@ -855,6 +858,7 @@ function Session({
 
   function switchExercise(nextIndex: number): Promise<void> {
     setSelectedSetKey(null);
+    setGymNote(null);
     setStraightInto(null);
     return setFocus(session!.id, nextIndex);
   }
@@ -1535,9 +1539,10 @@ function Session({
                     {/* Where the client trains now, and which of their gyms have this exercise. */}
                     {availability && (
                       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                        {availability.gyms.length > 1 && (
+                        {availability.gyms.length > 0 && (
                           <TrainingAtPicker
                             clientId={clientId}
+                            sessionId={session?.id ?? null}
                             gyms={availability.gyms}
                             gymId={trainingAt.gymId}
                             needsPick={trainingAt.needsPick}
@@ -1560,6 +1565,23 @@ function Session({
                   </div>
                 </div>
 
+                {gymNote?.exerciseId === exercise.exerciseId && (
+                  <div className="text-muted-foreground -my-1 flex items-center justify-between gap-3 text-sm">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Check className="text-primary size-4 shrink-0" aria-hidden="true" />
+                      <output className="min-w-0">{gymNote.text}</output>
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-12 shrink-0 rounded-full px-4 font-semibold"
+                      onClick={gymNote.undo}
+                    >
+                      {tAvail("undo")}
+                    </Button>
+                  </div>
+                )}
+
                 {/* Known not to be at this gym: say so before they walk over to it. */}
                 {notHere && here && (
                   <div className="border-warning/40 bg-warning/10 flex items-center gap-3 rounded-xl border py-2 pr-2 pl-3.5">
@@ -1569,7 +1591,7 @@ function Session({
                       </span>
                       {usualGyms.length > 0 && (
                         <span className="text-muted-foreground text-sm">
-                          {tAvail("usuallyAt", { gyms: usualGyms.join(", ") })}
+                          {tAvail("usuallyAt", { gyms: format.list(usualGyms, { type: "unit" }) })}
                         </span>
                       )}
                     </p>

@@ -11,15 +11,17 @@ import { cn } from "@/lib/utils";
 
 /**
  * Live workout: the gym the client is training at, as a small chip that opens a popover of their
- * gyms. Shown with two or more gyms; until one is picked on this device it asks.
+ * gyms and "Somewhere else". With two or more gyms it asks once per workout.
  */
 export function TrainingAtPicker({
   clientId,
   gyms,
   gymId,
   needsPick,
+  sessionId,
 }: {
   clientId: string;
+  sessionId: string | null;
   gyms: readonly GymRecord[];
   gymId: string | null;
   needsPick: boolean;
@@ -31,13 +33,13 @@ export function TrainingAtPicker({
 
   function pick(id: string | null) {
     setOpen(false);
-    void setTrainingAt(clientId, id);
+    void setTrainingAt(clientId, id, sessionId);
   }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        aria-label={current ? t("trainingAtLabel", { gym: current.name }) : t("whereAsk")}
+        aria-label={needsPick ? t("whereAsk") : t("trainingAtLabel", { gym: label })}
         className={cn(
           "focus-visible:ring-ring flex h-12 max-w-full min-w-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium outline-none focus-visible:ring-3",
           needsPick

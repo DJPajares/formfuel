@@ -224,28 +224,48 @@ export async function removeGym(clientId: string, gymId: string): Promise<GymEdi
 export interface TrainingAt {
   /** The gym the person trains at now; null when unknown or somewhere else. */
   gymId: string | null;
-  /** Whether to ask: two or more gyms and none picked on this device yet. */
+  /** Whether to ask: two or more gyms and none picked for this workout yet. */
   needsPick: boolean;
 }
 
+interface SavedTrainingAt {
+  gymId: string | null;
+  sessionId: string | null;
+}
+
 /**
- * Where the person is training now, remembered on this device (cleared at sign-out). With one
- * gym it's that gym; with more, the last one picked here.
+ * Where the person is training in this workout, kept on this device (cleared at sign-out). A pick
+ * holds for the workout it was made in, so the next workout asks again. With one gym it's that
+ * gym unless they picked "somewhere else".
  */
-export function useTrainingAt(clientId: string | null, gyms: readonly GymRecord[]): TrainingAt {
+export function useTrainingAt(
+  clientId: string | null,
+  gyms: readonly GymRecord[],
+  sessionId: string | null,
+): TrainingAt {
   const saved = useLiveQuery(
     async () => (clientId ? ((await db.cache.get(hereKey(clientId)))?.value ?? null) : null),
     [clientId],
-  ) as { gymId: string | null } | null | undefined;
+  ) as SavedTrainingAt | null | undefined;
   if (gyms.length === 0) return { gymId: null, needsPick: false };
-  if (saved && (saved.gymId === null || gyms.some((gym) => gym.id === saved.gymId))) {
+  if (
+    saved &&
+    sessionId !== null &&
+    saved.sessionId === sessionId &&
+    (saved.gymId === null || gyms.some((gym) => gym.id === saved.gymId))
+  ) {
     return { gymId: saved.gymId, needsPick: false };
   }
   if (gyms.length === 1) return { gymId: gyms[0]!.id, needsPick: false };
   return { gymId: null, needsPick: saved !== undefined };
 }
 
-/** Remembers where the person is training now; null = somewhere else. */
-export async function setTrainingAt(clientId: string, gymId: string | null): Promise<void> {
-  await db.cache.put({ key: hereKey(clientId), clientId, value: { gymId }, savedAt: Date.now() });
+/** Remembers where the person trains in this workout; null = somewhere else. */
+export async function setTrainingAt(
+  clientId: string,
+  gymId: string | null,
+  sessionId: string | null,
+): Promise<void> {
+  const value: SavedTrainingAt = { gymId, sessionId };
+  await db.cache.put({ key: hereKey(clientId), clientId, value, savedAt: Date.now() });
 }

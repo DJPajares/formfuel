@@ -1,5 +1,8 @@
 -- Exercise availability by gym (2026-12-12): a person names their gyms once, and each exercise
 -- records which of them have it, instead of a free-text "Available at".
+--
+-- Expand only: "text" stays (with a default, so new rows insert without it) so the API running
+-- before this release keeps working against this schema. A later migration drops it.
 CREATE TABLE "formfuel"."Gym" (
     "id" UUID NOT NULL,
     "userId" UUID NOT NULL,
@@ -22,22 +25,34 @@ ALTER TABLE "formfuel"."Gym" ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE "formfuel"."ExerciseAvailability"
   ADD COLUMN "gymIds" UUID[] NOT NULL DEFAULT ARRAY[]::UUID[],
-  ADD COLUMN "notGymIds" UUID[] NOT NULL DEFAULT ARRAY[]::UUID[];
+  ADD COLUMN "notGymIds" UUID[] NOT NULL DEFAULT ARRAY[]::UUID[],
+  ALTER COLUMN "text" SET DEFAULT '';
 
 -- Each distinct text a client saved becomes one of their gyms (they can rename or remove it),
--- and the exercises that had that text are marked available there.
+-- named as the API names gyms: one line, at most 60 characters, one gym per name in any letter
+-- case, at most 12 per client (the most used first). Its exercises are marked available there.
 INSERT INTO "formfuel"."Gym" ("id", "userId", "name", "updatedAt")
-SELECT gen_random_uuid(), t."clientId", t."name", CURRENT_TIMESTAMP
-FROM (
-  SELECT DISTINCT "clientId", left(btrim("text"), 60) AS "name"
+WITH "gym_names" AS (
+  SELECT "clientId", btrim(left(regexp_replace(btrim("text"), '\s+', ' ', 'g'), 60)) AS "name"
   FROM "formfuel"."ExerciseAvailability"
   WHERE btrim("text") <> ''
-) t;
+), "distinct_names" AS (
+  SELECT DISTINCT ON ("clientId", lower("name")) "clientId", "name",
+         count(*) OVER (PARTITION BY "clientId", lower("name")) AS "uses"
+  FROM "gym_names"
+  ORDER BY "clientId", lower("name"), "name"
+), "ranked" AS (
+  SELECT "clientId", "name",
+         row_number() OVER (PARTITION BY "clientId" ORDER BY "uses" DESC, "name") AS "rank"
+  FROM "distinct_names"
+)
+SELECT gen_random_uuid(), "clientId", "name", CURRENT_TIMESTAMP
+FROM "ranked"
+WHERE "rank" <= 12;
 
 UPDATE "formfuel"."ExerciseAvailability" a
 SET "gymIds" = ARRAY[g."id"]
 FROM "formfuel"."Gym" g
-WHERE g."userId" = a."clientId" AND g."name" = left(btrim(a."text"), 60);
-
-ALTER TABLE "formfuel"."ExerciseAvailability" DROP CONSTRAINT "ExerciseAvailability_text_length";
-ALTER TABLE "formfuel"."ExerciseAvailability" DROP COLUMN "text";
+WHERE g."userId" = a."clientId"
+  AND btrim(a."text") <> ''
+  AND lower(g."name") = lower(btrim(left(regexp_replace(btrim(a."text"), '\s+', ' ', 'g'), 60)));

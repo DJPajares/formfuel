@@ -3,7 +3,7 @@
 import { type GymRecord, type GymSets, isUnset, setGym } from "@formfuel/shared";
 import { Check, MapPin, Plus } from "lucide-react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -34,6 +34,7 @@ export function AvailableAtText({
   className?: string;
 }) {
   const t = useTranslations("AvailableAt");
+  const format = useFormatter();
   if (!sets || isUnset(sets)) return null;
   const yes = gymNames(gyms, sets.gymIds);
   const no = gymNames(gyms, sets.notGymIds);
@@ -45,7 +46,9 @@ export function AvailableAtText({
       <MapPin className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span className="line-clamp-2 min-w-0 break-words">
         <span className="sr-only">{t("srPrefix")}</span>
-        {yes.length > 0 ? yes.join(" · ") : t("notAt", { gyms: no.join(", ") })}
+        {yes.length > 0
+          ? format.list(yes, { type: "unit" })
+          : t("notAt", { gyms: format.list(no, { type: "unit" }) })}
       </span>
     </span>
   );
@@ -68,7 +71,7 @@ export function GymChips({
   const t = useTranslations("AvailableAt");
   const allIds = gyms.map((gym) => gym.id);
   return (
-    <fieldset className="m-0 flex min-w-0 flex-wrap gap-1.5 border-0 p-0">
+    <fieldset className={cn("m-0 flex min-w-0 flex-wrap border-0 p-0", live ? "gap-2" : "gap-1.5")}>
       <legend className="sr-only">{t("chipsLabel", { name: exerciseName })}</legend>
       {gyms.map((gym) => {
         const on = sets?.gymIds.includes(gym.id) ?? false;
@@ -114,12 +117,17 @@ export function AvailableAtLine({
   className?: string;
 }) {
   const t = useTranslations("AvailableAt");
+  const format = useFormatter();
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const yes = gymNames(gyms, sets?.gymIds ?? []);
   const no = gymNames(gyms, sets?.notGymIds ?? []);
   const summary =
-    yes.length > 0 ? yes.join(" · ") : no.length > 0 ? t("notAt", { gyms: no.join(", ") }) : "";
+    yes.length > 0
+      ? format.list(yes, { type: "unit" })
+      : no.length > 0
+        ? t("notAt", { gyms: format.list(no, { type: "unit" }) })
+        : "";
 
   async function change(next: GymSets) {
     try {

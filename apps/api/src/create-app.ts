@@ -28,7 +28,6 @@ import {
   scheduledWeek,
   isInviteOpen,
   GYM_LIMITS,
-  normalizeGymName,
   normalizeSupersetGroups,
   personalRecordsBySession,
   programTimeline,
@@ -775,7 +774,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     .openapi(createGymRoute, async (c) => {
       const result = await store.createGym(
         c.get("user").id,
-        normalizeGymName(c.req.valid("json").name),
+        c.req.valid("json").name,
         GYM_LIMITS.maxPerUser,
       );
       if (result === "full") {
@@ -791,11 +790,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     })
     .openapi(renameGymRoute, async (c) => {
       const { gymId } = c.req.valid("param");
-      const result = await store.renameGym(
-        c.get("user").id,
-        gymId,
-        normalizeGymName(c.req.valid("json").name),
-      );
+      const result = await store.renameGym(c.get("user").id, gymId, c.req.valid("json").name);
       if (result === "notFound") return c.json(errorBody("not_found", "Gym not found."), 404);
       if (result === "duplicate") {
         return c.json(errorBody("gym_exists", "You already have a gym with this name."), 409);
@@ -822,6 +817,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             Number(records[a]!.kind === "workoutSession"),
         );
       const statuses: SyncStatus[] = [];
+      // The caller's gyms, read once per batch for its availability records.
+      let gymIds: Set<string> | undefined;
       for (const index of order) {
         const { kind, ...record } = records[index]!;
         let status: SyncStatus;
@@ -844,22 +841,23 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
             record as Extract<(typeof records)[number], { kind: "workoutSession" }>,
           );
         } else if (kind === "exerciseAvailability") {
-          const { id, gymIds, notGymIds, updatedAt } = record as Extract<
-            (typeof records)[number],
-            { kind: "exerciseAvailability" }
-          >;
+          const {
+            id,
+            gymIds: yes,
+            notGymIds: no,
+            updatedAt,
+          } = record as Extract<(typeof records)[number], { kind: "exerciseAvailability" }>;
           // Its result's id is the exercise id; the device maps it back to its outbox item. A
           // build from before gyms sends free text and no gym lists: nothing to store, so the
           // device drops it.
           status =
-            gymIds === undefined || notGymIds === undefined
+            yes === undefined || no === undefined
               ? "stale"
-              : await store.syncExerciseAvailability(clientId, {
-                  exerciseId: id,
-                  gymIds,
-                  notGymIds,
-                  updatedAt,
-                });
+              : await store.syncExerciseAvailability(
+                  clientId,
+                  { exerciseId: id, gymIds: yes, notGymIds: no, updatedAt },
+                  (gymIds ??= await store.listGymIds(clientId)),
+                );
         } else if (kind === "note") {
           status = await store.syncNote(
             clientId,

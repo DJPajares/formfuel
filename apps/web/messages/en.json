@@ -408,14 +408,14 @@
     "notHere": "Not at {gym}",
     "usuallyAt": "Usually at {gyms}",
     "rememberNotHere": "Remember: {name} isn't at {gym}",
-    "rememberedNotHere": "Saved: {name} isn't at {gym}",
-    "learned": "{name} is now marked available at {gym}",
     "undo": "Undo",
     "trainingAt": "Training at",
     "trainingAtLabel": "Training at {gym}. Change",
     "whereAsk": "Where are you?",
     "elsewhere": "Somewhere else",
-    "swap": "Swap"
+    "swap": "Swap",
+    "learnedShort": "Marked available at {gym}",
+    "notAtStatus": "Not at {gyms}"
   },
   "Gyms": {
     "title": "Where you train",

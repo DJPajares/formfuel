@@ -1884,7 +1884,10 @@ export function memoryStore(
         exercises: list,
       };
     },
-    async syncExerciseAvailability(clientId, record) {
+    async listGymIds(userId) {
+      return gymIdsOf(userId);
+    },
+    async syncExerciseAvailability(clientId, record, knownGymIds) {
       const exercise = exercises.get(record.exerciseId);
       if (!exercise) return "forbidden";
       if (
@@ -1903,7 +1906,7 @@ export function memoryStore(
       if (!incomingWins(availability.get(key) ?? null, record.updatedAt)) return "stale";
       availability.set(key, {
         exerciseId: record.exerciseId,
-        ...cleanGymSets(record, gymIdsOf(clientId)),
+        ...cleanGymSets(record, knownGymIds),
         updatedAt: new Date(record.updatedAt).toISOString(),
         clientId,
       });

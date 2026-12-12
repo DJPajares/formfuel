@@ -977,13 +977,16 @@ export interface Store {
   listExerciseAvailability(clientId: string): Promise<ExerciseAvailabilityList>;
   /**
    * Stores where the client can do an exercise when it is newer than the stored one (last write
-   * wins). Ids that aren't the client's gyms are dropped. `forbidden` when the exercise doesn't
+   * wins). Ids not in `knownGymIds` (the client's gyms, from listGymIds) are dropped. `forbidden` when the exercise doesn't
    * exist or is another coach's custom one the client was never coached by.
    */
   syncExerciseAvailability(
     clientId: string,
     record: ExerciseAvailabilityRecord,
+    knownGymIds: ReadonlySet<string>,
   ): Promise<SyncStatus>;
+  /** The ids of the user's gyms. */
+  listGymIds(userId: string): Promise<Set<string>>;
   /** Adds a gym; `full` at `max` gyms, `duplicate` when one has the same name (any case). */
   createGym(userId: string, name: string, max: number): Promise<GymRecord | "full" | "duplicate">;
   /** Renames one of the user's gyms. */
@@ -4214,7 +4217,12 @@ export function prismaAvailabilityStore(
   getDb: () => PrismaClient,
 ): Pick<
   Store,
-  "listExerciseAvailability" | "syncExerciseAvailability" | "createGym" | "renameGym" | "deleteGym"
+  | "listExerciseAvailability"
+  | "syncExerciseAvailability"
+  | "listGymIds"
+  | "createGym"
+  | "renameGym"
+  | "deleteGym"
 > {
   return {
     async listExerciseAvailability(clientId) {
@@ -4278,7 +4286,12 @@ export function prismaAvailabilityStore(
       };
     },
 
-    async syncExerciseAvailability(clientId, record) {
+    async listGymIds(userId) {
+      const gyms = await getDb().gym.findMany({ where: { userId }, select: { id: true } });
+      return new Set(gyms.map((gym) => gym.id));
+    },
+
+    async syncExerciseAvailability(clientId, record, knownGymIds) {
       const db = getDb();
       const exercise = await db.exercise.findUnique({
         where: { id: record.exerciseId },
@@ -4293,8 +4306,7 @@ export function prismaAvailabilityStore(
         });
         if (!link) return "forbidden";
       }
-      const gyms = await db.gym.findMany({ where: { userId: clientId }, select: { id: true } });
-      const sets = cleanGymSets(record, new Set(gyms.map((gym) => gym.id)));
+      const sets = cleanGymSets(record, knownGymIds);
       const key = { clientId, exerciseId: record.exerciseId };
       const data = { ...sets, updatedAt: new Date(record.updatedAt) };
       return lwwUpsert({

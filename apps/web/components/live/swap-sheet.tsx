@@ -56,19 +56,19 @@ export function SwapSheet({
   const format = useFormatter();
   const switchId = useId();
   const [notHere, setNotHere] = useState(true);
+  // Back on each time the sheet opens (it opens from code, so onOpenChange doesn't see it).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setNotHere(true);
+  }
   const statusOf = (id: string): GymStatus =>
     gym ? statusAt(availability?.byExercise.get(id), gym.id) : "unknown";
   // Ones available here first, ones known not to be here last; otherwise as suggested.
   const rank = { yes: 0, unknown: 1, no: 2 } as const;
   const sorted = options.toSorted((a, b) => rank[statusOf(a.id)] - rank[statusOf(b.id)]);
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (next) setNotHere(true);
-        onOpenChange(next);
-      }}
-    >
+    <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
         scrollable

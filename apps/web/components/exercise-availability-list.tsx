@@ -29,7 +29,9 @@ function AvailabilityGrid({
   rows,
   byExercise,
   onChange,
+  statusLine,
 }: {
+  statusLine: (sets: GymSets | undefined, muscles: string) => string;
   gyms: readonly GymRecord[];
   rows: { exercise: AvailabilityExercise; muscles: string }[];
   byExercise: ReadonlyMap<string, GymSets>;
@@ -73,7 +75,7 @@ function AvailabilityGrid({
                       isUnset(sets) ? "text-warning" : "text-muted-foreground",
                     )}
                   >
-                    {isUnset(sets) ? t("notSet") : muscles}
+                    {statusLine(sets, muscles)}
                   </span>
                 </th>
                 {gyms.map((gym) => {
@@ -139,6 +141,16 @@ export function ExerciseAvailabilityList() {
         row.primaryMuscles.map((muscle) => (isMuscle(muscle) ? tMuscle(muscle) : muscle)),
       ),
     }));
+
+  /** "Not set", "Not at Home" when no gym is known to have it, otherwise its muscles. */
+  function statusLine(sets: GymSets | undefined, muscles: string) {
+    if (isUnset(sets)) return t("notSet");
+    if (sets && sets.gymIds.length === 0) {
+      const no = gyms.filter((gym) => sets.notGymIds.includes(gym.id)).map((gym) => gym.name);
+      if (no.length > 0) return t("notAt", { gyms: format.list(no, { type: "unit" }) });
+    }
+    return muscles;
+  }
 
   function change(exercise: AvailabilityExercise, next: GymSets) {
     if (!clientId) return;
@@ -242,7 +254,7 @@ export function ExerciseAvailabilityList() {
                             isUnset(sets) ? "text-warning" : "text-muted-foreground",
                           )}
                         >
-                          {isUnset(sets) ? t("notSet") : muscles}
+                          {statusLine(sets, muscles)}
                         </span>
                       </div>
                       <GymChips
@@ -260,6 +272,7 @@ export function ExerciseAvailabilityList() {
                 rows={shown}
                 byExercise={byExercise}
                 onChange={change}
+                statusLine={statusLine}
               />
             </>
           )}

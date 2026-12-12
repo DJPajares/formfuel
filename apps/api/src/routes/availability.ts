@@ -1,4 +1,4 @@
-import { GYM_LIMITS } from "@formfuel/shared";
+import { GYM_LIMITS, normalizeGymName } from "@formfuel/shared";
 import { createRoute, z } from "@hono/zod-openapi";
 
 // Exercise availability by gym (2026-12-12). A person names their gyms here (Settings › Where you
@@ -20,8 +20,14 @@ const GymIdParamSchema = z.object({ gymId: z.uuid() });
 
 export const GymSchema = z.object({ id: z.uuid(), name: z.string() }).openapi("Gym");
 
+// The name is put on one line and capped before it's checked, as it is stored.
 const GymBodySchema = z
-  .object({ name: z.string().trim().min(1).max(GYM_LIMITS.nameMaxLength) })
+  .object({
+    name: z.preprocess(
+      (value) => (typeof value === "string" ? normalizeGymName(value) : value),
+      z.string().min(1).max(GYM_LIMITS.nameMaxLength),
+    ),
+  })
   .openapi("GymUpdate");
 
 export const ExerciseAvailabilitySchema = z
