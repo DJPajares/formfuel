@@ -1131,7 +1131,7 @@
     "setTimerGetReady": "Get ready",
     "setTimerGetReadyShort": "Get ready · {seconds}",
     "setTimerGetReadyHint": "Get into position",
-    "setTimerGetReadyAnnounce": "Get ready. Starting in {seconds} seconds",
+    "setTimerGetReadyAnnounce": "Get ready. Starting in {seconds, plural, one {# second} other {# seconds}}",
     "setTimerGo": "Go",
     "setTimerPaused": "Paused",
     "setTimerOf": "of {total}",

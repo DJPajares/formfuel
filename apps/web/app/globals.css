@@ -5,6 +5,8 @@
 /* Dark first (PRD §4.1): the dark tokens are the default. <html data-theme> picks the theme; the
    script in lib/theme.ts sets it from the device's choice or the system setting before paint. Palette: Cobalt & Cyan (docs/brand/README.md); lib/contrast.test.ts checks WCAG AA. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* A phone held sideways: short and wide, so stacked layouts go side by side. */
+@custom-variant phone-landscape (@media (orientation: landscape) and (max-height: 32rem));
 
 @theme inline {
   --color-background: var(--background);
