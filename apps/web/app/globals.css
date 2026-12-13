@@ -95,7 +95,7 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --background: oklch(0.949 0.015 90.2); /* #F2EEE3 oat */
-  --surface: oklch(0.985 0.005 95.1); /* #FBFAF6 warm white */
+  --surface: oklch(0.967 0.014 93); /* #F7F4EA light oat */
   --surface-raised: oklch(0.921 0.02 94.5); /* #E9E5D6 Oat Cream */
   --foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
   --muted-foreground: oklch(0.455 0.023 87.6); /* #5C5648 */
@@ -127,7 +127,8 @@
 
 @media (width >= 48rem) {
   :root {
-    --shell-top: 0px;
+    /* No header from md up, but an installed iPad app still draws the status bar over the page. */
+    --shell-top: env(safe-area-inset-top);
     --shell-bottom: 0px;
   }
 }

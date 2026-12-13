@@ -157,10 +157,17 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         </div>
       </header>
 
+      {/* From md up there is no header, so this strip keeps page content from scrolling under an
+          installed iPad app's status bar. It is 0 px tall in a browser tab. */}
+      <div
+        aria-hidden="true"
+        className="bg-background/95 fixed inset-x-0 top-0 z-30 hidden h-[env(safe-area-inset-top)] backdrop-blur md:block"
+      />
+
       <nav
         aria-label={t(isCoach ? "coachLabel" : "clientLabel")}
         className={cn(
-          "bg-surface fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:flex-none md:flex-col md:gap-4 md:overflow-y-auto md:border-t-0 md:border-r md:py-4 md:pb-4 lg:w-64 lg:px-3",
+          "bg-surface fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:flex-none md:flex-col md:gap-4 md:overflow-y-auto md:border-t-0 md:border-r md:pt-[calc(1rem+env(safe-area-inset-top))] md:pb-[calc(1rem+env(safe-area-inset-bottom))] lg:w-64 lg:px-3",
           isCoach && "md:border-r-coach/35",
         )}
       >
@@ -215,7 +222,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
       <main
         id="main"
         tabIndex={-1}
-        className="min-w-0 flex-1 px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none md:px-6 md:py-6 lg:px-10 lg:py-8"
+        className="min-w-0 flex-1 px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none md:px-6 md:pt-[calc(1.5rem+env(safe-area-inset-top))] md:pb-6 lg:px-10 lg:pt-[calc(2rem+env(safe-area-inset-top))] lg:pb-8"
       >
         <PageScrollShadow>
           <div className="isolate mx-auto flex w-full max-w-[1200px] flex-col gap-6">
