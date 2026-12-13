@@ -179,7 +179,7 @@ export function RestBar({
               ref={overlay}
               type="button"
               onClick={onDone}
-              className="bg-primary text-primary-foreground hover:bg-primary focus-visible:ring-primary-foreground size-full h-full flex-col items-center justify-start overflow-y-auto rounded-none pt-[calc(1.5rem+env(safe-area-inset-top))] pr-[calc(1.5rem+env(safe-area-inset-right))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[calc(1.5rem+env(safe-area-inset-left))] text-center whitespace-normal focus-visible:ring-4 focus-visible:ring-inset active:translate-y-0"
+              className="bg-energy text-energy-foreground hover:bg-energy focus-visible:ring-energy-foreground size-full h-full flex-col items-center justify-start overflow-y-auto rounded-none pt-[calc(1.5rem+env(safe-area-inset-top))] pr-[calc(1.5rem+env(safe-area-inset-right))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[calc(1.5rem+env(safe-area-inset-left))] text-center whitespace-normal focus-visible:ring-4 focus-visible:ring-inset active:translate-y-0"
             >
               <span className="my-auto flex w-full max-w-sm flex-col items-center gap-6">
                 <span className="flex flex-col items-center gap-3">
@@ -189,12 +189,12 @@ export function RestBar({
                   >
                     {reducedMotion === false && (
                       <m.span
-                        className="bg-primary-foreground/20 absolute inset-0 rounded-full"
+                        className="bg-energy-foreground/20 absolute inset-0 rounded-full"
                         animate={{ scale: [1, 1.28, 1], opacity: [0.35, 0.7, 0.35] }}
                         transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
                       />
                     )}
-                    <span className="bg-primary-foreground/15 relative flex size-16 items-center justify-center rounded-full">
+                    <span className="bg-energy-foreground/15 relative flex size-16 items-center justify-center rounded-full">
                       <Zap className="size-8" />
                     </span>
                   </span>
@@ -208,7 +208,7 @@ export function RestBar({
                     <span className="max-w-full text-3xl leading-tight font-extrabold tracking-tight wrap-break-word sm:text-4xl">
                       {nextSet.exerciseName}
                     </span>
-                    <span className="bg-primary-foreground/12 border-primary-foreground/20 flex w-full flex-col items-center gap-1 rounded-3xl border px-6 py-4">
+                    <span className="bg-energy-foreground/12 border-energy-foreground/20 flex w-full flex-col items-center gap-1 rounded-3xl border px-6 py-4">
                       <span className="text-sm font-semibold">
                         {nextSet.rir
                           ? t("restOverMeta", { set: nextSet.setLabel, rir: nextSet.rir })
@@ -225,7 +225,7 @@ export function RestBar({
                   </span>
                 )}
 
-                <span className="bg-primary-foreground/15 mt-2 rounded-full px-5 py-2.5 text-sm font-semibold">
+                <span className="bg-energy-foreground/15 mt-2 rounded-full px-5 py-2.5 text-sm font-semibold">
                   {t("restOverTap")}
                 </span>
               </span>
@@ -239,15 +239,15 @@ export function RestBar({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={SPRING_SNAPPY}
-          className="bg-surface border-primary/40 relative flex flex-col gap-2.5 rounded-2xl border-2 p-3 sm:flex-row sm:items-center"
+          className="bg-surface border-energy/40 relative flex flex-col gap-2.5 rounded-2xl border-2 p-3 sm:flex-row sm:items-center"
         >
           {/* Crisp pulsing border & glow while resting between sets */}
           {reducedMotion === false && (
             <m.span
               aria-hidden="true"
-              className="border-primary/70 pointer-events-none absolute -inset-[2px] rounded-2xl border-2"
+              className="border-energy/70 pointer-events-none absolute -inset-[2px] rounded-2xl border-2"
               style={{
-                boxShadow: "0 0 22px -2px color-mix(in oklch, var(--primary) 38%, transparent)",
+                boxShadow: "0 0 22px -2px color-mix(in oklch, var(--energy) 38%, transparent)",
               }}
               animate={{ opacity: [0.2, 0.9, 0.2] }}
               transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
@@ -258,7 +258,7 @@ export function RestBar({
               {reducedMotion === false && (
                 <m.span
                   aria-hidden="true"
-                  className="bg-primary/25 pointer-events-none absolute inset-0 rounded-full"
+                  className="bg-energy/25 pointer-events-none absolute inset-0 rounded-full"
                   animate={{ scale: [0.94, 1.2, 0.94], opacity: [0.2, 0.65, 0.2] }}
                   transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
                 />
@@ -277,7 +277,7 @@ export function RestBar({
                   cy="24"
                   r={RING_RADIUS}
                   fill="none"
-                  className="stroke-primary"
+                  className="stroke-energy"
                   strokeWidth="4"
                   strokeLinecap="round"
                   strokeDasharray={RING_CIRCUMFERENCE}
@@ -288,11 +288,11 @@ export function RestBar({
                   }
                 />
               </svg>
-              <Zap className="text-primary absolute size-5" aria-hidden="true" />
+              <Zap className="text-energy-ink absolute size-5" aria-hidden="true" />
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="text-primary text-sm font-semibold">
+              <span className="text-energy-ink text-sm font-semibold">
                 {rest.active ? t("restActive") : t("restRecovering")}
               </span>
               {/* The clock isn't read out every second; the start and the end are. */}

@@ -11,7 +11,7 @@ export const THEME_PREFS: ThemePref[] = ["auto", "dark", "light"];
 
 const CHANGE = "formfuel:theme-change";
 /** The browser bar colors, matching `--background` in globals.css. */
-const BAR = { dark: "#0b1120", light: "#f8fafc" } as const;
+const BAR = { dark: "#0b1120", light: "#f2eee3" } as const;
 
 /** The choice when storage is blocked (strict private modes), so it holds until a reload. */
 let unsaved: ThemePref = "auto";

@@ -26,50 +26,56 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 
 ## Tokens
 
-| Token                                     | Purpose                                                                      |
-| ----------------------------------------- | ---------------------------------------------------------------------------- |
-| `background`, `surface`, `surface-raised` | Navy base and two elevation steps (dark); snow and white equivalents (light) |
-| `foreground`, `muted-foreground`          | Primary and secondary text; both AA on every surface                         |
-| `primary` / `primary-foreground`          | The one accent: start workout, complete set, save                            |
-| `coach` / `coach-foreground`              | Coach workspace role badge, avatar silhouette and active nav cue             |
-| `set-warmup`, `set-working`, `set-drop`   | Set-type labels; always paired with a text label                             |
-| `pr`                                      | PR highlights in summaries and history                                       |
-| `danger`                                  | Pain flags and destructive actions                                           |
-| `success`, `warning`                      | Sync status, targets met or exceeded                                         |
-| `muscle-primary`, `muscle-secondary`      | Muscle indicator fills on body diagrams                                      |
-| `muscle-body`, `muscle-idle`              | The body diagram's figure and its muscles that aren't worked                 |
-| `muscle-groove`                           | The thin lines between muscles on the body diagram                           |
-| `radius`                                  | 12 px cards, 999 px pills                                                    |
+| Token                                       | Purpose                                                              |
+| ------------------------------------------- | -------------------------------------------------------------------- |
+| `background`, `surface`, `surface-raised`   | Navy base and two elevation steps (dark); oat and warm white (light) |
+| `foreground`, `muted-foreground`            | Primary and secondary text; both AA on every surface                 |
+| `primary` / `primary-foreground`            | The one accent: start workout, complete set, save                    |
+| `energy`, `energy-foreground`, `energy-ink` | Rest and set timers: fill, text on the fill, text in its hue         |
+| `coach` / `coach-foreground`                | Coach workspace role badge, avatar silhouette and active nav cue     |
+| `set-warmup`, `set-working`, `set-drop`     | Set-type labels; always paired with a text label                     |
+| `pr`                                        | PR highlights in summaries and history                               |
+| `danger`                                    | Pain flags and destructive actions                                   |
+| `success`, `warning`                        | Sync status, targets met or exceeded                                 |
+| `muscle-primary`, `muscle-secondary`        | Muscle indicator fills on body diagrams                              |
+| `muscle-body`, `muscle-idle`                | The body diagram's figure and its muscles that aren't worked         |
+| `muscle-groove`                             | The thin lines between muscles on the body diagram                   |
+| `radius`                                    | 12 px cards, 999 px pills                                            |
 
 ## Palette: Cobalt & Cyan
 
-Electric cyan on midnight navy in dark mode; royal cobalt on snow in light mode (cyan is only 2.4:1
-on white, so it never carries light-mode text). Blue belongs to the brand, so set-type labels use
-other hues. `globals.css` holds these as `oklch()`; the hex values are for design tools.
+Electric cyan on midnight navy in dark mode; royal cobalt on warm oat in light mode (cyan is only
+2.4:1 on white, so it never carries light-mode text). Light mode adds tangerine `#FF783D` as the
+`energy` accent for rest and set timers: it is 2.5:1 on oat, so it is only ever a fill (with navy
+text) or a graphic, and text in its family uses `energy-ink`. In dark mode `energy` is the cyan.
+Blue belongs to the brand, so set-type labels use other hues. `globals.css` holds these as `oklch()`; the hex values are for design tools.
 
 | Token                   | Dark      | Light     |
 | ----------------------- | --------- | --------- |
-| `background`            | `#0B1120` | `#F8FAFC` |
-| `surface`               | `#111A2E` | `#FFFFFF` |
-| `surface-raised`        | `#1A2540` | `#EEF2F7` |
+| `background`            | `#0B1120` | `#F2EEE3` |
+| `surface`               | `#111A2E` | `#FBFAF6` |
+| `surface-raised`        | `#1A2540` | `#E9E5D6` |
 | `foreground`            | `#F1F5F9` | `#0B1120` |
-| `muted-foreground`      | `#94A3B8` | `#4B5A70` |
+| `muted-foreground`      | `#94A3B8` | `#5C5648` |
 | `primary`, `ring`       | `#38B0F8` | `#1D4ED8` |
 | `primary-foreground`    | `#041526` | `#FFFFFF` |
+| `energy`                | `#38B0F8` | `#FF783D` |
+| `energy-foreground`     | `#041526` | `#0B1120` |
+| `energy-ink`            | `#38B0F8` | `#A63D0C` |
 | `coach`                 | `#A78BFA` | `#6D28D9` |
 | `coach-foreground`      | `#0B1120` | `#FFFFFF` |
-| `set-warmup`, `warning` | `#FBBF24` | `#9A4A0A` |
+| `set-warmup`, `warning` | `#FBBF24` | `#A63D0C` |
 | `set-working`           | `#A78BFA` | `#6D28D9` |
 | `set-drop`              | `#F472B6` | `#BE185D` |
 | `pr`                    | `#FACC15` | `#8A5A06` |
-| `success`               | `#34D399` | `#047857` |
+| `success`               | `#34D399` | `#04704F` |
 | `danger`                | `#F87171` | `#B91C1C` |
 | `muscle-primary`        | `#38B0F8` | `#1D4ED8` |
-| `muscle-secondary`      | `#367DB6` | `#5780D6` |
-| `muscle-body`           | `#1A2540` | `#E2E8F0` |
-| `muscle-idle`           | `#27365C` | `#C5D0DE` |
-| `muscle-groove`         | `#0F1830` | `#A9B6C8` |
-| `input`                 | `#64748B` | `#7B8799` |
+| `muscle-secondary`      | `#367DB6` | `#5079D0` |
+| `muscle-body`           | `#1A2540` | `#E3DECD` |
+| `muscle-idle`           | `#27365C` | `#CFC8B3` |
+| `muscle-groove`         | `#0F1830` | `#B5AD96` |
+| `input`                 | `#64748B` | `#857F6E` |
 
 ## Logo
 

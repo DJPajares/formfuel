@@ -35,7 +35,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // device overrides it (PRD §4.1, lib/theme.ts). The colors match `--background` in globals.css.
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
+    { media: "(prefers-color-scheme: light)", color: "#f2eee3" },
     { media: "(prefers-color-scheme: dark)", color: "#0b1120" },
   ],
   colorScheme: "dark light",
