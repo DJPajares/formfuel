@@ -8,6 +8,8 @@ import {
   type LoadUnit,
   type PreviousSet,
   type WorkoutDayRecord,
+  type GymRecord,
+  type GymSets,
 } from "@formfuel/shared";
 import { ChevronLeft } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -81,7 +83,7 @@ export function ExerciseGuide({
   /** Optional primary CTA rendered above the Previous/Next navigation (e.g. jump to exercise in live mode). */
   primaryAction?: ReactNode;
   /** The client's own "Available at" for this exercise, editable here. */
-  availableAt?: { clientId: string; text: string };
+  availableAt?: { clientId: string; gyms: readonly GymRecord[]; sets: GymSets | undefined };
   /** Keeps all interactive controls at least 48 x 48 px across every breakpoint (live mode). */
   live?: boolean;
 }) {
@@ -145,7 +147,8 @@ export function ExerciseGuide({
             name: exercise.name,
             primaryMuscles: exercise.primaryMuscles,
           }}
-          text={availableAt.text}
+          gyms={availableAt.gyms}
+          sets={availableAt.sets}
           live={live}
           className="-mt-2"
         />

@@ -1,6 +1,14 @@
 "use client";
 
-import { formatDuration, type LoadUnit, type SetType, toDisplayLoad } from "@formfuel/shared";
+import {
+  formatDuration,
+  type GymRecord,
+  type GymSets,
+  isUnset,
+  type LoadUnit,
+  type SetType,
+  toDisplayLoad,
+} from "@formfuel/shared";
 import { History } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -15,11 +23,16 @@ interface LastTime {
 
 /** One answer per client and exercise while a session editor is open (it clears this on close). */
 const cache = new Map<string, Promise<LastTime | null>>();
-/** Each client's "Available at" by exercise id, one read per client while an editor is open. */
-const availabilityCache = new Map<string, Promise<Map<string, string> | null>>();
+/** Each client's gyms and availability, one read per client while an editor is open. */
+const availabilityCache = new Map<string, Promise<ClientAvailability | null>>();
+
+export interface ClientAvailability {
+  gyms: GymRecord[];
+  byExercise: Map<string, GymSets>;
+}
 
 /**
- * Forgets every client's history and "Available at" kept in this tab: when an editor closes, and
+ * Forgets every client's history and availability kept in this tab: when an editor closes, and
  * at sign-out.
  */
 export function clearLastTimeCache() {
@@ -27,7 +40,7 @@ export function clearLastTimeCache() {
   availabilityCache.clear();
 }
 
-function fetchAvailability(clientId: string): Promise<Map<string, string> | null> {
+function fetchAvailability(clientId: string): Promise<ClientAvailability | null> {
   let pending = availabilityCache.get(clientId);
   if (!pending) {
     const failed = () => {
@@ -38,8 +51,11 @@ function fetchAvailability(clientId: string): Promise<Map<string, string> | null
       .$get({ param: { clientId } })
       .then(async (res) => {
         if (!res.ok) return failed();
-        const { exercises } = await res.json();
-        return new Map(exercises.flatMap((e) => (e.text ? [[e.exerciseId, e.text] as const] : [])));
+        const { gyms, exercises } = await res.json();
+        return {
+          gyms,
+          byExercise: new Map(exercises.map((e) => [e.exerciseId, e] as const)),
+        };
       })
       .catch(failed);
     availabilityCache.set(clientId, pending);
@@ -47,25 +63,25 @@ function fetchAvailability(clientId: string): Promise<Map<string, string> | null
   return pending;
 }
 
-/** Where the client can do an exercise ("Available at", their own text), or null. */
-function useClientAvailability(clientId: string | null, exerciseId: string | null) {
-  const [state, setState] = useState<{ key: string; value: string | null } | null>(null);
-  const key = clientId && exerciseId ? `${clientId}:${exerciseId}` : null;
+/** For the coach: the client's gyms and where they can do each exercise (read-only). */
+export function useClientAvailability(clientId: string | null): ClientAvailability | null {
+  const [state, setState] = useState<{ clientId: string; value: ClientAvailability | null } | null>(
+    null,
+  );
   useEffect(() => {
-    if (!clientId || !exerciseId) return;
+    if (!clientId) return;
     let active = true;
-    void fetchAvailability(clientId).then((map) => {
-      if (active)
-        setState({ key: `${clientId}:${exerciseId}`, value: map?.get(exerciseId) ?? null });
+    void fetchAvailability(clientId).then((value) => {
+      if (active) setState({ clientId, value });
     });
     return () => {
       active = false;
     };
-  }, [clientId, exerciseId]);
-  return state && state.key === key ? state.value : null;
+  }, [clientId]);
+  return state && state.clientId === clientId ? state.value : null;
 }
 
-/** For the coach: where the client says they can do this exercise. Nothing when not set. */
+/** For the coach: which of the client's gyms have this exercise. Nothing when not set. */
 export function ClientAvailableAtNote({
   clientId,
   exerciseId,
@@ -74,14 +90,15 @@ export function ClientAvailableAtNote({
   exerciseId: string;
 }) {
   const t = useTranslations("AvailableAt");
-  const text = useClientAvailability(clientId, exerciseId);
-  if (!text) return null;
+  const availability = useClientAvailability(clientId);
+  const sets = availability?.byExercise.get(exerciseId);
+  if (!availability || isUnset(sets)) return null;
   return (
     <p className="flex flex-col gap-1">
       <span className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
         {t("coachTitle")}
       </span>
-      <AvailableAtText text={text} className="text-foreground" />
+      <AvailableAtText gyms={availability.gyms} sets={sets} className="text-foreground" />
     </p>
   );
 }

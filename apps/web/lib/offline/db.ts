@@ -65,9 +65,10 @@ export type LocalLoggedSet = LoggedSetRecord & { clientId: string };
 export type LocalWorkoutNote = WorkoutNoteRecord & { clientId: string; createdAt: string };
 
 /**
- * The client's "Available at" for one exercise, keyed `${clientId}:${exerciseId}` (one per person
- * and exercise). The exercise's name and muscles come with the server's list, so the Profile list
- * opens offline. `updatedAt` is null for an exercise never set.
+ * Where the client can do one exercise, by gym, keyed `${clientId}:${exerciseId}` (one per person
+ * and exercise). The exercise's name and muscles come with the server's list, so the Settings
+ * list opens offline. `updatedAt` is null for an exercise never set. Rows saved before gyms
+ * (2026-12-12) carry `text` and no gym lists until the next read from the server.
  */
 export interface LocalAvailability {
   key: string;
@@ -75,7 +76,8 @@ export interface LocalAvailability {
   exerciseId: string;
   name: string | null;
   primaryMuscles: string[];
-  text: string;
+  gymIds?: string[];
+  notGymIds?: string[];
   updatedAt: string | null;
 }
 
@@ -131,7 +133,7 @@ db.version(3).stores({
   notes: "id, subjectId",
 });
 
-// "Available at" per exercise (2026-12-08).
+// Exercise availability (2026-12-08; by gym since 2026-12-12).
 db.version(4).stores({
   availability: "key, clientId",
 });

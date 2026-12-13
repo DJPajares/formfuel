@@ -19,7 +19,9 @@ import {
   type PlanFrequency,
   estimateDayMinutes,
   E1RM_MAX_REPS,
+  cleanGymSets,
   type ExerciseAvailabilityRecord,
+  type GymRecord,
   type FavoriteMealRecord,
   type FoodEntryRecord,
   CLIENT_NOTE_KINDS,
@@ -612,16 +614,22 @@ export interface PainFlagRecord {
 export type SyncStatus = "applied" | "stale" | "forbidden" | "retry";
 
 /**
- * One exercise in a client's "Available at" list: each exercise in their plans or logged history,
- * plus any they ever set one on. `text` is "" when cleared; `text` and `updatedAt` are null when
- * it was never set.
+ * One exercise in a client's availability list: each exercise in their plans or logged history,
+ * plus any with availability recorded. Gym ids are only those of gyms that still exist;
+ * `updatedAt` is null when it was never set.
  */
 export interface ExerciseAvailabilityListRecord {
   exerciseId: string;
   name: string;
   primaryMuscles: string[];
-  text: string | null;
+  gymIds: string[];
+  notGymIds: string[];
   updatedAt: string | null;
+}
+
+export interface ExerciseAvailabilityList {
+  gyms: GymRecord[];
+  exercises: ExerciseAvailabilityListRecord[];
 }
 
 export type SavePlanResult =
@@ -962,19 +970,33 @@ export interface Store {
   /** Like syncFoodEntry, for a day's check-in. */
   syncCheckIn(clientId: string, record: NutritionCheckInRecord): Promise<SyncStatus>;
   /**
-   * The client's "Available at" list, by exercise name: every exercise in their plans or logged
-   * history, and any other they ever set one on (cleared ones too, so devices learn of a clear).
+   * The client's gyms (oldest first) and availability list, by exercise name: every exercise in
+   * their plans or logged history, and any other with availability recorded (cleared ones too,
+   * so devices learn of a clear).
    */
-  listExerciseAvailability(clientId: string): Promise<ExerciseAvailabilityListRecord[]>;
+  listExerciseAvailability(clientId: string): Promise<ExerciseAvailabilityList>;
   /**
-   * Stores the client's "Available at" for an exercise when it is newer than the stored one (last
-   * write wins). `forbidden` when the exercise doesn't exist or is another coach's custom one the
-   * client was never coached by.
+   * Stores where the client can do an exercise when it is newer than the stored one (last write
+   * wins). Ids not in `knownGymIds` (the client's gyms, from listGymIds) are dropped. `forbidden` when the exercise doesn't
+   * exist or is another coach's custom one the client was never coached by.
    */
   syncExerciseAvailability(
     clientId: string,
     record: ExerciseAvailabilityRecord,
+    knownGymIds: ReadonlySet<string>,
   ): Promise<SyncStatus>;
+  /** The ids of the user's gyms. */
+  listGymIds(userId: string): Promise<Set<string>>;
+  /** Adds a gym; `full` at `max` gyms, `duplicate` when one has the same name (any case). */
+  createGym(userId: string, name: string, max: number): Promise<GymRecord | "full" | "duplicate">;
+  /** Renames one of the user's gyms. */
+  renameGym(
+    userId: string,
+    gymId: string,
+    name: string,
+  ): Promise<GymRecord | "notFound" | "duplicate">;
+  /** Removes one of the user's gyms; false when it isn't theirs or doesn't exist. */
+  deleteGym(userId: string, gymId: string): Promise<boolean>;
   /**
    * Upserts the client's record by id when it is newer than the stored one (last write wins).
    * `forbidden` when the id already belongs to another user.
@@ -4186,13 +4208,26 @@ export function prismaFoodStore(
   };
 }
 
+/** Two gym names count as the same regardless of letter case. */
+export function sameGymName(a: string, b: string): boolean {
+  return a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0;
+}
+
 export function prismaAvailabilityStore(
   getDb: () => PrismaClient,
-): Pick<Store, "listExerciseAvailability" | "syncExerciseAvailability"> {
+): Pick<
+  Store,
+  | "listExerciseAvailability"
+  | "syncExerciseAvailability"
+  | "listGymIds"
+  | "createGym"
+  | "renameGym"
+  | "deleteGym"
+> {
   return {
     async listExerciseAvailability(clientId) {
       const db = getDb();
-      const [planned, logged, rows] = await Promise.all([
+      const [planned, logged, rows, gyms] = await Promise.all([
         db.planExercise.findMany({
           // Plans assigned to the client (their copies, and older direct assignments).
           where: {
@@ -4210,9 +4245,15 @@ export function prismaAvailabilityStore(
         }),
         db.exerciseAvailability.findMany({
           where: { clientId },
-          select: { exerciseId: true, text: true, updatedAt: true },
+          select: { exerciseId: true, gymIds: true, notGymIds: true, updatedAt: true },
+        }),
+        db.gym.findMany({
+          where: { userId: clientId },
+          select: { id: true, name: true },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         }),
       ]);
+      const known = new Set(gyms.map((gym) => gym.id));
       const ids = new Set([
         ...planned.map((row) => row.exerciseId),
         ...logged.map((row) => row.exerciseId),
@@ -4224,23 +4265,33 @@ export function prismaAvailabilityStore(
         select: { id: true, name: true, primaryMuscles: true },
       });
       const byExercise = new Map(rows.map((row) => [row.exerciseId, row]));
-      return exercises
-        .map((exercise) => {
-          const row = byExercise.get(exercise.id);
-          return {
-            exerciseId: exercise.id,
-            name: exercise.name,
-            primaryMuscles: exercise.primaryMuscles,
-            text: row ? row.text : null,
-            updatedAt: row ? row.updatedAt.toISOString() : null,
-          };
-        })
-        .toSorted(
-          (a, b) => a.name.localeCompare(b.name) || a.exerciseId.localeCompare(b.exerciseId),
-        );
+      return {
+        gyms,
+        exercises: exercises
+          .map((exercise) => {
+            const row = byExercise.get(exercise.id);
+            const sets = row ? cleanGymSets(row, known) : { gymIds: [], notGymIds: [] };
+            return {
+              exerciseId: exercise.id,
+              name: exercise.name,
+              primaryMuscles: exercise.primaryMuscles,
+              gymIds: sets.gymIds,
+              notGymIds: sets.notGymIds,
+              updatedAt: row ? row.updatedAt.toISOString() : null,
+            };
+          })
+          .toSorted(
+            (a, b) => a.name.localeCompare(b.name) || a.exerciseId.localeCompare(b.exerciseId),
+          ),
+      };
     },
 
-    async syncExerciseAvailability(clientId, record) {
+    async listGymIds(userId) {
+      const gyms = await getDb().gym.findMany({ where: { userId }, select: { id: true } });
+      return new Set(gyms.map((gym) => gym.id));
+    },
+
+    async syncExerciseAvailability(clientId, record, knownGymIds) {
       const db = getDb();
       const exercise = await db.exercise.findUnique({
         where: { id: record.exerciseId },
@@ -4255,8 +4306,9 @@ export function prismaAvailabilityStore(
         });
         if (!link) return "forbidden";
       }
+      const sets = cleanGymSets(record, knownGymIds);
       const key = { clientId, exerciseId: record.exerciseId };
-      const data = { text: record.text, updatedAt: new Date(record.updatedAt) };
+      const data = { ...sets, updatedAt: new Date(record.updatedAt) };
       return lwwUpsert({
         clientId,
         updatedAt: record.updatedAt,
@@ -4272,6 +4324,34 @@ export function prismaAvailabilityStore(
             select: { clientId: true, updatedAt: true },
           }),
       });
+    },
+
+    async createGym(userId, name, max) {
+      const db = getDb();
+      // Two adds at once may pass max or the name check by one; gyms are the person's own list,
+      // so limits that hold approximately are enough (as meal picks).
+      const gyms = await db.gym.findMany({ where: { userId }, select: { name: true } });
+      if (gyms.length >= max) return "full";
+      if (gyms.some((gym) => sameGymName(gym.name, name))) return "duplicate";
+      return db.gym.create({ data: { userId, name }, select: { id: true, name: true } });
+    },
+
+    async renameGym(userId, gymId, name) {
+      const db = getDb();
+      const gyms = await db.gym.findMany({ where: { userId }, select: { id: true, name: true } });
+      if (!gyms.some((gym) => gym.id === gymId)) return "notFound";
+      if (gyms.some((gym) => gym.id !== gymId && sameGymName(gym.name, name))) return "duplicate";
+      return db.gym.update({
+        where: { id: gymId },
+        data: { name },
+        select: { id: true, name: true },
+      });
+    },
+
+    async deleteGym(userId, gymId) {
+      // Exercises keep its id until next written; reads skip ids of gyms that are gone.
+      const { count } = await getDb().gym.deleteMany({ where: { id: gymId, userId } });
+      return count > 0;
     },
   };
 }

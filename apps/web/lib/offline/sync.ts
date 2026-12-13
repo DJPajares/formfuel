@@ -111,11 +111,14 @@ async function recordFor(
     }
     case "exerciseAvailability": {
       const row = mine(await db.availability.get(item.id));
-      if (!row || row.updatedAt === null) return undefined;
+      // A row saved before gyms (free text) has no lists; the server already turned its text
+      // into a gym, so it isn't sent.
+      if (!row || row.updatedAt === null || !row.gymIds || !row.notGymIds) return undefined;
       return {
         kind: "exerciseAvailability",
         id: row.exerciseId,
-        text: row.text,
+        gymIds: row.gymIds,
+        notGymIds: row.notGymIds,
         updatedAt: row.updatedAt,
       };
     }
@@ -152,7 +155,7 @@ async function post(clientId: string, items: OutboxItem[]): Promise<BatchResult>
     if (!res.ok) return "failed";
     for (const result of (await res.json()).results) {
       if (result.status !== "retry") continue;
-      // An "Available at" goes out under its exercise id; its outbox item is keyed by
+      // An exercise's availability goes out under its exercise id; its outbox item is keyed by
       // `${clientId}:${exerciseId}`.
       const id = result.kind === "exerciseAvailability" ? `${clientId}:${result.id}` : result.id;
       waiting.add(outboxKey(result.kind, id));

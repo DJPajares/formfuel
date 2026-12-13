@@ -1,13 +1,6 @@
-import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
-import { ExerciseAvailabilityList } from "@/components/exercise-availability-list";
+import { redirect } from "next/navigation";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("AvailableAt");
-  return { title: t("pageTitle") };
-}
-
-/** Where the client can do each exercise ("Available at"), editable any time. */
+/** Exercise availability moved to Settings (2026-12-12); old links still land there. */
 export default function Page() {
-  return <ExerciseAvailabilityList />;
+  redirect("/settings/exercises");
 }

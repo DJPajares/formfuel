@@ -163,6 +163,7 @@ model User {
   weeklyTargets      WeeklyTargetChange[]   @relation("WeeklyTargetClient")
   coachProfile       CoachProfile?
   availability       ExerciseAvailability[]
+  gyms               Gym[]
   nutritionSettings  NutritionSettings[]    @relation("NutritionSettingsClient")
   coachNutrition     NutritionSettings[]    @relation("NutritionSettingsCoach")
   mealPicks          MealPick[]             @relation("MealPickClient")
@@ -264,13 +265,33 @@ model Exercise {
   @@schema("formfuel")
 }
 
-/// A client's "Available at" for one exercise: free text naming the gyms, branches or places where
-/// they can do it. One row per client and exercise, written by the client's device (last write
-/// wins on `updatedAt`, the device's clock); empty `text` = cleared. Their coach reads it.
+/// One of a person's gyms (or other places they train), named once in Settings › Where you train
+/// (2026-12-12). Exercises record per gym whether the person can do them there.
+model Gym {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@schema("formfuel")
+}
+
+/// Where a client can do one exercise: gyms that have it (`gymIds`) and gyms that don't
+/// (`notGymIds`); any other gym is unknown. Ids of the client's own gyms; a deleted gym's id is
+/// ignored on read. One row per client and exercise, written by the client's device (last write
+/// wins on `updatedAt`, the device's clock); both lists empty = not set. Their coach reads it.
 model ExerciseAvailability {
   clientId   String   @db.Uuid
   exerciseId String   @db.Uuid
-  text       String
+  gymIds     String[] @default([]) @db.Uuid
+  notGymIds  String[] @default([]) @db.Uuid
+  /// Unused since 2026-12-12: the free text from before gyms, kept until a later migration drops
+  /// it so the previous API release still runs against this schema.
+  text       String   @default("")
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
   updatedAt  DateTime @db.Timestamptz(3)
 
