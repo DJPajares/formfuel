@@ -421,7 +421,7 @@ function SheetContent({
             desktop === "modal" &&
               "md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-[calc(100%-2rem)] md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border md:data-ending-style:scale-95 md:data-starting-style:scale-95",
             desktop === "right" &&
-              "md:inset-x-auto md:inset-y-0 md:right-0 md:left-auto md:h-full md:max-h-none md:w-full md:max-w-md md:rounded-none md:border-t-0 md:border-l md:data-ending-style:translate-x-[2.5rem] md:data-starting-style:translate-x-[2.5rem]",
+              "md:inset-x-auto md:top-[env(safe-area-inset-top)] md:right-0 md:bottom-0 md:left-auto md:h-auto md:max-h-none md:w-full md:max-w-md md:rounded-none md:border-t-0 md:border-l md:data-ending-style:translate-x-[2.5rem] md:data-starting-style:translate-x-[2.5rem]",
           ],
           side === "left" &&
             "inset-y-0 left-0 h-full w-3/4 border-r sm:max-w-sm data-ending-style:translate-x-[-2.5rem] data-starting-style:translate-x-[-2.5rem]",

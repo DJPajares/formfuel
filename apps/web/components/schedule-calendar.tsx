@@ -429,7 +429,9 @@ export function ScheduleCalendar({
               components={{ DayButton: PlanDayButton }}
             />
           </PlanDaysContext>
-          <div className="xl:sticky xl:top-4 xl:w-80 xl:shrink-0">{dayPanel}</div>
+          <div className="xl:sticky xl:top-[calc(1rem+var(--shell-top))] xl:w-80 xl:shrink-0">
+            {dayPanel}
+          </div>
         </div>
       ) : (
         <div className="flex flex-col gap-2">

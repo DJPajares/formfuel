@@ -8,7 +8,7 @@ export default async function Home() {
     <main
       id="main"
       tabIndex={-1}
-      className="relative flex min-h-dvh w-full flex-1 flex-col items-center justify-center overflow-hidden px-4 py-12 outline-none"
+      className="relative flex min-h-dvh w-full flex-1 flex-col items-center justify-center overflow-hidden px-4 pt-[max(3rem,env(safe-area-inset-top))] pb-12 outline-none"
     >
       {/* Subtle athletic aura behind the launch mark using brand tokens only. */}
       <div

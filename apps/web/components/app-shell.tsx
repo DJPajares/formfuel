@@ -161,7 +161,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
           installed iPad app's status bar. It is 0 px tall in a browser tab. */}
       <div
         aria-hidden="true"
-        className="bg-background/95 fixed inset-x-0 top-0 z-30 hidden h-[env(safe-area-inset-top)] backdrop-blur md:block"
+        className="bg-background/95 fixed top-0 right-0 z-30 hidden h-[env(safe-area-inset-top)] backdrop-blur md:left-24 md:block lg:left-64"
       />
 
       <nav

@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function InvitePage() {
   const tApp = await getTranslations("App");
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-4 py-12 md:max-w-xl">
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-4 pt-[max(3rem,env(safe-area-inset-top))] pb-12 md:max-w-xl">
       <p className="flex items-center gap-2 text-lg font-semibold tracking-tight">
         <BrandMark className="h-6" />
         {tApp("name")}
