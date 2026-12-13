@@ -277,7 +277,7 @@ export function RestBar({
                   cy="24"
                   r={RING_RADIUS}
                   fill="none"
-                  className="stroke-energy"
+                  className="stroke-energy-ink"
                   strokeWidth="4"
                   strokeLinecap="round"
                   strokeDasharray={RING_CIRCUMFERENCE}

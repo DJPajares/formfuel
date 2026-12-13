@@ -32,7 +32,8 @@ const text = [
   "warning",
   "energy-ink",
 ];
-/** Controls and graphics: 3:1 on every surface (WCAG 1.4.11). */
+/** Controls and graphics: 3:1 on every surface (WCAG 1.4.11). `energy` is left out on purpose:
+ * light tangerine is a fill under navy text only; rings and icons in its hue use `energy-ink`. */
 const nonText = ["input", "ring", "muscle-primary", "muscle-secondary"];
 
 describe.each(Object.entries(themes))("%s theme", (_name, t) => {

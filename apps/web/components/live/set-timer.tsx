@@ -453,7 +453,7 @@ export function SetTimer({
                       fill="none"
                       className={cn(
                         phase.kind === "ready" && "stroke-foreground/70",
-                        (phase.kind === "running" || phase.kind === "idle") && "stroke-energy",
+                        (phase.kind === "running" || phase.kind === "idle") && "stroke-energy-ink",
                         paused && "stroke-muted-foreground",
                         finished && "stroke-success",
                         reducedMotion === false &&

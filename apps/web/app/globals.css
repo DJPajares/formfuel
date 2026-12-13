@@ -101,19 +101,20 @@
   --muted-foreground: oklch(0.455 0.023 87.6); /* #5C5648 */
   --primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
   --primary-foreground: oklch(1 0 0); /* #FFFFFF */
-  /* Tangerine is 2.5:1 on oat: a fill or graphic only. Text in its family uses energy-ink. */
+  /* Tangerine is only 2.1 to 2.5:1 on oat: a fill under navy text only. Text and timer rings in
+     its hue use energy-ink. */
   --energy: oklch(0.723 0.18 42.4); /* #FF783D */
   --energy-foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
   --energy-ink: oklch(0.502 0.149 40.7); /* #A63D0C */
   --coach: oklch(0.491 0.241 292.6); /* #6D28D9 */
   --coach-foreground: oklch(1 0 0); /* #FFFFFF */
-  --set-warmup: oklch(0.502 0.149 40.7); /* #A63D0C */
+  --set-warmup: oklch(0.502 0.126 51.1); /* #9A4A0A */
   --set-working: oklch(0.491 0.241 292.6); /* #6D28D9 */
   --set-drop: oklch(0.525 0.199 4); /* #BE185D */
   --pr: oklch(0.508 0.106 72.6); /* #8A5A06 */
   --danger: oklch(0.505 0.19 27.5); /* #B91C1C */
   --success: oklch(0.483 0.102 164.2); /* #04704F */
-  --warning: oklch(0.502 0.149 40.7); /* #A63D0C */
+  --warning: oklch(0.502 0.126 51.1); /* #9A4A0A */
   --muscle-primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
   --muscle-secondary: oklch(0.588 0.141 263.6); /* #5079D0 */
   --muscle-body: oklch(0.9 0.023 93.3); /* #E3DECD */

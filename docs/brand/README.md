@@ -46,9 +46,10 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 
 Electric cyan on midnight navy in dark mode; royal cobalt on warm oat in light mode (cyan is only
 2.4:1 on white, so it never carries light-mode text). Light mode adds tangerine `#FF783D` as the
-`energy` accent for rest and set timers: it is 2.5:1 on oat, so it is only ever a fill (with navy
-text) or a graphic, and text in its family uses `energy-ink`. In dark mode `energy` is the cyan.
-Blue belongs to the brand, so set-type labels use other hues. `globals.css` holds these as `oklch()`; the hex values are for design tools.
+`energy` accent for rest and set timers. It is only 2.1 to 2.5:1 on oat, so it is only ever a fill
+with navy text; text and timer rings in its hue use `energy-ink`. In dark mode `energy` is the cyan.
+Blue belongs to the brand, so set-type labels use other hues. `globals.css` holds these as
+`oklch()`; the hex values are for design tools.
 
 | Token                   | Dark      | Light     |
 | ----------------------- | --------- | --------- |
@@ -64,7 +65,7 @@ Blue belongs to the brand, so set-type labels use other hues. `globals.css` hold
 | `energy-ink`            | `#38B0F8` | `#A63D0C` |
 | `coach`                 | `#A78BFA` | `#6D28D9` |
 | `coach-foreground`      | `#0B1120` | `#FFFFFF` |
-| `set-warmup`, `warning` | `#FBBF24` | `#A63D0C` |
+| `set-warmup`, `warning` | `#FBBF24` | `#9A4A0A` |
 | `set-working`           | `#A78BFA` | `#6D28D9` |
 | `set-drop`              | `#F472B6` | `#BE185D` |
 | `pr`                    | `#FACC15` | `#8A5A06` |
