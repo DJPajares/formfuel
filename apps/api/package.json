@@ -28,7 +28,7 @@
   "devDependencies": {
     "@formfuel/config": "workspace:*",
     "@hono/node-server": "^2.1.11",
-    "@types/node": "^24.19.4",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
