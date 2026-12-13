@@ -26,21 +26,21 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 
 ## Tokens
 
-| Token                                       | Purpose                                                              |
-| ------------------------------------------- | -------------------------------------------------------------------- |
-| `background`, `surface`, `surface-raised`   | Navy base and two elevation steps (dark); oat and warm white (light) |
-| `foreground`, `muted-foreground`            | Primary and secondary text; both AA on every surface                 |
-| `primary` / `primary-foreground`            | The one accent: start workout, complete set, save                    |
-| `energy`, `energy-foreground`, `energy-ink` | Rest and set timers: fill, text on the fill, text in its hue         |
-| `coach` / `coach-foreground`                | Coach workspace role badge, avatar silhouette and active nav cue     |
-| `set-warmup`, `set-working`, `set-drop`     | Set-type labels; always paired with a text label                     |
-| `pr`                                        | PR highlights in summaries and history                               |
-| `danger`                                    | Pain flags and destructive actions                                   |
-| `success`, `warning`                        | Sync status, targets met or exceeded                                 |
-| `muscle-primary`, `muscle-secondary`        | Muscle indicator fills on body diagrams                              |
-| `muscle-body`, `muscle-idle`                | The body diagram's figure and its muscles that aren't worked         |
-| `muscle-groove`                             | The thin lines between muscles on the body diagram                   |
-| `radius`                                    | 12 px cards, 999 px pills                                            |
+| Token                                       | Purpose                                                               |
+| ------------------------------------------- | --------------------------------------------------------------------- |
+| `background`, `surface`, `surface-raised`   | Navy base and two elevation steps (dark); oat and lighter oat (light) |
+| `foreground`, `muted-foreground`            | Primary and secondary text; both AA on every surface                  |
+| `primary` / `primary-foreground`            | The one accent: start workout, complete set, save                     |
+| `energy`, `energy-foreground`, `energy-ink` | Rest and set timers: fill, text on the fill, text in its hue          |
+| `coach` / `coach-foreground`                | Coach workspace role badge, avatar silhouette and active nav cue      |
+| `set-warmup`, `set-working`, `set-drop`     | Set-type labels; always paired with a text label                      |
+| `pr`                                        | PR highlights in summaries and history                                |
+| `danger`                                    | Pain flags and destructive actions                                    |
+| `success`, `warning`                        | Sync status, targets met or exceeded                                  |
+| `muscle-primary`, `muscle-secondary`        | Muscle indicator fills on body diagrams                               |
+| `muscle-body`, `muscle-idle`                | The body diagram's figure and its muscles that aren't worked          |
+| `muscle-groove`                             | The thin lines between muscles on the body diagram                    |
+| `radius`                                    | 12 px cards, 999 px pills                                             |
 
 ## Palette: Cobalt & Cyan
 
@@ -54,7 +54,7 @@ Blue belongs to the brand, so set-type labels use other hues. `globals.css` hold
 | Token                   | Dark      | Light     |
 | ----------------------- | --------- | --------- |
 | `background`            | `#0B1120` | `#F2EEE3` |
-| `surface`               | `#111A2E` | `#FBFAF6` |
+| `surface`               | `#111A2E` | `#F7F4EA` |
 | `surface-raised`        | `#1A2540` | `#E9E5D6` |
 | `foreground`            | `#F1F5F9` | `#0B1120` |
 | `muted-foreground`      | `#94A3B8` | `#5C5648` |

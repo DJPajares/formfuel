@@ -176,7 +176,7 @@ function ExercisePanel({
     <section
       id={`panel-${exercise.id}`}
       aria-labelledby={`panel-title-${exercise.id}`}
-      className="bg-card sticky top-(--page-fade) flex max-h-[calc(100dvh-var(--page-fade)-1.5rem)] flex-col rounded-3xl border shadow-xl shadow-black/15"
+      className="bg-card sticky top-[calc(var(--shell-top)+var(--page-fade))] flex max-h-[calc(100dvh-var(--shell-top)-var(--page-fade)-1.5rem)] flex-col rounded-3xl border shadow-xl shadow-black/15"
     >
       <div className="flex items-center gap-3 border-b p-4">
         <MuscleZoom
