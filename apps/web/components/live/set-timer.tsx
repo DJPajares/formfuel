@@ -296,7 +296,7 @@ export function SetTimer({
       >
         <div className="flex items-center gap-2.5">
           <Timer
-            className={cn("size-5 shrink-0", finished ? "text-success" : "text-primary")}
+            className={cn("size-5 shrink-0", finished ? "text-success" : "text-energy-ink")}
             aria-hidden="true"
           />
           <span
@@ -423,7 +423,7 @@ export function SetTimer({
                   className={cn(
                     "text-sm font-bold tracking-widest uppercase sm:text-base",
                     (phase.kind === "ready" || paused) && "text-muted-foreground",
-                    phase.kind === "running" && "text-primary",
+                    phase.kind === "running" && "text-energy-ink",
                     finished && "text-success",
                   )}
                 >
@@ -453,7 +453,7 @@ export function SetTimer({
                       fill="none"
                       className={cn(
                         phase.kind === "ready" && "stroke-foreground/70",
-                        (phase.kind === "running" || phase.kind === "idle") && "stroke-primary",
+                        (phase.kind === "running" || phase.kind === "idle") && "stroke-energy-ink",
                         paused && "stroke-muted-foreground",
                         finished && "stroke-success",
                         reducedMotion === false &&

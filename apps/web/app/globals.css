@@ -3,7 +3,7 @@
 @import "shadcn/tailwind.css";
 
 /* Dark first (PRD §4.1): the dark tokens are the default. <html data-theme> picks the theme; the
-   script in lib/theme.ts sets it from the device's choice or the system setting before paint. Palette: Cobalt & Cyan (docs/brand/README.md); lib/contrast.test.ts checks WCAG AA. */
+   script in lib/theme.ts sets it from the device's choice or the system setting before paint. Palette: Cobalt & Cyan, with oat and tangerine in light mode (docs/brand/README.md); lib/contrast.test.ts checks WCAG AA. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* A phone held sideways: short and wide, so stacked layouts go side by side. */
 @custom-variant phone-landscape (@media (orientation: landscape) and (max-height: 32rem));
@@ -19,6 +19,9 @@
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-energy: var(--energy);
+  --color-energy-foreground: var(--energy-foreground);
+  --color-energy-ink: var(--energy-ink);
   --color-coach: var(--coach);
   --color-coach-foreground: var(--coach-foreground);
   --color-secondary: var(--surface-raised);
@@ -66,6 +69,10 @@
   --muted-foreground: oklch(0.711 0.035 256.8); /* #94A3B8 */
   --primary: oklch(0.724 0.147 240.3); /* #38B0F8 */
   --primary-foreground: oklch(0.191 0.042 249.3); /* #041526 */
+  /* Energy: rest and set timers. Same as primary in dark; tangerine in light. */
+  --energy: oklch(0.724 0.147 240.3); /* #38B0F8 */
+  --energy-foreground: oklch(0.191 0.042 249.3); /* #041526 */
+  --energy-ink: oklch(0.724 0.147 240.3); /* #38B0F8 */
   --coach: oklch(0.709 0.159 293.5); /* #A78BFA */
   --coach-foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
   --set-warmup: oklch(0.837 0.164 84.4); /* #FBBF24 */
@@ -87,13 +94,18 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --background: oklch(0.984 0.003 247.9); /* #F8FAFC */
-  --surface: oklch(1 0 0); /* #FFFFFF */
-  --surface-raised: oklch(0.96 0.008 253.9); /* #EEF2F7 */
+  --background: oklch(0.949 0.015 90.2); /* #F2EEE3 oat */
+  --surface: oklch(0.985 0.005 95.1); /* #FBFAF6 warm white */
+  --surface-raised: oklch(0.921 0.02 94.5); /* #E9E5D6 Oat Cream */
   --foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
-  --muted-foreground: oklch(0.464 0.041 257.9); /* #4B5A70 */
+  --muted-foreground: oklch(0.455 0.023 87.6); /* #5C5648 */
   --primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
   --primary-foreground: oklch(1 0 0); /* #FFFFFF */
+  /* Tangerine is only 2.1 to 2.5:1 on oat: a fill under navy text only. Text and timer rings in
+     its hue use energy-ink. */
+  --energy: oklch(0.723 0.18 42.4); /* #FF783D */
+  --energy-foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
+  --energy-ink: oklch(0.502 0.149 40.7); /* #A63D0C */
   --coach: oklch(0.491 0.241 292.6); /* #6D28D9 */
   --coach-foreground: oklch(1 0 0); /* #FFFFFF */
   --set-warmup: oklch(0.502 0.126 51.1); /* #9A4A0A */
@@ -101,14 +113,14 @@
   --set-drop: oklch(0.525 0.199 4); /* #BE185D */
   --pr: oklch(0.508 0.106 72.6); /* #8A5A06 */
   --danger: oklch(0.505 0.19 27.5); /* #B91C1C */
-  --success: oklch(0.508 0.105 165.6); /* #047857 */
+  --success: oklch(0.483 0.102 164.2); /* #04704F */
   --warning: oklch(0.502 0.126 51.1); /* #9A4A0A */
   --muscle-primary: oklch(0.488 0.217 264.4); /* #1D4ED8 */
-  --muscle-secondary: oklch(0.61 0.139 263.6); /* #5780D6 */
-  --muscle-body: oklch(0.929 0.013 255.5); /* #E2E8F0 */
-  --muscle-idle: oklch(0.853 0.023 254.4); /* #C5D0DE */
-  --muscle-groove: oklch(0.772 0.03 256.5); /* #A9B6C8 */
-  --input: oklch(0.62 0.031 258.4); /* #7B8799 */
+  --muscle-secondary: oklch(0.588 0.141 263.6); /* #5079D0 */
+  --muscle-body: oklch(0.9 0.023 93.3); /* #E3DECD */
+  --muscle-idle: oklch(0.833 0.03 91.7); /* #CFC8B3 */
+  --muscle-groove: oklch(0.748 0.033 91.1); /* #B5AD96 */
+  --input: oklch(0.597 0.026 90.9); /* #857F6E */
   --ring: oklch(0.488 0.217 264.4); /* #1D4ED8 */
   --border: oklch(0.18 0.032 266.6 / 12%);
 }
