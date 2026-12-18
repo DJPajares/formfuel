@@ -882,10 +882,16 @@ export function memoryStore(
       plans.set(planId, { ...entry, isTemplate: entry.isTemplate ?? false, detail });
       return { kind: "saved", plan: structuredClone(detail) };
     },
-    async copyPlan(coachId, planId, { asTemplate }) {
+    async copyPlan(coachId, planId, { asTemplate, title }) {
       const source = plans.get(planId);
       if (!source || source.ownerId !== coachId) return null;
-      return copyStored(coachId, source, asTemplate);
+      const copy = copyStored(coachId, source, asTemplate);
+      if (title) {
+        copy.title = title;
+        const stored = plans.get(copy.id);
+        if (stored) stored.detail.title = title;
+      }
+      return copy;
     },
     async deletePlan(coachId, planId, now) {
       const entry = plans.get(planId);

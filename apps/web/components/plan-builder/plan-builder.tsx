@@ -4,8 +4,6 @@ import {
   DESCRIPTION_MAX,
   estimateDayMinutes,
   isMuscle,
-  MAX_WEEKLY_TARGET,
-  MIN_WEEKLY_TARGET,
   hardSetCount,
   lightestMuscleGroup,
   MUSCLE_GROUP_OF,
@@ -18,28 +16,28 @@ import {
   weeklySetsByMuscleGroup,
 } from "@formfuel/shared";
 import {
+  ArrowDown,
   ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
+  ArrowUp,
+  CalendarPlus,
   Copy,
-  CopyPlus,
-  LayoutTemplate,
+  Ellipsis,
+  Pencil,
   Plus,
   RefreshCw,
-  Repeat,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ErrorNotice } from "@/components/error-notice";
-import { useMe } from "@/components/me-provider";
-import { fitBlockSettings } from "@/components/plan-builder/block-settings";
-import { DayStrip } from "@/components/plan-builder/day-strip";
+import { isSolo, useMe } from "@/components/me-provider";
+import { DEFAULT_BLOCK_SETTINGS, fitBlockSettings } from "@/components/plan-builder/block-settings";
+import { WorkoutList, WorkoutTabs } from "@/components/plan-builder/workout-nav";
+import { SchedulePopover } from "@/components/plan-builder/schedule-popover";
+import { AssignSheet, type AssignCandidate } from "@/components/plans/assign-sheet";
 import {
-  focusSoon,
   MAX_EXERCISES,
   newExerciseEntry,
   SessionEditor,
@@ -55,10 +53,23 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ScrollShadow } from "@/components/ui/scroll-shadow";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import {
   type ApiPlanDetail,
@@ -86,34 +97,32 @@ function durationOf(day: PlanDayDraft): number {
   );
 }
 
-/** Weekly target pills: off, then 1 to 7 sessions. */
-const TARGET_PILL =
-  "h-11 min-w-11 rounded-full px-3 text-sm font-semibold text-muted-foreground hover:text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground lg:h-8 lg:min-w-9";
+/** Items in the plan and workout menus. */
+const MENU_ITEM = "h-11 gap-3 rounded-xl px-3 text-base lg:h-10 lg:text-sm";
+
+/** The small pencil beside an editable title: it only focuses the title's field. */
+const PENCIL =
+  "text-muted-foreground hover:text-foreground size-11 shrink-0 rounded-xl opacity-70 hover:opacity-100 lg:size-8";
 
 /** Title fields edited in place: they look like text until hovered or focused. */
 const GHOST_INPUT =
   "-ml-2 border-transparent bg-transparent px-2 shadow-none hover:bg-surface-raised focus-visible:bg-surface-raised dark:bg-transparent dark:hover:bg-surface-raised";
 
 type SaveState = "saved" | "saving" | "needsTitle" | "error";
-type CopyState =
-  | { kind: "idle" }
-  | { kind: "copying" }
-  | { kind: "failed" }
-  | { kind: "needsTitle" }
-  | { kind: "savedTemplate"; templateId: string };
 
 const MAX_DAYS = 14;
-const WEEKLY_TARGETS = Array.from(
-  { length: MAX_WEEKLY_TARGET - MIN_WEEKLY_TARGET + 1 },
-  (_, i) => MIN_WEEKLY_TARGET + i,
-);
+
+/** Focuses a field by id on the next frame, after it renders. */
+function focusField(id: string) {
+  requestAnimationFrame(() => document.getElementById(id)?.focus());
+}
 
 export function PlanBuilder({ planId }: { planId: string }) {
   const t = useTranslations("PlanBuilder");
-  const format = useFormatter();
   const router = useRouter();
   const { state: meState } = useMe();
-  const unit = meState.kind === "ready" ? meState.me.unitPreference : "kg";
+  const me = meState.kind === "ready" ? meState.me : null;
+  const unit = me ? me.unitPreference : "kg";
   // A client's calendar isn't edited here: each of its sessions has its own page (PRD §8.3).
   const back = { href: "/coach/plans", label: t("backToPlans") };
 
@@ -121,8 +130,12 @@ export function PlanBuilder({ planId }: { planId: string }) {
     "loading",
   );
   const [draft, setDraft] = useState<PlanDraft | null>(null);
-  const [isTemplate, setIsTemplate] = useState(false);
-  const [copyState, setCopyState] = useState<CopyState>({ kind: "idle" });
+  const [busy, setBusy] = useState<"copying" | "deleting" | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignCandidates, setAssignCandidates] = useState<AssignCandidate[] | null>(null);
+  /** Descriptions open for editing though empty: the plan's ("plan") and workouts' by key. */
+  const [openDescriptions, setOpenDescriptions] = useState<ReadonlySet<string>>(new Set());
   const [exercises, setExercises] = useState<ExerciseOption[]>([]);
   const [recentIds, setRecentIds] = useState<string[]>([]);
   const [activeDayId, setActiveDayId] = useState<string | null>(null);
@@ -235,7 +248,6 @@ export function PlanBuilder({ planId }: { planId: string }) {
         if (!active) return;
         setExercises(exData.exercises);
         setRecentIds(exData.recentIds);
-        setIsTemplate(serverPlan.isTemplate);
 
         const local = readLocalDraft(planId);
         const useLocal = local !== null && local.updatedAt >= serverPlan.updatedAt;
@@ -285,38 +297,91 @@ export function PlanBuilder({ planId }: { planId: string }) {
     return savedSeq.current === dirtySeq.current;
   }
 
-  /** Save as template, or create a plan from this template (PRD §6.1). The copy is independent. */
-  async function copyPlan(asTemplate: boolean) {
-    setCopyState({ kind: "copying" });
+  /** Saves, then makes an independent copy titled as a copy and opens it (PRD §6.1). */
+  async function duplicatePlan() {
+    setBusy("copying");
     try {
       if (!(await saveNow())) {
-        const current = draftRef.current;
-        const missingPlanTitle = current?.title.trim().length === 0;
-        const missingDayTitle = current?.days.some((d) => d.title.trim().length === 0) ?? false;
-        if (missingPlanTitle) document.getElementById("plan-title")?.focus();
-        return setCopyState({
-          kind: missingPlanTitle || missingDayTitle ? "needsTitle" : "failed",
-        });
+        toast.error(t("duplicateNeedsSave"));
+        return;
       }
+      const title = draftRef.current?.title.trim() ?? "";
       const res = await api.plans[":id"].copy.$post({
         param: { id: planId },
-        json: { asTemplate },
+        json: { asTemplate: false, title: t("copyTitle", { title }).slice(0, 120) },
       });
-      if (!res.ok) return setCopyState({ kind: "failed" });
+      if (!res.ok) throw new Error("copy");
       const copy = (await res.json()) as { id: string };
-      if (asTemplate) return setCopyState({ kind: "savedTemplate", templateId: copy.id });
       router.push(`/coach/plans/${copy.id}`);
     } catch {
-      setCopyState({ kind: "failed" });
+      toast.error(t("duplicateFailed"));
+    } finally {
+      setBusy(null);
     }
+  }
+
+  /** Deletes the plan after the coach confirms, then goes back to the library. */
+  async function deletePlan() {
+    setBusy("deleting");
+    try {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      const res = await api.plans[":id"].$delete({ param: { id: planId } });
+      if (!res.ok && res.status !== 404) throw new Error("delete");
+      clearLocalDraft(planId);
+      toast(t("toastPlanDeleted", { title: draftRef.current?.title || t("untitledPlan") }));
+      router.push("/coach/plans");
+    } catch {
+      toast.error(t("deleteFailed"));
+      setBusy(null);
+      setDeleteOpen(false);
+    }
+  }
+
+  /** Opens "Add to calendar": whose calendar, from the coach's clients (and themselves in solo). */
+  async function openAssign() {
+    setAssignOpen(true);
+    if (assignCandidates !== null) return;
+    try {
+      const res = await api.clients.$get();
+      if (!res.ok) throw new Error("clients");
+      const { clients } = await res.json();
+      const self =
+        me && isSolo(me)
+          ? [
+              {
+                id: me.id,
+                name: t("youSolo"),
+                avatarName: me.displayName,
+                isSelf: true,
+                current: null,
+              },
+            ]
+          : [];
+      setAssignCandidates([
+        ...self,
+        ...clients.map((c) => ({
+          id: c.id,
+          name: c.displayName || t("unnamedClient"),
+          avatarName: c.displayName,
+          isSelf: false,
+          current: null,
+        })),
+      ]);
+    } catch {
+      setAssignOpen(false);
+      toast.error(t("clientsFailed"));
+    }
+  }
+
+  function openDescription(key: string, fieldId: string) {
+    setOpenDescriptions((prev) => new Set(prev).add(key));
+    focusField(fieldId);
   }
 
   function mutateDraft(updater: (prev: PlanDraft) => PlanDraft) {
     const prev = draftRef.current;
     if (!prev) return;
     const next = updater(prev);
-    // A copy result describes the plan as it was; it goes stale once the plan changes.
-    setCopyState((state) => (state.kind === "copying" ? state : { kind: "idle" }));
     draftRef.current = next;
     setDraft(next);
     writeLocalDraft(planId, next);
@@ -398,7 +463,15 @@ export function PlanBuilder({ planId }: { planId: string }) {
       setActiveDayId(fallback?.clientId ?? null);
     }
     // The delete button is gone: move focus to the day now shown, or the add-day button.
-    focusSoon('[data-day-strip] [aria-current="true"], [data-day-strip] [data-add-day]');
+    // The workouts list (desktop) and tabs (phone, tablet) both exist; focus the one shown.
+    requestAnimationFrame(() => {
+      const shown = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-day-strip] [aria-current="true"], [data-day-strip] [data-add-day]',
+        ),
+      ].find((el) => el.offsetParent !== null);
+      shown?.focus();
+    });
     toast(t("toastDayDeleted", { title: removed.title || t("untitledDay") }), {
       duration: UNDO_TOAST_MS,
       action: {
@@ -516,346 +589,216 @@ export function PlanBuilder({ planId }: { planId: string }) {
     />
   );
 
+  const planDescriptionOpen = draft.description.length > 0 || openDescriptions.has("plan");
+  const dayDescriptionId = activeDay ? `day-desc-${activeDay.clientId}` : "";
+  const dayTitleId = activeDay ? `day-title-${activeDay.clientId}` : "";
+  const dayDescriptionOpen =
+    activeDay !== null &&
+    (activeDay.description.length > 0 || openDescriptions.has(activeDay.clientId));
+  const block = draft.block ?? DEFAULT_BLOCK_SETTINGS;
+  const navProps = {
+    days: draft.days,
+    activeId: activeDay?.clientId ?? null,
+    canAdd: draft.days.length < MAX_DAYS,
+    onSelect: setActiveDayId,
+    onAdd: addDay,
+    onMove: moveDay,
+  };
+  const schedule = (
+    <SchedulePopover
+      weeklyTarget={draft.weeklyTarget}
+      weekdays={block.suggestedWeekdays}
+      dayCount={draft.days.length}
+      onTargetChange={(weeklyTarget) =>
+        mutateDraft((prev) => ({
+          ...prev,
+          weeklyTarget,
+          block: fitBlockSettings(prev.block, weeklyTarget),
+        }))
+      }
+      onWeekdaysChange={(suggestedWeekdays) =>
+        mutateDraft((prev) => ({
+          ...prev,
+          block: { ...(prev.block ?? DEFAULT_BLOCK_SETTINGS), suggestedWeekdays },
+        }))
+      }
+    />
+  );
+
   return (
-    <div className="flex flex-col gap-6">
-      {/* Plan title, autosave status and template action */}
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+    <div className="flex flex-col gap-5 md:gap-6">
+      {/* Plan title, autosave status and the plan's actions */}
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-3">
         <Link
           href={back.href}
           aria-label={back.label}
-          className={buttonVariants({ variant: "ghost", size: "icon", className: "mt-1 size-11" })}
+          className={buttonVariants({ variant: "ghost", size: "icon", className: "size-11" })}
         >
           <ArrowLeft className="size-5" aria-hidden="true" />
         </Link>
-        <div className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
-          <Label htmlFor="plan-title" className="sr-only">
-            {t("planTitleLabel")}
-          </Label>
-          <Input
-            id="plan-title"
-            type="text"
-            maxLength={120}
-            required
-            aria-invalid={planTitleMissing || undefined}
-            placeholder={t("planTitlePlaceholder")}
-            className={cn(GHOST_INPUT, "h-12 text-2xl font-bold tracking-tight md:text-3xl")}
-            value={draft.title}
-            onChange={(event) => mutateDraft((prev) => ({ ...prev, title: event.target.value }))}
-          />
-          <Label htmlFor="plan-description" className="sr-only">
-            {t("planDescriptionLabel")}
-          </Label>
-          <Textarea
-            id="plan-description"
-            rows={2}
-            maxLength={DESCRIPTION_MAX}
-            placeholder={t("planDescriptionPlaceholder")}
-            className={cn(
-              GHOST_INPUT,
-              "text-muted-foreground min-h-9 resize-none py-1.5 text-base md:text-sm",
+        <div className="flex min-w-0 flex-1 basis-md flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-1">
+            <Label htmlFor="plan-title" className="sr-only">
+              {t("planTitleLabel")}
+            </Label>
+            <Input
+              id="plan-title"
+              type="text"
+              maxLength={120}
+              required
+              aria-invalid={planTitleMissing || undefined}
+              placeholder={t("planTitlePlaceholder")}
+              className={cn(
+                GHOST_INPUT,
+                "field-sizing-content h-11 w-auto max-w-full min-w-32 text-2xl font-extrabold tracking-tight md:text-3xl",
+              )}
+              value={draft.title}
+              onChange={(event) => mutateDraft((prev) => ({ ...prev, title: event.target.value }))}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className={PENCIL}
+              aria-label={t("renamePlan")}
+              onClick={() => focusField("plan-title")}
+            >
+              <Pencil className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+          {planDescriptionOpen && (
+            <>
+              <Label htmlFor="plan-description" className="sr-only">
+                {t("planDescriptionLabel")}
+              </Label>
+              <Textarea
+                id="plan-description"
+                rows={2}
+                maxLength={DESCRIPTION_MAX}
+                placeholder={t("planDescriptionPlaceholder")}
+                className={cn(
+                  GHOST_INPUT,
+                  "text-muted-foreground min-h-9 resize-none py-1.5 text-base md:text-sm",
+                )}
+                value={draft.description}
+                onChange={(event) =>
+                  mutateDraft((prev) => ({ ...prev, description: event.target.value }))
+                }
+              />
+            </>
+          )}
+          <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            {!planDescriptionOpen && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-muted-foreground hover:text-foreground -ml-2 h-11 gap-1.5 px-2 font-normal lg:h-8"
+                onClick={() => openDescription("plan", "plan-description")}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                {t("addPlanDescription")}
+              </Button>
             )}
-            value={draft.description}
-            onChange={(event) =>
-              mutateDraft((prev) => ({ ...prev, description: event.target.value }))
-            }
-          />
+            <output
+              className={cn(
+                "flex items-center gap-2",
+                (saveState === "needsTitle" || saveState === "error") && "text-danger font-medium",
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-2 rounded-full",
+                  saveState === "saving" && "bg-primary motion-safe:animate-pulse",
+                  saveState === "saved" && "bg-success",
+                  (saveState === "needsTitle" || saveState === "error") && "bg-danger",
+                )}
+              />
+              {saveState === "saving"
+                ? t("statusSaving")
+                : saveState === "needsTitle"
+                  ? t("statusNeedsTitle")
+                  : saveState === "error"
+                    ? t("statusError")
+                    : t("statusSaved")}
+            </output>
+            {saveState === "error" && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 gap-1.5 lg:h-8"
+                onClick={() => {
+                  ++dirtySeq.current;
+                  void flushSave();
+                }}
+              >
+                <RefreshCw className="size-4" aria-hidden="true" />
+                {t("retrySave")}
+              </Button>
+            )}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 md:mt-1.5">
-          <output
-            className={cn(
-              "flex items-center gap-2 px-1 text-sm",
-              saveState === "needsTitle" || saveState === "error"
-                ? "text-danger font-medium"
-                : "text-muted-foreground",
-            )}
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            className="h-11 gap-2 rounded-xl px-4 font-semibold"
+            onClick={() => void openAssign()}
           >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "size-2 rounded-full",
-                saveState === "saving" && "bg-primary motion-safe:animate-pulse",
-                saveState === "saved" && "bg-success",
-                (saveState === "needsTitle" || saveState === "error") && "bg-danger",
-              )}
-            />
-            {saveState === "saving"
-              ? t("statusSaving")
-              : saveState === "needsTitle"
-                ? t("statusNeedsTitle")
-                : saveState === "error"
-                  ? t("statusError")
-                  : t("statusSaved")}
-          </output>
-          {saveState === "error" && (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 gap-1.5 lg:h-9"
-              onClick={() => {
-                ++dirtySeq.current;
-                void flushSave();
-              }}
+            <CalendarPlus className="size-4" aria-hidden="true" />
+            {t("addToCalendar")}
+          </Button>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="text-muted-foreground size-11 rounded-xl"
+                  aria-label={t("planMenu")}
+                />
+              }
             >
-              <RefreshCw className="size-4" aria-hidden="true" />
-              {t("retrySave")}
-            </Button>
-          )}
-          {
-            <Button
-              type="button"
-              variant={isTemplate ? "default" : "outline"}
-              className="h-11 gap-1.5 rounded-xl lg:h-10"
-              focusableWhenDisabled
-              disabled={copyState.kind === "copying"}
-              onClick={() => void copyPlan(!isTemplate)}
-            >
-              {isTemplate ? (
-                <CopyPlus className="size-4" aria-hidden="true" />
-              ) : (
-                <LayoutTemplate className="size-4" aria-hidden="true" />
-              )}
-              {copyState.kind === "copying"
-                ? isTemplate
-                  ? t("creatingFromTemplate")
-                  : t("savingAsTemplate")
-                : isTemplate
-                  ? t("createFromTemplate")
-                  : t("saveAsTemplate")}
-            </Button>
-          }
+              <Ellipsis className="size-5" aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52 rounded-2xl p-1.5">
+              <DropdownMenuItem
+                className={MENU_ITEM}
+                disabled={busy !== null}
+                onClick={() => void duplicatePlan()}
+              >
+                <Copy aria-hidden="true" />
+                {busy === "copying" ? t("duplicating") : t("duplicatePlan")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                className={MENU_ITEM}
+                disabled={busy !== null}
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 aria-hidden="true" />
+                {t("deletePlan")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
-      {/* Template status and copy result */}
-      {(isTemplate || copyState.kind !== "idle") && copyState.kind !== "copying" && (
-        <div className="bg-card flex flex-col gap-1.5 rounded-2xl border p-4 md:flex-row md:flex-wrap md:items-center md:gap-3">
-          {isTemplate && (
-            <span className="border-primary/40 bg-primary/10 text-primary inline-flex items-center gap-1.5 self-start rounded-md border px-2 py-0.5 text-sm font-medium md:self-auto">
-              <LayoutTemplate className="size-4" aria-hidden="true" />
-              {t("templateBadge")}
-            </span>
-          )}
-          {copyState.kind === "failed" || copyState.kind === "needsTitle" ? (
-            <ErrorNotice>
-              {copyState.kind === "failed" ? t("copyFailed") : t("copyNeedsTitle")}
-            </ErrorNotice>
-          ) : (
-            <output className="text-muted-foreground text-sm">
-              {copyState.kind === "savedTemplate" ? t("savedAsTemplate") : t("templateHint")}
-            </output>
-          )}
-          {copyState.kind === "savedTemplate" && (
-            <Link
-              href={`/coach/plans/${copyState.templateId}`}
-              className={buttonVariants({
-                variant: "outline",
-                className: "h-11 self-start md:self-auto lg:h-9",
-              })}
-            >
-              {t("openTemplate")}
-            </Link>
-          )}
-        </div>
-      )}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-6">
+        {/* Desktop: workouts, schedule and muscles in one column beside the editor */}
+        <aside className="hidden flex-col gap-4 lg:flex">
+          <WorkoutList {...navProps} />
+          {schedule}
+          {weekOverview}
+        </aside>
 
-      {/* The rotation: weekly target and the days in order */}
-      <section aria-labelledby="rotation-heading" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
-            <Repeat className="text-primary size-5 shrink-0" aria-hidden="true" />
-            <h2 id="rotation-heading" className="text-base font-bold">
-              {t("rotationHeading")}
-            </h2>
-            <p className="text-muted-foreground hidden text-sm sm:block">{t("rotationHint")}</p>
-          </div>
-          {
-            <div className="bg-card flex max-w-full overflow-hidden rounded-full border">
-              <ScrollShadow
-                orientation="horizontal"
-                size={24}
-                className="flex min-w-0 items-center gap-1 p-1"
-              >
-                <span
-                  id="weekly-target-label"
-                  className="text-muted-foreground shrink-0 pr-1 pl-2.5 text-sm"
-                >
-                  {t("weeklyTargetAim")}
-                </span>
-                <ToggleGroup
-                  aria-labelledby="weekly-target-label"
-                  value={[draft.weeklyTarget === null ? "off" : String(draft.weeklyTarget)]}
-                  onValueChange={(value: string[]) => {
-                    const next = value[0];
-                    if (next === undefined) return;
-                    mutateDraft((prev) => {
-                      const weeklyTarget = next === "off" ? null : Number(next);
-                      return {
-                        ...prev,
-                        weeklyTarget,
-                        block: fitBlockSettings(prev.block, weeklyTarget),
-                      };
-                    });
-                  }}
-                  spacing={1}
-                  className="flex"
-                >
-                  <ToggleGroupItem value="off" className={TARGET_PILL}>
-                    {t("weeklyTargetOff")}
-                  </ToggleGroupItem>
-                  {WEEKLY_TARGETS.map((count) => (
-                    <ToggleGroupItem
-                      key={count}
-                      value={String(count)}
-                      aria-label={t("weeklyTargetOption", { count })}
-                      className={TARGET_PILL}
-                    >
-                      {count}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
-                <span className="text-muted-foreground shrink-0 pr-2.5 pl-1 text-sm">
-                  {t("weeklyTargetPerWeek")}
-                </span>
-              </ScrollShadow>
-            </div>
-          }
-        </div>
-        <DayStrip
-          days={draft.days}
-          activeId={activeDay?.clientId ?? null}
-          canAdd={draft.days.length < MAX_DAYS}
-          onSelect={setActiveDayId}
-          onAdd={addDay}
-          onMove={moveDay}
-        />
-      </section>
-
-      {!activeDay ? (
-        <div className="bg-card flex flex-col items-start gap-3 rounded-3xl border p-6">
-          <h2 className="text-lg font-semibold">{t("emptyDayTitle")}</h2>
-          <p className="text-muted-foreground text-sm">{t("emptyDayBody")}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" className="h-11 gap-1.5" onClick={addDay}>
-              <Plus className="size-4" aria-hidden="true" />
-              {t("addFirstDay")}
-            </Button>
-            <Link
-              href="/coach/plans"
-              className={buttonVariants({ variant: "outline", className: "h-11" })}
-            >
-              {t("startFromTemplate")}
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_20rem]">
-          <section
-            aria-label={t("dayEditorSection")}
-            className="flex min-w-0 flex-col gap-4 md:bg-card/50 md:rounded-3xl md:border md:p-5"
-          >
-            {/* Day header */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span
-                aria-hidden="true"
-                className="text-primary text-4xl leading-none font-semibold tracking-tighter tabular-nums md:text-5xl"
-              >
-                {t("dayNumber", {
-                  number: format.number(activeDayIndex + 1, { minimumIntegerDigits: 2 }),
-                })}
-              </span>
-              <div className="flex min-w-0 flex-1 basis-56 flex-col">
-                <Label htmlFor={`day-title-${activeDay.clientId}`} className="sr-only">
-                  {t("dayTitleLabel")}
-                </Label>
-                <Input
-                  id={`day-title-${activeDay.clientId}`}
-                  type="text"
-                  maxLength={120}
-                  required
-                  aria-invalid={activeDayTitleMissing || undefined}
-                  placeholder={t("dayTitlePlaceholder")}
-                  className={cn(GHOST_INPUT, "h-10 text-xl font-bold md:text-2xl")}
-                  value={activeDay.title}
-                  onChange={(event) =>
-                    updateActiveDay((day) => ({ ...day, title: event.target.value }))
-                  }
-                />
-                <Label htmlFor={`day-desc-${activeDay.clientId}`} className="sr-only">
-                  {t("dayDescriptionLabel")}
-                </Label>
-                <Textarea
-                  id={`day-desc-${activeDay.clientId}`}
-                  rows={2}
-                  maxLength={DESCRIPTION_MAX}
-                  placeholder={t("dayDescriptionPlaceholder")}
-                  className={cn(
-                    GHOST_INPUT,
-                    "text-muted-foreground min-h-8 resize-none py-1 text-base md:text-sm",
-                  )}
-                  value={activeDay.description}
-                  onChange={(event) =>
-                    updateActiveDay((day) => ({ ...day, description: event.target.value }))
-                  }
-                />
-                <p className="text-muted-foreground text-sm">
-                  {t("dayStats", {
-                    exercises: activeDay.exercises.length,
-                    sets: hardSets,
-                    minutes: durationOf(activeDay),
-                  })}
-                </p>
-              </div>
-              <div className="flex items-center">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 lg:size-9"
-                  focusableWhenDisabled
-                  disabled={activeDayIndex <= 0}
-                  aria-label={t("moveDayUp", { title: activeDay.title })}
-                  onClick={() => moveDay(activeDayIndex, activeDayIndex - 1)}
-                >
-                  <ChevronLeft className="size-4" aria-hidden="true" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 lg:size-9"
-                  focusableWhenDisabled
-                  disabled={activeDayIndex >= draft.days.length - 1}
-                  aria-label={t("moveDayDown", { title: activeDay.title })}
-                  onClick={() => moveDay(activeDayIndex, activeDayIndex + 1)}
-                >
-                  <ChevronRight className="size-4" aria-hidden="true" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 lg:size-9"
-                  disabled={draft.days.length >= MAX_DAYS}
-                  aria-label={t("duplicateDay", { title: activeDay.title })}
-                  onClick={() => duplicateDay(activeDayIndex)}
-                >
-                  <Copy className="size-4" aria-hidden="true" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="hover:text-danger size-11 lg:size-9"
-                  aria-label={t("deleteDay", { title: activeDay.title })}
-                  onClick={() => removeDay(activeDayIndex)}
-                >
-                  <Trash2 className="size-4" aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-
-            <div className="2xl:hidden">
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* Phone and tablet: workouts as tabs, then schedule and muscles */}
+          <div className="flex flex-col gap-3 lg:hidden">
+            <WorkoutTabs {...navProps} />
+            <div className="flex flex-col gap-3">
+              {schedule}
               <WeekStrip
                 sets={weekSets}
                 empty={!planHasExercises}
@@ -863,45 +806,226 @@ export function PlanBuilder({ planId }: { planId: string }) {
                 onOpen={() => setWeekSheetOpen(true)}
               />
             </div>
+          </div>
 
-            <SessionEditor
-              key={activeDay.clientId}
-              sessionKey={activeDay.clientId}
-              exercises={activeDay.exercises}
-              options={exercises}
-              recentIds={recentIds}
-              unit={unit}
-              sessionTitle={activeDay.title.trim() || t("untitledDay")}
-              update={updateDayExercises}
-              onExerciseCreated={(option) => setExercises((prev) => [...prev, option])}
-            />
+          {!activeDay ? (
+            <div className="bg-card flex flex-col items-start gap-3 rounded-2xl border p-6">
+              <h2 className="text-lg font-semibold">{t("emptyDayTitle")}</h2>
+              <p className="text-muted-foreground text-sm">{t("emptyDayBody")}</p>
+              <Button type="button" className="h-11 gap-1.5" onClick={addDay}>
+                <Plus className="size-4" aria-hidden="true" />
+                {t("addFirstDay")}
+              </Button>
+            </div>
+          ) : (
+            <section
+              aria-label={t("dayEditorSection")}
+              className="flex min-w-0 flex-col gap-4 md:bg-card md:rounded-2xl md:border md:p-5"
+            >
+              {/* Workout header */}
+              <div className="flex items-start gap-1">
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <div className="flex min-w-0 items-center gap-1">
+                    <Label htmlFor={dayTitleId} className="sr-only">
+                      {t("dayTitleLabel")}
+                    </Label>
+                    <Input
+                      id={dayTitleId}
+                      type="text"
+                      maxLength={120}
+                      required
+                      aria-invalid={activeDayTitleMissing || undefined}
+                      placeholder={t("dayTitlePlaceholder")}
+                      className={cn(
+                        GHOST_INPUT,
+                        "field-sizing-content h-10 w-auto max-w-full min-w-32 text-xl font-extrabold tracking-tight md:text-2xl",
+                      )}
+                      value={activeDay.title}
+                      onChange={(event) =>
+                        updateActiveDay((day) => ({ ...day, title: event.target.value }))
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className={PENCIL}
+                      aria-label={t("renameWorkout", { title: activeDay.title })}
+                      onClick={() => focusField(dayTitleId)}
+                    >
+                      <Pencil className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                  {dayDescriptionOpen && (
+                    <>
+                      <Label htmlFor={dayDescriptionId} className="sr-only">
+                        {t("dayDescriptionLabel")}
+                      </Label>
+                      <Textarea
+                        id={dayDescriptionId}
+                        rows={2}
+                        maxLength={DESCRIPTION_MAX}
+                        placeholder={t("dayDescriptionPlaceholder")}
+                        className={cn(
+                          GHOST_INPUT,
+                          "text-muted-foreground min-h-8 resize-none py-1 text-base md:text-sm",
+                        )}
+                        value={activeDay.description}
+                        onChange={(event) =>
+                          updateActiveDay((day) => ({ ...day, description: event.target.value }))
+                        }
+                      />
+                    </>
+                  )}
+                  <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm">
+                    <span>
+                      {t("dayStats", {
+                        exercises: activeDay.exercises.length,
+                        sets: hardSets,
+                        minutes: durationOf(activeDay),
+                      })}
+                    </span>
+                    {!dayDescriptionOpen && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        className="text-muted-foreground hover:text-foreground h-11 px-0 font-normal underline underline-offset-4 lg:h-auto"
+                        onClick={() => openDescription(activeDay.clientId, dayDescriptionId)}
+                      >
+                        {t("addWorkoutNote")}
+                      </Button>
+                    )}
+                  </p>
+                </div>
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-muted-foreground size-11 shrink-0 rounded-xl lg:size-9"
+                        aria-label={t("workoutMenu", { title: activeDay.title })}
+                      />
+                    }
+                  >
+                    <Ellipsis className="size-5" aria-hidden="true" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56 rounded-2xl p-1.5">
+                    <DropdownMenuItem className={MENU_ITEM} onClick={() => focusField(dayTitleId)}>
+                      <Pencil aria-hidden="true" />
+                      {t("renameWorkoutShort")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className={MENU_ITEM}
+                      disabled={draft.days.length >= MAX_DAYS}
+                      onClick={() => duplicateDay(activeDayIndex)}
+                    >
+                      <Copy aria-hidden="true" />
+                      {t("duplicateWorkout")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className={MENU_ITEM}
+                      disabled={activeDayIndex <= 0}
+                      onClick={() => moveDay(activeDayIndex, activeDayIndex - 1)}
+                    >
+                      <ArrowUp aria-hidden="true" />
+                      {t("moveWorkoutEarlier")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className={MENU_ITEM}
+                      disabled={activeDayIndex >= draft.days.length - 1}
+                      onClick={() => moveDay(activeDayIndex, activeDayIndex + 1)}
+                    >
+                      <ArrowDown aria-hidden="true" />
+                      {t("moveWorkoutLater")}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      className={MENU_ITEM}
+                      onClick={() => removeDay(activeDayIndex)}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      {t("deleteWorkout")}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
 
-            {activeDayIndex >= 0 && (
-              <p className="sr-only" aria-live="polite">
-                {t("editingDayStatus", { title: activeDay.title })}
-              </p>
-            )}
-          </section>
+              <SessionEditor
+                key={activeDay.clientId}
+                sessionKey={activeDay.clientId}
+                exercises={activeDay.exercises}
+                options={exercises}
+                recentIds={recentIds}
+                unit={unit}
+                sessionTitle={activeDay.title.trim() || t("untitledDay")}
+                update={updateDayExercises}
+                onExerciseCreated={(option) => setExercises((prev) => [...prev, option])}
+              />
 
-          <aside aria-label={overviewHeading} className="sticky top-(--page-fade) hidden 2xl:block">
-            {weekOverview}
-          </aside>
+              {activeDayIndex >= 0 && (
+                <p className="sr-only" aria-live="polite">
+                  {t("editingDayStatus", { title: activeDay.title })}
+                </p>
+              )}
+            </section>
+          )}
         </div>
-      )}
+      </div>
 
-      {/* Phone and tablet: week overview sheet */}
+      {/* Phone and tablet: muscle overview sheet */}
       <Sheet open={weekSheetOpen} onOpenChange={setWeekSheetOpen}>
         <SheetContent
           side="bottom"
           desktop="right"
           closeLabel={t("closeWeekSheet")}
           scrollable
-          className="bg-surface max-h-[88dvh] gap-4 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:rounded-none md:pb-6 2xl:hidden"
+          className="bg-surface max-h-[88dvh] gap-4 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:rounded-none md:pb-6 lg:hidden"
         >
           <SheetTitle className="sr-only">{overviewHeading}</SheetTitle>
           {weekOverview}
         </SheetContent>
       </Sheet>
+
+      <AssignSheet
+        plan={assignOpen && assignCandidates !== null ? { id: planId, title: draft.title } : null}
+        candidates={assignCandidates ?? []}
+        onClose={() => setAssignOpen(false)}
+      />
+
+      <Dialog open={deleteOpen} onOpenChange={(open) => busy !== "deleting" && setDeleteOpen(open)}>
+        <DialogContent className="bg-card gap-4 rounded-2xl p-5 sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">
+              {t("deletePlanTitle", { title: draft.title || t("untitledPlan") })}
+            </DialogTitle>
+            <DialogDescription className="text-sm leading-relaxed">
+              {t("deletePlanBody")}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="-mx-5 -mb-5 rounded-b-2xl p-4">
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 lg:h-9"
+              disabled={busy === "deleting"}
+              onClick={() => setDeleteOpen(false)}
+            >
+              {t("cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              className="h-11 lg:h-9"
+              disabled={busy === "deleting"}
+              onClick={() => void deletePlan()}
+            >
+              {busy === "deleting" ? t("deleting") : t("deletePlan")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

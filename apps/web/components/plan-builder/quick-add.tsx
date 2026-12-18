@@ -9,7 +9,7 @@ import {
   type QuickAddInput,
   splitSupersetQuery,
 } from "@formfuel/shared";
-import { Layers, LayoutGrid, Plus, Sparkles } from "lucide-react";
+import { Layers, LayoutGrid, Plus, Search } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useRef, useState } from "react";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
@@ -175,7 +175,7 @@ export function QuickAdd({
             "focus-within:border-primary focus-within:ring-primary/30 focus-within:ring-3",
           )}
         >
-          <Sparkles className="text-primary size-5 shrink-0" aria-hidden="true" />
+          <Search className="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
           <ComboboxInput
             showTrigger={false}
             aria-label={t("quickAddLabel")}

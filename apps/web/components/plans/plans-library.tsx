@@ -1,26 +1,23 @@
 "use client";
 
-import { Plus, Search } from "lucide-react";
+import { Copy, Plus, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { cn } from "cn";
 import { isSolo, useMe } from "@/components/me-provider";
 import { AssignSheet, type AssignCandidate, calendarHref } from "@/components/plans/assign-sheet";
-import { NewPlanOptions } from "@/components/plans/new-plan-options";
 import { PlanAvatar } from "@/components/plans/plan-avatar";
 import { PlanCard } from "@/components/plans/plan-card";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
@@ -30,7 +27,7 @@ import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 /** How long a deleted plan can be brought back before it is deleted for real. */
 const UNDO_DELETE_MS = 10_000;
 
-const FILTERS = ["all", "live", "idle", "templates"] as const;
+const FILTERS = ["all", "live", "idle"] as const;
 type Filter = (typeof FILTERS)[number];
 
 interface Client {
@@ -56,9 +53,18 @@ async function fetchLibrary(): Promise<Load> {
   }
 }
 
+/** True when a key press is typed into a field, so a page shortcut must leave it alone. */
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+  );
+}
+
 /**
- * The coach's plan library (PRD §6, §8): plans and templates as cards with their rotation and
- * who trains on them, filters and search, assigning from a card, and starting a new plan.
+ * The coach's plan library (PRD §6, §8): every plan is reusable, since adding one to a calendar
+ * copies it. Cards show each plan's workouts and who uses it, with filters, search, adding to a
+ * calendar from a card, duplicating, and starting a new plan.
  */
 export function PlansLibrary() {
   const t = useTranslations("CoachPlans");
@@ -75,6 +81,7 @@ export function PlansLibrary() {
   const [pickFor, setPickFor] = useState<string | null>(null);
   const [assigning, setAssigning] = useState<PlanSummary | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   /** Plans hidden while their Undo toast shows; each is deleted when its timer runs out. */
@@ -92,6 +99,18 @@ export function PlansLibrary() {
       active = false;
     };
   }, [load.kind]);
+
+  // "/" jumps to search on a keyboard, as in most web apps.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isTyping(event.target) || !searchRef.current) return;
+      event.preventDefault();
+      searchRef.current.focus();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Silently refresh plans when returning via Back button / bfcache / tab focus.
   useRevalidateOnReturn(() => {
@@ -131,19 +150,16 @@ export function PlansLibrary() {
   const planOfPerson = new Map<string, PlanSummary>();
   for (const plan of plans) for (const a of plan.assignees) planOfPerson.set(a.id, plan);
 
-  const regular = plans.filter((p) => !p.isTemplate);
-  const templates = plans.filter((p) => p.isTemplate);
   const counts: Record<Filter, number> = {
-    all: regular.length,
-    live: regular.filter((p) => p.assignees.length > 0).length,
-    idle: regular.filter((p) => p.assignees.length === 0).length,
-    templates: templates.length,
+    all: plans.length,
+    live: plans.filter((p) => p.assignees.length > 0).length,
+    idle: plans.filter((p) => p.assignees.length === 0).length,
   };
   const clientsWithoutPlan = clients.filter((c) => !c.hasPlan && !planOfPerson.has(c.id));
   const clientsTraining = clients.length - clientsWithoutPlan.length;
 
   const needle = query.trim().toLocaleLowerCase();
-  const shown = (filter === "templates" ? templates : regular)
+  const shown = plans
     .filter((p) =>
       filter === "live"
         ? p.assignees.length > 0
@@ -151,7 +167,13 @@ export function PlansLibrary() {
           ? p.assignees.length === 0
           : true,
     )
-    .filter((p) => !needle || p.title.toLocaleLowerCase().includes(needle));
+    // Search finds plans by their own title or a workout in them.
+    .filter(
+      (p) =>
+        !needle ||
+        p.title.toLocaleLowerCase().includes(needle) ||
+        p.days.some((d) => d.title.toLocaleLowerCase().includes(needle)),
+    );
 
   const pickForClient = clients.find((c) => c.id === pickFor) ?? null;
   const pickForName = pickForClient ? pickForClient.displayName || t("unnamed") : null;
@@ -184,35 +206,21 @@ export function PlansLibrary() {
     }
   }
 
-  /** Creates an independent plan from a template and opens it (PRD §6.1). */
-  async function createFromTemplate(id: string) {
-    setCreating(id);
-    setBusyId(id);
-    try {
-      const res = await api.plans[":id"].copy.$post({ param: { id }, json: { asTemplate: false } });
-      if (!res.ok) throw new Error("copy");
-      const created = (await res.json()) as { id: string };
-      router.push(`/coach/plans/${created.id}`);
-    } catch {
-      toast.error(t("createFailed"));
-      setCreating(null);
-      setBusyId(null);
-    }
-  }
-
-  async function saveAsTemplate(plan: PlanSummary) {
+  /** Makes an independent copy of a plan, titled as a copy, and opens it (PRD §6.1). */
+  async function duplicate(plan: PlanSummary) {
+    setCreating(plan.id);
     setBusyId(plan.id);
     try {
       const res = await api.plans[":id"].copy.$post({
         param: { id: plan.id },
-        json: { asTemplate: true },
+        json: { asTemplate: false, title: t("copyTitle", { title: plan.title }).slice(0, 120) },
       });
       if (!res.ok) throw new Error("copy");
-      await refresh();
-      toast(t("toastTemplateSaved", { title: plan.title }));
+      const created = (await res.json()) as { id: string };
+      router.push(`/coach/plans/${created.id}`);
     } catch {
-      toast.error(t("templateFailed"));
-    } finally {
+      toast.error(t("duplicateFailed"));
+      setCreating(null);
       setBusyId(null);
     }
   }
@@ -283,36 +291,95 @@ export function PlansLibrary() {
   }
 
   const hasPlans = plans.length > 0;
-  // With templates but no plans yet, the first-plan card stands in for the plan grid.
-  const showFirstPlan = regular.length === 0 && filter !== "templates";
   const firstPlanCard = (
     <section
       aria-labelledby="first-plan-heading"
-      className="bg-card relative flex flex-col gap-5 overflow-hidden rounded-3xl border p-5 md:p-7"
+      className="bg-card flex flex-col items-start gap-4 rounded-2xl border p-5 md:p-7"
     >
-      <div
-        aria-hidden="true"
-        className="bg-primary/20 pointer-events-none absolute -top-28 -right-20 size-72 rounded-full blur-3xl"
-      />
-      <div className="relative flex flex-col gap-2">
-        <span className="bg-primary/10 text-primary self-start rounded-full px-2.5 py-1 text-xs font-semibold">
-          {t("emptyEyebrow")}
-        </span>
+      <div className="flex flex-col gap-2">
         <h2 id="first-plan-heading" className="text-2xl font-extrabold tracking-tight">
           {t("emptyTitle")}
         </h2>
         <p className="text-muted-foreground max-w-prose text-base">{t("emptyBody")}</p>
       </div>
-      <NewPlanOptions
-        className="relative lg:grid-cols-3"
-        templates={templates}
-        creating={creating}
-        onBlank={() => void createBlank()}
-        onTemplate={(id) => void createFromTemplate(id)}
-      />
+      <Button
+        type="button"
+        className="h-11 gap-2 rounded-xl px-4 text-base font-semibold md:text-sm"
+        disabled={creating !== null}
+        onClick={() => void createBlank()}
+      >
+        <Plus className="size-5" aria-hidden="true" />
+        {creating === "blank" ? t("creating") : t("emptyAction")}
+      </Button>
     </section>
   );
   const nudgeClient = pickForClient ?? clientsWithoutPlan[0] ?? null;
+
+  const newPlanMenu = (
+    <Popover open={newOpen} onOpenChange={setNewOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            className="h-11 gap-2 rounded-xl px-4 text-base font-semibold md:text-sm"
+          />
+        }
+      >
+        <Plus className="size-5" aria-hidden="true" />
+        {t("newPlan")}
+      </PopoverTrigger>
+      <PopoverContent align="end" className="bg-card w-80 gap-0 rounded-2xl p-1.5 shadow-xl">
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-auto justify-start gap-3 rounded-xl p-2.5 text-left font-normal whitespace-normal"
+          disabled={creating !== null}
+          onClick={() => void createBlank()}
+        >
+          <span className="bg-primary/12 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
+            <Plus className="size-5" aria-hidden="true" />
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span className="text-base font-semibold md:text-sm">
+              {creating === "blank" ? t("creating") : t("blankTitle")}
+            </span>
+            <span className="text-muted-foreground text-sm md:text-xs">{t("blankBody")}</span>
+          </span>
+        </Button>
+        {plans.length > 0 && (
+          <>
+            <div className="bg-border mx-1 my-1.5 h-px" />
+            <p className="text-muted-foreground px-2.5 pt-1 pb-1.5 text-xs font-semibold tracking-wider uppercase">
+              {t("copyHeading")}
+            </p>
+            <ScrollShadow className="flex max-h-72 flex-col">
+              {plans.map((plan) => (
+                <Button
+                  key={plan.id}
+                  type="button"
+                  variant="ghost"
+                  className="h-auto min-h-11 justify-start gap-3 rounded-xl px-2.5 py-2 text-left font-normal whitespace-normal"
+                  disabled={creating !== null}
+                  aria-label={t("copyLabel", { title: plan.title })}
+                  onClick={() => void duplicate(plan)}
+                >
+                  <Copy className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate text-base font-medium md:text-sm">
+                      {creating === plan.id ? t("creating") : plan.title}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {t("workoutCount", { count: plan.days.length })}
+                    </span>
+                  </span>
+                </Button>
+              ))}
+            </ScrollShadow>
+          </>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
 
   return (
     <div className="flex flex-col gap-5 md:gap-6">
@@ -320,124 +387,126 @@ export function PlansLibrary() {
         <div className="min-w-48 flex-1">
           {heading}
           <p className="text-muted-foreground mt-1.5 text-base">
-            {t("summary", {
-              clients: clientsTraining,
-              plans: regular.length,
-              templates: templates.length,
-            })}
+            {t("summary", { clients: clientsTraining, plans: plans.length })}
           </p>
         </div>
         {hasPlans && (
           <>
-            <InputGroup className="order-last h-11 w-full rounded-xl md:order-none md:w-72">
+            <InputGroup className="order-last h-11 w-full rounded-xl md:order-none md:w-80">
               <InputGroupAddon>
                 <Search aria-hidden="true" />
               </InputGroupAddon>
               <InputGroupInput
+                ref={searchRef}
                 type="search"
                 aria-label={t("searchLabel")}
                 placeholder={t("searchPlaceholder")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="text-base"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setQuery("");
+                }}
+                className="text-base [&::-webkit-search-cancel-button]:hidden"
               />
+              <InputGroupAddon align="inline-end">
+                {query ? (
+                  <InputGroupButton
+                    size="icon-sm"
+                    aria-label={t("clearSearch")}
+                    onClick={() => {
+                      setQuery("");
+                      searchRef.current?.focus();
+                    }}
+                  >
+                    <X aria-hidden="true" />
+                  </InputGroupButton>
+                ) : (
+                  <kbd
+                    aria-hidden="true"
+                    className="text-muted-foreground hidden rounded-md border px-1.5 font-mono text-xs lg:inline"
+                  >
+                    {t("searchShortcut")}
+                  </kbd>
+                )}
+              </InputGroupAddon>
             </InputGroup>
-            <Button
-              type="button"
-              className="h-11 gap-2 rounded-xl px-4 text-base font-semibold shadow-lg md:text-sm"
-              onClick={() => setNewOpen(true)}
-            >
-              <Plus className="size-5" aria-hidden="true" />
-              {t("newPlan")}
-            </Button>
+            {newPlanMenu}
           </>
         )}
       </div>
 
       {hasPlans ? (
         <>
-          {nudgeClient && regular.length > 0 && filter !== "templates" && (
-            <div className="bg-warning/10 flex flex-wrap items-center gap-3 rounded-2xl border p-3.5 md:flex-nowrap">
-              <PlanAvatar
-                id={nudgeClient.id}
-                name={nudgeClient.displayName}
-                isSelf={false}
-                className="size-10 border-0 text-sm"
-              />
-              <div className="min-w-40 flex-1">
-                <p className="text-base font-semibold">
+          <div className="flex flex-wrap items-center gap-3">
+            <ScrollShadow orientation="horizontal" size={32} className="-mx-1 max-w-full px-1">
+              <ToggleGroup
+                aria-label={t("filterLabel")}
+                value={[filter]}
+                onValueChange={(value) => {
+                  const next = value[0] as Filter | undefined;
+                  if (next) setFilter(next);
+                }}
+                spacing={1}
+                className="bg-surface-raised/60 w-max flex-nowrap rounded-xl border p-1"
+              >
+                {FILTERS.map((id) => (
+                  <ToggleGroupItem
+                    key={id}
+                    value={id}
+                    className="text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground h-10 shrink-0 gap-2 rounded-lg px-3.5 font-semibold aria-pressed:shadow-sm lg:h-9"
+                  >
+                    {t(`filter_${id}`)}
+                    <span className="text-muted-foreground font-mono text-xs">
+                      {format.number(counts[id])}
+                    </span>
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </ScrollShadow>
+
+            {nudgeClient && (
+              <div className="bg-card flex min-w-0 flex-1 items-center gap-3 rounded-2xl border p-2 pl-2.5 lg:ml-auto lg:max-w-xl lg:flex-none">
+                <PlanAvatar
+                  id={nudgeClient.id}
+                  name={nudgeClient.displayName}
+                  isSelf={false}
+                  className="size-8 border-0 text-xs"
+                />
+                <p className="min-w-0 flex-1 text-sm leading-snug">
                   {pickForName
-                    ? t("nudgePickingTitle", { name: pickForName })
+                    ? t("nudgePickingBody", { name: pickForName })
                     : clientsWithoutPlan.length === 1
                       ? t("nudgeOne", { name: nudgeClient.displayName || t("unnamed") })
                       : t("nudgeMany", { count: clientsWithoutPlan.length })}
                 </p>
-                <p className="text-muted-foreground text-sm">
-                  {pickForName ? t("nudgePickingBody", { name: pickForName }) : t("nudgeBody")}
-                </p>
-              </div>
-              {pickFor ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-11 rounded-xl lg:h-9"
-                  onClick={() => setPickFor(null)}
-                >
-                  {t("nudgeCancel")}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="bg-warning/15 text-warning hover:bg-warning/20 h-11 rounded-xl font-semibold lg:h-9"
-                  onClick={() => {
-                    setPickFor(nudgeClient.id);
-                    if (filter === "live") setFilter("all");
-                  }}
-                >
-                  {t("nudgePick")}
-                </Button>
-              )}
-            </div>
-          )}
-
-          <ScrollShadow orientation="horizontal" size={32} className="-mx-1 max-w-full px-1 pb-1">
-            <ToggleGroup
-              aria-label={t("filterLabel")}
-              value={[filter]}
-              onValueChange={(value) => {
-                const next = value[0] as Filter | undefined;
-                if (next) setFilter(next);
-              }}
-              className="w-max flex-nowrap"
-            >
-              {FILTERS.map((id) => (
-                <ToggleGroupItem
-                  key={id}
-                  value={id}
-                  variant="outline"
-                  className="text-muted-foreground aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:border-foreground h-10 shrink-0 gap-2 rounded-full px-4 font-semibold"
-                >
-                  {t(`filter_${id}`)}
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-px font-mono text-xs",
-                      filter === id
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-surface-raised text-foreground",
-                    )}
+                {pickFor ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-11 shrink-0 rounded-xl lg:h-9"
+                    onClick={() => setPickFor(null)}
                   >
-                    {format.number(counts[id])}
-                  </span>
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </ScrollShadow>
+                    {t("nudgeCancel")}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-11 shrink-0 rounded-xl font-semibold lg:h-9"
+                    onClick={() => {
+                      setPickFor(nudgeClient.id);
+                      if (filter === "live") setFilter("all");
+                    }}
+                  >
+                    {t("nudgePick")}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
 
-          {showFirstPlan ? (
-            firstPlanCard
-          ) : shown.length > 0 ? (
-            <ul className="grid gap-3.5 md:gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+          {shown.length > 0 ? (
+            <ul className="grid gap-3 md:gap-4 lg:grid-cols-2 2xl:grid-cols-3">
               {shown.map((plan) => (
                 <PlanCard
                   key={plan.id}
@@ -450,22 +519,26 @@ export function PlansLibrary() {
                     // Picking a plan for a client without one: straight to their calendar.
                     pickFor ? router.push(calendarHref(pickFor, plan.id)) : setAssigning(plan)
                   }
-                  onUseTemplate={() => void createFromTemplate(plan.id)}
-                  onSaveTemplate={() => void saveAsTemplate(plan)}
+                  onDuplicate={() => void duplicate(plan)}
                   onDelete={() => deletePlan(plan)}
                 />
               ))}
             </ul>
           ) : (
-            <p className="text-muted-foreground py-10 text-center text-base">
-              {needle
-                ? t("noMatches", { query: query.trim() })
-                : filter === "idle"
-                  ? t("noneIdle")
-                  : filter === "live"
-                    ? t("noneLive")
-                    : t("noneTemplates")}
-            </p>
+            <div className="text-muted-foreground flex flex-col items-center gap-2 py-10 text-center text-base">
+              <p>
+                {needle
+                  ? t("noMatches", { query: query.trim() })
+                  : filter === "idle"
+                    ? t("noneIdle")
+                    : t("noneLive")}
+              </p>
+              {needle && (
+                <Button type="button" variant="ghost" className="h-11" onClick={() => setQuery("")}>
+                  {t("clearSearch")}
+                </Button>
+              )}
+            </div>
           )}
         </>
       ) : (
@@ -473,33 +546,6 @@ export function PlansLibrary() {
       )}
 
       <AssignSheet plan={assigning} candidates={candidates} onClose={() => setAssigning(null)} />
-
-      <Sheet open={newOpen} onOpenChange={setNewOpen}>
-        <SheetContent
-          side="bottom"
-          scrollable
-          className="max-h-[90dvh] gap-0 rounded-t-3xl pb-[max(1.25rem,env(safe-area-inset-bottom))] md:max-w-3xl md:rounded-2xl md:pb-6"
-          closeLabel={t("close")}
-        >
-          <SheetHeader className="gap-1.5 px-5 pt-6 pr-14 pb-4">
-            <SheetTitle className="text-2xl font-extrabold tracking-tight">
-              {t("newTitle")}
-            </SheetTitle>
-            <SheetDescription className="text-sm leading-relaxed">{t("newBody")}</SheetDescription>
-          </SheetHeader>
-          <div className="flex flex-col gap-3 px-5">
-            <NewPlanOptions
-              templates={templates}
-              creating={creating}
-              onBlank={() => void createBlank()}
-              onTemplate={(id) => void createFromTemplate(id)}
-            />
-            {templates.length === 0 && (
-              <p className="text-muted-foreground text-sm">{t("newNoTemplates")}</p>
-            )}
-          </div>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }
