@@ -105,6 +105,12 @@ export function PlansLibrary() {
     function onKey(event: KeyboardEvent) {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTyping(event.target) || !searchRef.current) return;
+      // Not while a sheet or popover is open over the page.
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="dialog"], [data-slot="popover-content"]')
+      )
+        return;
       event.preventDefault();
       searchRef.current.focus();
     }

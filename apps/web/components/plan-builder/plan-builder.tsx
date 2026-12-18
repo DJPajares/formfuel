@@ -130,7 +130,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
     "loading",
   );
   const [draft, setDraft] = useState<PlanDraft | null>(null);
-  const [busy, setBusy] = useState<"copying" | "deleting" | null>(null);
+  const [busy, setBusy] = useState<"saving" | "copying" | "deleting" | null>(null);
+  /** Set by the workout menu's Rename: the menu hands focus to the title as it closes. */
+  const renameOnClose = useRef(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignCandidates, setAssignCandidates] = useState<AssignCandidate[] | null>(null);
@@ -297,12 +299,21 @@ export function PlanBuilder({ planId }: { planId: string }) {
     return savedSeq.current === dirtySeq.current;
   }
 
+  /** True when the plan or one of its workouts has no title, so it can't be saved. */
+  function titlesMissing(): boolean {
+    const current = draftRef.current;
+    return (
+      current !== null &&
+      (current.title.trim().length === 0 || current.days.some((d) => d.title.trim().length === 0))
+    );
+  }
+
   /** Saves, then makes an independent copy titled as a copy and opens it (PRD §6.1). */
   async function duplicatePlan() {
     setBusy("copying");
     try {
       if (!(await saveNow())) {
-        toast.error(t("duplicateNeedsSave"));
+        toast.error(titlesMissing() ? t("duplicateNeedsSave") : t("duplicateFailed"));
         return;
       }
       const title = draftRef.current?.title.trim() ?? "";
@@ -339,6 +350,14 @@ export function PlanBuilder({ planId }: { planId: string }) {
 
   /** Opens "Add to calendar": whose calendar, from the coach's clients (and themselves in solo). */
   async function openAssign() {
+    // The calendar copies the plan as the server has it, so every edit must be saved first.
+    setBusy("saving");
+    const saved = await saveNow();
+    setBusy(null);
+    if (!saved) {
+      toast.error(titlesMissing() ? t("assignNeedsSave") : t("assignSaveFailed"));
+      return;
+    }
     setAssignOpen(true);
     if (assignCandidates !== null) return;
     try {
@@ -589,6 +608,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
     />
   );
 
+  const activeDayName = activeDay ? activeDay.title.trim() || t("untitledDay") : "";
   const planDescriptionOpen = draft.description.length > 0 || openDescriptions.has("plan");
   const dayDescriptionId = activeDay ? `day-desc-${activeDay.clientId}` : "";
   const dayTitleId = activeDay ? `day-title-${activeDay.clientId}` : "";
@@ -610,11 +630,17 @@ export function PlanBuilder({ planId }: { planId: string }) {
       weekdays={block.suggestedWeekdays}
       dayCount={draft.days.length}
       onTargetChange={(weeklyTarget) =>
-        mutateDraft((prev) => ({
-          ...prev,
-          weeklyTarget,
-          block: fitBlockSettings(prev.block, weeklyTarget),
-        }))
+        mutateDraft((prev) => {
+          const fitted = fitBlockSettings(prev.block, weeklyTarget) ?? DEFAULT_BLOCK_SETTINGS;
+          // Picked days that no longer match the count go back to the default spread for it.
+          const keepDays =
+            weeklyTarget !== null && fitted.suggestedWeekdays.length === weeklyTarget;
+          return {
+            ...prev,
+            weeklyTarget,
+            block: keepDays ? fitted : { ...fitted, suggestedWeekdays: [] },
+          };
+        })
       }
       onWeekdaysChange={(suggestedWeekdays) =>
         mutateDraft((prev) => ({
@@ -681,6 +707,8 @@ export function PlanBuilder({ planId }: { planId: string }) {
                   "text-muted-foreground min-h-9 resize-none py-1.5 text-base md:text-sm",
                 )}
                 value={draft.description}
+                // Stays open while edited, even once emptied, so focus isn't lost.
+                onFocus={() => setOpenDescriptions((prev) => new Set(prev).add("plan"))}
                 onChange={(event) =>
                   mutateDraft((prev) => ({ ...prev, description: event.target.value }))
                 }
@@ -743,6 +771,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
           <Button
             type="button"
             className="h-11 gap-2 rounded-xl px-4 font-semibold"
+            disabled={busy !== null}
             onClick={() => void openAssign()}
           >
             <CalendarPlus className="size-4" aria-hidden="true" />
@@ -850,7 +879,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
                       variant="ghost"
                       size="icon"
                       className={PENCIL}
-                      aria-label={t("renameWorkout", { title: activeDay.title })}
+                      aria-label={t("renameWorkout", { title: activeDayName })}
                       onClick={() => focusField(dayTitleId)}
                     >
                       <Pencil className="size-4" aria-hidden="true" />
@@ -871,6 +900,9 @@ export function PlanBuilder({ planId }: { planId: string }) {
                           "text-muted-foreground min-h-8 resize-none py-1 text-base md:text-sm",
                         )}
                         value={activeDay.description}
+                        onFocus={() =>
+                          setOpenDescriptions((prev) => new Set(prev).add(activeDay.clientId))
+                        }
                         onChange={(event) =>
                           updateActiveDay((day) => ({ ...day, description: event.target.value }))
                         }
@@ -904,14 +936,27 @@ export function PlanBuilder({ planId }: { planId: string }) {
                         variant="ghost"
                         size="icon"
                         className="text-muted-foreground size-11 shrink-0 rounded-xl lg:size-9"
-                        aria-label={t("workoutMenu", { title: activeDay.title })}
+                        aria-label={t("workoutMenu", { title: activeDayName })}
                       />
                     }
                   >
                     <Ellipsis className="size-5" aria-hidden="true" />
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-56 rounded-2xl p-1.5">
-                    <DropdownMenuItem className={MENU_ITEM} onClick={() => focusField(dayTitleId)}>
+                  <DropdownMenuContent
+                    align="end"
+                    className="w-56 rounded-2xl p-1.5"
+                    finalFocus={() => {
+                      if (!renameOnClose.current) return true;
+                      renameOnClose.current = false;
+                      return document.getElementById(dayTitleId);
+                    }}
+                  >
+                    <DropdownMenuItem
+                      className={MENU_ITEM}
+                      onClick={() => {
+                        renameOnClose.current = true;
+                      }}
+                    >
                       <Pencil aria-hidden="true" />
                       {t("renameWorkoutShort")}
                     </DropdownMenuItem>

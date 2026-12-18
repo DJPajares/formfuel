@@ -475,6 +475,14 @@ describe("plans and exercises API", () => {
     ).json()) as Detail;
     expect(reread.title).toBe("Source (Copy)");
     await app.request(`/plans/${dup.id}`, { method: "DELETE", headers: authA });
+    for (const title of ["", "   ", "x".repeat(121)]) {
+      const bad = await app.request(`/plans/${source.id}/copy`, {
+        method: "POST",
+        headers: authA,
+        body: JSON.stringify({ asTemplate: false, title }),
+      });
+      expect(bad.status).toBe(422);
+    }
     const ids = [source, template, p1, p2].flatMap((p) => [
       p.id,
       ...p.days.flatMap((d) => [d.id, ...d.exercises.map((e) => e.id)]),

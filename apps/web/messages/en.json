@@ -894,7 +894,9 @@
     "scheduleMore": "More times a week",
     "scheduleDaysLabel": "Suggested days",
     "scheduleHint": "These days fill in when you add the plan to a calendar. You can still change them there.",
-    "scheduleOffHint": "Set how often to do this plan, and it suggests days when you add it to a calendar."
+    "scheduleOffHint": "Set how often to do this plan, and it suggests days when you add it to a calendar.",
+    "assignNeedsSave": "Add a plan title and workout titles before adding it to a calendar.",
+    "assignSaveFailed": "We couldn't save your changes, so the calendar would get an old copy. Try again."
   },
   "Exercises": {
     "title": "Exercises",
