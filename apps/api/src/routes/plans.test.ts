@@ -460,6 +460,29 @@ describe("plans and exercises API", () => {
     const p1 = (await (await copy(template.id, false)).json()) as Detail;
     const p2 = (await (await copy(template.id, false)).json()) as Detail;
     expect(p1.isTemplate).toBe(false);
+
+    // Duplicate: a plan copy under a new title; the source keeps its own.
+    const dupRes = await app.request(`/plans/${source.id}/copy`, {
+      method: "POST",
+      headers: authA,
+      body: JSON.stringify({ asTemplate: false, title: "Source (Copy)" }),
+    });
+    expect(dupRes.status).toBe(201);
+    const dup = (await dupRes.json()) as Detail;
+    expect(dup).toMatchObject({ title: "Source (Copy)", isTemplate: false });
+    const reread = (await (
+      await app.request(`/plans/${dup.id}`, { headers: authA })
+    ).json()) as Detail;
+    expect(reread.title).toBe("Source (Copy)");
+    await app.request(`/plans/${dup.id}`, { method: "DELETE", headers: authA });
+    for (const title of ["", "   ", "x".repeat(121)]) {
+      const bad = await app.request(`/plans/${source.id}/copy`, {
+        method: "POST",
+        headers: authA,
+        body: JSON.stringify({ asTemplate: false, title }),
+      });
+      expect(bad.status).toBe(422);
+    }
     const ids = [source, template, p1, p2].flatMap((p) => [
       p.id,
       ...p.days.flatMap((d) => [d.id, ...d.exercises.map((e) => e.id)]),

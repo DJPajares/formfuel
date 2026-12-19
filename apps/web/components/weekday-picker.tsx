@@ -15,11 +15,14 @@ export function WeekdayPicker({
   value,
   onChange,
   disabled = false,
+  spacing = 2,
 }: {
   labelledBy: string;
   value: readonly IsoWeekday[];
   onChange: (weekdays: IsoWeekday[]) => void;
   disabled?: boolean;
+  /** Gap between the day toggles, in spacing units; 1 fits a week into a small popover. */
+  spacing?: number;
 }) {
   const format = useFormatter();
   const name = (weekday: IsoWeekday, style: "long" | "narrow") =>
@@ -31,6 +34,7 @@ export function WeekdayPicker({
       value={value.map(String)}
       onValueChange={(next) => onChange(next.map(Number).toSorted((a, b) => a - b) as IsoWeekday[])}
       disabled={disabled}
+      spacing={spacing}
       className="flex-wrap"
     >
       {WEEKDAYS.map((weekday) => (

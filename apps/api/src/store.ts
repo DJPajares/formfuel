@@ -749,7 +749,7 @@ export interface Store {
   copyPlan(
     coachId: string,
     planId: string,
-    options: { asTemplate: boolean },
+    options: { asTemplate: boolean; title?: string | undefined },
   ): Promise<PlanDetailRecord | null>;
   /**
    * Makes `planId` (owned by `coachId`) the client's active assignment, ending the previous one.
@@ -1982,7 +1982,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       });
     },
 
-    async copyPlan(coachId, planId, { asTemplate }) {
+    async copyPlan(coachId, planId, { asTemplate, title }) {
       return getDb().$transaction(async (tx) => {
         const source = await tx.plan.findFirst({
           where: { id: planId, ownerId: coachId },
@@ -1990,7 +1990,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         });
         if (!source) return null;
         const copy = await tx.plan.create({
-          data: planCopyData(source, coachId, asTemplate),
+          data: { ...planCopyData(source, coachId, asTemplate), ...(title && { title }) },
           include: planDetailInclude,
         });
         return toPlanDetail(copy);

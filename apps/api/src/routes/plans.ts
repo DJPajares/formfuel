@@ -193,6 +193,9 @@ export const PlanCopySchema = z
     asTemplate: z.boolean().openapi({
       description: "true saves a reusable template; false creates a plan from it.",
     }),
+    title: z.string().trim().min(1).max(120).optional().openapi({
+      description: "The copy's title, such as for Duplicate. Defaults to the source's title.",
+    }),
   })
   .strict()
   .openapi("PlanCopy");
@@ -306,9 +309,9 @@ export const copyPlanRoute = createRoute({
   method: "post",
   path: "/plans/{id}/copy",
   tags: ["Plans"],
-  summary: "Copy a plan or template",
+  summary: "Copy a plan",
   description:
-    "Save as template, or create a plan from a template (PRD §6). The copy is independent: " +
+    "Duplicate a plan (PRD §6), optionally under a new title. The copy is independent: " +
     "editing either one never changes the other.",
   security: [{ bearerAuth: [] }],
   request: {
