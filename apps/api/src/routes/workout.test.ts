@@ -421,6 +421,22 @@ describe("syncing a workout", () => {
     });
   });
 
+  it("still saves sets logged offline before the coach deleted the plan", async () => {
+    // The coach's own exercise, so only the plan and the coach link make it the client's to log.
+    const press = s.mem.exercises.get(EX_PRESS)!;
+    s.mem.exercises.set(EX_PRESS, { ...press, ownerCoachId: COACH_A });
+    expect(await statuses(await sync(CLIENT_1, [session(), loggedSet(0)]))).toEqual([
+      "applied",
+      "applied",
+    ]);
+    // Only the plan's owner can delete it.
+    const path = `/plans/${s.clientPlanId}`;
+    expect((await s.call("DELETE", path, COACH_B)).status).toBe(404);
+    expect((await s.call("DELETE", path, COACH_A)).status).toBe(204);
+    expect(await statuses(await sync(CLIENT_1, [loggedSet(1)]))).toEqual(["applied"]);
+    expect(s.mem.loggedSets.size).toBe(2);
+  });
+
   it("asks the device to retry a set whose session hasn't arrived", async () => {
     expect(await statuses(await sync(CLIENT_1, [loggedSet(0)]))).toEqual(["retry"]);
     expect(s.mem.loggedSets.size).toBe(0);

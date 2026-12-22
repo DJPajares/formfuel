@@ -1470,19 +1470,9 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           });
           // Their own use of the rest would block deleting it (Restrict).
           await tx.workoutSession.deleteMany({ where: { clientId: id } });
-          // Clients' sessions let go of these plans first. Leaving it to SET NULL fails: a session
-          // has three links into the plan, and Postgres checks the others while clearing one.
+          // Clients keep their sessions of these plans.
           const theirs = { OR: [{ ownerId: id }, { forClientId: id }] };
-          await tx.workoutSession.updateMany({
-            where: {
-              OR: [
-                { assignment: { plan: theirs } },
-                { planDay: { plan: theirs } },
-                { scheduledWorkout: { assignment: { plan: theirs } } },
-              ],
-            },
-            data: { assignmentId: null, planDayId: null, scheduledWorkoutId: null },
-          });
+          await unlinkSessions(tx, theirs);
           await tx.plan.deleteMany({ where: theirs });
           await tx.exercise.deleteMany({ where: { ownerCoachId: id } });
           await tx.exercise.deleteMany({
@@ -2052,7 +2042,9 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           where: { planId, endedAt: null, queued: false, plan: { ownerId: coachId } },
           select: { clientId: true },
         });
-        const deleted = await tx.plan.deleteMany({ where: { id: planId, ownerId: coachId } });
+        const own = { id: planId, ownerId: coachId };
+        await unlinkSessions(tx, own);
+        const deleted = await tx.plan.deleteMany({ where: own });
         if (deleted.count === 0) return false;
         // Its clients have no plan now, so no target (no device date: see targetChangeDate).
         const today = targetChangeDate(undefined, now);
@@ -2636,6 +2628,27 @@ function toScheduledRecord(row: {
     startedDate: started ? fromUtcDate(started.localDate) : null,
     doneDate: done ? fromUtcDate(done.localDate) : null,
   };
+}
+
+/**
+ * Sessions let go of these plans before the plans are deleted, so logged history stays (PRD §5).
+ * Leaving it to SET NULL fails: a session has three links into its plan, and Postgres checks the
+ * others while clearing one.
+ */
+async function unlinkSessions(
+  tx: Prisma.TransactionClient,
+  plan: Prisma.PlanWhereInput,
+): Promise<void> {
+  await tx.workoutSession.updateMany({
+    where: {
+      OR: [
+        { assignment: { plan } },
+        { planDay: { plan } },
+        { scheduledWorkout: { assignment: { plan } } },
+      ],
+    },
+    data: { assignmentId: null, planDayId: null, scheduledWorkoutId: null },
+  });
 }
 
 const futureScheduleWhere = (assignmentId: string, from: string) => ({
@@ -4770,15 +4783,17 @@ export function prismaWorkoutStore(
           select: { clientId: true },
         }),
         // The performed exercise and, after a swap, the plan's one. Each must be a library
-        // exercise, the client's own, or from a plan the client has been assigned: never another
-        // coach's private exercise the client was never given. Retired ones count, so sets logged
-        // offline before the coach deleted their account still save.
+        // exercise, the client's own, from a plan the client has been assigned, or their current
+        // coach's: never another coach's private exercise the client was never given. Retired ones
+        // and the coach's count, so sets logged offline before the coach deleted their account or
+        // the plan still save.
         db.exercise.count({
           where: {
             id: { in: exerciseIds },
             OR: [
               { ownerCoachId: null },
               { ownerCoachId: clientId },
+              { ownerCoach: { coachLinks: { some: { clientId, status: "active" } } } },
               {
                 planExercises: {
                   some: { planDay: { plan: { assignments: { some: { clientId } } } } },

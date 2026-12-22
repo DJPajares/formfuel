@@ -2238,6 +2238,14 @@ export function memoryStore(
         const exercise = exercises.get(exerciseId);
         if (!exercise) return false;
         if (exercise.ownerCoachId === null || exercise.ownerCoachId === clientId) return true;
+        const { ownerCoachId } = exercise;
+        if (
+          links.some(
+            (l) => l.coachId === ownerCoachId && l.clientId === clientId && l.status === "active",
+          )
+        ) {
+          return true;
+        }
         return assignments.some(
           (a) =>
             a.clientId === clientId &&
