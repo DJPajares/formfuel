@@ -23,7 +23,7 @@ not silently amend the product contract.
 ## Working Rules
 
 - Follow accepted product decisions. Don't reopen scope unless a task requires it.
-- Every screen works on phone, tablet and desktop for both coaches and clients (PRD §4.3).
+- Every web screen works on phone, tablet and desktop for both coaches and clients (PRD §4.3).
 - Keep UX simple, contextual and progressively disclosed. In live workout mode, every action is one
   tap and reachable with one thumb.
 - Prefer the smallest implementation that satisfies the task and its acceptance criteria.
@@ -48,6 +48,8 @@ not silently amend the product contract.
 
 - Frontend: Next.js (App Router), React, TypeScript, Tailwind CSS, installable PWA (Serwist + Dexie)
 - UI foundation: shadcn/ui, dark theme first
+- Native app (approved, not started): Expo in `apps/mobile`, for coaches and clients, on the same
+  API (ADR 0004)
 - Backend: Hono API in `apps/api`, Zod validation, OpenAPI docs, typed client for the web app
 - Data/Auth/Storage: Supabase Postgres (via Prisma), Supabase Auth, Supabase Storage
 - i18n: next-intl, English at launch
