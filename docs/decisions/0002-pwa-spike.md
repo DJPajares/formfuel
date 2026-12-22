@@ -69,6 +69,10 @@ What this means for live mode:
 This becomes Accepted once the manual run on a real iPhone matches the documented column. PRD
 §1.5's status for this assumption is then updated through `update-prd`.
 
+**2026-12-23:** the owner chose to build a native app whatever this check shows, and to leave the
+lock-screen alert to it instead of Web Push (ADR 0004). The iPhone run still matters: iPhone clients
+use the web app until then.
+
 ## How to run the spike
 
 The `/spike` page is served only in development, or in a production build made with

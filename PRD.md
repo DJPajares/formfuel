@@ -84,7 +84,7 @@ produces adherence data a coach can trust.
 | Assumption                                                                       | Why it matters                                             | How we'll test it                                                                                     | Status |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------ |
 | Coaches will move clients off their current tool or spreadsheets                 | No coaches, no clients, no revenue                         | 5 to 8 coach interviews, then a concierge pilot: port one coach's plans and run 3 clients for 2 weeks | Open   |
-| A PWA can log sets offline and alert at the end of a rest timer on iPhone Safari | Decides PWA vs native                                      | Spike issue in the Foundation milestone (§21 Phase 1)                                                 | Open   |
+| A PWA can log sets offline and alert at the end of a rest timer on iPhone Safari | Web clients on iPhone depend on it until the native app    | Spike issue in the Foundation milestone (§21 Phase 1)                                                 | Open   |
 | Clients keep logging food without a food database                                | Otherwise nutrition needs a paid or large food data source | Days logged per week in the pilot; target 5 of 7                                                      | Open   |
 | One tap per set is fast enough that clients log every set                        | Adherence data is only as good as logging                  | Time 5 lifters on a real session; target under 2 s per set                                            | Open   |
 
@@ -103,7 +103,6 @@ produces adherence data a coach can trust.
   allowed: it ships with the app, works offline and calls no paid or external service.
 - In-app payments, subscriptions or invoicing for coaches.
 - Chat or messaging (in-context notes cover check-ins, §15).
-- Native iOS or Android apps (PWA only; see §21 and the spike).
 - Wearables, progress photos, body measurements.
 - Gyms, teams of coaches, group programming.
 - AI-generated plans or AI plan import (Future Features Register, §17).
@@ -115,6 +114,10 @@ produces adherence data a coach can trust.
 `apps/web`: Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui. Installable PWA with a
 service worker (Serwist) for the app shell and an IndexedDB store (Dexie) for offline data and the
 write queue (§20.1). Responsive for every role on phone, tablet and desktop (§4.3).
+
+`apps/mobile` (Phase 5, §23): a native iOS and Android app built with Expo (React Native), for
+coaches and clients, on the same API. It shares brand tokens, business rules, the typed API client
+and messages with the web app, but not UI components (ADR 0004).
 
 ## 3.2 Backend
 
@@ -144,6 +147,7 @@ with lint-staged; GitHub Actions for PR quality gates; Dependabot.
 apps/
   web/        Next.js PWA (client and coach UI)
   api/        Hono API
+  mobile/     Expo app for iOS and Android (Phase 5)
 packages/
   db/         Prisma schema, migrations, generated client, seed
   shared/     Zod schemas, domain types, business rules (pure, tested)
@@ -171,6 +175,8 @@ docs/         development, environment, decisions (ADRs), brand
 | Supabase                                          | Postgres, Auth, Storage | Free tier during development; production tier by decision          |
 | Vercel                                            | Hosting web and API     | Hobby during development; Pro required once FormFuel is commercial |
 | Video hosts (YouTube or Vimeo embeds, or Storage) | Optional exercise demos | Loaded only on tap; never prefetched                               |
+| Expo (EAS)                                        | Building the native app | Free tier (15 builds a month per platform); paid tier by decision  |
+| Apple and Google developer accounts               | Native app releases     | USD 99 a year; USD 25 once                                         |
 
 No paid per-call providers (AI, maps, SMS) are in the MVP.
 
@@ -192,7 +198,8 @@ Native semantics: actions are buttons, navigation is links.
 ## 4.3 Responsive Design
 
 Every screen, for coaches and clients, supports three layouts with the same capabilities in each.
-No feature is phone-only or desktop-only.
+No feature is phone-only or desktop-only. This applies to the web app. The native app adds features
+in steps (§23, Phase 5) and points to the web for the rest.
 
 | Layout  | Width          | Typical devices                               | Shape                                                                    |
 | ------- | -------------- | --------------------------------------------- | ------------------------------------------------------------------------ |
@@ -608,7 +615,6 @@ one tap, skippable. Stored on the session and charted for the coach.
 | AI plan import (paste a spreadsheet or PDF)             | Not needed to prove the core loop; per-call cost | Plans are created through API endpoints an importer can reuse |
 | In-app billing for coaches (freemium per active client) | Validate willingness to pay first                | Count active clients per coach cheaply                        |
 | Chat or messaging                                       | Notes cover check-ins for now                    | Notes have authors and subjects                               |
-| Native apps (Expo)                                      | PWA first; revisit if the spike fails            | All product logic behind the API and `packages/shared`        |
 | Wearables, progress photos, body measurements           | Scope                                            | None                                                          |
 | Multi-coach teams and gyms                              | Scope                                            | CoachClient stays a separate table                            |
 | Weekly adherence digest by email                        | Needs an email provider                          | Adherence is computable per week                              |
@@ -644,8 +650,9 @@ the client can switch to: it is in effect while they train with their own plan.
 ## 20.1 Offline
 
 - The app shell and the active plan are cached for offline use after first load.
-- All client writes (sets, sessions, notes, readiness, food) are written to IndexedDB first, then
-  queued for sync. The UI never waits on the network to confirm a tap.
+- All client writes (sets, sessions, notes, readiness, food) are written to the device first
+  (IndexedDB on the web, SQLite in the native app), then queued for sync. The UI never waits on the
+  network to confirm a tap.
 - Sync sends batches to an idempotent API endpoint, retries with backoff, and resumes after reload.
 - Conflicts: the latest `updatedAt` wins per record; deletes are soft until synced.
 - A small status indicator shows "Saved on this device" vs "Synced"; no blocking errors offline.
@@ -693,36 +700,39 @@ Auth (§3.6), i18n foundation, dark-first design system, PWA install.
 Should-haves: notes and pain flags (§15), readiness pulse (§16), optional video (§7), weekly
 adherence digest (§18), solo mode (§19), programs and blocks (§8.5).
 
+Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
+
 # 22. Decision Log
 
-| Date       | Decision                                                                                                               | Status                | Why                                                                                    | Sections affected            |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------- | ---------------------------- |
-| 2026-11-29 | PWA first; native only if the iPhone spike fails                                                                       | approved              | User choice; one codebase                                                              | 3.1, 1.5                     |
-| 2026-11-29 | Audience: coaches and clients together; solo mode as should-have                                                       | approved              | User choice                                                                            | 1.2, 19                      |
-| 2026-11-29 | Rotation scheduling, no calendar dates                                                                                 | superseded 2026-12-02 | User choice; solves "missed day breaks the week"                                       | 8                            |
-| 2026-11-29 | Monorepo (pnpm + Turborepo) with a separate API                                                                        | approved              | User choice                                                                            | 3.2, 3.5                     |
-| 2026-11-29 | API framework: Hono                                                                                                    | approved              | Chosen by agent at user's request; see ADR 0001                                        | 3.2                          |
-| 2026-11-29 | GitHub Issues and GitHub Projects as tracker                                                                           | approved              | User choice                                                                            | AGENTS.md                    |
-| 2026-11-29 | AI tools: Claude Code and Antigravity                                                                                  | approved              | User choice                                                                            | AGENTS.md                    |
-| 2026-11-29 | Hosting in Singapore; PDPA and PH DPA apply                                                                            | approved              | First users in SG and PH                                                               | 3.3, 20.3                    |
-| 2026-11-29 | Wedge: independent online coaches with 5 to 30 strength clients                                                        | assumed               | Idea Brief suggestion                                                                  | 1.2                          |
-| 2026-11-29 | Weekly adherence digest                                                                                                | assumed               | Idea Brief suggestion                                                                  | 18                           |
-| 2026-11-29 | Invite links as growth loop                                                                                            | assumed               | Idea Brief suggestion                                                                  | 14                           |
-| 2026-11-29 | Freemium per active client (billing later)                                                                             | assumed               | Idea Brief suggestion                                                                  | 17                           |
-| 2026-11-29 | English only at launch, i18n-ready                                                                                     | assumed               | Default                                                                                | 20.2                         |
-| 2026-11-29 | Sign-in by magic link and Google                                                                                       | assumed               | Default                                                                                | 3.6                          |
-| 2026-11-29 | kg default, lb per user                                                                                                | assumed               | SG and PH use metric                                                                   | 5                            |
-| 2026-11-29 | Drop sets count toward volume but not PRs                                                                              | assumed               | Matches "warm-ups don't skew PRs or volume"                                            | 11                           |
-| 2026-11-29 | Solo builder, no fixed MVP date                                                                                        | assumed               | Interview                                                                              | 23                           |
-| 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client)                                   | approved              | User request                                                                           | 1.1, 1.2, 3.1, 4.3, 4.4      |
-| 2026-11-29 | TypeScript 7, with oxlint instead of ESLint                                                                            | approved              | User request; typescript-eslint has no TS 7 support; matches the user's other projects | 3.4, 3.5                     |
-| 2026-11-29 | No stored time zone: dates are the client's device calendar dates; time logs in UTC                                    | approved              | User decision; the coach reads the client's own dates, devices convert times           | 5, 8                         |
-| 2026-12-02 | Schedule mode per assignment: rotation (default) or calendar                                                           | approved              | User choice; coaches with fixed days and timed programs need dates                     | 1.1, 2, 5, 8, 12, 13, 18, 25 |
-| 2026-12-02 | Program of blocks per client; every assignment copies the plan; strict or flexible days per week                       | on hold 2026-12-02    | User choice; coaches plan in phases, switch styles and tailor plans per client         | 1.3, 5, 6, 8, 13, 17, 21     |
-| 2026-12-02 | Simple calendar-only planning: plans spread onto a client's calendar once; single sessions                             | approved              | User choice: blocks were too complex; start simple, add complexity later               | 6.1, 8.3, 8.4, 8.5, 8.6      |
-| 2026-12-09 | Several coaches per client; the client trains with one coach's plan (or solo) at a time                                | approved              | User choice: switch freely, nothing deleted, coaches aren't told                       | 3, 5, 19                     |
-| 2026-12-10 | Standardize load logging by equipment (per dumbbell, total barbell, added bodyweight); 1x volume                       | approved              | User choice: zero mental math mid-set, clear UI labels, no hidden volume multipliers   | 6, 9, 11                     |
-| 2026-12-18 | Drop templates: every plan is reusable, Duplicate replaces Save as template; Schedule replaces Rotation in the builder | approved              | User choice: adding a plan to a calendar already copies it, so templates added nothing | 1.3, 6, 8.3                  |
+| Date       | Decision                                                                                                               | Status                | Why                                                                                                                           | Sections affected                              |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| 2026-11-29 | PWA first; native only if the iPhone spike fails                                                                       | superseded 2026-12-23 | User choice; one codebase                                                                                                     | 3.1, 1.5                                       |
+| 2026-11-29 | Audience: coaches and clients together; solo mode as should-have                                                       | approved              | User choice                                                                                                                   | 1.2, 19                                        |
+| 2026-11-29 | Rotation scheduling, no calendar dates                                                                                 | superseded 2026-12-02 | User choice; solves "missed day breaks the week"                                                                              | 8                                              |
+| 2026-11-29 | Monorepo (pnpm + Turborepo) with a separate API                                                                        | approved              | User choice                                                                                                                   | 3.2, 3.5                                       |
+| 2026-11-29 | API framework: Hono                                                                                                    | approved              | Chosen by agent at user's request; see ADR 0001                                                                               | 3.2                                            |
+| 2026-11-29 | GitHub Issues and GitHub Projects as tracker                                                                           | approved              | User choice                                                                                                                   | AGENTS.md                                      |
+| 2026-11-29 | AI tools: Claude Code and Antigravity                                                                                  | approved              | User choice                                                                                                                   | AGENTS.md                                      |
+| 2026-11-29 | Hosting in Singapore; PDPA and PH DPA apply                                                                            | approved              | First users in SG and PH                                                                                                      | 3.3, 20.3                                      |
+| 2026-11-29 | Wedge: independent online coaches with 5 to 30 strength clients                                                        | assumed               | Idea Brief suggestion                                                                                                         | 1.2                                            |
+| 2026-11-29 | Weekly adherence digest                                                                                                | assumed               | Idea Brief suggestion                                                                                                         | 18                                             |
+| 2026-11-29 | Invite links as growth loop                                                                                            | assumed               | Idea Brief suggestion                                                                                                         | 14                                             |
+| 2026-11-29 | Freemium per active client (billing later)                                                                             | assumed               | Idea Brief suggestion                                                                                                         | 17                                             |
+| 2026-11-29 | English only at launch, i18n-ready                                                                                     | assumed               | Default                                                                                                                       | 20.2                                           |
+| 2026-11-29 | Sign-in by magic link and Google                                                                                       | assumed               | Default                                                                                                                       | 3.6                                            |
+| 2026-11-29 | kg default, lb per user                                                                                                | assumed               | SG and PH use metric                                                                                                          | 5                                              |
+| 2026-11-29 | Drop sets count toward volume but not PRs                                                                              | assumed               | Matches "warm-ups don't skew PRs or volume"                                                                                   | 11                                             |
+| 2026-11-29 | Solo builder, no fixed MVP date                                                                                        | assumed               | Interview                                                                                                                     | 23                                             |
+| 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client)                                   | approved              | User request                                                                                                                  | 1.1, 1.2, 3.1, 4.3, 4.4                        |
+| 2026-11-29 | TypeScript 7, with oxlint instead of ESLint                                                                            | approved              | User request; typescript-eslint has no TS 7 support; matches the user's other projects                                        | 3.4, 3.5                                       |
+| 2026-11-29 | No stored time zone: dates are the client's device calendar dates; time logs in UTC                                    | approved              | User decision; the coach reads the client's own dates, devices convert times                                                  | 5, 8                                           |
+| 2026-12-02 | Schedule mode per assignment: rotation (default) or calendar                                                           | approved              | User choice; coaches with fixed days and timed programs need dates                                                            | 1.1, 2, 5, 8, 12, 13, 18, 25                   |
+| 2026-12-02 | Program of blocks per client; every assignment copies the plan; strict or flexible days per week                       | on hold 2026-12-02    | User choice; coaches plan in phases, switch styles and tailor plans per client                                                | 1.3, 5, 6, 8, 13, 17, 21                       |
+| 2026-12-02 | Simple calendar-only planning: plans spread onto a client's calendar once; single sessions                             | approved              | User choice: blocks were too complex; start simple, add complexity later                                                      | 6.1, 8.3, 8.4, 8.5, 8.6                        |
+| 2026-12-09 | Several coaches per client; the client trains with one coach's plan (or solo) at a time                                | approved              | User choice: switch freely, nothing deleted, coaches aren't told                                                              | 3, 5, 19                                       |
+| 2026-12-10 | Standardize load logging by equipment (per dumbbell, total barbell, added bodyweight); 1x volume                       | approved              | User choice: zero mental math mid-set, clear UI labels, no hidden volume multipliers                                          | 6, 9, 11                                       |
+| 2026-12-18 | Drop templates: every plan is reusable, Duplicate replaces Save as template; Schedule replaces Rotation in the builder | approved              | User choice: adding a plan to a calendar already copies it, so templates added nothing                                        | 1.3, 6, 8.3                                    |
+| 2026-12-23 | Native app (Expo) for coaches and clients, in steps: client screens, everyday coach screens, then plan building        | approved              | User choice: native is needed whatever the iPhone check shows; replaces "native only if the iPhone spike fails"; see ADR 0004 | 1.5, 2.2, 3.1, 3.5, 3.7, 4.3, 17, 20.1, 21, 23 |
 
 # 23. Delivery Phases and Dependency Guidance
 
@@ -743,6 +753,17 @@ Targets, quick-add, favorites, copy yesterday.
 ## Phase 4: Should-haves
 
 Notes, pain flags and readiness; optional video; weekly digest; solo mode.
+
+## Phase 5: Native app
+
+A trial on real phones comes first: offline logging, and the rest alert on a locked phone. Then
+one app for both roles, in steps:
+
+1. Client: Today, live workout, food, progress.
+2. Everyday coach work: client list, client progress, inbox and notifications.
+3. Plan builder and calendar editing, which stay on the web until then.
+
+The web app keeps every feature.
 
 Dependency guidance only. GitHub Issues owns the live backlog.
 
