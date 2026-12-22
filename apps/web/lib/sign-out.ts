@@ -1,7 +1,8 @@
 import { clearLastTimeCache } from "@/components/plan-builder/last-time";
 import { clearAvailabilityRefresh } from "@/lib/offline/availability";
 import { db } from "@/lib/offline/db";
-import { flushSync } from "@/lib/offline/sync";
+import { flushSync, pauseSync } from "@/lib/offline/sync";
+import { api } from "@/lib/api";
 import { clearPendingInvite } from "@/lib/pending-invite";
 import { cancelRestNotification } from "@/lib/rest-notify";
 import { getSupabase } from "@/lib/supabase/client";
@@ -53,6 +54,52 @@ export async function clearOfflineStore(): Promise<void> {
   }
 }
 
+/** Removes everything this device stored for one person, including changes waiting to sync. */
+async function forgetOffline(userId: string): Promise<void> {
+  try {
+    await db.transaction("rw", db.tables, async () => {
+      for (const table of db.tables) {
+        await table.filter((row: { clientId?: string }) => row.clientId === userId).delete();
+      }
+    });
+  } catch {
+    // IndexedDB may be unavailable; then nothing was stored.
+  }
+}
+
+/**
+ * Deletes the signed-in person's FormFuel account, then signs them out on every device. Resolves
+ * false when the account couldn't be deleted: nothing changed and syncing goes on.
+ * Throws when the account is gone but signing out failed; `signOutDeleted` tries that again.
+ */
+export async function deleteAccount(userId: string): Promise<boolean> {
+  const resume = await pauseSync();
+  try {
+    const res = await api.me.$delete();
+    if (!res.ok) {
+      resume();
+      return false;
+    }
+  } catch {
+    resume();
+    return false;
+  }
+  await forgetOffline(userId);
+  await signOutDeleted();
+  return true;
+}
+
+/** Ends every session of a deleted account, or at least this device's when that fails. */
+export async function signOutDeleted(): Promise<void> {
+  const { auth } = getSupabase();
+  const everywhere = await auth.signOut({ scope: "global" });
+  if (everywhere.error) {
+    const here = await auth.signOut({ scope: "local" });
+    if (here.error) throw here.error;
+  }
+  await clearDevice();
+}
+
 /**
  * Signs out and clears what this device kept for the user: the session, and every service
  * worker runtime cache (pages and data), the saved plan overview, and any invite waiting for sign-in. The precache holds only the app shell and stays.
@@ -67,16 +114,20 @@ export async function signOut(): Promise<void> {
   try {
     await getSupabase().auth.signOut({ scope: "local" });
   } finally {
-    clearPendingInvite();
-    clearCachedOverviews();
-    clearLastTimeCache();
-    clearAvailabilityRefresh();
-    await clearOfflineStore();
-    if ("caches" in globalThis) {
-      const names = await caches.keys();
-      await Promise.all(
-        names.filter((name) => !name.includes("precache")).map((name) => caches.delete(name)),
-      );
-    }
+    await clearDevice();
+  }
+}
+
+async function clearDevice(): Promise<void> {
+  clearPendingInvite();
+  clearCachedOverviews();
+  clearLastTimeCache();
+  clearAvailabilityRefresh();
+  await clearOfflineStore();
+  if ("caches" in globalThis) {
+    const names = await caches.keys();
+    await Promise.all(
+      names.filter((name) => !name.includes("precache")).map((name) => caches.delete(name)),
+    );
   }
 }

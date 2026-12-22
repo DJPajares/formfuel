@@ -109,6 +109,8 @@ export interface Link {
 export interface MemoryExercise extends Omit<ExerciseRecord, "category"> {
   category?: string;
   ownerCoachId: string | null;
+  /** Kept only for other people's history, out of every library (account deletion). */
+  retiredAt?: Date | null;
 }
 
 interface StoredPlan {
@@ -185,6 +187,13 @@ function lww<T extends { updatedAt: string; proteinG: number; carbsG: number; fa
   return "applied";
 }
 const strip = <T extends { clientId: string }>({ clientId: _c, ...rest }: T) => rest;
+
+const removeWhere = <T>(list: T[], gone: (row: T) => boolean) => {
+  for (let i = list.length - 1; i >= 0; i--) if (gone(list[i]!)) list.splice(i, 1);
+};
+const removeRows = <T>(table: Map<string, T>, gone: (row: T, key: string) => boolean) => {
+  for (const [key, row] of table) if (gone(row, key)) table.delete(key);
+};
 
 export function memoryStore(
   links: Link[] = [],
@@ -307,7 +316,11 @@ export function memoryStore(
     );
     weeklyTargets.set(key, [...changes, { effectiveFrom, weeklyTarget }]);
   };
-  const toPublicExercise = ({ ownerCoachId: _owner, ...rest }: MemoryExercise): ExerciseRecord => ({
+  const toPublicExercise = ({
+    ownerCoachId: _owner,
+    retiredAt: _retired,
+    ...rest
+  }: MemoryExercise): ExerciseRecord => ({
     ...rest,
     category: rest.category ?? "strength",
   });
@@ -558,6 +571,67 @@ export function memoryStore(
       users.set(id, user);
       return user;
     },
+    async deleteUser(id, now) {
+      const planUses = (planId: string, exerciseId: string) =>
+        plans
+          .get(planId)
+          ?.detail.days.some((d) => d.exercises.some((e) => e.exerciseId === exerciseId));
+      for (const [exerciseId, exercise] of exercises) {
+        if (exercise.ownerCoachId !== id) continue;
+        const keep =
+          [...loggedSets.values()].some(
+            (set) =>
+              (set.exerciseId === exerciseId || set.swappedFromExerciseId === exerciseId) &&
+              sessions.some((x) => x.id === set.sessionId && x.clientId !== id),
+          ) || assignments.some((a) => a.clientId !== id && planUses(a.planId, exerciseId));
+        if (!keep) exercises.delete(exerciseId);
+        else {
+          exercises.set(exerciseId, {
+            ...exercise,
+            ownerCoachId: null,
+            retiredAt: now,
+            defaultCues: [],
+            videoUrl: null,
+            imagePath: null,
+          });
+        }
+      }
+      const mine = (row: { clientId: string }) => row.clientId === id;
+      removeRows(loggedSets, (set) => sessions.some((x) => x.id === set.sessionId && mine(x)));
+      removeWhere(sessions, mine);
+      removeRows(plans, (plan) => plan.ownerId === id || plan.forClientId === id);
+      removeWhere(assignments, (a) => mine(a) || !plans.has(a.planId));
+      removeWhere(scheduled, (row) => !assignments.some((a) => a.id === row.assignmentId));
+      for (const x of sessions) {
+        if (x.assignmentId && !assignments.some((a) => a.id === x.assignmentId)) {
+          x.assignmentId = null;
+          x.planDayId = null;
+          x.scheduledWorkoutId = null;
+        }
+      }
+      for (const table of [foodEntries, favoriteMeals, checkIns, availability]) {
+        removeRows<{ clientId: string }>(table, mine);
+      }
+      for (const table of [nutritionTargets, nutritionLevels, weeklyTargets]) {
+        removeRows<unknown>(table, (_, key) => key.split(":").includes(id));
+      }
+      removeRows(notes, (note) => note.authorId === id);
+      removeWhere(mealPicks, (pick) => mine(pick) || pick.coachId === id);
+      removeWhere(gyms, (gym) => gym.userId === id);
+      removeWhere(links, (link) => mine(link) || link.coachId === id);
+      removeWhere(invites, (invite) => invite.coachId === id);
+      for (const invite of invites) {
+        if (invite.acceptedByUserId !== id) continue;
+        invite.acceptedByUserId = null;
+        invite.clientName = null;
+      }
+      trainingWithIds.delete(id);
+      for (const [clientId, coachId] of trainingWithIds) {
+        if (coachId === id) trainingWithIds.delete(clientId);
+      }
+      coachProfiles.delete(id);
+      users.delete(id);
+    },
     async isActiveCoachOf(coachId, clientId) {
       return links.some(
         (l) => l.coachId === coachId && l.clientId === clientId && l.status === "active",
@@ -657,7 +731,7 @@ export function memoryStore(
     async listExercises(userId, query) {
       const q = query?.trim().toLowerCase();
       return [...exercises.values()]
-        .filter((e) => e.ownerCoachId === null || e.ownerCoachId === userId)
+        .filter((e) => (e.ownerCoachId === null && !e.retiredAt) || e.ownerCoachId === userId)
         .filter((e) => (!q ? true : e.name.toLowerCase().includes(q)))
         .toSorted((a, b) => a.name.localeCompare(b.name))
         .map(toListExercise);
@@ -1987,7 +2061,7 @@ export function memoryStore(
           );
       });
       const pool = [...exercises.values()]
-        .filter((e) => e.ownerCoachId === null || e.ownerCoachId === clientId)
+        .filter((e) => (e.ownerCoachId === null && !e.retiredAt) || e.ownerCoachId === clientId)
         .map(
           ({
             id,

@@ -3,6 +3,7 @@
 import { Mail } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
+import { DeleteAccount } from "@/components/delete-account";
 import { useMe } from "@/components/me-provider";
 import { SectionHeading } from "@/components/section-heading";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -63,8 +64,9 @@ export function AccountSection() {
         </div>
       )}
       {/* Signing out flips the account state, and the shell then sends the user to sign in. */}
-      <div className="md:self-start">
+      <div className="flex flex-col gap-1 md:flex-row md:items-start md:gap-3">
         <SignOutButton onSignedOut={() => undefined} />
+        <DeleteAccount />
       </div>
     </section>
   );

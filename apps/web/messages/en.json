@@ -22,6 +22,23 @@
     "heading": "Account",
     "signInMethod": "{provider, select, google {Signed in with Google} other {Signed in with email}}"
   },
+  "DeleteAccount": {
+    "open": "Delete account",
+    "title": "Delete your account?",
+    "yours": "Your profile, workouts, food log and notes are deleted for good.",
+    "coach": "Your plans go too, including what's on your clients' calendars. Your clients keep the workouts they logged.",
+    "signIn": "You're signed out everywhere you use this sign-in. The sign-in itself stays, and using it again starts an empty account.",
+    "confirmWord": "DELETE",
+    "confirmLabel": "Type {word} to confirm",
+    "cancel": "Keep account",
+    "delete": "Delete account",
+    "deleting": "Deleting…",
+    "failed": "We couldn't delete your account. Nothing was removed. Try again.",
+    "offline": "You're offline. Connect to delete your account.",
+    "signOutFailed": "Your account is deleted, but we couldn't sign you out.",
+    "signOut": "Sign out",
+    "done": "Your account was deleted"
+  },
   "DisplayName": {
     "label": "Name",
     "placeholder": "Your name",
