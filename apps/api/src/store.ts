@@ -4783,17 +4783,15 @@ export function prismaWorkoutStore(
           select: { clientId: true },
         }),
         // The performed exercise and, after a swap, the plan's one. Each must be a library
-        // exercise, the client's own, from a plan the client has been assigned, or their current
-        // coach's: never another coach's private exercise the client was never given. Retired ones
-        // and the coach's count, so sets logged offline before the coach deleted their account or
-        // the plan still save.
+        // exercise, the client's own, or from a plan the client has been assigned: never another
+        // coach's private exercise the client was never given. Retired ones count, so sets logged
+        // offline before the coach deleted their account still save.
         db.exercise.count({
           where: {
             id: { in: exerciseIds },
             OR: [
               { ownerCoachId: null },
               { ownerCoachId: clientId },
-              { ownerCoach: { coachLinks: { some: { clientId, status: "active" } } } },
               {
                 planExercises: {
                   some: { planDay: { plan: { assignments: { some: { clientId } } } } },
