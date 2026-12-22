@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
@@ -18,9 +18,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { deleteAccount, signOutDeleted } from "@/lib/sign-out";
+import { deleteAccount, signOutDeleted, stopDeleting } from "@/lib/sign-out";
 
-type Step = "idle" | "busy" | "failed";
+type Step = "idle" | "busy" | "refused" | "unknown" | "signOutFailed";
 
 /** Deletes the signed-in person's account (PRD §20.3), after they type the confirmation word. */
 export function DeleteAccount() {
@@ -35,14 +35,20 @@ export function DeleteAccount() {
   // The account is gone but signing out failed: that is all that's left to do.
   const [deleted, setDeleted] = useState(false);
 
+  // Leaving the page mid-way counts as giving up.
+  useEffect(() => stopDeleting, []);
+
   if (state.kind !== "ready") return null;
   const { me } = state;
   const word = t("confirmWord");
   const confirmed = typed.trim().toUpperCase() === word.toUpperCase();
   const busy = step === "busy";
+  // Signing out of this device works offline; deleting doesn't.
+  const blocked = busy || (!deleted && (!online || !confirmed));
 
   function change(next: boolean) {
     if (busy || deleted) return;
+    if (!next) stopDeleting();
     setOpen(next);
     setTyped("");
     setStep("idle");
@@ -50,21 +56,26 @@ export function DeleteAccount() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !online || (!deleted && !confirmed)) return;
+    if (blocked) return;
     setStep("busy");
-    try {
-      if (deleted) await signOutDeleted();
-      else if (!(await deleteAccount(me.id))) return setStep("failed");
-    } catch {
+    if (!deleted) {
+      const result = await deleteAccount(me.id);
+      if (result !== "deleted") return setStep(result);
       setDeleted(true);
-      return setStep("failed");
+    }
+    let everywhere: boolean;
+    try {
+      everywhere = await signOutDeleted();
+    } catch {
+      return setStep("signOutFailed");
     }
     // This page can stay alive after leaving it, so it goes back to how it started.
     setOpen(false);
     setTyped("");
     setStep("idle");
     setDeleted(false);
-    toast.success(t("done"));
+    if (everywhere) toast.success(t("done"));
+    else toast(t("doneHere"), { duration: 10_000 });
     router.replace("/sign-in");
   }
 
@@ -110,10 +121,12 @@ export function DeleteAccount() {
             </div>
           )}
 
-          {step === "failed" && (
-            <ErrorNotice>{deleted ? t("signOutFailed") : t("failed")}</ErrorNotice>
+          {step === "refused" && <ErrorNotice>{t("failed")}</ErrorNotice>}
+          {step === "unknown" && <ErrorNotice>{t("unknown")}</ErrorNotice>}
+          {step === "signOutFailed" && <ErrorNotice>{t("signOutFailed")}</ErrorNotice>}
+          {!online && !deleted && (
+            <output className="text-muted-foreground text-sm">{t("offline")}</output>
           )}
-          {!online && <output className="text-muted-foreground text-sm">{t("offline")}</output>}
 
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             {!deleted && (
@@ -132,7 +145,7 @@ export function DeleteAccount() {
               variant="destructive"
               className="h-11 rounded-full sm:px-5"
               focusableWhenDisabled
-              disabled={busy || !online || (!deleted && !confirmed)}
+              disabled={blocked}
             >
               {busy ? t("deleting") : deleted ? t("signOut") : t("delete")}
             </Button>

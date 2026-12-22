@@ -64,6 +64,7 @@ import { flushSyncQuick } from "@/lib/offline/sync";
 import { discardSession, restartSession } from "@/lib/offline/workout";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
+import { DAY_TYPE_OVERRIDE_PREFIX } from "@/lib/sign-out";
 import { MuscleZoom } from "@/components/muscle-zoom";
 
 interface NutritionTargetDto {
@@ -94,7 +95,7 @@ const MINI_RING_CIRC = 2 * Math.PI * MINI_RING_RADIUS;
 
 function readDayTypeOverride(clientId: string, localDate: string): DayType | null {
   try {
-    const raw = localStorage.getItem(`formfuel:day-type-override:${clientId}:${localDate}`);
+    const raw = localStorage.getItem(`${DAY_TYPE_OVERRIDE_PREFIX}${clientId}:${localDate}`);
     return raw === "training" || raw === "rest" ? raw : null;
   } catch {
     return null;

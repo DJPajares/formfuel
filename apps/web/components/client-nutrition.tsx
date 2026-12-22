@@ -24,6 +24,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { readCache, writeCache } from "@/lib/offline/food";
 import { formatEnergy } from "@/lib/format";
+import { DAY_TYPE_OVERRIDE_PREFIX } from "@/lib/sign-out";
 import { cn } from "@/lib/utils";
 
 interface NutritionTargetDto {
@@ -51,7 +52,7 @@ interface NutritionTargetsDayDto {
 }
 
 function overrideStorageKey(clientId: string, localDate: string) {
-  return `formfuel:day-type-override:${clientId}:${localDate}`;
+  return `${DAY_TYPE_OVERRIDE_PREFIX}${clientId}:${localDate}`;
 }
 
 function readOverride(clientId: string, localDate: string): DayType | null {

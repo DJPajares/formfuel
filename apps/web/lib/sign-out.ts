@@ -4,6 +4,7 @@ import { db } from "@/lib/offline/db";
 import { flushSync, pauseSync } from "@/lib/offline/sync";
 import { api } from "@/lib/api";
 import { clearPendingInvite } from "@/lib/pending-invite";
+import { clearDraftsOf } from "@/lib/plan-types";
 import { cancelRestNotification } from "@/lib/rest-notify";
 import { getSupabase } from "@/lib/supabase/client";
 
@@ -19,6 +20,9 @@ export function clearCachedOverviews(): void {
     // Nothing to clear.
   }
 }
+
+/** Prefix of the client's own training or rest day choices, by client id and date. */
+export const DAY_TYPE_OVERRIDE_PREFIX = "formfuel:day-type-override:";
 
 const FLUSH_TIMEOUT_MS = 3_000;
 
@@ -67,37 +71,80 @@ async function forgetOffline(userId: string): Promise<void> {
   }
 }
 
-/**
- * Deletes the signed-in person's FormFuel account, then signs them out on every device. Resolves
- * false when the account couldn't be deleted: nothing changed and syncing goes on.
- * Throws when the account is gone but signing out failed; `signOutDeleted` tries that again.
- */
-export async function deleteAccount(userId: string): Promise<boolean> {
-  const resume = await pauseSync();
+/** Personal keys outside the offline store: training-day choices and unsaved plan drafts. */
+function forgetLocalKeys(userId: string): void {
+  clearDraftsOf(userId);
   try {
-    const res = await api.me.$delete();
-    if (!res.ok) {
-      resume();
-      return false;
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(`${DAY_TYPE_OVERRIDE_PREFIX}${userId}:`)) localStorage.removeItem(key);
     }
   } catch {
-    resume();
-    return false;
+    // Nothing to clear.
   }
-  await forgetOffline(userId);
-  await signOutDeleted();
-  return true;
 }
 
-/** Ends every session of a deleted account, or at least this device's when that fails. */
-export async function signOutDeleted(): Promise<void> {
-  const { auth } = getSupabase();
-  const everywhere = await auth.signOut({ scope: "global" });
-  if (everywhere.error) {
-    const here = await auth.signOut({ scope: "local" });
-    if (here.error) throw here.error;
+let resumeSync: (() => void) | null = null;
+
+/** Syncing starts again after a deletion that was refused or given up on. */
+export function stopDeleting(): void {
+  resumeSync?.();
+  resumeSync = null;
+}
+
+/**
+ * Deletes the signed-in person's FormFuel account and what this device kept for them. Follow
+ * "deleted" with `signOutDeleted`.
+ *
+ * "refused": nothing changed. "unknown": no clear answer, so it may be gone. Syncing then stays
+ * paused, because a late upload would bring the account back, until another try or `stopDeleting`.
+ */
+export async function deleteAccount(userId: string): Promise<"deleted" | "refused" | "unknown"> {
+  resumeSync ??= await pauseSync();
+  // Another tab may have switched accounts: only ever delete the one this page shows.
+  const { data } = await getSupabase().auth.getSession();
+  if (data.session?.user.id !== userId) {
+    stopDeleting();
+    return "refused";
   }
-  await clearDevice();
+  // Safe to repeat, so one lost answer gets a second try.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await api.me.$delete();
+      if (res.ok) {
+        resumeSync = null;
+        forgetLocalKeys(userId);
+        await forgetOffline(userId);
+        return "deleted";
+      }
+      // Only a first answer proves nothing happened; after a lost one, it may have.
+      if ((res.status as number) < 500 && attempt === 0) {
+        stopDeleting();
+        return "refused";
+      }
+    } catch {
+      // No answer: it may or may not have happened.
+    }
+  }
+  return "unknown";
+}
+
+/**
+ * Ends every session of a deleted account. Resolves false when only this device could be signed
+ * out, and throws when not even that worked.
+ */
+export async function signOutDeleted(): Promise<boolean> {
+  const { auth } = getSupabase();
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (!(await auth.signOut({ scope: "global" })).error) return true;
+    }
+    // This can report an error (offline) after the session here has already ended.
+    const { error } = await auth.signOut({ scope: "local" });
+    if (error && (await auth.getSession()).data.session) throw error;
+    return false;
+  } finally {
+    await clearDevice();
+  }
 }
 
 /**

@@ -1456,6 +1456,18 @@ export function prismaStore(getDb: () => PrismaClient): Store {
               imagePath: null,
             },
           });
+          // Exercises a coach left retired that maybe only this person's history still uses.
+          const mine = { clientId: id };
+          const leftBehind = await tx.exercise.findMany({
+            where: {
+              retiredAt: { not: null },
+              OR: [
+                { loggedSets: { some: { session: mine } } },
+                { swappedFrom: { some: { session: mine } } },
+              ],
+            },
+            select: { id: true },
+          });
           // Their own use of the rest would block deleting it (Restrict).
           await tx.workoutSession.deleteMany({ where: { clientId: id } });
           // Clients' sessions let go of these plans first. Leaving it to SET NULL fails: a session
@@ -1473,6 +1485,15 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           });
           await tx.plan.deleteMany({ where: theirs });
           await tx.exercise.deleteMany({ where: { ownerCoachId: id } });
+          await tx.exercise.deleteMany({
+            where: {
+              id: { in: leftBehind.map((exercise) => exercise.id) },
+              ownerCoachId: null,
+              loggedSets: { none: {} },
+              swappedFrom: { none: {} },
+              planExercises: { none: {} },
+            },
+          });
           // The name a coach typed on the invite is about them too.
           await tx.invite.updateMany({
             where: { acceptedByUserId: id },
@@ -4750,7 +4771,8 @@ export function prismaWorkoutStore(
         }),
         // The performed exercise and, after a swap, the plan's one. Each must be a library
         // exercise, the client's own, or from a plan the client has been assigned: never another
-        // coach's private exercise the client was never given.
+        // coach's private exercise the client was never given. Retired ones count, so sets logged
+        // offline before the coach deleted their account still save.
         db.exercise.count({
           where: {
             id: { in: exerciseIds },
