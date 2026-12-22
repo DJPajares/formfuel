@@ -1,5 +1,5 @@
 import { StatusBar } from "expo-status-bar";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AppState, ScrollView, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { IntlProvider, useTranslations } from "use-intl";
@@ -17,9 +17,11 @@ import {
 import {
   allowAlerts,
   askForExactAlerts,
+  cancelAlerts,
   collectAlertTimes,
   exactAlertsAllowed,
   onAlert,
+  pendingAlerts,
   skipRest,
   startRest,
 } from "./lib/rest-alert";
@@ -47,9 +49,11 @@ function Trial() {
   const [sets, setSets] = useState<LoggedSet[]>(listSets);
   const [rests, setRests] = useState<Rest[]>(listRests);
   const [running, setRunning] = useState<Rest | null>(runningRest);
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [exact, setExact] = useState(false);
   const [alarm, setAlarm] = useState(false);
   const [problem, setProblem] = useState<"blocked" | "failed" | null>(null);
+  const busy = useRef(false);
 
   const reload = useCallback(() => {
     setSets(listSets());
@@ -58,10 +62,13 @@ function Trial() {
   }, []);
   const refresh = useCallback(
     () =>
-      Promise.all([exactAlertsAllowed(), collectAlertTimes()]).then(([allowed]) => {
-        setExact(allowed);
-        reload();
-      }),
+      Promise.all([exactAlertsAllowed(), pendingAlerts(), collectAlertTimes()])
+        .then(([allowed, ids]) => {
+          setExact(allowed);
+          setPending(ids);
+        })
+        .catch(() => setProblem("failed"))
+        .finally(reload),
     [reload],
   );
 
@@ -70,32 +77,44 @@ function Trial() {
     const appState = AppState.addEventListener("change", (state) => {
       if (state === "active") void refresh();
     });
-    const stop = onAlert(reload);
+    const stop = onAlert(() => void refresh());
     return () => {
       appState.remove();
       stop();
     };
-  }, [refresh, reload]);
+  }, [refresh]);
 
-  const mode: AlertMode = !exact ? "rough" : alarm ? "alarm" : "exact";
+  const modeFor = (allowed: boolean): AlertMode => (!allowed ? "rough" : alarm ? "alarm" : "exact");
 
-  async function start(seconds: number) {
+  /** One action at a time: a second tap would start a rest beside the first one. */
+  async function run(action: () => Promise<void>) {
+    if (busy.current) return;
+    busy.current = true;
+    setProblem(null);
     try {
-      if (!(await allowAlerts(t("channel")))) return setProblem("blocked");
-      if (running) await skipRest(running.id);
-      await startRest(seconds, mode, { title: t("alertTitle"), body: t("alertBody") });
-      setProblem(null);
+      await action();
     } catch {
       setProblem("failed");
     }
-    reload();
+    await refresh();
+    busy.current = false;
   }
 
-  async function clear() {
-    if (running) await skipRest(running.id);
-    clearAll();
-    reload();
-  }
+  const start = (seconds: number) =>
+    run(async () => {
+      if (!(await allowAlerts(t("channel")))) return setProblem("blocked");
+      // Read both now: what's on screen can be older than the phone's own state.
+      const current = runningRest();
+      if (current) await skipRest(current.id);
+      const mode = modeFor(await exactAlertsAllowed());
+      await startRest(seconds, mode, { title: t("alertTitle"), body: t("alertBody") });
+    });
+
+  const clear = () =>
+    run(async () => {
+      await cancelAlerts();
+      clearAll();
+    });
 
   return (
     <ScrollView
@@ -131,7 +150,9 @@ function Trial() {
       </Section>
 
       <Section title={t("restTitle")} body={t("restBody")}>
-        <Text className="text-sm font-medium text-foreground">{t("modeLabel", { mode })}</Text>
+        <Text className="text-sm font-medium text-foreground">
+          {t("modeLabel", { mode: modeFor(exact) })}
+        </Text>
         {exact ? (
           <View className="flex-row">
             <Button
@@ -147,7 +168,7 @@ function Trial() {
               <Button
                 variant="secondary"
                 label={t("allowExact")}
-                onPress={() => void askForExactAlerts().then(refresh)}
+                onPress={() => void run(askForExactAlerts)}
               />
             </View>
           </>
@@ -167,7 +188,7 @@ function Trial() {
             key={running.id}
             endsAt={running.endsAt}
             onEnd={refresh}
-            onSkip={() => void skipRest(running.id).then(refresh)}
+            onSkip={() => void run(() => skipRest(running.id))}
           />
         )}
         {problem && (
@@ -190,7 +211,7 @@ function Trial() {
               </Text>
               <Text className="text-base font-semibold text-foreground">
                 {rest.alertedAt === null
-                  ? t("resultMissing")
+                  ? t(pending.has(rest.id) ? "resultWaiting" : "resultMissing")
                   : t("resultLate", {
                       seconds: ((rest.alertedAt - rest.endsAt) / 1000).toFixed(1),
                     })}

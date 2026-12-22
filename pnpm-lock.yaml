@@ -313,8 +313,8 @@ importers:
         specifier: ^1.14.1
         version: 1.14.1(@expo/metro-config@58.0.28(expo@58.1.4(@babel/core@7.29.16(supports-color@7.2.0))(react-native@0.88.2(@babel/core@7.29.16(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)(supports-color@7.2.0)(typescript@7.0.2))(supports-color@7.2.0)(typescript@7.0.2))(metro-cache@0.88.2(supports-color@7.2.0))(metro-transform-worker@0.88.2(supports-color@7.2.0))(metro@0.88.2(supports-color@7.2.0))(react-native@0.88.2(@babel/core@7.29.16(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)(tailwindcss@4.3.5)
       use-intl:
-        specifier: ^4.16.2
-        version: 4.16.2(@types/react@19.3.3)(react@19.3.0)
+        specifier: ^4.15.1
+        version: 4.15.1(@types/react@19.3.3)(react@19.3.0)
     devDependencies:
       '@types/react':
         specifier: ~19.3.0
@@ -987,9 +987,6 @@ packages:
 
   '@eloqnt/format-po@0.1.2':
     resolution: {integrity: sha512-bohkA1SmJ9rJQG+tNsY8gWrdSo+pJazdjI+dTW+Wt2eg+UuwejXuYOkZDVcWRBCt6MH1dhHo0UuDau0jUmu/+Q==}
-
-  '@eloqnt/icu-minify@4.16.1':
-    resolution: {integrity: sha512-buRqfLzvEWAXT5FFiRqhXOICNzOSsbGk3Iz4yiy0Tb23aDbGjBbPe59/PArAlrC0avpQ4SBYIKyLyEMHwyw8bQ==}
 
   '@eloqnt/messages@0.1.0':
     resolution: {integrity: sha512-/YIr/bPaRCJmPGR5OrqVoado0j5ijcD7q95jZlkIzd0ipmEM4s+805c9PafoLUKCrudMEI4gqIUsZ24hZ0d2pQ==}
@@ -5645,8 +5642,8 @@ packages:
   uri-js@4.4.1:
     resolution: {integrity: sha512-7rKUyy33Q1yc98pQ1DAmLtwX109F7TIfWlW1Ydo8Wl1ii1SeHieeh0HHfPeL2fMXK6z0s8ecKs9frCuLJvndBg==}
 
-  use-intl@4.16.2:
-    resolution: {integrity: sha512-PJ+qmpBkQvmDTzRVtZucwURQmezIAAkECKlU/2T14iKMFb5biPE91lRh1ArerM1WWubyyu42cFjA5AuUdWYWJQ==}
+  use-intl@4.15.1:
+    resolution: {integrity: sha512-WJwcDTRzrg4JaEu3Jl1oEEXu5fLkWh+R8jZAhEYrTWMYqGYExKAi51MwtSBZZpYa7HzqluJPx2jmEap21kQlUQ==}
     peerDependencies:
       '@types/react': ^17.0.0 || ^18.0.0 || ^19.0.0
       react: ^17.0.0 || ^18.0.0 || >=19.0.0-rc <19.0.0 || ^19.0.0
@@ -6547,10 +6544,6 @@ snapshots:
     dependencies:
       '@eloqnt/config': 0.1.2
       po-parser: 2.2.0
-
-  '@eloqnt/icu-minify@4.16.1':
-    dependencies:
-      '@formatjs/icu-messageformat-parser': 3.5.23
 
   '@eloqnt/messages@0.1.0':
     dependencies:
@@ -10153,7 +10146,7 @@ snapshots:
       next: 16.5.0(@babel/core@7.29.16(supports-color@7.2.0))(@types/node@24.19.4)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next-intl-swc-plugin-extractor: 4.15.1
       react: 19.3.1
-      use-intl: 4.16.2(@types/react@19.3.3)(react@19.3.1)
+      use-intl: 4.15.1(@types/react@19.3.3)(react@19.3.1)
     optionalDependencies:
       '@types/react': 19.3.3
     transitivePeerDependencies:
@@ -11124,21 +11117,21 @@ snapshots:
       punycode: 2.3.1
     optional: true
 
-  use-intl@4.16.2(@types/react@19.3.3)(react@19.3.0):
+  use-intl@4.15.1(@types/react@19.3.3)(react@19.3.0):
     dependencies:
-      '@eloqnt/icu-minify': 4.16.1
       '@formatjs/fast-memoize': 3.1.8
       '@schummar/icu-type-parser': 1.21.5
+      icu-minify: 4.15.3
       intl-messageformat: 12.2.1
       react: 19.3.0
     optionalDependencies:
       '@types/react': 19.3.3
 
-  use-intl@4.16.2(@types/react@19.3.3)(react@19.3.1):
+  use-intl@4.15.1(@types/react@19.3.3)(react@19.3.1):
     dependencies:
-      '@eloqnt/icu-minify': 4.16.1
       '@formatjs/fast-memoize': 3.1.8
       '@schummar/icu-type-parser': 1.21.5
+      icu-minify: 4.15.3
       intl-messageformat: 12.2.1
       react: 19.3.1
     optionalDependencies:

@@ -67,6 +67,16 @@ export async function skipRest(id: string): Promise<void> {
   deleteRest(id);
 }
 
+export async function cancelAlerts(): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync();
+}
+
+/** The rests whose alert the phone still has to raise. */
+export async function pendingAlerts(): Promise<ReadonlySet<string>> {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  return new Set(scheduled.map(({ identifier }) => identifier));
+}
+
 const record = ({ request, date }: Notifications.Notification) =>
   saveAlertTime(request.identifier, date);
 

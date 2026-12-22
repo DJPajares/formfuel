@@ -23,7 +23,7 @@
     "react-native-safe-area-context": "~5.11.1",
     "tailwindcss": "4.3.5",
     "uniwind": "^1.14.1",
-    "use-intl": "^4.16.2"
+    "use-intl": "^4.15.1"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
