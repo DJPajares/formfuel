@@ -976,6 +976,13 @@ export function memoryStore(
           recordTarget(a.clientId, coachId, null, targetChangeDate(undefined, now));
         }
       }
+      const gone = new Set(assignments.filter((a) => a.planId === planId).map((a) => a.id));
+      for (const session of sessions) {
+        if (!session.assignmentId || !gone.has(session.assignmentId)) continue;
+        Object.assign(session, { assignmentId: null, planDayId: null, scheduledWorkoutId: null });
+      }
+      removeWhere(scheduled, (row) => gone.has(row.assignmentId));
+      removeWhere(assignments, (a) => gone.has(a.id));
       return true;
     },
     async assignPlan(coachId, clientId, planId, now, localDate, scheduleMode) {

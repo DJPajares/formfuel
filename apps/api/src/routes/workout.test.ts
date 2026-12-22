@@ -594,6 +594,16 @@ describe("GET /clients/{clientId}/sessions", () => {
     expect(first!.volumeKg).toBe(40 * 8);
   });
 
+  it("stays the same when the coach deletes the plan (PRD §5)", async () => {
+    await twoSessions();
+    const before = await (await history(CLIENT_1, CLIENT_1)).json();
+    // Only its owner can.
+    const path = `/plans/${s.clientPlanId}`;
+    expect((await s.call("DELETE", path, COACH_B)).status).toBe(404);
+    expect((await s.call("DELETE", path, COACH_A)).status).toBe(204);
+    expect(await (await history(CLIENT_1, CLIENT_1)).json()).toEqual(before);
+  });
+
   it("is for the client and their active coach only", async () => {
     await twoSessions();
     expect((await s.anonymous(`/clients/${CLIENT_1}/sessions`)).status).toBe(401);
