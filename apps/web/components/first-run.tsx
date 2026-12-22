@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
+import { DeleteAccount } from "@/components/delete-account";
 import { ErrorNotice } from "@/components/error-notice";
 import { soloSetupHref, useMe } from "@/components/me-provider";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -89,6 +90,7 @@ export function FirstRun() {
             {t("back")}
           </Button>
           {signOut}
+          <DeleteAccount />
         </div>
       </div>
     );
@@ -116,7 +118,11 @@ export function FirstRun() {
       <p className="text-muted-foreground min-h-5 text-sm" aria-live="polite">
         {saving ? t("saving") : ""}
       </p>
-      {signOut}
+      <div className="flex flex-col gap-1 md:flex-row md:items-start md:gap-3">
+        {signOut}
+        {/* Someone whose coaching ended has no Settings, but still has their history here. */}
+        <DeleteAccount />
+      </div>
     </div>
   );
 }

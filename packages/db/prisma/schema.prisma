@@ -235,25 +235,27 @@ model Invite {
   @@schema("formfuel")
 }
 
-/// `ownerCoachId` null = global library. Exercises used by plans or logged history can't be
-/// deleted, and a coach who owns custom exercises can't be deleted until account deletion
-/// decides what happens to them (Restrict, so the database never drops a client's history).
+/// `ownerCoachId` null = global library, unless `retiredAt` is set. Exercises used by plans or
+/// logged history can't be deleted (Restrict, so the database never drops a client's history).
+/// Account deletion retires a coach's exercises that other people were given: they lose their
+/// owner, cues and video, and stay out of every library.
 model Exercise {
-  id               String   @id @default(uuid(7)) @db.Uuid
+  id               String    @id @default(uuid(7)) @db.Uuid
   name             String
   primaryMuscles   String[]
   secondaryMuscles String[]
   equipment        String
-  category         String   @default("strength")
+  category         String    @default("strength")
   imagePath        String?
   videoUrl         String?
   /// A licensed library clip's file name in the `formfuel-exercise-videos` bucket, shown as a
   /// looping animation beside the demo video. Seeded exercises only.
   animationClip    String?
   defaultCues      String[]
-  ownerCoachId     String?  @db.Uuid
-  createdAt        DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+  ownerCoachId     String?   @db.Uuid
+  retiredAt        DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
 
   ownerCoach    User?                  @relation(fields: [ownerCoachId], references: [id], onDelete: Restrict)
   planExercises PlanExercise[]

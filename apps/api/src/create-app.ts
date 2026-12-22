@@ -89,7 +89,7 @@ import {
 } from "./routes/availability";
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
-import { getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
+import { deleteMeRoute, getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
 import { getCoachProfileRoute, saveCoachProfileRoute } from "./routes/coach-profile";
 import {
   acknowledgePainFlagRoute,
@@ -318,6 +318,11 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         ...(input.selfCoached && { isCoach: true as const }),
       });
       return c.json(await meBody(user), 200);
+    })
+    .openapi(deleteMeRoute, async (c) => {
+      // Only ever the caller: no id in the request (PRD §3.6).
+      await store.deleteUser(c.get("user").id, now());
+      return c.body(null, 204);
     })
     .openapi(getCoachProfileRoute, async (c) => {
       // Only the caller's own Profile: no ids in the request (PRD §3.6).

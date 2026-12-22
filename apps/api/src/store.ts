@@ -652,6 +652,11 @@ export interface Store {
   /** Returns the user, creating the row on their first request. */
   ensureUser(id: string, defaults: { displayName: string }): Promise<UserRecord>;
   updateUser(id: string, update: UserUpdate): Promise<UserRecord>;
+  /**
+   * Deletes the user and everything that is theirs, including the plans they made for clients.
+   * Other people's logs stay: a custom exercise they were given is retired, not deleted.
+   */
+  deleteUser(id: string, now: Date): Promise<void>;
   /** Days a week the user can train (PRD §8.5), or null when not set or no such user. */
   trainingDaysOf(id: string): Promise<number | null>;
   /** True only while `coachId` is the client's coach with status `active`. */
@@ -1424,6 +1429,82 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       });
       return row?.inboxSeenAt ?? null;
     },
+    async deleteUser(id, now) {
+      await getDb().$transaction(
+        async (tx) => {
+          // Before their plans go: which of their exercises other people logged or were given. A
+          // client may still have sets to sync for one of those, so being in a plan is enough.
+          const others = { clientId: { not: id } };
+          await tx.exercise.updateMany({
+            where: {
+              ownerCoachId: id,
+              OR: [
+                { loggedSets: { some: { session: others } } },
+                { swappedFrom: { some: { session: others } } },
+                {
+                  planExercises: {
+                    some: { planDay: { plan: { assignments: { some: others } } } },
+                  },
+                },
+              ],
+            },
+            data: {
+              ownerCoachId: null,
+              retiredAt: now,
+              defaultCues: [],
+              videoUrl: null,
+              imagePath: null,
+            },
+          });
+          // Exercises a coach left retired that maybe only this person's history still uses.
+          const mine = { clientId: id };
+          const leftBehind = await tx.exercise.findMany({
+            where: {
+              retiredAt: { not: null },
+              OR: [
+                { loggedSets: { some: { session: mine } } },
+                { swappedFrom: { some: { session: mine } } },
+              ],
+            },
+            select: { id: true },
+          });
+          // Their own use of the rest would block deleting it (Restrict).
+          await tx.workoutSession.deleteMany({ where: { clientId: id } });
+          // Clients' sessions let go of these plans first. Leaving it to SET NULL fails: a session
+          // has three links into the plan, and Postgres checks the others while clearing one.
+          const theirs = { OR: [{ ownerId: id }, { forClientId: id }] };
+          await tx.workoutSession.updateMany({
+            where: {
+              OR: [
+                { assignment: { plan: theirs } },
+                { planDay: { plan: theirs } },
+                { scheduledWorkout: { assignment: { plan: theirs } } },
+              ],
+            },
+            data: { assignmentId: null, planDayId: null, scheduledWorkoutId: null },
+          });
+          await tx.plan.deleteMany({ where: theirs });
+          await tx.exercise.deleteMany({ where: { ownerCoachId: id } });
+          await tx.exercise.deleteMany({
+            where: {
+              id: { in: leftBehind.map((exercise) => exercise.id) },
+              ownerCoachId: null,
+              loggedSets: { none: {} },
+              swappedFrom: { none: {} },
+              planExercises: { none: {} },
+            },
+          });
+          // The name a coach typed on the invite is about them too.
+          await tx.invite.updateMany({
+            where: { acceptedByUserId: id },
+            data: { clientName: null },
+          });
+          // Everything else cascades. deleteMany: already gone is fine.
+          await tx.user.deleteMany({ where: { id } });
+        },
+        { timeout: 20_000 },
+      );
+    },
     async markInboxSeen(userId, upTo) {
       await getDb().user.update({ where: { id: userId }, data: { inboxSeenAt: upTo } });
     },
@@ -1629,7 +1710,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       const q = query?.trim();
       const rows = await getDb().exercise.findMany({
         where: {
-          OR: [{ ownerCoachId: null }, { ownerCoachId: userId }],
+          OR: [{ ownerCoachId: null, retiredAt: null }, { ownerCoachId: userId }],
           ...(q ? { name: { contains: q, mode: "insensitive" } } : {}),
         },
         orderBy: { name: "asc" },
@@ -1854,7 +1935,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           const validCount = await tx.exercise.count({
             where: {
               id: { in: exerciseIds },
-              OR: [{ ownerCoachId: null }, { ownerCoachId: coachId }],
+              OR: [{ ownerCoachId: null, retiredAt: null }, { ownerCoachId: coachId }],
             },
           });
           if (validCount !== exerciseIds.length) return { kind: "invalidExercise" as const };
@@ -3419,7 +3500,7 @@ export function prismaAssignmentStore(
           const valid = await tx.exercise.count({
             where: {
               id: { in: exerciseIds },
-              OR: [{ ownerCoachId: null }, { ownerCoachId: coachId }],
+              OR: [{ ownerCoachId: null, retiredAt: null }, { ownerCoachId: coachId }],
             },
           });
           if (valid !== exerciseIds.length) return "invalidExercise" as const;
@@ -4443,7 +4524,7 @@ export function prismaWorkoutStore(
       // day. Fetched alongside last time's sets.
       const poolQuery = db.exercise.findMany({
         where: {
-          OR: [{ ownerCoachId: null }, { ownerCoachId: clientId }],
+          OR: [{ ownerCoachId: null, retiredAt: null }, { ownerCoachId: clientId }],
           primaryMuscles: {
             hasSome: [...new Set(day.exercises.flatMap((pe) => pe.exercise.primaryMuscles))],
           },
@@ -4690,7 +4771,8 @@ export function prismaWorkoutStore(
         }),
         // The performed exercise and, after a swap, the plan's one. Each must be a library
         // exercise, the client's own, or from a plan the client has been assigned: never another
-        // coach's private exercise the client was never given.
+        // coach's private exercise the client was never given. Retired ones count, so sets logged
+        // offline before the coach deleted their account still save.
         db.exercise.count({
           where: {
             id: { in: exerciseIds },

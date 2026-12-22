@@ -79,6 +79,22 @@ export const updateMeRoute = createRoute({
   },
 });
 
+export const deleteMeRoute = createRoute({
+  method: "delete",
+  path: "/me",
+  tags: ["Account"],
+  summary: "Delete the signed-in user's FormFuel account",
+  description:
+    "Permanently deletes their profile, workouts, food, notes, gyms and plans, including plans " +
+    "they made for clients. Their clients keep their own logs. The Supabase sign-in stays: other " +
+    "apps share it, and signing in again starts an empty account.",
+  security: [{ bearerAuth: [] }],
+  responses: {
+    204: { description: "Deleted" },
+    401: errorResponse,
+  },
+});
+
 const CountSchema = z.int().min(0);
 
 export const MeStatsSchema = z

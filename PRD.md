@@ -659,8 +659,11 @@ next-intl with English at launch; no hard-coded user-facing strings; units (kg o
 - Applicable law for first users: Singapore PDPA and Philippine Data Privacy Act of 2012.
 - Readiness, soreness and pain flags are treated as sensitive health-adjacent data: visible only to
   the client and their active coach, never used for advertising, never in URLs or logs.
-- Clear consent at invite acceptance about what the coach sees; data export and account deletion on
-  request.
+- Clear consent at invite acceptance about what the coach sees; data export on request.
+- Anyone can delete their account in the app (Settings, or Welcome when they have no role). It
+  removes their data and the plans they made; their clients keep their own logs. A custom exercise
+  a client was given keeps its name, muscles and equipment, out of every library. The sign-in itself
+  stays while the Supabase project is shared with other apps.
 - Privacy notice and consent wording need review by a qualified professional before launch.
 
 ## 20.4 Performance budgets

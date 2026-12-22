@@ -1,3 +1,4 @@
+import { syncUser } from "@/lib/offline/sync";
 import {
   defaultPrescription,
   DURATION_MAX_SECONDS,
@@ -287,6 +288,8 @@ export function duplicateDayDraft(day: PlanDayDraft, copyTitle: string): PlanDay
 }
 
 const DRAFT_KEY_PREFIX = "formfuel:plan-draft:";
+/** `ownerId` is whose draft it is, so deleting an account clears only its own (lib/sign-out.ts). */
+type StoredDraft = PlanDraft & { ownerId?: string | null };
 
 export function readLocalDraft(planId: string): PlanDraft | null {
   try {
@@ -303,7 +306,7 @@ export function readLocalDraft(planId: string): PlanDraft | null {
     ) {
       return null;
     }
-    const draft = parsed as PlanDraft;
+    const { ownerId: _owner, ...draft } = parsed as StoredDraft;
     // Drafts saved on this device before supersets or timed sets existed lack those fields.
     return {
       ...draft,
@@ -329,7 +332,8 @@ export function readLocalDraft(planId: string): PlanDraft | null {
 
 export function writeLocalDraft(planId: string, draft: PlanDraft): void {
   try {
-    localStorage.setItem(`${DRAFT_KEY_PREFIX}${planId}`, JSON.stringify(draft));
+    const stored: StoredDraft = { ...draft, ownerId: syncUser() };
+    localStorage.setItem(`${DRAFT_KEY_PREFIX}${planId}`, JSON.stringify(stored));
   } catch {
     // Storage may be full or blocked; server autosave still runs.
   }
@@ -338,6 +342,19 @@ export function writeLocalDraft(planId: string, draft: PlanDraft): void {
 export function clearLocalDraft(planId: string): void {
   try {
     localStorage.removeItem(`${DRAFT_KEY_PREFIX}${planId}`);
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+/** Removes the unsaved plan drafts one person left on this device. */
+export function clearDraftsOf(ownerId: string): void {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(DRAFT_KEY_PREFIX)) continue;
+      const stored = JSON.parse(localStorage.getItem(key) ?? "null") as StoredDraft | null;
+      if (stored?.ownerId === ownerId) localStorage.removeItem(key);
+    }
   } catch {
     // Nothing to clear.
   }

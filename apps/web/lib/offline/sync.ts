@@ -267,6 +267,28 @@ function onWake() {
   if (document.visibilityState === "visible") requestSync();
 }
 
+/**
+ * Stops sending for the signed-in user and waits (briefly) for a batch already on its way.
+ * Returns a function that starts again. Used while the account is being deleted, so nothing sent
+ * late can bring it back.
+ */
+export async function pauseSync(): Promise<() => void> {
+  const paused = currentUser;
+  currentUser = null;
+  clearTimeout(timer);
+  timer = undefined;
+  await Promise.race([
+    inFlight?.catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, 5_000)),
+  ]);
+  return () => {
+    if (!paused || currentUser !== null) return;
+    currentUser = paused;
+    failures = 0;
+    requestSync();
+  };
+}
+
 /** Points the sync loop at the signed-in user, or stops it with null. Returns a cleanup. */
 export function startSync(clientId: string | null): () => void {
   currentUser = clientId;
