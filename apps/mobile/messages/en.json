@@ -1,0 +1,33 @@
+{
+  "Trial": {
+    "title": "FormFuel trial",
+    "intro": "Nothing here is saved to your FormFuel account.",
+    "setsTitle": "Offline sets",
+    "setsBody": "Turn on airplane mode, log a few sets, close the app fully, then open it again. The count should stay the same.",
+    "setsCount": "{count, plural, =0 {No sets yet} one {# set saved} other {# sets saved}}",
+    "logSet": "Log a set",
+    "setLine": "{reps} reps at {load} kg",
+    "restTitle": "Rest alert",
+    "restBody": "Start a rest and lock the phone straight away. After the alert, open the app to see how late it was.",
+    "restStart": "{seconds} s",
+    "restStartLabel": "Start a {seconds} second rest",
+    "restLeft": "{seconds, plural, one {# second left} other {# seconds left}}",
+    "skip": "Skip",
+    "modeLabel": "Timing: {mode, select, alarm {alarm style} exact {exact} other {rough}}",
+    "modeRough": "Your phone may delay these alerts. Allow exact alarms to compare.",
+    "allowExact": "Allow exact alarms",
+    "useAlarm": "Use alarm style",
+    "useExact": "Use exact",
+    "blocked": "Notifications are off for this app. Turn them on in your phone's settings.",
+    "failed": "The alert couldn't be set. Try again.",
+    "resultsTitle": "Results",
+    "resultsEmpty": "No rests yet.",
+    "resultRest": "{seconds} s, {mode, select, alarm {alarm style} exact {exact} other {rough}}",
+    "resultLate": "{seconds} s late",
+    "resultMissing": "No alert time",
+    "clear": "Clear everything",
+    "channel": "Rest timer",
+    "alertTitle": "Rest is over",
+    "alertBody": "Time for your next set."
+  }
+}
