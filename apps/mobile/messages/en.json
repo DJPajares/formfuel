@@ -112,6 +112,17 @@
     "testBody": "Check offline sets and the rest alert on this phone.",
     "testOpen": "Open test tools"
   },
+  "AppUpdate": {
+    "title": "App version",
+    "running": "You're on the version from {date}.",
+    "check": "Check for updates",
+    "checking": "Checking…",
+    "downloading": "Downloading…",
+    "latest": "You have the latest version.",
+    "ready": "An update is ready. Restart the app to use it.",
+    "restart": "Restart now",
+    "failed": "We couldn't get the update. Check your connection and try again."
+  },
   "Sync": {
     "title": "Offline sets",
     "body": "Turn on airplane mode, log a few sets, close the app fully, then open it and turn airplane mode off. Then check your account.",

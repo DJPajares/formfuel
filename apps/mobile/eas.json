@@ -5,6 +5,7 @@
   "build": {
     "trial": {
       "distribution": "internal",
+      "channel": "trial",
       "node": "24.11.1",
       "pnpm": "12.23.0",
       "android": {

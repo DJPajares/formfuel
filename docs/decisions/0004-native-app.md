@@ -34,6 +34,7 @@ The coach and client switch is part of the app's structure from step 1.
 | API, data       | No change: the app uses the Hono API and its typed client                                              |
 | i18n            | `use-intl`, the core of next-intl, with the same message format                                        |
 | Builds, release | Expo Application Services (EAS), which also builds for iPhone without a Mac                            |
+| Updates         | EAS Update for changes without native code; other changes need a new build (added 2026-12-23)          |
 
 Versions are the current stable ones when the work starts (Expo SDK 58 with React Native 0.88 on
 the decision date).

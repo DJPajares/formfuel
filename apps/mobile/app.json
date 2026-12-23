@@ -7,6 +7,12 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/4f7a0387-d922-4266-a4b8-c9d119c713e3"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.wndrhive.formfuel.trial"

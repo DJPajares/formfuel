@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { AppUpdate } from "../../components/app-update";
 import { Button } from "../../components/button";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
@@ -29,6 +30,7 @@ export default function ProfileScreen() {
           <WebButton path="/coach/clients" label={t("coachOpen")} />
         </Section>
       )}
+      <AppUpdate />
       <Section title={t("testTitle")} body={t("testBody")}>
         <View className="flex-row">
           <Button
