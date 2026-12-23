@@ -81,7 +81,8 @@ If one of these fails, revisit this decision before going on.
 
 **Results so far** (2026-12-23, one Android phone, phone locked, one run each):
 
-- Sets survive airplane mode and closing the app. Syncing them once is still to prove.
+- Sets survive airplane mode and closing the app. Syncing them once works against a
+  local API, also when the server's answer is lost; it is still to prove on a phone.
 - Rest alert without the exact alarm permission: 11.3 s late for a 15 s rest and 90.3 s late for a
   120 s rest, too late to use. With it: 0.2 s late for 120 s, and 0.1 s as an alarm clock alarm. The
   app has to ask for the permission and say what happens without it.
