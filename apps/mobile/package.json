@@ -15,7 +15,7 @@
     "@formatjs/intl-pluralrules": "^8.0.0",
     "@formfuel/api": "workspace:*",
     "@formfuel/shared": "workspace:*",
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.120.1",
     "expo": "~58.1.4",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
@@ -33,13 +33,13 @@
     "react-native-svg": "15.16.0",
     "tailwindcss": "4.3.5",
     "uniwind": "^1.14.1",
-    "use-intl": "^4.15.1"
+    "use-intl": "^4.16.2"
   },
   "devDependencies": {
     "@react-native/metro-config": "0.88.2",
     "@types/node": "^24.0.0",
-    "@types/react": "~19.3.0",
-    "typescript": "^7.0.2",
+    "@types/react": "~19.3.4",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }
