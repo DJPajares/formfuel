@@ -1,6 +1,10 @@
 {
+  "Nav": {
+    "today": "Today",
+    "profile": "Profile"
+  },
   "SignIn": {
-    "title": "Sign in",
+    "title": "Sign in to FormFuel",
     "body": "Use your FormFuel email and password. Google sign-in comes later.",
     "email": "Email",
     "password": "Password",
@@ -12,10 +16,104 @@
     "offline": "You're offline. Connect to the internet and try again.",
     "failed": "We couldn't sign you in. Try again."
   },
+  "States": {
+    "loading": "Loading…",
+    "retry": "Try again",
+    "savedCopy": "Couldn't refresh. This is the copy saved on this phone."
+  },
+  "Web": {
+    "failed": "Couldn't open your browser. Go to {url} instead."
+  },
+  "Today": {
+    "greeting": "Hey {name}",
+    "greetingFallback": "Welcome back",
+    "emptyTitle": "No plan yet",
+    "emptyBody": "When your coach assigns a plan, your next workout shows here.",
+    "emptyBodySolo": "Build a plan in Coach view and assign it to yourself. Your next workout shows here.",
+    "noDaysTitle": "This plan has no days yet",
+    "noDaysBody": "Your coach is still building it. Your next workout shows here once it has days.",
+    "noDaysBodySolo": "Add days to your plan in Plans. Your next workout shows here once it has days.",
+    "loadFailedTitle": "Couldn't load your plan",
+    "loadFailedBody": "Check your connection and try again.",
+    "thisWeekHeading": "This week",
+    "sessionsLeft": "{count, plural, one {# session left} other {# sessions left}}",
+    "sessionsDoneNoTarget": "{count, plural, =0 {Ready to start} one {# session done} other {# sessions done}}",
+    "targetHitShort": "Target hit",
+    "ringFraction": "{done}/{target}",
+    "paceBehind": "Behind: {left, plural, one {# session} other {# sessions}} left and {days, plural, one {# day} other {# days}} to do them.",
+    "paceTight": "Train every day left to hit your target: {days, plural, one {# day} other {# days}} to go.",
+    "startOnWeb": "Start on the web",
+    "onWeb": "Workouts still open in your browser. They'll run in this app later.",
+    "openPlan": "See my plan on the web"
+  },
+  "PlanDay": {
+    "minutes": "About {minutes} min",
+    "muscles": "Target muscles",
+    "nextUpDay": "Next up · Day {position} of {count}"
+  },
+  "Schedule": {
+    "clientHeading": "This week's schedule",
+    "clientEmpty": "Nothing scheduled this week.",
+    "status_done": "Done",
+    "status_inProgress": "In progress",
+    "status_today": "Today",
+    "status_upcoming": "Upcoming",
+    "status_missed": "Missed",
+    "start": "Start",
+    "startLabelFor": "Start {title}",
+    "resume": "Resume",
+    "resumeLabelFor": "Resume {title}",
+    "doLate": "Do it now",
+    "doLateLabel": "Do {title} now, late",
+    "scheduledToday": "Scheduled today",
+    "restBadge": "Rest day",
+    "restHeadline": "Nothing scheduled today",
+    "restNext": "Next up: {title} on {date}.",
+    "restNothingNext": "Nothing else is scheduled yet.",
+    "weekLeft": "{count, plural, one {# workout left} other {# workouts left}}",
+    "weekAllDone": "All done",
+    "weekNothing": "Nothing scheduled",
+    "doneToday": "Today's workout is done",
+    "doneTodayBadge": "Done today"
+  },
+  "Muscles": {
+    "chest": "Chest",
+    "frontDelts": "Front Delts",
+    "sideDelts": "Side Delts",
+    "rearDelts": "Rear Delts",
+    "traps": "Traps",
+    "upperBack": "Upper Back",
+    "lats": "Lats",
+    "lowerBack": "Lower Back",
+    "biceps": "Biceps",
+    "triceps": "Triceps",
+    "forearms": "Forearms",
+    "abs": "Abs",
+    "obliques": "Obliques",
+    "glutes": "Glutes",
+    "quads": "Quads",
+    "hamstrings": "Hamstrings",
+    "adductors": "Adductors",
+    "abductors": "Abductors",
+    "calves": "Calves"
+  },
+  "Solo": {
+    "setUp": "Set up my plan and targets",
+    "openPlans": "Open my plans"
+  },
+  "Profile": {
+    "title": "Profile",
+    "signedInAs": "Signed in as {email}",
+    "signOut": "Sign out",
+    "coachTitle": "Coaching",
+    "coachBody": "Your clients and plans are on the web for now.",
+    "coachOpen": "Open coach view on the web",
+    "testTitle": "Test tools",
+    "testBody": "Check offline sets and the rest alert on this phone.",
+    "testOpen": "Open test tools"
+  },
   "Sync": {
     "title": "Offline sets",
-    "signedIn": "Signed in as {email}",
-    "signOut": "Sign out",
     "body": "Turn on airplane mode, log a few sets, close the app fully, then open it and turn airplane mode off. Then check your account.",
     "warning": "Checking finishes a test workout on your real account. Until you remove it, it counts as a finished workout, and your coach sees it if you have one.",
     "workoutTitle": "Native app test",
@@ -37,7 +135,7 @@
     "failed": "That didn't work. Try again."
   },
   "Trial": {
-    "title": "FormFuel trial",
+    "title": "Test tools",
     "restTitle": "Rest alert",
     "restBody": "Start a rest and lock the phone straight away. After the alert, tap it or open the app to see how late it was. Don't swipe it away, or its time is lost.",
     "restStart": "{seconds} s",
@@ -60,6 +158,7 @@
     "clear": "Clear results",
     "channel": "Rest timer",
     "alertTitle": "Rest is over",
-    "alertBody": "Time for your next set."
+    "alertBody": "Time for your next set.",
+    "back": "Back"
   }
 }

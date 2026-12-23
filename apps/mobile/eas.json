@@ -15,7 +15,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.formfuel.wndrhive.com",
         "EXPO_PUBLIC_SUPABASE_URL": "https://zqidfkofbzusvpikftdf.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_VOAHEtcOZvplUPb-6UPi6A_VvOETcUU"
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_VOAHEtcOZvplUPb-6UPi6A_VvOETcUU",
+        "EXPO_PUBLIC_WEB_URL": "https://formfuel.wndrhive.com"
       }
     }
   }

@@ -1,10 +1,9 @@
 import type { Session } from "@supabase/supabase-js";
-import * as Network from "expo-network";
-import { AppState } from "react-native";
 import { api, as } from "./api";
 import { outbox } from "./db";
 import type { Send } from "./outbox";
-import { currentSession, onTokenRenewed } from "./supabase";
+import { onReconnect } from "./reconnect";
+import { currentSession } from "./supabase";
 
 // Sends the outbox to the idempotent `POST /sync` (PRD §20.1): after each write, when the phone
 // is back online and when the app returns to the screen. Failures back off with jitter.
@@ -15,8 +14,9 @@ const MAX_DELAY_MS = 5 * 60_000;
 let inFlight: { clientId: string; run: Promise<boolean> } | null = null;
 let failures = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
-/** Whose sync screen is up. It hears about each try, and only then are failed tries repeated. */
-let active: { clientId: string; changed: () => void } | null = null;
+/** Who is signed in while the app syncs by itself. Failed tries are repeated only for them. */
+let active: string | null = null;
+const listeners = new Set<() => void>();
 
 const sendAs =
   (session: Session): Send =>
@@ -35,7 +35,7 @@ async function send(clientId: string): Promise<boolean> {
     failures = 0;
     return true;
   } catch {
-    if (active?.clientId !== clientId) return false;
+    if (active !== clientId) return false;
     failures += 1;
     const delay = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** (failures - 1));
     clearTimeout(timer);
@@ -56,36 +56,30 @@ export async function syncNow(clientId: string): Promise<boolean> {
     clearTimeout(timer);
     const run = send(clientId).finally(() => {
       inFlight = null;
-      if (active?.clientId === clientId) active.changed();
+      for (const changed of listeners) changed();
     });
     inFlight = { clientId, run };
   }
   return inFlight.run;
 }
 
-/** Keeps the person's records syncing. Calls back after each try. Returns a cleanup. */
-export function startSync(clientId: string, changed: () => void): () => void {
-  active = { clientId, changed };
+/** Calls back after each try. Returns a cleanup. */
+export function onSyncTried(changed: () => void): () => void {
+  listeners.add(changed);
+  return () => void listeners.delete(changed);
+}
+
+/** Keeps the person's records syncing while the app runs. Returns a cleanup. */
+export function startSync(clientId: string): () => void {
+  active = clientId;
   const restart = () => {
     failures = 0;
     void syncNow(clientId);
   };
-  // Android repeats this event while online, so only going from offline to online counts.
-  let online = true;
-  const network = Network.addNetworkStateListener(({ isInternetReachable }) => {
-    if (isInternetReachable && !online) restart();
-    online = isInternetReachable ?? false;
-  });
-  const appState = AppState.addEventListener("change", (state) => {
-    if (state === "active") restart();
-  });
-  // Back online with an expired token, the first try can fail until Supabase renews the token.
-  const stopRenewals = onTokenRenewed(restart);
+  const stopReconnect = onReconnect(restart);
   restart();
   return () => {
-    network.remove();
-    appState.remove();
-    stopRenewals();
+    stopReconnect();
     clearTimeout(timer);
     active = null;
   };

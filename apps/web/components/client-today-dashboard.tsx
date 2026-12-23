@@ -4,6 +4,7 @@ import {
   addDays,
   type DayType,
   type LoadUnit,
+  nextScheduledAfter,
   resolveDayType,
   sumMacros,
   toDisplayLoad,
@@ -38,7 +39,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { type ClientProgress, fetchClientProgress } from "@/components/client-progress-data";
-import { ClientWeekSchedule, nextScheduledAfter } from "@/components/client-week-schedule";
+import { ClientWeekSchedule } from "@/components/client-week-schedule";
 import { MacroLine } from "@/components/favorite-meals";
 import { LogMealSheet } from "@/components/log-meal-sheet";
 import { NutritionCheckIn } from "@/components/nutrition-check-in";

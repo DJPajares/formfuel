@@ -1,9 +1,10 @@
 "use client";
 
 import {
-  isScheduledLive,
-  type ScheduleMode,
-  scheduledWeek,
+  type DeviceOverview,
+  type FinishedHere,
+  overviewOnDevice,
+  type PlanOverview,
   toLocalDateString,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -17,31 +18,11 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { api } from "@/lib/api";
 import { db } from "@/lib/offline/db";
 import { activeSession } from "@/lib/offline/workout";
-import { entryRef, type ScheduledEntry } from "@/lib/schedule";
 import { OVERVIEW_CACHE_PREFIX } from "@/lib/sign-out";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { saveWorkoutDays } from "@/lib/workout-day";
 
-interface DaySummary {
-  dayId: string;
-  position: number;
-  title: string;
-  description: string | null;
-  muscleTags: string[];
-  estimatedMinutes: number;
-}
-
-interface Overview {
-  planTitle: string;
-  scheduleMode: ScheduleMode;
-  dayCount: number;
-  /** In calendar mode, today's first scheduled workout that isn't done; none on a rest day. */
-  nextUp: DaySummary | null;
-  days: DaySummary[];
-  /** Rotation: sessions vs the weekly target. Calendar: done vs scheduled (null: none). */
-  week: { weekStart: string; weekEnd: string; completed: number; target: number | null };
-  /** Calendar mode (PRD §8.3): this week's and next week's workouts, and the first one after. */
-  calendar: { entries: ScheduledEntry[]; next: ScheduledEntry | null } | null;
+interface Overview extends PlanOverview {
   /** The current block (PRD §8.5). Missing from a copy cached before programs existed. */
   block?: {
     startsOn: string | null;
@@ -54,9 +35,7 @@ interface Overview {
 }
 
 /** The overview as Today and Plan show it, with the calendar workout Next up starts from. */
-export interface ClientOverview extends Overview {
-  nextUpScheduledId: string | null;
-}
+export type ClientOverview = DeviceOverview<Overview>;
 
 type Load<T = Overview> =
   { kind: "loading" } | { kind: "failed" } | { kind: "ready"; assignment: T | null };
@@ -125,13 +104,8 @@ async function fetchOverview(clientId: string): Promise<Load> {
   return cached === undefined ? { kind: "failed" } : { kind: "ready", assignment: cached };
 }
 
-interface Finished {
-  localDate: string;
-  scheduledWorkoutId: string | null;
-}
-
 /** Workouts finished on this device that the server hasn't counted yet (offline or syncing). */
-async function unsyncedFinished(clientId: string): Promise<Finished[]> {
+async function unsyncedFinished(clientId: string): Promise<FinishedHere[]> {
   const items = await db.outbox
     .where({ clientId })
     .filter((item) => item.kind === "workoutSession")
@@ -142,32 +116,6 @@ async function unsyncedFinished(clientId: string): Promise<Finished[]> {
       ? [{ localDate: row.localDate, scheduledWorkoutId: row.scheduledWorkoutId ?? null }]
       : [],
   );
-}
-
-/**
- * Calendar mode on this device's today (PRD §8.3): workouts finished here count as done before
- * they sync, and Next up and the week follow the cached schedule even offline, on a later day.
- */
-function withCalendar(overview: Overview, unsynced: Finished[], today: string): ClientOverview {
-  if (!overview.calendar) return { ...overview, nextUpScheduledId: null };
-  const doneHere = new Map(
-    unsynced.flatMap((f) => (f.scheduledWorkoutId ? [[f.scheduledWorkoutId, f.localDate]] : [])),
-  );
-  const entries = overview.calendar.entries
-    .map((e) =>
-      e.doneDate === null && doneHere.has(e.id) ? { ...e, doneDate: doneHere.get(e.id)! } : e,
-    )
-    .filter((e) => isScheduledLive(entryRef(e), today));
-  const todays = entries.find((e) => e.localDate === today && e.doneDate === null);
-  const nextUp = overview.days.find((day) => day.dayId === todays?.dayId) ?? null;
-  const week = scheduledWeek({ today, entries: entries.map(entryRef) });
-  return {
-    ...overview,
-    nextUp,
-    nextUpScheduledId: nextUp ? todays!.id : null,
-    week: { ...week, target: week.target === 0 ? null : week.target },
-    calendar: { ...overview.calendar, entries },
-  };
 }
 
 /** The signed-in client's active plan with Next up and this week's progress (PRD §8). */
@@ -228,31 +176,8 @@ export function useOverview(): [Load<ClientOverview>, () => void] {
 
   const retry = () => setResult(null);
   if (load.kind !== "ready" || !load.assignment) return [load as Load<ClientOverview>, retry];
-  if (load.assignment.calendar) {
-    return [
-      {
-        kind: "ready",
-        assignment: withCalendar(load.assignment, unsynced ?? [], toLocalDateString()),
-      },
-      retry,
-    ];
-  }
-  // Count this week's workouts finished here before the server has them.
-  const { week } = load.assignment;
-  const extra = (unsynced ?? []).filter(
-    (f) => f.localDate >= week.weekStart && f.localDate <= week.weekEnd,
-  ).length;
-  return [
-    {
-      kind: "ready",
-      assignment: {
-        ...load.assignment,
-        nextUpScheduledId: null,
-        week: { ...week, completed: week.completed + extra },
-      },
-    },
-    retry,
-  ];
+  const assignment = overviewOnDevice(load.assignment, unsynced ?? [], toLocalDateString());
+  return [{ kind: "ready", assignment }, retry];
 }
 
 /** Opens live mode for a plan day; from a calendar date, the workout it marks done (§8.3). */

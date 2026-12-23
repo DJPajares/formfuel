@@ -7,18 +7,8 @@ import { type ClientOverview, startHref } from "@/components/client-plan";
 import { StatusLabel } from "@/components/schedule-status";
 import { buttonVariants } from "@/components/ui/button";
 import { utcDate } from "@/components/weekly-digest-data";
-import { entryStatus, type ScheduledEntry } from "@/lib/schedule";
+import { entryStatus } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
-
-/** The first workout scheduled after `today` that isn't done, for a rest day's "next" line. */
-export function nextScheduledAfter(overview: ClientOverview, today: string): ScheduledEntry | null {
-  const entries = overview.calendar?.entries ?? [];
-  return (
-    entries.find((e) => e.localDate > today && e.doneDate === null && e.dayId !== null) ??
-    overview.calendar?.next ??
-    null
-  );
-}
 
 /**
  * Client, calendar mode (PRD §8.3): this week's scheduled workouts with their status. One not done

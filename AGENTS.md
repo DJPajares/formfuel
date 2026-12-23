@@ -48,7 +48,7 @@ not silently amend the product contract.
 
 - Frontend: Next.js (App Router), React, TypeScript, Tailwind CSS, installable PWA (Serwist + Dexie)
 - UI foundation: shadcn/ui, dark theme first
-- Native app (approved, trial only so far): Expo in `apps/mobile`, for coaches and clients, on the same
+- Native app (approved, being built): Expo in `apps/mobile`, for coaches and clients, on the same
   API (ADR 0004)
 - Backend: Hono API in `apps/api`, Zod validation, OpenAPI docs, typed client for the web app
 - Data/Auth/Storage: Supabase Postgres (via Prisma), Supabase Auth, Supabase Storage

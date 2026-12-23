@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button } from "./button";
-import { outbox } from "./lib/db";
-import { type Account, onAccountChange, savedAccount, signOut } from "./lib/supabase";
-import { startSync, syncNow } from "./lib/sync";
+import { outbox } from "../lib/db";
+import type { Account } from "../lib/supabase";
+import { onSyncTried, syncNow } from "../lib/sync";
 import {
   currentWorkout,
   finishTestWorkout,
@@ -13,18 +13,8 @@ import {
   MAX_SETS,
   removeTestWorkout,
   setsOnAccount,
-} from "./lib/test-workout";
+} from "../lib/test-workout";
 import { Section } from "./section";
-import { SignInForm } from "./sign-in-form";
-
-/** Sign-in, then sets logged offline that must reach the account exactly once. */
-export function SyncTrial() {
-  const [account, setAccount] = useState(savedAccount);
-  useEffect(() => onAccountChange(setAccount), []);
-
-  if (!account) return <SignInForm />;
-  return <SyncCard key={account.id} account={account} />;
-}
 
 const read = (clientId: string) => {
   const workout = currentWorkout(clientId);
@@ -39,7 +29,8 @@ const read = (clientId: string) => {
 
 type Message = { text: string; problem?: boolean };
 
-function SyncCard({ account }: { account: Account }) {
+/** Sets logged offline that must reach the account exactly once. */
+export function SyncTrial({ account }: { account: Account }) {
   const t = useTranslations("Sync");
   const clientId = account.id;
   const [state, setState] = useState(() => read(clientId));
@@ -48,15 +39,15 @@ function SyncCard({ account }: { account: Account }) {
   const busy = useRef(false);
 
   const reload = useCallback(() => setState(read(clientId)), [clientId]);
-  useEffect(
-    () =>
-      startSync(clientId, () => {
-        reload();
-        // Kept on the phone while there is a signal, so the first set can be logged offline.
-        void loadExercise().catch(() => null);
-      }),
-    [clientId, reload],
-  );
+  useEffect(() => {
+    // Kept on the phone while there is a signal, so the first set can be logged offline.
+    const load = () => void loadExercise().catch(() => null);
+    load();
+    return onSyncTried(() => {
+      reload();
+      load();
+    });
+  }, [reload]);
 
   /** One action at a time, and what it did or why it couldn't. */
   async function run(action: () => Promise<Message | null>) {
@@ -167,18 +158,6 @@ function SyncCard({ account }: { account: Account }) {
           {working ? t("working") : message?.text}
         </Text>
       )}
-      <Text className="text-sm text-muted-foreground">
-        {t("signedIn", { email: account.email })}
-      </Text>
-      <View className="flex-row">
-        <Button
-          variant="secondary"
-          label={t("signOut")}
-          disabled={working}
-          // The test workout stays on the phone, so it can still be removed after signing in.
-          onPress={() => void run(() => signOut().then(() => null))}
-        />
-      </View>
     </Section>
   );
 }

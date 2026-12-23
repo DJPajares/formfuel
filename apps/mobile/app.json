@@ -2,8 +2,9 @@
   "expo": {
     "name": "FormFuel Trial",
     "slug": "formfuel-miqeyci9awrrvrlrvuedt",
+    "scheme": "formfuel",
     "version": "0.1.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -19,6 +20,7 @@
       "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"]
     },
     "plugins": [
+      "expo-router",
       [
         "expo-notifications",
         {
