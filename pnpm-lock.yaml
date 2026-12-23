@@ -282,15 +282,24 @@ importers:
       '@formatjs/intl-pluralrules':
         specifier: ^8.0.0
         version: 8.0.0
+      '@formfuel/api':
+        specifier: workspace:*
+        version: link:../api
       '@formfuel/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@supabase/supabase-js':
+        specifier: ^2.120.0
+        version: 2.120.0
       expo:
         specifier: ~58.1.4
         version: 58.1.4(@babel/core@7.29.16(supports-color@7.2.0))(react-native@0.88.2(@babel/core@7.29.16(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)(supports-color@7.2.0)(typescript@7.0.2)
       expo-crypto:
         specifier: ~58.0.9
         version: 58.0.9(expo@58.1.4(@babel/core@7.29.16(supports-color@7.2.0))(react-native@0.88.2(@babel/core@7.29.16(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)(supports-color@7.2.0)(typescript@7.0.2))
+      expo-network:
+        specifier: ~58.0.6
+        version: 58.0.6(expo@58.1.4(@babel/core@7.29.16(supports-color@7.2.0))(react-native@0.88.2(@babel/core@7.29.16(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)(supports-color@7.2.0)(typescript@7.0.2))(react@19.3.0)
       expo-notifications:
         specifier: ~58.1.12
         version: 58.1.12(expo@58.1.4(@babel/core@7.29.16(supports-color@7.2.0))(react-native@0.88.2(@babel/core@7.29.16(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)(supports-color@7.2.0)(typescript@7.0.2))(react-native@0.88.2(@babel/core@7.29.16(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)(supports-color@7.2.0)(typescript@7.0.2)
@@ -319,12 +328,18 @@ importers:
         specifier: ^4.15.1
         version: 4.15.1(@types/react@19.3.3)(react@19.3.0)
     devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
       '@types/react':
         specifier: ~19.3.0
         version: 19.3.3
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
   apps/web:
     dependencies:
@@ -3727,6 +3742,12 @@ packages:
 
   expo-modules-macros@0.33.0:
     resolution: {integrity: sha512-ddrT2jbYPYmiHmzcYOixRemFUUK9qQEb5pOBWgoFoW0gj3sGld1CZX0GwblUXeZMyEX65S9vc1bEhIAGVDRA9w==}
+
+  expo-network@58.0.6:
+    resolution: {integrity: sha512-4Kh1ogvxetDiR9IJwHUCYUoY7iQ4uvDQlcNWH33UqFgc4EVCOvijTh1P2ntdWza3aaskXnGzk510yyu7SRGVmQ==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
 
   expo-notifications@58.1.12:
     resolution: {integrity: sha512-RGl31pNb7C1mBzXc8XXx4jb5RDU7b6VfL3cO8Uc1aIQ7AyxE3F0K6F19fZWmXsyZEkZiPDiUbtY1Lw/lRp2Kxg==}
@@ -9088,6 +9109,11 @@ snapshots:
       '@expo/modules-macros-linux-x64': 0.33.0
       '@expo/modules-macros-win32-arm64': 0.33.0
       '@expo/modules-macros-win32-x64': 0.33.0
+
+  expo-network@58.0.6(expo@58.1.4(@babel/core@7.29.16(supports-color@7.2.0))(react-native@0.88.2(@babel/core@7.29.16(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)(supports-color@7.2.0)(typescript@7.0.2))(react@19.3.0):
+    dependencies:
+      expo: 58.1.4(@babel/core@7.29.16(supports-color@7.2.0))(react-native@0.88.2(@babel/core@7.29.16(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)(supports-color@7.2.0)(typescript@7.0.2)
+      react: 19.3.0
 
   expo-notifications@58.1.12(expo@58.1.4(@babel/core@7.29.16(supports-color@7.2.0))(react-native@0.88.2(@babel/core@7.29.16(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)(supports-color@7.2.0)(typescript@7.0.2))(react-native@0.88.2(@babel/core@7.29.16(supports-color@7.2.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@7.2.0))(react@19.3.0)(supports-color@7.2.0)(typescript@7.0.2):
     dependencies:

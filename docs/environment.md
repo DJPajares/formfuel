@@ -10,12 +10,16 @@ Each app has its own `.env`, like each Vercel project has its own variables. Cop
 | `apps/web/.env.example` → `.env`    | The web app (Next.js loads it) | `formfuel`     | Example   |
 | `apps/api/.env.example` → `.env`    | The API in `pnpm dev`          | `formfuel-api` | Example   |
 | `packages/db/.env.example` → `.env` | Prisma migrations and the seed | None           | Example   |
+| `apps/mobile/.env.example` → `.env` | The native app                 | None           | Example   |
 | Vercel project settings             | Preview and production deploys | Both           | No        |
 
 The `.env.example` files hold every variable name, with local defaults where they're safe. The
 `.env` files are git-ignored. A variable already set in your shell wins over a `.env` file.
 
 Variables starting with `NEXT_PUBLIC_` are exposed to the browser. Never put a secret in one.
+The same goes for `EXPO_PUBLIC_` and the native app: `EXPO_PUBLIC_SUPABASE_URL`,
+`EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `EXPO_PUBLIC_API_URL`. Installable builds take these from
+`apps/mobile/eas.json`, not from `.env`.
 
 ## Supabase
 
