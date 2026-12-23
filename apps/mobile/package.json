@@ -12,6 +12,7 @@
     "test": "node scripts/theme.mjs --check"
   },
   "dependencies": {
+    "@formatjs/intl-pluralrules": "^8.0.0",
     "@formfuel/shared": "workspace:*",
     "expo": "~58.1.4",
     "expo-crypto": "~58.0.9",

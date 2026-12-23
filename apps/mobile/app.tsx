@@ -117,112 +117,114 @@ function Trial() {
     });
 
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }}
-      contentContainerClassName="gap-4 px-4"
-    >
-      <View className="gap-1">
-        <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
-          {t("title")}
-        </Text>
-        <Text className="text-sm text-muted-foreground">{t("intro")}</Text>
-      </View>
-
-      <Section title={t("setsTitle")} body={t("setsBody")}>
-        <Text className="text-xl font-semibold text-foreground">
-          {t("setsCount", { count: sets.length })}
-        </Text>
-        {sets.slice(0, 3).map((set) => (
-          <Text key={set.id} className="text-sm text-muted-foreground">
-            {t("setLine", { reps: set.reps, load: set.loadKg })}
+    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + 24 }}
+        contentContainerClassName="gap-4 px-4"
+      >
+        <View className="gap-1">
+          <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
+            {t("title")}
           </Text>
-        ))}
-        <View className="flex-row">
-          <Button
-            label={t("logSet")}
-            onPress={() => {
-              logSet(8, 50);
-              reload();
-            }}
-          />
+          <Text className="text-sm text-muted-foreground">{t("intro")}</Text>
         </View>
-      </Section>
 
-      <Section title={t("restTitle")} body={t("restBody")}>
-        <Text className="text-sm font-medium text-foreground">
-          {t("modeLabel", { mode: modeFor(exact) })}
-        </Text>
-        {exact ? (
+        <Section title={t("setsTitle")} body={t("setsBody")}>
+          <Text className="text-xl font-semibold text-foreground">
+            {t("setsCount", { count: sets.length })}
+          </Text>
+          {sets.slice(0, 3).map((set) => (
+            <Text key={set.id} className="text-sm text-muted-foreground">
+              {t("setLine", { reps: set.reps, load: set.loadKg })}
+            </Text>
+          ))}
           <View className="flex-row">
             <Button
-              variant="secondary"
-              label={alarm ? t("useExact") : t("useAlarm")}
-              onPress={() => setAlarm(!alarm)}
+              label={t("logSet")}
+              onPress={() => {
+                logSet(8, 50);
+                reload();
+              }}
             />
           </View>
-        ) : (
-          <>
-            <Text className="text-sm text-muted-foreground">{t("modeRough")}</Text>
+        </Section>
+
+        <Section title={t("restTitle")} body={t("restBody")}>
+          <Text className="text-sm font-medium text-foreground">
+            {t("modeLabel", { mode: modeFor(exact) })}
+          </Text>
+          {exact ? (
             <View className="flex-row">
               <Button
                 variant="secondary"
-                label={t("allowExact")}
-                onPress={() => void run(askForExactAlerts)}
+                label={alarm ? t("useExact") : t("useAlarm")}
+                onPress={() => setAlarm(!alarm)}
               />
             </View>
-          </>
-        )}
-        <View className="flex-row gap-2">
-          {RESTS.map((seconds) => (
-            <Button
-              key={seconds}
-              label={t("restStart", { seconds })}
-              accessibilityLabel={t("restStartLabel", { seconds })}
-              onPress={() => void start(seconds)}
+          ) : (
+            <>
+              <Text className="text-sm text-muted-foreground">{t("modeRough")}</Text>
+              <View className="flex-row">
+                <Button
+                  variant="secondary"
+                  label={t("allowExact")}
+                  onPress={() => void run(askForExactAlerts)}
+                />
+              </View>
+            </>
+          )}
+          <View className="flex-row gap-2">
+            {RESTS.map((seconds) => (
+              <Button
+                key={seconds}
+                label={t("restStart", { seconds })}
+                accessibilityLabel={t("restStartLabel", { seconds })}
+                onPress={() => void start(seconds)}
+              />
+            ))}
+          </View>
+          {running && (
+            <Countdown
+              key={running.id}
+              endsAt={running.endsAt}
+              onEnd={refresh}
+              onSkip={() => void run(() => skipRest(running.id))}
             />
-          ))}
-        </View>
-        {running && (
-          <Countdown
-            key={running.id}
-            endsAt={running.endsAt}
-            onEnd={refresh}
-            onSkip={() => void run(() => skipRest(running.id))}
-          />
-        )}
-        {problem && (
-          <Text accessibilityRole="alert" className="text-sm text-danger">
-            {t(problem)}
-          </Text>
-        )}
-      </Section>
+          )}
+          {problem && (
+            <Text accessibilityRole="alert" className="text-sm text-danger">
+              {t(problem)}
+            </Text>
+          )}
+        </Section>
 
-      <Section title={t("resultsTitle")}>
-        {rests.length === 0 && (
-          <Text className="text-sm text-muted-foreground">{t("resultsEmpty")}</Text>
-        )}
-        {rests
-          .filter((rest) => rest.id !== running?.id)
-          .map((rest) => (
-            <View key={rest.id} className="flex-row justify-between gap-4">
-              <Text className="text-base text-muted-foreground">
-                {t("resultRest", { seconds: rest.seconds, mode: rest.mode })}
-              </Text>
-              <Text className="text-base font-semibold text-foreground">
-                {rest.alertedAt === null
-                  ? t(pending.has(rest.id) ? "resultWaiting" : "resultMissing")
-                  : t("resultLate", {
-                      seconds: ((rest.alertedAt - rest.endsAt) / 1000).toFixed(1),
-                    })}
-              </Text>
-            </View>
-          ))}
-        <View className="flex-row">
-          <Button variant="secondary" label={t("clear")} onPress={() => void clear()} />
-        </View>
-      </Section>
-    </ScrollView>
+        <Section title={t("resultsTitle")}>
+          {rests.length === 0 && (
+            <Text className="text-sm text-muted-foreground">{t("resultsEmpty")}</Text>
+          )}
+          {rests
+            .filter((rest) => rest.id !== running?.id)
+            .map((rest) => (
+              <View key={rest.id} className="flex-row justify-between gap-4">
+                <Text className="text-base text-muted-foreground">
+                  {t("resultRest", { seconds: rest.seconds, mode: rest.mode })}
+                </Text>
+                <Text className="text-base font-semibold text-foreground">
+                  {rest.alertedAt === null
+                    ? t(pending.has(rest.id) ? "resultWaiting" : "resultMissing")
+                    : t("resultLate", {
+                        seconds: ((rest.alertedAt - rest.endsAt) / 1000).toFixed(1),
+                      })}
+                </Text>
+              </View>
+            ))}
+          <View className="flex-row">
+            <Button variant="secondary" label={t("clear")} onPress={() => void clear()} />
+          </View>
+        </Section>
+      </ScrollView>
+    </View>
   );
 }
 
