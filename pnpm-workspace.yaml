@@ -12,3 +12,7 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - lint-staged@17.6.3
+
+permissions:
+  expo-sqlite:
+    skills: false

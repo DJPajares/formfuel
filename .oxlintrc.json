@@ -10,7 +10,15 @@
     "node": true,
     "es2024": true
   },
-  "ignorePatterns": [".next/**", "out/**", "build/**", "dist/**", "coverage/**", "next-env.d.ts"],
+  "ignorePatterns": [
+    ".next/**",
+    "out/**",
+    "build/**",
+    "dist/**",
+    "coverage/**",
+    "next-env.d.ts",
+    "uniwind-types.d.ts"
+  ],
   "rules": {
     "react/react-in-jsx-scope": "off",
     "no-underscore-dangle": "off",

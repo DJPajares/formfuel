@@ -8,6 +8,12 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
+    # Each Expo SDK supports set versions of these; upgrade them with `expo install --fix`.
+    ignore:
+      - dependency-name: expo
+      - dependency-name: expo-*
+      - dependency-name: react-native
+      - dependency-name: react-native-*
     # pnpm refuses releases younger than its minimumReleaseAge (1 day by default), so
     # let new versions settle before Dependabot proposes them.
     cooldown:

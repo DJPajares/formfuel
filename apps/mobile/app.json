@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "FormFuel Trial",
+    "slug": "formfuel-miqeyci9awrrvrlrvuedt",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.wndrhive.formfuel.trial"
+    },
+    "android": {
+      "package": "com.wndrhive.formfuel.trial",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1120",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      },
+      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"]
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false
+        }
+      ],
+      "expo-sqlite"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "4f7a0387-d922-4266-a4b8-c9d119c713e3"
+      }
+    }
+  }
+}

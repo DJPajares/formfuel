@@ -1,0 +1,17 @@
+{
+  "cli": {
+    "appVersionSource": "local"
+  },
+  "build": {
+    "trial": {
+      "distribution": "internal",
+      "node": "24.11.1",
+      "pnpm": "12.23.0",
+      "android": {
+        "image": "sdk-58",
+        "buildType": "apk",
+        "withoutCredentials": true
+      }
+    }
+  }
+}
