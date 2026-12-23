@@ -8,6 +8,9 @@ import { currentSession } from "./supabase";
 
 const EXERCISE_KEY = "formfuel:trial-exercise";
 
+/** The API takes positions 0 to 99. */
+export const MAX_SETS = 100;
+
 type Workout = { session: WorkoutSessionRecord; sets: LoggedSetRecord[] };
 
 /** Finds a library exercise to log. Needs a signal once; the phone keeps it after that. */

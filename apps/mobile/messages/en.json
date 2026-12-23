@@ -17,7 +17,7 @@
     "signedIn": "Signed in as {email}",
     "signOut": "Sign out",
     "body": "Turn on airplane mode, log a few sets, close the app fully, then open it and turn airplane mode off. Then check your account.",
-    "warning": "Checking finishes a test workout on your real account. Your coach, if you have one, can see it until you remove it.",
+    "warning": "Checking finishes a test workout on your real account. Until you remove it, it counts as a finished workout, and your coach sees it if you have one.",
     "workoutTitle": "Native app test",
     "count": "{count, plural, =0 {No sets yet} one {# set on this phone} other {# sets on this phone}}",
     "waiting": "{count, plural, one {# change waiting to sync} other {# changes waiting to sync}}",
@@ -33,7 +33,7 @@
     "removed": "The test workout is gone from your account.",
     "removeWaiting": "The test workout will be removed from your account when you're back online.",
     "noExercise": "Connect to the internet once so the app can load an exercise.",
-    "offline": "We couldn't reach your account. Your sets are safe on this phone. Try again when you're online.",
+    "offline": "We couldn't reach your account yet. Your sets are safe on this phone. Go online and try again in a minute.",
     "failed": "That didn't work. Try again."
   },
   "Trial": {

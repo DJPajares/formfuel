@@ -10,6 +10,7 @@ import {
   finishTestWorkout,
   loadExercise,
   logTestSet,
+  MAX_SETS,
   removeTestWorkout,
   setsOnAccount,
 } from "./lib/test-workout";
@@ -22,7 +23,7 @@ export function SyncTrial() {
   useEffect(() => onAccountChange(setAccount), []);
 
   if (!account) return <SignInForm />;
-  return <SyncCard key={account.id} account={account} onSignOut={() => setAccount(null)} />;
+  return <SyncCard key={account.id} account={account} />;
 }
 
 const read = (clientId: string) => {
@@ -38,7 +39,7 @@ const read = (clientId: string) => {
 
 type Message = { text: string; problem?: boolean };
 
-function SyncCard({ account, onSignOut }: { account: Account; onSignOut: () => void }) {
+function SyncCard({ account }: { account: Account }) {
   const t = useTranslations("Sync");
   const clientId = account.id;
   const [state, setState] = useState(() => read(clientId));
@@ -47,7 +48,15 @@ function SyncCard({ account, onSignOut }: { account: Account; onSignOut: () => v
   const busy = useRef(false);
 
   const reload = useCallback(() => setState(read(clientId)), [clientId]);
-  useEffect(() => startSync(reload), [reload]);
+  useEffect(
+    () =>
+      startSync(clientId, () => {
+        reload();
+        // Kept on the phone while there is a signal, so the first set can be logged offline.
+        void loadExercise().catch(() => null);
+      }),
+    [clientId, reload],
+  );
 
   /** One action at a time, and what it did or why it couldn't. */
   async function run(action: () => Promise<Message | null>) {
@@ -67,7 +76,7 @@ function SyncCard({ account, onSignOut }: { account: Account; onSignOut: () => v
       const exerciseId = await loadExercise().catch(() => null);
       if (!exerciseId) return { text: t("noExercise"), problem: true };
       logTestSet(clientId, exerciseId, t("workoutTitle"));
-      void syncNow();
+      void syncNow(clientId);
       return null;
     });
 
@@ -75,7 +84,7 @@ function SyncCard({ account, onSignOut }: { account: Account; onSignOut: () => v
   const compare = async (): Promise<Message> => {
     const workout = currentWorkout(clientId);
     const offline = { text: t("offline"), problem: true };
-    if (!workout || !(await syncNow())) return offline;
+    if (!workout || !(await syncNow(clientId))) return offline;
     const onAccount = await setsOnAccount(clientId, workout.session.id).catch(() => null);
     if (onAccount === null) return offline;
     const phone = workout.sets.length;
@@ -99,7 +108,8 @@ function SyncCard({ account, onSignOut }: { account: Account; onSignOut: () => v
   const remove = () =>
     run(async () => {
       removeTestWorkout(clientId);
-      return { text: (await syncNow()) ? t("removed") : t("removeWaiting") };
+      if (!(await syncNow(clientId))) return { text: t("removeWaiting") };
+      return outbox.refusedCount(clientId) > 0 ? null : { text: t("removed") };
     });
 
   return (
@@ -115,7 +125,7 @@ function SyncCard({ account, onSignOut }: { account: Account; onSignOut: () => v
       {state.refused > 0 && (
         <Text className="text-sm text-danger">{t("refused", { count: state.refused })}</Text>
       )}
-      {!state.finished && (
+      {!state.finished && state.sets < MAX_SETS && (
         <View className="flex-row">
           <Button label={t("logSet")} disabled={working} onPress={() => void logSet()} />
         </View>
@@ -166,7 +176,7 @@ function SyncCard({ account, onSignOut }: { account: Account; onSignOut: () => v
           label={t("signOut")}
           disabled={working}
           // The test workout stays on the phone, so it can still be removed after signing in.
-          onPress={() => void signOut().finally(onSignOut)}
+          onPress={() => void run(() => signOut().then(() => null))}
         />
       </View>
     </Section>

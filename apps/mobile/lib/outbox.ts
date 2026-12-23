@@ -70,10 +70,10 @@ export function createOutbox(db: LocalDb) {
       db.run("UPDATE records SET pending = 1, rev = rev + 1 WHERE clientId = ?", clientId);
     },
 
-    /** Drops deleted records the server already knows about. */
+    /** Drops deleted records once the server has deleted them too. */
     dropDeleted(clientId: string): void {
       db.run(
-        `DELETE FROM records WHERE clientId = ? AND pending = 0
+        `DELETE FROM records WHERE clientId = ? AND pending = 0 AND refused = 0
          AND json_extract(body, '$.deletedAt') IS NOT NULL`,
         clientId,
       );

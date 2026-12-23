@@ -63,7 +63,11 @@ export function SignInForm() {
         />
       </View>
       {error && (
-        <Text accessibilityRole="alert" className="text-sm text-danger">
+        <Text
+          accessibilityRole="alert"
+          accessibilityLiveRegion="assertive"
+          className="text-sm text-danger"
+        >
           {t(error)}
         </Text>
       )}

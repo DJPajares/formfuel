@@ -2,6 +2,7 @@ import { createClient, isAuthRetryableFetchError, type Session } from "@supabase
 // oxlint-disable-next-line import/no-unassigned-import -- adds the localStorage used below
 import "expo-sqlite/localStorage/install";
 import { AppState } from "react-native";
+import { fetchWithTimeout } from "./fetch";
 
 const AUTH_KEY = "formfuel:auth";
 const ACCOUNT_KEY = "formfuel:account";
@@ -11,6 +12,7 @@ export const supabase = createClient(
   process.env.EXPO_PUBLIC_SUPABASE_URL ?? "",
   process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "",
   {
+    global: { fetch: fetchWithTimeout },
     auth: {
       storage: localStorage,
       storageKey: AUTH_KEY,
@@ -56,7 +58,8 @@ export function onAccountChange(callback: (account: Account | null) => void): ()
       const account = { id: session.user.id, email: session.user.email ?? "" };
       localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
       callback(account);
-    } else if (event === "SIGNED_OUT") {
+    } else if (event === "SIGNED_OUT" || localStorage.getItem(AUTH_KEY) === null) {
+      // Offline with an expired token there is no session either, but it is still stored.
       localStorage.removeItem(ACCOUNT_KEY);
       callback(null);
     }
@@ -69,9 +72,16 @@ export async function currentSession(): Promise<Session | null> {
   return (await supabase.auth.getSession()).data.session;
 }
 
-/** Signs this phone out, also offline, where Supabase can't and leaves its session in place. */
+/** Calls back each time the login token is renewed. */
+export function onTokenRenewed(callback: () => void): () => void {
+  const { data } = supabase.auth.onAuthStateChange((event) => {
+    // Later, not here: Supabase holds its lock while listeners run.
+    if (event === "TOKEN_REFRESHED") setTimeout(callback, 0);
+  });
+  return () => data.subscription.unsubscribe();
+}
+
+/** Signs this phone out, also offline. `onAccountChange` hears about it. */
 export async function signOut(): Promise<void> {
-  await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
-  localStorage.removeItem(AUTH_KEY);
-  localStorage.removeItem(ACCOUNT_KEY);
+  await supabase.auth.signOut({ scope: "local" });
 }
