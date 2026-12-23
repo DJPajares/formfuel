@@ -2,7 +2,7 @@ import { type PlanOverview, toLocalDateString } from "@formfuel/shared";
 import type { Session } from "@supabase/supabase-js";
 import { createContext, type ReactNode, use, useEffect } from "react";
 import { api, as } from "./api";
-import { startSync } from "./sync";
+import { onSyncTried, startSync } from "./sync";
 import type { Account } from "./supabase";
 import { type Answer, useAnswer } from "./use-answer";
 
@@ -32,6 +32,9 @@ export function AccountProvider({ account, children }: { account: Account; child
   const me = useAnswer("me", account.id, loadMe);
   const overview = useAnswer("overview", account.id, loadOverview);
   useEffect(() => startSync(account.id), [account.id]);
+  // Next up and the week come from the server, so ask again once it has new workouts.
+  const { refresh } = overview;
+  useEffect(() => onSyncTried((delivered) => void (delivered && refresh())), [refresh]);
   return <AccountContext value={{ account, me, overview }}>{children}</AccountContext>;
 }
 

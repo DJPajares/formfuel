@@ -1,28 +1,40 @@
 import type { ReactNode } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { RAIL_WIDTH } from "./breakpoints";
 import { useColors } from "./colors";
 
 /** A scrolling screen inside the phone's safe area, with a readable width on tablets. */
 export function Screen({
   children,
+  inTabs = false,
   refreshing,
   onRefresh,
 }: {
   children: ReactNode;
+  /** The tab bar covers one edge of the safe area: the bottom, or the left when it is a rail. */
+  inTabs?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const colors = useColors();
+  const { width } = useWindowDimensions();
+  const rail = width >= RAIL_WIDTH;
+  const bottom = inTabs && !rail ? 0 : insets.bottom;
   return (
     <View
       className="flex-1 bg-background"
-      style={{ paddingTop: insets.top, paddingRight: insets.right }}
+      style={{
+        paddingTop: insets.top,
+        paddingRight: insets.right,
+        paddingLeft: inTabs && rail ? 0 : insets.left,
+      }}
     >
       <ScrollView
         className="flex-1"
-        contentContainerClassName="w-full max-w-5xl gap-4 self-center px-4 pt-4 pb-8 md:px-8"
+        contentContainerClassName="w-full max-w-5xl gap-4 self-center px-4 pt-4 md:px-8"
+        contentContainerStyle={{ paddingBottom: bottom + 32 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           onRefresh && (

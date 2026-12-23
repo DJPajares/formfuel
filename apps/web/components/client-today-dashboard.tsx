@@ -304,8 +304,8 @@ export function ClientTodayDashboard() {
   if (!today) return <LoadingState rows={3} />;
 
   const states = <OverviewStates load={load} retry={retry} namespace="Today" />;
-  if (load.kind !== "ready" || !load.assignment || load.assignment.days.length === 0) return states;
-  // Calendar mode (PRD §8.3) has no Next up on a rest day; rotation always has one.
+  if (load.kind !== "ready" || !load.assignment) return states;
+  // Calendar mode (PRD §8.3) has no Next up on a rest day; rotation has one once it has days.
   const calendar = load.assignment.calendar !== null;
   if (!calendar && !load.assignment.nextUp) return states;
 

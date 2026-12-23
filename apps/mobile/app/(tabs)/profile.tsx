@@ -15,7 +15,7 @@ export default function ProfileScreen() {
   const { account, me } = useAccount();
   const [signingOut, setSigningOut] = useState(false);
   return (
-    <Screen>
+    <Screen inTabs>
       <View className="gap-1">
         <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
           {me.data?.displayName || t("title")}

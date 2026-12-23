@@ -96,7 +96,10 @@ export function overviewOnDevice<T extends PlanOverview>(
       f.scheduledWorkoutId ? [[f.scheduledWorkoutId, f.localDate] as const] : [],
     ),
   );
-  const entries = overview.calendar.entries
+  const { end } = weekOf(today);
+  // The first workout after the saved weeks is an ordinary one once its own week comes.
+  const { next } = overview.calendar;
+  const entries = [...overview.calendar.entries, ...(next && next.localDate <= end ? [next] : [])]
     .map((e) => ({ ...e, doneDate: e.doneDate ?? doneHere.get(e.id) ?? null }))
     .filter((e) => isScheduledLive(entryRef(e), today));
   const todays = entries.find((e) => e.localDate === today && e.doneDate === null);
@@ -114,9 +117,8 @@ export function overviewOnDevice<T extends PlanOverview>(
 /** The first workout scheduled after `today` that isn't done, for a rest day's "next" line. */
 export function nextScheduledAfter(overview: PlanOverview, today: string): ScheduledEntry | null {
   const entries = overview.calendar?.entries ?? [];
-  return (
-    entries.find((e) => e.localDate > today && e.doneDate === null && e.dayId !== null) ??
-    overview.calendar?.next ??
-    null
-  );
+  const later = entries.find((e) => e.localDate > today && e.doneDate === null && e.dayId !== null);
+  if (later) return later;
+  const next = overview.calendar?.next ?? null;
+  return next && next.localDate > today ? next : null;
 }

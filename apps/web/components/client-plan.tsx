@@ -224,6 +224,8 @@ export function OverviewStates({
       />
     );
   }
+  // An empty calendar isn't an unfinished plan: Today shows it as a rest day (PRD §8.3).
+  if (namespace === "Today" && load.assignment.calendar) return null;
   if (load.assignment.days.length === 0) {
     return (
       <EmptyState

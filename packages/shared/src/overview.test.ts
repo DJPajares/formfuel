@@ -60,6 +60,22 @@ describe("overviewOnDevice", () => {
     expect(seen.week.completed).toBe(1);
   });
 
+  it("reaches the first workout after the saved weeks once its day comes", () => {
+    const saved: PlanOverview = {
+      ...calendar,
+      days: [...calendar.days, day("day-n")],
+      calendar: { entries: [], next: entry("n", "2027-01-06") },
+    };
+    const before = overviewOnDevice(saved, [], "2026-12-30");
+    expect(before.nextUp).toBeNull();
+    expect(nextScheduledAfter(before, "2026-12-30")?.id).toBe("n");
+    const onTheDay = overviewOnDevice(saved, [], "2027-01-06");
+    expect(onTheDay.nextUp?.dayId).toBe("day-n");
+    expect(onTheDay.week.target).toBe(1);
+    expect(nextScheduledAfter(onTheDay, "2027-01-06")).toBeNull();
+    expect(nextScheduledAfter(overviewOnDevice(saved, [], "2027-01-20"), "2027-01-20")).toBeNull();
+  });
+
   it("starts a new week's count in rotation from what was finished here", () => {
     expect(overviewOnDevice(rotation, [], "2026-12-27").week.completed).toBe(2);
     const finished = [

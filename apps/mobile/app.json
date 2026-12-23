@@ -8,6 +8,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "supportsTablet": true,
       "bundleIdentifier": "com.wndrhive.formfuel.trial"
     },
     "android": {
@@ -20,7 +21,12 @@
       "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"]
     },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "sitemap": false
+        }
+      ],
       [
         "expo-notifications",
         {

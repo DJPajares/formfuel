@@ -20,7 +20,7 @@ export default function TestToolsScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("back")}
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/profile"))}
           className="size-12 items-center justify-center rounded-full active:opacity-80"
         >
           <ArrowLeft size={24} color={colors.foreground} />

@@ -11,12 +11,15 @@ import { currentSession } from "./supabase";
 const BASE_DELAY_MS = 2_000;
 const MAX_DELAY_MS = 5 * 60_000;
 
+/** Hears about each try, and whether it brought the account up to date with new changes. */
+type SyncListener = (delivered: boolean) => void;
+
 let inFlight: { clientId: string; run: Promise<boolean> } | null = null;
 let failures = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** Who is signed in while the app syncs by itself. Failed tries are repeated only for them. */
 let active: string | null = null;
-const listeners = new Set<() => void>();
+const listeners = new Set<SyncListener>();
 
 const sendAs =
   (session: Session): Send =>
@@ -54,9 +57,11 @@ export async function syncNow(clientId: string): Promise<boolean> {
   // `flush` reads the queue again before it ends, so a run already going picks up new writes.
   if (!inFlight) {
     clearTimeout(timer);
-    const run = send(clientId).finally(() => {
+    const waiting = outbox.pendingCount(clientId) > 0;
+    const run = send(clientId).then((sent) => {
       inFlight = null;
-      for (const changed of listeners) changed();
+      for (const listener of listeners) listener(sent && waiting);
+      return sent;
     });
     inFlight = { clientId, run };
   }
@@ -64,9 +69,9 @@ export async function syncNow(clientId: string): Promise<boolean> {
 }
 
 /** Calls back after each try. Returns a cleanup. */
-export function onSyncTried(changed: () => void): () => void {
-  listeners.add(changed);
-  return () => void listeners.delete(changed);
+export function onSyncTried(listener: SyncListener): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
 }
 
 /** Keeps the person's records syncing while the app runs. Returns a cleanup. */

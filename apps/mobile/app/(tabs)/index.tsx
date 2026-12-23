@@ -31,7 +31,7 @@ export default function TodayScreen() {
   }
 
   return (
-    <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
+    <Screen inTabs refreshing={refreshing} onRefresh={() => void refresh()}>
       <View className="gap-1">
         <Text className="text-sm font-medium text-muted-foreground">
           {format.dateTime(calendarDate(today), {
@@ -108,7 +108,8 @@ function Plan({
       </Section>
     );
   }
-  if (overview.days.length === 0) {
+  // An empty calendar is a rest day, not an unfinished plan (PRD §8.3).
+  if (!overview.calendar && overview.days.length === 0) {
     return (
       <Section title={t("noDaysTitle")} body={t(solo ? "noDaysBodySolo" : "noDaysBody")}>
         {solo && <WebButton path="/coach/plans" label={tSolo("openPlans")} />}
@@ -116,7 +117,7 @@ function Plan({
     );
   }
 
-  // Workouts can't be finished in this app yet, so there are none the server hasn't counted.
+  // None finished here to add: only the test tools finish one, and Today refreshes once it syncs.
   const seen = overviewOnDevice(overview, [], today);
   return (
     <View className="gap-4 lg:flex-row lg:items-start">

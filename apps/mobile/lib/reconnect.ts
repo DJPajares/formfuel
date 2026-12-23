@@ -7,8 +7,9 @@ import { onTokenRenewed } from "./supabase";
  * on screen, or the login token was renewed. Returns a cleanup.
  */
 export function onReconnect(callback: () => void): () => void {
-  // Android repeats this event while online, so only going from offline to online counts.
-  let online = true;
+  // Android repeats this event while online, so only the first one and going from offline to online
+  // count. It sends none when the app starts offline.
+  let online = false;
   const network = Network.addNetworkStateListener(({ isInternetReachable }) => {
     if (isInternetReachable && !online) callback();
     online = isInternetReachable ?? false;
