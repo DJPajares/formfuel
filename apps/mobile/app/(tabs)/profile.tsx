@@ -1,31 +1,26 @@
 import { router } from "expo-router";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import TrendingUp from "lucide-react-native/icons/trending-up";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { AppUpdate } from "../../components/app-update";
 import { Button } from "../../components/button";
 import { Choices } from "../../components/choices";
 import { useColors } from "../../components/colors";
+import { TabHeading } from "../../components/tab-heading";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { WebButton } from "../../components/web-button";
-import { useAccount, type View as AccountView } from "../../lib/account";
+import { useAccount, useOpenView, type View as AccountView } from "../../lib/account";
 import { signOut } from "../../lib/supabase";
 
 export default function ProfileScreen() {
   const t = useTranslations("Profile");
   const tProgress = useTranslations("Progress");
   const colors = useColors();
-  const { account, me, view, canSwitch, setView } = useAccount();
-  // The other view's first tab exists only once the switch has rendered.
-  const switched = useRef(false);
-  useEffect(() => {
-    if (!switched.current) return;
-    switched.current = false;
-    router.navigate(view === "coach" ? "/clients" : "/");
-  }, [view]);
+  const { account, me, view, canSwitch } = useAccount();
+  const openView = useOpenView();
   const views: { value: AccountView; label: string }[] = [
     { value: "client", label: t("clientView") },
     { value: "coach", label: t("coachView") },
@@ -33,14 +28,14 @@ export default function ProfileScreen() {
   const [signingOut, setSigningOut] = useState(false);
   return (
     <Screen inTabs>
-      <View className="gap-1">
+      <TabHeading>
         <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
           {me.data?.displayName || t("title")}
         </Text>
         <Text className="text-base text-muted-foreground">
           {t("signedInAs", { email: account.email })}
         </Text>
-      </View>
+      </TabHeading>
       {canSwitch && (
         <Section
           title={t("viewTitle")}
@@ -51,8 +46,7 @@ export default function ProfileScreen() {
             options={views}
             value={view}
             onChange={(next) => {
-              switched.current = next !== view;
-              setView(next);
+              if (next !== view) openView(next);
             }}
           />
         </Section>

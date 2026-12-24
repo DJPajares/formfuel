@@ -1,7 +1,9 @@
 import { type PlanOverview, toLocalDateString } from "@formfuel/shared";
 import type { Session } from "@supabase/supabase-js";
-import { createContext, type ReactNode, use, useEffect, useState } from "react";
+import { router } from "expo-router";
+import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { api, as } from "./api";
+import { type Inbox, useInboxAnswer } from "./inbox";
 import { pullWorkout, useOpenWorkout } from "./live";
 import { onReconnect } from "./reconnect";
 import { cancelRestAlert } from "./rest-alert";
@@ -41,6 +43,7 @@ type SignedIn = {
   /** They have both views and can switch. */
   canSwitch: boolean;
   setView: (view: View) => void;
+  inbox: Inbox;
 };
 
 const AccountContext = createContext<SignedIn | null>(null);
@@ -59,6 +62,7 @@ export function AccountProvider({ account, children }: { account: Account; child
     writeSaved("view", account.id, next);
     setChosen(next);
   }
+  const inbox = useInboxAnswer(account.id);
   useEffect(() => startSync(account.id), [account.id]);
   // A workout in progress may have started, or moved on, on another device.
   useEffect(() => {
@@ -68,7 +72,9 @@ export function AccountProvider({ account, children }: { account: Account; child
   // Signed out: a rest alert would name the last person's workout.
   useEffect(() => cancelRestAlert, []);
   return (
-    <AccountContext value={{ account, me, overview, view, canSwitch: isCoach && trains, setView }}>
+    <AccountContext
+      value={{ account, me, overview, view, canSwitch: isCoach && trains, setView, inbox }}
+    >
       {children}
     </AccountContext>
   );
@@ -78,6 +84,25 @@ export function useAccount(): SignedIn {
   const signedIn = use(AccountContext);
   if (!signedIn) throw new Error("useAccount needs a signed-in screen");
   return signedIn;
+}
+
+/** Opens the first tab of a view, switching to it when the person has it. */
+export function useOpenView(): (view: View) => void {
+  const { view, setView } = useAccount();
+  // The other view's tabs exist only once the switch has rendered.
+  const asked = useRef(false);
+  const [, render] = useState({});
+  useEffect(() => {
+    if (!asked.current) return;
+    asked.current = false;
+    router.dismissTo(view === "coach" ? "/clients" : "/");
+  });
+  return (next) => {
+    asked.current = true;
+    setView(next);
+    // Also when that view shows already.
+    render({});
+  };
 }
 
 /** The person plans their own training (solo mode, PRD §19). */

@@ -4,9 +4,11 @@ import { useTranslations } from "use-intl";
 import { Button } from "../../components/button";
 import { ClientCard } from "../../components/clients/client-card";
 import { useColors } from "../../components/colors";
+import { TabHeading } from "../../components/tab-heading";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { WebButton } from "../../components/web-button";
+import { useAccount } from "../../lib/account";
 import { hitTarget, useClients } from "../../lib/clients";
 
 /** The coach's clients and their week (PRD §13), those with a pain flag to review first. */
@@ -14,6 +16,7 @@ export default function ClientsScreen() {
   const t = useTranslations("Clients");
   const tStates = useTranslations("States");
   const colors = useColors();
+  const { inbox } = useAccount();
   const { clients, current, failed, refresh } = useClients();
   const [refreshing, setRefreshing] = useState(false);
   const others = clients?.filter((client) => !client.self) ?? [];
@@ -22,13 +25,13 @@ export default function ClientsScreen() {
 
   async function pull() {
     setRefreshing(true);
-    await refresh();
+    await Promise.all([refresh(), inbox.refresh()]);
     setRefreshing(false);
   }
 
   return (
     <Screen inTabs refreshing={refreshing} onRefresh={() => void pull()}>
-      <View className="gap-1">
+      <TabHeading>
         <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
           {t("title")}
         </Text>
@@ -41,7 +44,7 @@ export default function ClientsScreen() {
             })}
           </Text>
         )}
-      </View>
+      </TabHeading>
       {clients && failed && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
           {tStates("savedCopy")}

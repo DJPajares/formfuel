@@ -37,6 +37,7 @@ function Screens({ signedIn }: { signedIn: boolean }) {
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="progress" />
+        <Stack.Screen name="notifications" />
         <Stack.Screen name="clients/[clientId]/index" />
         <Stack.Screen name="clients/[clientId]/progress" />
         <Stack.Screen name="workout/[dayId]" options={{ gestureEnabled: false }} />
