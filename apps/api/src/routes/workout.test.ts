@@ -299,6 +299,55 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
 
 const lastPath = (clientId: string) => `/clients/${clientId}/exercises/${EX_PRESS}/last`;
 
+const openPath = (known = "") => `/clients/${CLIENT_1}/open-workouts${known && `?known=${known}`}`;
+
+const openWorkouts = async (known?: string) =>
+  (
+    (await (await s.call("GET", openPath(known), CLIENT_1)).json()) as {
+      workouts: { session: { id: string; completedAt: string | null }; sets: { id: string }[] }[];
+    }
+  ).workouts;
+
+describe("GET /clients/{clientId}/open-workouts", () => {
+  const ID = "0193a8f0-5000-7000-8000-000000000001";
+
+  it("gives the workout in progress with its sets, undone ones too", async () => {
+    await sync(CLIENT_1, [
+      session(),
+      loggedSet(0),
+      loggedSet(1, { deletedAt: "2026-11-30T01:02:00.000Z" }),
+    ]);
+    const workouts = await openWorkouts();
+    expect(workouts).toHaveLength(1);
+    expect(workouts[0]).toMatchObject({
+      session: { id: ID, planDayId: s.dayId, completedAt: null },
+      sets: [{ position: 0, reps: 8, deletedAt: null }, { position: 1 }],
+    });
+  });
+
+  it("tells a device what became of the one it has open, and offers nothing else closed", async () => {
+    await sync(CLIENT_1, [session({ completedAt: "2026-11-30T01:30:00.000Z" })]);
+    expect(await openWorkouts()).toEqual([]);
+    expect((await openWorkouts(ID))[0]?.session.completedAt).toBe("2026-11-30T01:30:00.000Z");
+  });
+
+  it("leaves out one started more than a week ago", async () => {
+    await sync(CLIENT_1, [session()]);
+    clock = new Date("2026-12-08T02:00:00Z");
+    expect(await openWorkouts()).toEqual([]);
+  });
+
+  it("is only for the client", async () => {
+    await sync(CLIENT_1, [session()]);
+    expect((await s.call("GET", openPath(), COACH_A)).status).toBe(403);
+    expect((await s.call("GET", openPath(), CLIENT_2)).status).toBe(403);
+    expect((await s.anonymous(openPath())).status).toBe(401);
+    // Naming someone else's workout shows nothing.
+    const other = await s.call("GET", `/clients/${CLIENT_2}/open-workouts?known=${ID}`, CLIENT_2);
+    expect(await other.json()).toEqual({ workouts: [] });
+  });
+});
+
 describe("GET /clients/{clientId}/exercises/{exerciseId}/last", () => {
   it("gives the coach the sets of the client's last finished session with the exercise", async () => {
     const older = "0193a8f0-5000-7000-8000-000000000002";

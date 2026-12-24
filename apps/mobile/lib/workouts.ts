@@ -1,7 +1,9 @@
 import {
   categoriesOf,
   type FinishedHere,
+  lastExerciseOf,
   type LoggedSetRecord,
+  mergeWorkout,
   newPersonalRecords,
   type PersonalRecord,
   type PreviousSet,
@@ -10,6 +12,7 @@ import {
   type SwapOption,
   uuidv7,
   withCategories,
+  type WorkoutCopy,
   type WorkoutDayRecord,
   type WorkoutSessionRecord,
 } from "@formfuel/shared";
@@ -186,6 +189,28 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
       for (const { clientId, body } of tests) {
         outbox.save(clientId, deleted(clientId, JSON.parse(body) as WorkoutSessionRecord));
       }
+    },
+
+    /** Takes in the server's copy of a workout, which another device may have changed. */
+    take(clientId: string, remote: WorkoutCopy): void {
+      const { id } = remote.session;
+      const session = sessionById(clientId, id);
+      const { duplicates, ...merged } = mergeWorkout(
+        session ? { session, sets: allSets(clientId, id) } : null,
+        remote,
+      );
+      if (!session && merged.session) setPlace(id, { focus: lastExerciseOf(remote.sets) });
+      outbox.receive(clientId, [
+        ...(merged.session ? [sessionRecord(merged.session)] : []),
+        ...merged.sets.map(setRecord),
+      ]);
+      outbox.save(
+        clientId,
+        duplicates.map((set) => {
+          const at = after(set.updatedAt);
+          return setRecord({ ...set, updatedAt: at, deletedAt: at });
+        }),
+      );
     },
 
     /** Workouts finished here that the server hasn't counted yet. */

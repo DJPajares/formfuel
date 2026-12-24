@@ -2,6 +2,8 @@ import { type SetValues, toLocalDateString } from "@formfuel/shared";
 import { useSyncExternalStore } from "react";
 import { outbox, workouts } from "./db";
 import { cancelRestAlert } from "./rest-alert";
+import { api, as } from "./api";
+import { currentSession, savedAccount } from "./supabase";
 import { onSyncTried, syncNow } from "./sync";
 import type { Place, Workout } from "./workouts";
 
@@ -43,10 +45,46 @@ export const useFinishedHere = (clientId: string) =>
 export const useWaitingToSync = (clientId: string) =>
   useStored(`waiting:${clientId}`, () => outbox.pendingCount(clientId) > 0);
 
+/** Counts the changes made here, to tell whether one was made during a read. */
+let writes = 0;
+
 /** Shows a change to the records and sends it. */
 function save(clientId: string) {
+  writes += 1;
   changed();
   void syncNow(clientId);
+}
+
+/**
+ * Takes over a workout in progress from the person's other devices, and what they changed in the
+ * one open here. Never throws: offline, this phone's copy stands.
+ */
+export async function pullWorkout(clientId: string): Promise<void> {
+  try {
+    // This phone's changes first, so the answer already has them.
+    if (!(await syncNow(clientId))) return;
+    const session = await currentSession();
+    if (session?.user.id !== clientId) return;
+    const before = writes;
+    const open = workouts.open(clientId);
+    const res = await api.clients[":clientId"]["open-workouts"].$get(
+      { param: { clientId }, query: open ? { known: open.session.id } : {} },
+      as(session),
+    );
+    if (!res.ok) return;
+    const answer = await res.json();
+    // A tap or a sign-out meanwhile: the answer may bring back what was just removed.
+    if (writes !== before || savedAccount()?.id !== clientId) return;
+    for (const workout of answer.workouts) workouts.take(clientId, workout);
+    // Finished or cancelled elsewhere: its rest alert would come for nothing.
+    if (open?.place.rest && workouts.open(clientId)?.session.id !== open.session.id) {
+      cancelRestAlert();
+    }
+    changed();
+    if (outbox.pendingCount(clientId) > 0) void syncNow(clientId);
+  } catch {
+    // Tried again when the app is next opened or back online.
+  }
 }
 
 export function startWorkout(clientId: string, ...how: Tail<typeof workouts.start>): void {

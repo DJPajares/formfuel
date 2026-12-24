@@ -58,6 +58,22 @@ export function createOutbox(db: LocalDb) {
       });
     },
 
+    /** Saves records as the server has them: nothing to send. */
+    receive(clientId: string, records: OutboxRecord[]): void {
+      db.transaction(() => {
+        for (const record of records) {
+          db.run(
+            `INSERT INTO records (id, clientId, body, rev, pending) VALUES (?, ?, ?, 1, 0)
+             ON CONFLICT (id) DO UPDATE SET body = excluded.body, rev = rev + 1, pending = 0,
+             refused = 0 WHERE clientId = excluded.clientId`,
+            record.id,
+            clientId,
+            JSON.stringify(record),
+          );
+        }
+      });
+    },
+
     /** The person's records, oldest first. */
     list(clientId: string): OutboxRecord[] {
       return db

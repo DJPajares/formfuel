@@ -33,6 +33,14 @@ beforeEach(() => {
   workouts = createWorkouts(db, outbox);
 });
 
+/** The storage of a second device. */
+let phoneOutbox: ReturnType<typeof createOutbox>;
+const other = () => {
+  const db = memoryDb(new DatabaseSync(":memory:"));
+  phoneOutbox = createOutbox(db);
+  return [db, phoneOutbox] as const;
+};
+
 const open = () => workouts.open(ME)!;
 const log = (reps = 5, loadKg = 100) =>
   workouts.completeSet(ME, open().session.id, SQUAT, SET, { reps, loadKg });
@@ -147,6 +155,31 @@ describe("workouts on the phone", () => {
     expect(workouts.previousSets(ME, ["squat"])).toHaveLength(1);
     workouts.removeTests();
     expect(await sync()).toEqual([]);
+  });
+
+  it("goes on with a workout from another device, and sends only what changes here", async () => {
+    workouts.start(ME, DAY, START);
+    log();
+    const { session, sets } = open();
+    const phone = createWorkouts(...other());
+    phone.take(ME, { session, sets });
+    expect(phone.open(ME)).toMatchObject({ session: { id: session.id }, sets });
+    expect(phoneOutbox.pendingCount(ME)).toBe(0);
+    phone.undoSet(ME, sets[0]!);
+    // An older answer from the server doesn't bring the set back.
+    phone.take(ME, { session, sets });
+    expect(phone.open(ME)!.sets).toEqual([]);
+    expect(phoneOutbox.pendingCount(ME)).toBe(1);
+  });
+
+  it("closes the workout here once it is finished on another device", () => {
+    workouts.start(ME, DAY, START);
+    log();
+    const { session, sets } = open();
+    const later = new Date(Date.parse(session.updatedAt) + 1).toISOString();
+    workouts.take(ME, { session: { ...session, completedAt: later, updatedAt: later }, sets });
+    expect(workouts.open(ME)).toBeNull();
+    expect(workouts.previousSets(ME, ["squat"])).toHaveLength(1);
   });
 
   it("keeps each person's workouts apart", () => {

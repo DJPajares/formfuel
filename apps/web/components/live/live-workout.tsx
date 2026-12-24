@@ -67,6 +67,7 @@ import { formatLoad } from "@/lib/format";
 import { SPRING_SNAPPY } from "@/lib/motion";
 import { saveExerciseGyms, useAvailability, useTrainingAt } from "@/lib/offline/availability";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
+import { pullWorkout } from "@/lib/offline/pull";
 import { flushSyncQuick } from "@/lib/offline/sync";
 import {
   activeSession,
@@ -93,6 +94,8 @@ import { cn } from "@/lib/utils";
 import { MuscleZoom } from "@/components/muscle-zoom";
 
 const TODAY_HREF = "/today";
+/** How long opening a workout waits to hear of one in progress on another device. */
+const PULL_WAIT_MS = 1_500;
 const EMPTY_SWAPS: Readonly<Record<number, SwapOption>> = {};
 
 type LiveView = "overview" | "sets";
@@ -193,6 +196,19 @@ function LiveWorkoutFor({
     setFinished(sessionId);
   };
 
+  // Without a workout here, one may be in progress on the phone: starting another would split it.
+  const [pulled, setPulled] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const done = () => active && setPulled(true);
+    void pullWorkout(clientId).then(done);
+    const timer = setTimeout(done, PULL_WAIT_MS);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [clientId]);
+
   useEffect(() => {
     let active = true;
     void loadWorkoutDay(clientId, dayId).then((next) => {
@@ -217,7 +233,8 @@ function LiveWorkoutFor({
       />
     );
   }
-  if (load === null || session === undefined) return <LoadingState rows={3} />;
+  if (load === null || session === undefined || (session === null && !pulled))
+    return <LoadingState rows={3} />;
   if (load.kind === "notFound") {
     return (
       <Frame>

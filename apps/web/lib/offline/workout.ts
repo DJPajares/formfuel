@@ -111,7 +111,7 @@ export async function setReadiness(
     await db.workoutSessions.put({
       ...current,
       [field]: value,
-      updatedAt: new Date().toISOString(),
+      updatedAt: monotonicIso(Date.now(), current.updatedAt),
     });
     await enqueue("workoutSession", current.id, current.clientId);
   });
@@ -201,7 +201,7 @@ export async function finishSession(
   }
   const prs = recordSets ? await sessionRecords(session, logged, recordSets, exercises) : null;
   const milestone = await snapshotMilestone(session.clientId, session.id);
-  const now = new Date().toISOString();
+  const now = monotonicIso(Date.now(), session.updatedAt);
   await writeSession({ ...session, completedAt: now, updatedAt: now, prs, milestone });
   return true;
 }
@@ -249,7 +249,7 @@ async function sessionRecords(
  * Returns an ISO timestamp strictly greater than `previousIso` (if valid) so server LWW upserts
  * (`stored.updatedAt < incoming.updatedAt`) never drop a soft-delete as stale.
  */
-function monotonicIso(nowMs: number, previousIso?: string | null): string {
+export function monotonicIso(nowMs: number, previousIso?: string | null): string {
   const prevMs = previousIso ? Date.parse(previousIso) : Number.NaN;
   const ms = Number.isFinite(prevMs) ? Math.max(nowMs, prevMs + 1) : nowMs;
   return new Date(ms).toISOString();
@@ -399,7 +399,7 @@ export async function completeSet(
       prescribedDurationSeconds: planned.targetDurationSeconds ?? null,
       swappedFromExerciseId: exercise.swappedFromExerciseId,
       completedAt: iso,
-      updatedAt: iso,
+      updatedAt: monotonicIso(now.getTime(), existing?.updatedAt),
       deletedAt: null,
     };
     await db.loggedSets.put(set);
@@ -412,12 +412,12 @@ export async function completeSet(
 
 /** Changes the reps or load of a set already logged. */
 export function updateSet(set: LocalLoggedSet, values: SetValues): Promise<void> {
-  return writeSet({ ...set, ...values, updatedAt: new Date().toISOString() });
+  return writeSet({ ...set, ...values, updatedAt: monotonicIso(Date.now(), set.updatedAt) });
 }
 
 /** Undoes a completed set: a soft delete that syncs like any change. */
 export function undoSet(set: LocalLoggedSet): Promise<void> {
-  const now = new Date().toISOString();
+  const now = monotonicIso(Date.now(), set.updatedAt);
   return writeSet({ ...set, updatedAt: now, deletedAt: now });
 }
 

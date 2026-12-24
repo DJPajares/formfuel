@@ -2159,6 +2159,21 @@ export function memoryStore(
         ],
       };
     },
+    async listOpenWorkouts(clientId, since, known) {
+      const mine = sessions.flatMap(({ clientId: owner, record }) =>
+        owner === clientId && record ? [record] : [],
+      );
+      const open = mine
+        .filter((x) => !x.completedAt && !x.deletedAt && new Date(x.startedAt) >= since)
+        .toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+      const picked = new Set([mine.find((x) => x.id === known), open]);
+      return [...picked].flatMap((session) =>
+        session
+          ? { session, sets: [...loggedSets.values()].filter((x) => x.sessionId === session.id) }
+          : [],
+      );
+    },
+
     async syncWorkoutSession(clientId, record) {
       const existing = sessions.find((x) => x.id === record.id);
       if (existing && existing.clientId !== clientId) return "forbidden";

@@ -31,6 +31,7 @@ import {
   type WorkoutDayRecord,
   type WorkoutNoteKind,
   type WorkoutNoteRecord,
+  type WorkoutCopy,
   type WorkoutSessionRecord,
   type NutritionMacros,
   type NutritionCheckInRecord,
@@ -1013,6 +1014,11 @@ export interface Store {
    * finished session that logged it. Null when the day isn't in their active plan.
    */
   getWorkoutDay(clientId: string, dayId: string): Promise<WorkoutDayRecord | null>;
+  /**
+   * The client's latest unfinished session started since `since`, and session `known` if it is
+   * theirs, finished or deleted too. Each with all its sets, deleted ones included.
+   */
+  listOpenWorkouts(clientId: string, since: Date, known?: string): Promise<WorkoutCopy[]>;
   /**
    * Like syncFoodEntry. A link to an assignment or plan day that isn't the client's is dropped
    * (stored as null), so history never points at someone else's plan.
@@ -4457,6 +4463,7 @@ export function prismaWorkoutStore(
 ): Pick<
   Store,
   | "getWorkoutDay"
+  | "listOpenWorkouts"
   | "syncWorkoutSession"
   | "syncLoggedSet"
   | "syncNote"
@@ -4654,6 +4661,47 @@ export function prismaWorkoutStore(
         })),
         recordSets: [...recordSets.values()],
       };
+    },
+
+    async listOpenWorkouts(clientId, since, known) {
+      const db = getDb();
+      const include = { sets: { omit: { createdAt: true }, orderBy: { id: "asc" } } } as const;
+      const [open, mine] = await Promise.all([
+        db.workoutSession.findFirst({
+          where: { clientId, completedAt: null, deletedAt: null, startedAt: { gte: since } },
+          orderBy: { startedAt: "desc" },
+          include,
+        }),
+        known ? db.workoutSession.findFirst({ where: { id: known, clientId }, include }) : null,
+      ]);
+      return [mine, open?.id === mine?.id ? null : open].flatMap((row) =>
+        row
+          ? {
+              session: {
+                id: row.id,
+                localDate: row.localDate.toISOString().slice(0, 10),
+                assignmentId: row.assignmentId,
+                planDayId: row.planDayId,
+                planDayTitle: row.planDayTitle,
+                scheduledWorkoutId: row.scheduledWorkoutId,
+                startedAt: row.startedAt.toISOString(),
+                completedAt: row.completedAt?.toISOString() ?? null,
+                readinessEnergy: row.readinessEnergy,
+                readinessSoreness: row.readinessSoreness,
+                updatedAt: row.updatedAt.toISOString(),
+                deletedAt: row.deletedAt?.toISOString() ?? null,
+              },
+              sets: row.sets.map((set) => ({
+                ...set,
+                loadKg: Number(set.loadKg),
+                prescribedLoadKg: toNumber(set.prescribedLoadKg),
+                completedAt: set.completedAt.toISOString(),
+                updatedAt: set.updatedAt.toISOString(),
+                deletedAt: set.deletedAt?.toISOString() ?? null,
+              })),
+            }
+          : [],
+      );
     },
 
     async syncWorkoutSession(clientId, record) {

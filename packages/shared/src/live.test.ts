@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { categoriesOf, setNumbersOf, setsBefore, stepAfterSet, withCategories } from "./live";
-import type { PreviousSet } from "./workout";
+import {
+  categoriesOf,
+  lastExerciseOf,
+  mergeWorkout,
+  setNumbersOf,
+  setsBefore,
+  stepAfterSet,
+  withCategories,
+} from "./live";
+import type { LoggedSetRecord, PreviousSet, WorkoutSessionRecord } from "./workout";
 
 const ex = (setCount: number, doneCount: number, supersetGroup: number | null = null) => ({
   setCount,
@@ -82,4 +90,64 @@ it("compares with the last session before this one, counting each set once", () 
     squat("later", 0, "2026-12-25T10:00:00.000Z"),
   ];
   expect(setsBefore(sets, { id: "this", startedAt: "2026-12-24T10:00:00.000Z" })).toEqual([last]);
+});
+
+const at = (minute: number) => `2026-12-24T03:0${minute}:00.000Z`;
+const session = (over: Partial<WorkoutSessionRecord> = {}) =>
+  ({
+    id: "w",
+    completedAt: null,
+    updatedAt: at(0),
+    deletedAt: null,
+    ...over,
+  }) as WorkoutSessionRecord;
+const set = (id: string, position: number, minute: number, over: Partial<LoggedSetRecord> = {}) =>
+  ({
+    id,
+    exercisePosition: 0,
+    position,
+    completedAt: at(minute),
+    updatedAt: at(minute),
+    deletedAt: null,
+    ...over,
+  }) as LoggedSetRecord;
+
+const drop = (local: LoggedSetRecord, remote: LoggedSetRecord) =>
+  mergeWorkout(
+    { session: session(), sets: [local] },
+    { session: session(), sets: [remote] },
+  ).duplicates.map(({ id }) => id);
+
+describe("mergeWorkout", () => {
+  it("takes over an unfinished workout with its sets, but not a closed one", () => {
+    const remote = { session: session(), sets: [set("a", 0, 1)] };
+    expect(mergeWorkout(null, remote)).toEqual({ ...remote, duplicates: [] });
+    const closed = { ...remote, session: session({ completedAt: at(2) }) };
+    expect(mergeWorkout(null, closed)).toEqual({ session: null, sets: [], duplicates: [] });
+  });
+
+  it("keeps this device's later changes and takes the server's later ones", () => {
+    const undone = set("b", 1, 1, { updatedAt: at(3), deletedAt: at(3) });
+    const merged = mergeWorkout(
+      { session: session(), sets: [set("a", 0, 5), set("b", 1, 1)] },
+      {
+        session: session({ completedAt: at(4), updatedAt: at(4) }),
+        sets: [set("a", 0, 1), undone],
+      },
+    );
+    expect(merged.session?.completedAt).toBe(at(4));
+    expect(merged.sets).toEqual([undone]);
+  });
+
+  it("drops the same one of two sets logged for one place, on either device", () => {
+    const [mine, theirs] = [set("b", 0, 1), set("a", 0, 2)];
+    expect(drop(mine, theirs)).toEqual(["b"]);
+    expect(drop(theirs, mine)).toEqual(["b"]);
+  });
+
+  it("opens on the exercise of the last set done", () => {
+    const sets = [set("a", 0, 1), set("b", 0, 3, { exercisePosition: 2 }), set("c", 0, 2)];
+    expect(lastExerciseOf(sets)).toBe(2);
+    expect(lastExerciseOf([])).toBe(0);
+  });
 });
