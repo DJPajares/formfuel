@@ -12,6 +12,7 @@ import {
   isMuscle,
   MUSCLE_GROUPS,
   type MuscleGroup,
+  searchExercises,
 } from "@formfuel/shared";
 import { Library, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import * as m from "motion/react-m";
@@ -42,7 +43,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { api } from "@/lib/api";
-import { searchExercises } from "@/lib/exercise-search";
 import { SPRING_GENTLE } from "@/lib/motion";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { ExerciseForm } from "./exercise-form";

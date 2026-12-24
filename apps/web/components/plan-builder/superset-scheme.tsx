@@ -1,31 +1,14 @@
 "use client";
 
-import { formatRepRange, type SupersetScheme } from "@formfuel/shared";
+import { formatRepRange, type SupersetScheme, parseRepRange, REST_PRESETS } from "@formfuel/shared";
 import { Minus, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
-import {
-  CHIP_CLASS,
-  REST_PRESETS,
-  useFormatRest,
-} from "@/components/plan-builder/exercise-details";
-import { parseRepRange } from "@/components/plan-builder/set-row";
+import { CHIP_CLASS, useFormatRest } from "@/components/plan-builder/exercise-details";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
-
-/** A superset made in one step: the sets every member shares, and rest after each round. */
-export interface SupersetSetup extends SupersetScheme {
-  restSeconds: number;
-}
-
-export const DEFAULT_SUPERSET_SETUP: SupersetSetup = {
-  rounds: 3,
-  repMin: 8,
-  repMax: 12,
-  restSeconds: 90,
-};
 
 /** As many as a typed scheme allows ("row + curl 12x10"). */
 const MAX_ROUNDS = 20;

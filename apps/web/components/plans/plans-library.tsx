@@ -21,7 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
-import type { PlanSummary } from "@/lib/plan-types";
+import { type PlanSummary } from "@/lib/plan-types";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 
 /** How long a deleted plan can be brought back before it is deleted for real. */

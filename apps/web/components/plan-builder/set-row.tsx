@@ -15,6 +15,9 @@ import {
   toDisplayLoad,
   toStoredKg,
   type TrackingMode,
+  type PlanSetDraft,
+  parseRepRange,
+  typedRepRange,
 } from "@formfuel/shared";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -28,7 +31,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { PlanSetDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
 const SET_TYPE_STYLES: Record<SetType, string> = {
@@ -48,15 +50,6 @@ const SET_GRID_FULL =
 const SET_GRID_REPS =
   "grid grid-cols-[2rem_7.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-1.5 gap-y-2";
 const SET_GRID_DURATION = "grid grid-cols-[2rem_minmax(0,1fr)_2.75rem] items-center gap-x-1.5";
-
-/** "8", "8-10" or "8–10" as a rep range, or null when it isn't one. */
-export function parseRepRange(text: string): { repMin: number; repMax: number } | null {
-  const match = /^\s*(\d{1,3})\s*(?:[-–—]\s*(\d{1,3}))?\s*$/.exec(text);
-  if (!match) return null;
-  const min = Math.min(REPS_MAX, Number(match[1]));
-  const max = match[2] === undefined ? min : Math.min(REPS_MAX, Number(match[2]));
-  return normalizeRepRange(Math.min(min, max), Math.max(min, max));
-}
 
 /** Set type options with translated labels, for the Select `items` prop. */
 function useSetTypeItems(): { value: SetType; label: string }[] {
@@ -115,11 +108,9 @@ function useSetFields(set: PlanSetDraft, unit: LoadUnit, onUpdate: SetRowProps["
       value: repsText ?? formatRepRange(set.repMin, set.repMax),
       onChange: (raw: string) => {
         setRepsText(raw);
-        const range = parseRepRange(raw);
-        // "10-1" on the way to "10-12" isn't the range yet: it's committed on blur instead.
-        const [first, second] = raw.match(/\d+/g) ?? [];
-        const typingMax = second !== undefined && Number(second) < Number(first);
-        if (range && !typingMax) onUpdate(range);
+        // What isn't a range yet is committed on blur instead.
+        const range = typedRepRange(raw);
+        if (range) onUpdate(range);
       },
       onBlur: () => {
         const range = repsText === null ? null : parseRepRange(repsText);

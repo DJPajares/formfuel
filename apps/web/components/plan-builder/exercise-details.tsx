@@ -1,20 +1,29 @@
 "use client";
 
 import {
-  defaultPrescription,
   formatDuration,
   formatRepRange,
   isTrackingMode,
   loadBasisOf,
   type LoadUnit,
-  normalizeRepRange,
   TRACKING_MODES,
-  type TrackingMode,
-  trackingModeOf,
-  uuidv7,
   WORKOUT_SECTIONS,
   isWorkoutSection,
   type WorkoutSection,
+  type PlanExerciseDraft,
+  type PlanSetDraft,
+  WORKOUT_LIMITS,
+  REP_PRESETS,
+  RIR_PRESETS,
+  REST_PRESETS,
+  durationPresetsFor,
+  presetsShown,
+  trackingModeOfDraft,
+  switchTrackingMode,
+  patchWorkingSets,
+  nextSameSet,
+  withWarmup,
+  nextDropSet,
 } from "@formfuel/shared";
 import { Plus, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -28,23 +37,6 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { PlanExerciseDraft, PlanSetDraft } from "@/lib/plan-types";
-
-const REP_PRESETS = [
-  [3, 5],
-  [6, 8],
-  [8, 10],
-  [10, 12],
-  [12, 15],
-  [15, 20],
-] as const;
-const RIR_PRESETS = [0, 1, 2, 3, 4] as const;
-export const REST_PRESETS = [30, 60, 90, 120, 180] as const;
-const SHORT_DURATION_PRESETS = [20, 30, 45, 60, 90, 120] as const;
-// Machine cardio: short intervals (sprints) and steady blocks.
-const CARDIO_DURATION_PRESETS = [20, 30, 60, 300, 600, 900, 1200, 1800, 2700] as const;
-const MAX_SETS = 50;
-const MAX_CUES = 20;
 
 export const CHIP_CLASS =
   "h-11 min-w-11 rounded-full border border-border px-3.5 text-sm font-semibold tabular-nums text-foreground hover:bg-surface-raised aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground lg:h-9";
@@ -61,10 +53,6 @@ export function useFormatRest() {
       ? t("restMinutes", { minutes })
       : t("restMinSec", { minutes, seconds: format.number(rest, { minimumIntegerDigits: 2 }) });
   };
-}
-
-function every<T>(items: readonly T[], test: (item: T) => boolean): boolean {
-  return items.length > 0 && items.every(test);
 }
 
 interface ExerciseDetailsProps {
@@ -110,72 +98,16 @@ export function ExerciseDetails({
   const [newCue, setNewCue] = useState("");
   const [restText, setRestText] = useState<string | null>(null);
 
-  const trackingMode = trackingModeOf(item.sets, item.exercise, item.trackingMode);
-
+  const trackingMode = trackingModeOfDraft(item);
   const working = item.sets.filter((s) => s.setType === "working");
-  const repTargetSets = working.length > 0 ? working : item.sets;
-  const repValue = REP_PRESETS.find(([lo, hi]) =>
-    every(repTargetSets, (s) => s.repMin === lo && s.repMax === hi),
-  );
-  const rirValue = RIR_PRESETS.find((n) => every(working, (s) => s.targetRir === n));
-  const durationPresets =
-    item.exercise.category === "cardio" && item.exercise.equipment !== "bodyweight"
-      ? CARDIO_DURATION_PRESETS
-      : SHORT_DURATION_PRESETS;
-  const durationValue = durationPresets.find((secs) =>
-    every(item.sets, (s) => s.targetDurationSeconds === secs),
-  );
+  const durationPresets = durationPresetsFor(item.exercise);
+  const { reps: repValue, rir: rirValue, duration: durationValue } = presetsShown(item);
   const restId = `rest-${item.id}`;
   const restIsPreset = (REST_PRESETS as readonly number[]).includes(item.restSeconds);
-  const full = item.sets.length >= MAX_SETS;
+  const full = item.sets.length >= WORKOUT_LIMITS.sets;
 
   function setSets(sets: PlanSetDraft[]) {
     onChange({ ...item, sets });
-  }
-
-  function switchMode(nextMode: TrackingMode) {
-    if (nextMode === trackingMode) return;
-    const preset = defaultPrescription(item.exercise);
-    if (nextMode === "duration") {
-      const fallbackSeconds = preset.targetDurationSeconds ?? 30;
-      onChange({
-        ...item,
-        trackingMode: nextMode,
-        sets: item.sets.map((s) => ({
-          ...s,
-          setType: "working",
-          repMin: 0,
-          repMax: 0,
-          targetLoadKg: null,
-          targetRir: null,
-          targetDurationSeconds: s.targetDurationSeconds ?? fallbackSeconds,
-        })),
-      });
-      return;
-    }
-    if (nextMode === "reps") {
-      onChange({
-        ...item,
-        trackingMode: nextMode,
-        sets: item.sets.map((s) => ({
-          ...s,
-          ...normalizeRepRange(s.repMin > 0 ? s.repMin : 10, s.repMax > 0 ? s.repMax : 12),
-          targetLoadKg: null,
-          targetRir: null,
-          targetDurationSeconds: null,
-        })),
-      });
-      return;
-    }
-    onChange({
-      ...item,
-      trackingMode: nextMode,
-      sets: item.sets.map((s) => ({
-        ...s,
-        ...normalizeRepRange(s.repMin > 0 ? s.repMin : 8, s.repMax > 0 ? s.repMax : 10),
-        targetDurationSeconds: null,
-      })),
-    });
   }
 
   function updateSet(id: string, patch: Partial<PlanSetDraft>) {
@@ -183,11 +115,7 @@ export function ExerciseDetails({
   }
 
   function updateWorking(patch: Partial<PlanSetDraft>) {
-    if (working.length > 0) {
-      setSets(item.sets.map((s) => (s.setType === "working" ? { ...s, ...patch } : s)));
-    } else {
-      setSets(item.sets.map((s) => ({ ...s, ...patch })));
-    }
+    onChange(patchWorkingSets(item, patch));
   }
 
   function added(set: PlanSetDraft, sets: PlanSetDraft[]) {
@@ -198,64 +126,17 @@ export function ExerciseDetails({
 
   /** Adds a copy of the last set: N taps, N more sets of the same shape. */
   function addSameSet() {
-    if (full) return;
-    const base = item.sets.at(-1);
-    const preset = defaultPrescription(item.exercise);
-    const copy: PlanSetDraft =
-      trackingMode === "duration"
-        ? {
-            id: uuidv7(),
-            setType: "working",
-            repMin: 0,
-            repMax: 0,
-            targetLoadKg: null,
-            targetRir: null,
-            targetDurationSeconds:
-              base?.targetDurationSeconds ?? preset.targetDurationSeconds ?? 30,
-          }
-        : {
-            id: uuidv7(),
-            setType: base?.setType ?? preset.setType,
-            repMin: base?.repMin && base.repMin > 0 ? base.repMin : 8,
-            repMax: base?.repMax && base.repMax > 0 ? base.repMax : 12,
-            targetLoadKg: trackingMode === "reps_load" ? (base?.targetLoadKg ?? null) : null,
-            targetRir: trackingMode === "reps_load" ? (base?.targetRir ?? null) : null,
-            targetDurationSeconds: null,
-          };
+    const copy = nextSameSet(item);
     added(copy, [...item.sets, copy]);
   }
 
   function addWarmup() {
-    if (full) return;
-    const first = working[0];
-    const warmup: PlanSetDraft = {
-      id: uuidv7(),
-      setType: "warmup",
-      repMin: first?.repMax ?? 10,
-      repMax: first?.repMax ?? 10,
-      targetLoadKg: null,
-      targetRir: null,
-      targetDurationSeconds: null,
-    };
-    // After any warm-ups already there, before the working sets.
-    const at = item.sets.findIndex((s) => s.setType !== "warmup");
-    const index = at === -1 ? item.sets.length : at;
-    added(warmup, [...item.sets.slice(0, index), warmup, ...item.sets.slice(index)]);
+    const { set, sets } = withWarmup(item);
+    added(set, sets);
   }
 
   function addDrop() {
-    if (full) return;
-    const last = working.at(-1);
-    const reps = last?.repMax ?? 12;
-    const drop: PlanSetDraft = {
-      id: uuidv7(),
-      setType: "drop",
-      repMin: reps,
-      repMax: reps + 4,
-      targetLoadKg: null,
-      targetRir: last?.targetRir ?? null,
-      targetDurationSeconds: null,
-    };
+    const drop = nextDropSet(item);
     added(drop, [...item.sets, drop]);
   }
 
@@ -274,7 +155,7 @@ export function ExerciseDetails({
 
   function addCue() {
     const trimmed = newCue.trim();
-    if (!trimmed || item.cues.length >= MAX_CUES) return;
+    if (!trimmed || item.cues.length >= WORKOUT_LIMITS.cues) return;
     onChange({ ...item, cues: [...item.cues, trimmed] });
     setNewCue("");
   }
@@ -327,7 +208,7 @@ export function ExerciseDetails({
           value={[trackingMode]}
           onValueChange={(value: string[]) => {
             const next = value[0];
-            if (next && isTrackingMode(next)) switchMode(next);
+            if (next && isTrackingMode(next)) onChange(switchTrackingMode(item, next));
           }}
           className="flex flex-wrap gap-1.5"
         >
@@ -630,7 +511,7 @@ export function ExerciseDetails({
             type="button"
             variant="outline"
             className="h-11 shrink-0 gap-1 lg:h-9"
-            disabled={item.cues.length >= MAX_CUES || newCue.trim().length === 0}
+            disabled={item.cues.length >= WORKOUT_LIMITS.cues || newCue.trim().length === 0}
             onClick={addCue}
           >
             <Plus className="size-4" aria-hidden="true" />
