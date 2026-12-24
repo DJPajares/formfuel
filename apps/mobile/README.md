@@ -15,6 +15,9 @@ workouts and a Profile screen. What it can't do yet, such as food logging, opens
 - The rest alert is a local notification set for the rest's end (`lib/rest-alert.ts`). Android leaves
   exact alarms off by default, so the rest bar offers the setting when alerts could come late.
 - Not in live workouts yet: notes, pain flags, the readiness check, gyms and exercise demos.
+- The phone's JavaScript engine (Hermes) lacks some built-ins that Node and browsers have, such as
+  `Array.prototype.toSorted` and `Intl.PluralRules`. `index.ts` adds those two. Check a newer built-in
+  against Hermes before using it, also in `packages/shared`.
 - To run it locally, copy `.env.example` to `.env`. Installable builds take their values from
   `eas.json`; all of them are public.
 
