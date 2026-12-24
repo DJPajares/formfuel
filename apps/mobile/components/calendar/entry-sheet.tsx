@@ -44,7 +44,8 @@ export function EntrySheet({
     setError(null);
     const outcome = await action();
     setBusy(false);
-    if (outcome !== "ok") setError(outcome === "locked" ? t("locked") : failedText);
+    if (outcome === "locked" || outcome === "refused") setError(t(outcome));
+    else if (outcome !== "ok") setError(failedText);
   }
 
   return (
@@ -93,7 +94,13 @@ export function EntrySheet({
               label={
                 busy ? t("moving") : date ? t("moveTo", { date: shortDate(date) }) : t("pickDate")
               }
-              disabled={busy || date === null || date === entry.localDate}
+              disabled={
+                busy ||
+                date === null ||
+                date < today ||
+                // After an error it may be there already: trying again says so.
+                (date === entry.localDate && !error)
+              }
               onPress={() => date && void run(() => onMove(date), t("moveFailed"))}
             />
           </View>

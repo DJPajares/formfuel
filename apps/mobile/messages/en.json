@@ -966,6 +966,9 @@
     "fill": "{count, plural, one {Add # workout} other {Add # workouts}}",
     "filled": "{count, plural, one {# workout scheduled.} other {# workouts scheduled.}}",
     "fillFailed": "We couldn't add the plan. Check your connection and try again.",
-    "fillReplace": "Replace {old}, add {count}"
+    "fillReplace": "Replace {old}, add {count}",
+    "dayOnly": "{date}{today, select, yes {, today} other {}}",
+    "refused": "The calendar changed meanwhile, so this can't be done. Close this and look again.",
+    "overlapChecking": "Checking what is already on these dates…"
   }
 }

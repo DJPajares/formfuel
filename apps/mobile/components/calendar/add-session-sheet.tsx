@@ -46,16 +46,19 @@ export function AddSessionSheet({
   // One id for each choice, so a retry after a lost answer never adds it twice.
   const ids = useRef(new Map<string, string>());
 
-  async function add(pick: Pick) {
-    const key = JSON.stringify(pick);
+  async function add(pick: Pick, key: string) {
     const id = ids.current.get(key) ?? uuidv7();
     ids.current.set(key, id);
     setBusy(true);
     setError(null);
     const outcome = await onAdd({ id, localDate: date, ...pick });
     setBusy(false);
-    if (outcome !== "ok") setError(t(outcome === "full" ? "full" : "addFailed"));
+    if (outcome !== "ok")
+      setError(t(outcome === "full" || outcome === "refused" ? outcome : "addFailed"));
   }
+
+  const newTitle = title.trim();
+  const addNew = () => void add({ title: newTitle }, `new:${newTitle}`);
 
   const onCalendar = workouts.data ?? [];
   const query = filter.trim().toLowerCase();
@@ -77,12 +80,15 @@ export function AddSessionSheet({
             maxLength={120}
             returnKeyType="done"
             onChangeText={setTitle}
+            onSubmitEditing={() => {
+              if (newTitle && !busy) addNew();
+            }}
           />
           <View className="flex-row">
             <Button
-              label={t("add")}
-              disabled={busy || !title.trim()}
-              onPress={() => void add({ title: title.trim() })}
+              label={t(busy ? "filling" : "add")}
+              disabled={busy || !newTitle}
+              onPress={addNew}
             />
           </View>
         </View>
@@ -113,7 +119,8 @@ export function AddSessionSheet({
                 title={workout.title}
                 detail={workout.next ? t("nextOn", { date: shortDate(workout.next) }) : undefined}
                 disabled={busy}
-                onPress={() => void add({ dayId: workout.dayId })}
+                // By title: once it is added, the calendar may name the new copy instead.
+                onPress={() => void add({ dayId: workout.dayId }, `calendar:${workout.title}`)}
               />
             ))}
           </View>
@@ -141,7 +148,7 @@ export function AddSessionSheet({
                     <PlanDays
                       planId={plan.id}
                       busy={busy}
-                      onPick={(dayId) => void add({ dayId })}
+                      onPick={(dayId) => void add({ dayId }, dayId)}
                     />
                   )}
                 </View>

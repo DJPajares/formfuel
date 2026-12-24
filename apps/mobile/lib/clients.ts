@@ -135,6 +135,13 @@ export function useClient(clientId: string) {
     [clientId, today],
   );
   const answer = useAnswer(null, account.id, load);
+  const { refresh } = answer;
+  // Also on coming back from their calendar, where the plan may have changed.
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
   /** Acknowledged here: an answer already on its way may still have them. */
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
 

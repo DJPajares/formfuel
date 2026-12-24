@@ -47,13 +47,16 @@ const loadMonth = async (session: Session, clientId: string, month: string) => {
   };
 };
 
-/** How a change went. `locked`: the client has started the workout, so it stays as it is. */
-export type Outcome = "ok" | "failed" | "locked" | "full";
+/**
+ * How a change went. `failed`: it may not have arrived. `locked`: the client has started the
+ * workout, so it stays as it is. `refused`: the calendar changed meanwhile, or isn't theirs to plan.
+ */
+export type Outcome = "ok" | "failed" | "locked" | "full" | "refused";
 
 export type NewEntry = { id: string; localDate: string; dayId?: string; title?: string };
 
 export function useCalendar(clientId: string, month: string) {
-  const { account } = useAccount();
+  const { account, overview } = useAccount();
   const load = useCallback(
     (session: Session) => loadMonth(session, clientId, month),
     [clientId, month],
@@ -64,6 +67,12 @@ export function useCalendar(clientId: string, month: string) {
       void refresh();
     }, [refresh]),
   );
+
+  /** Asks for the calendar again, and for their own Today, which it fills. */
+  async function reload() {
+    if (clientId === account.id) void overview.renew();
+    await renew();
+  }
 
   /** Sends a change, then shows the calendar as the server has it. */
   async function change(
@@ -82,15 +91,21 @@ export function useCalendar(clientId: string, month: string) {
         const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
         const code = body?.error?.code;
         outcome =
-          code === "session_locked" ? "locked" : code === "calendar_full" ? "full" : "failed";
+          code === "session_locked"
+            ? "locked"
+            : code === "calendar_full"
+              ? "full"
+              : res.status < 500
+                ? "refused"
+                : "failed";
       }
     } catch {
       // It may have arrived all the same.
-      void renew();
+      await reload();
       return "failed";
     }
     // Also when it was refused: the calendar changed since it was shown.
-    await renew();
+    await reload();
     return outcome;
   }
 

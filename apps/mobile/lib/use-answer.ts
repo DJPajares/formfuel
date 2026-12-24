@@ -30,7 +30,7 @@ export function useAnswer<T>(
 ): Answer<T> {
   const [state, setState] = useState(() => ({
     data: name === null ? undefined : readSaved<T>(name, clientId),
-    failed: false,
+    failed: null as { load: (session: Session) => Promise<T> } | null,
   }));
   const inFlight = useRef<{ load: typeof load; done: Promise<void> } | null>(null);
 
@@ -45,9 +45,9 @@ export function useAnswer<T>(
         // Something else is asked for by now, such as another day.
         if (inFlight.current?.load !== load) return;
         if (name !== null) writeSaved(name, clientId, data);
-        setState({ data, failed: false });
+        setState({ data, failed: null });
       } catch {
-        setState((last) => ({ ...last, failed: true }));
+        if (inFlight.current?.load === load) setState((last) => ({ ...last, failed: { load } }));
       }
     };
     const running = inFlight.current;
@@ -80,5 +80,6 @@ export function useAnswer<T>(
     });
   }, [withWorkouts, renew]);
 
-  return { ...state, refresh, renew };
+  // A failure counts only for what is asked for now, not for another month or day.
+  return { data: state.data, failed: state.failed?.load === load, refresh, renew };
 }

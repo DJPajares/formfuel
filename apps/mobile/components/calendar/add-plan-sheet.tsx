@@ -38,6 +38,7 @@ export function AddPlanSheet({
   start,
   today,
   onAdd,
+  onRetry,
   onClose,
 }: {
   clientId: string;
@@ -45,6 +46,8 @@ export function AddPlanSheet({
   start: string;
   today: string;
   onAdd: (spread: PlanSpread) => Promise<Outcome>;
+  /** Trying again after a failed load: the calendar itself may have changed. */
+  onRetry: () => void;
   onClose: () => void;
 }) {
   const t = useTranslations("Calendar");
@@ -68,6 +71,7 @@ export function AddPlanSheet({
           initialStart={start}
           today={today}
           busy={busy}
+          onRetry={onRetry}
           onBack={() => setPlan(null)}
           onAdd={async (spread) => {
             setBusy(true);
@@ -104,6 +108,7 @@ function Spread({
   initialStart,
   today,
   busy,
+  onRetry,
   onBack,
   onAdd,
 }: {
@@ -112,15 +117,18 @@ function Spread({
   initialStart: string;
   today: string;
   busy: boolean;
+  onRetry: () => void;
   onBack: () => void;
   onAdd: (spread: PlanSpread) => Promise<Outcome>;
 }) {
   const t = useTranslations("Calendar");
   const shortDate = useShortDate();
   const plan = usePlanDays(planId);
-  const [start, setStart] = useState(initialStart);
+  const [picked, setPicked] = useState(initialStart);
+  // Left open past midnight, the date it had may be over.
+  const start = picked < today ? today : picked;
   const [pickingFrom, setPickingFrom] = useState<string | null>(null);
-  const [picked, setPicked] = useState<IsoWeekday[] | null>(null);
+  const [pickedDays, setPickedDays] = useState<IsoWeekday[] | null>(null);
   const [repeats, setRepeats] = useState(REPEAT_FILL_DEFAULT);
   const [replace, setReplace] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +136,7 @@ function Spread({
   const ids = useRef<{ key: string; ids: string[] }>({ key: "", ids: [] });
 
   const days = plan.data?.days ?? [];
-  const weekdays = picked ?? plan.data?.weekdays ?? [];
+  const weekdays = pickedDays ?? plan.data?.weekdays ?? [];
   const maxRepeats = repeatFillMax(days.length);
   const rounds = Math.min(repeats, maxRepeats);
   const around = useAround(clientId, { start, weekdays, repeats: rounds, days });
@@ -156,7 +164,8 @@ function Spread({
       })),
       ...(replacing && { replace: { from: start, to: end } }),
     });
-    if (outcome !== "ok") setError(t(outcome === "full" ? "full" : "fillFailed"));
+    if (outcome !== "ok")
+      setError(t(outcome === "full" || outcome === "refused" ? outcome : "fillFailed"));
   }
 
   if (!plan.data) {
@@ -187,14 +196,14 @@ function Spread({
             onMonth={setPickingFrom}
             selected={start}
             onSelect={(date) => {
-              setStart(date);
+              setPicked(date);
               setPickingFrom(null);
             }}
             today={today}
             min={today}
           />
         )}
-        <WeekdayPicker value={weekdays} onChange={setPicked} />
+        <WeekdayPicker value={weekdays} onChange={setPickedDays} />
         <View className="flex-row items-center gap-3">
           <Text className="flex-1 text-sm font-medium text-foreground">{t("repeatsLabel")}</Text>
           <IconButton
@@ -229,7 +238,23 @@ function Spread({
                   to: shortDate(end),
                 })}
         </Text>
-        {around.failed && <LoadState answer={around} error={t("overlapFailed")} />}
+        {end !== null && around.entries === null && !around.failed && (
+          <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
+            {t("overlapChecking")}
+          </Text>
+        )}
+        {around.failed && (
+          <LoadState
+            answer={{
+              failed: true,
+              refresh: () => {
+                onRetry();
+                return around.refresh();
+              },
+            }}
+            error={t("overlapFailed")}
+          />
+        )}
         {upcoming > 0 && (
           <View className="gap-2">
             <Text className="text-sm font-medium text-foreground">

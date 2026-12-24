@@ -31,7 +31,7 @@ export function MonthGrid({
   onSelect,
   today,
   min,
-  entries = [],
+  entries,
 }: {
   /** Its first day. */
   month: string;
@@ -41,6 +41,7 @@ export function MonthGrid({
   today: string;
   /** The first day that can be picked. */
   min?: string;
+  /** Left out while what the days hold isn't known. */
   entries?: readonly ScheduledEntry[];
 }) {
   const t = useTranslations("Calendar");
@@ -53,6 +54,8 @@ export function MonthGrid({
   }
 
   function label(date: string, onDate: readonly ScheduledEntry[]) {
+    const day = { date: shortDate(date), today: date === today ? "yes" : "no" };
+    if (!entries) return t("dayOnly", day);
     const statuses = onDate.map((entry) => entryStatus(entry, today));
     const count = (...of: ScheduledStatus[]) => statuses.filter((s) => of.includes(s)).length;
     const parts = [
@@ -63,8 +66,7 @@ export function MonthGrid({
     ] as const;
     const summary = parts.flatMap(([n, key]) => (n > 0 ? [t(key, { count: n })] : [])).join(", ");
     return t("dayLabel", {
-      date: shortDate(date),
-      today: date === today ? "yes" : "no",
+      ...day,
       summary: summary || t("dayNothing"),
     });
   }
@@ -110,7 +112,7 @@ export function MonthGrid({
       {weeks.map((week) => (
         <View key={week[0]} className="flex-row">
           {week.map((date) => {
-            const onDate = entries.filter((entry) => entry.localDate === date);
+            const onDate = (entries ?? []).filter((entry) => entry.localDate === date);
             const on = date === selected;
             const disabled = min !== undefined && date < min;
             const outside = date.slice(0, 7) !== month.slice(0, 7);

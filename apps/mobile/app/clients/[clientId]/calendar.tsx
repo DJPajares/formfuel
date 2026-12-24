@@ -49,6 +49,11 @@ function ClientCalendar({ clientId }: { clientId: string }) {
   const name =
     calendar.name || savedClient(account.id, clientId)?.name || (self ? "" : tClients("unnamed"));
   const entries = data?.entries ?? [];
+  // As the calendar has it now: the client may have started it, or it moved.
+  const opened =
+    open?.sheet === "entry"
+      ? (entries.find((entry) => entry.id === open.entry.id) ?? open.entry)
+      : null;
   const onDay = entries.filter((entry) => entry.localDate === selected);
   const calendarTitle = self ? t("calendarTitleSelf") : t("calendarTitle", { name });
 
@@ -62,27 +67,37 @@ function ClientCalendar({ clientId }: { clientId: string }) {
     setOpen(next);
   }
 
-  /** Closes the sheet and says what changed. */
   function say(next: Notice) {
-    setOpen(null);
     setNotice(next);
     AccessibilityInfo.announceForAccessibility(next.text);
+  }
+
+  /** Closes the sheet and says what changed. */
+  function done(next: Notice) {
+    setOpen(null);
+    say(next);
+  }
+
+  /** Puts a removed workout back. A sheet opened meanwhile stays, and a failed try can be repeated. */
+  async function putBack(entry: ScheduledEntry, dayId: string) {
+    setNotice(null);
+    const outcome = await calendar.putBack(entry, dayId);
+    say(
+      outcome === "ok"
+        ? { text: t("putBack", { title: entry.title }) }
+        : outcome === "refused"
+          ? { text: t("refused") }
+          : { text: t("undoFailed"), undo: () => void putBack(entry, dayId) },
+    );
   }
 
   async function remove(entry: ScheduledEntry) {
     const { dayId, title, localDate } = entry;
     const outcome = await calendar.remove(entry);
     if (outcome === "ok") {
-      say({
+      done({
         text: t("removed", { title, date: shortDate(localDate) }),
-        ...(dayId && {
-          undo: () => {
-            setNotice(null);
-            void calendar.putBack(entry, dayId).then((back) => {
-              say({ text: back === "ok" ? t("putBack", { title }) : t("undoFailed") });
-            });
-          },
-        }),
+        ...(dayId && { undo: () => void putBack(entry, dayId) }),
       });
     }
     return outcome;
@@ -165,7 +180,7 @@ function ClientCalendar({ clientId }: { clientId: string }) {
                   selected={selected}
                   onSelect={show}
                   today={today}
-                  entries={entries}
+                  entries={data?.entries}
                 />
               </View>
               <View className="gap-3 rounded-2xl border border-border bg-card p-4 md:flex-1">
@@ -217,32 +232,31 @@ function ClientCalendar({ clientId }: { clientId: string }) {
           </>
         )}
       </Screen>
-      {data && open?.sheet === "entry" && (
+      {data && opened && (
         <EntrySheet
-          key={open.entry.id}
-          // As the calendar has it now: the client may have started it.
-          entry={entries.find((entry) => entry.id === open.entry.id) ?? open.entry}
+          key={opened.id}
+          entry={opened}
           clientId={clientId}
           today={today}
           onMove={async (date) => {
-            const outcome = await calendar.move(open.entry, date);
+            const outcome = await calendar.move(opened, date);
             if (outcome === "ok") {
               show(date);
-              say({ text: t("moved", { title: open.entry.title, date: shortDate(date) }) });
+              done({ text: t("moved", { title: opened.title, date: shortDate(date) }) });
             }
             return outcome;
           }}
-          onRemove={() => remove(open.entry)}
+          onRemove={() => remove(opened)}
           onClose={() => setOpen(null)}
         />
       )}
-      {data && open?.sheet === "session" && (
+      {data && open?.sheet === "session" && selected >= today && (
         <AddSessionSheet
           clientId={clientId}
           date={selected}
           onAdd={async (entry) => {
             const outcome = await calendar.add({ entries: [entry], calendarTitle });
-            if (outcome === "ok") say({ text: t("added", { date: shortDate(entry.localDate) }) });
+            if (outcome === "ok") done({ text: t("added", { date: shortDate(entry.localDate) }) });
             return outcome;
           }}
           onClose={() => setOpen(null)}
@@ -257,10 +271,11 @@ function ClientCalendar({ clientId }: { clientId: string }) {
             const outcome = await calendar.add({ ...spread, calendarTitle });
             if (outcome === "ok") {
               show(spread.entries[0]!.localDate);
-              say({ text: t("filled", { count: spread.entries.length }) });
+              done({ text: t("filled", { count: spread.entries.length }) });
             }
             return outcome;
           }}
+          onRetry={() => void calendar.refresh()}
           onClose={() => setOpen(null)}
         />
       )}
