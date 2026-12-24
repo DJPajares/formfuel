@@ -33,6 +33,14 @@ beforeEach(() => {
   workouts = createWorkouts(db, outbox);
 });
 
+/** The storage of a second device. */
+let phoneOutbox: ReturnType<typeof createOutbox>;
+const other = () => {
+  const db = memoryDb(new DatabaseSync(":memory:"));
+  phoneOutbox = createOutbox(db);
+  return [db, phoneOutbox] as const;
+};
+
 const open = () => workouts.open(ME)!;
 const log = (reps = 5, loadKg = 100) =>
   workouts.completeSet(ME, open().session.id, SQUAT, SET, { reps, loadKg });
@@ -136,17 +144,42 @@ describe("workouts on the phone", () => {
     expect(workouts.get(ME, id)).toMatchObject({ session: { deletedAt: null }, sets: [{}] });
   });
 
-  it("removes only the trial's test workouts, once", async () => {
-    finishAt(100);
-    workouts.start(ME, { ...DAY, assignmentId: null, dayId: null } as never, START);
+  it("goes on with a workout from another device, and sends only what changes here", async () => {
+    workouts.start(ME, DAY, START);
     log();
-    workouts.finish(ME, open().session.id, DAY);
-    await sync();
-    workouts.removeTests();
-    expect((await sync()).map((record) => record.deletedAt !== null)).toEqual([true, true]);
+    const { session, sets } = open();
+    const phone = createWorkouts(...other());
+    phone.take(ME, { session, sets });
+    expect(phone.open(ME)).toMatchObject({ session: { id: session.id }, sets });
+    expect(phoneOutbox.pendingCount(ME)).toBe(0);
+    phone.undoSet(ME, sets[0]!);
+    // An older answer from the server doesn't bring the set back.
+    phone.take(ME, { session, sets });
+    expect(phone.open(ME)!.sets).toEqual([]);
+    expect(phoneOutbox.pendingCount(ME)).toBe(1);
+  });
+
+  it("logs a place once, whichever of its two records was deleted", () => {
+    workouts.start(ME, DAY, START);
+    log();
+    const { session, sets } = open();
+    const at = new Date(Date.parse(sets[0]!.updatedAt) + 1).toISOString();
+    for (const id of ["0", "f"]) {
+      const gone = { ...sets[0]!, id, updatedAt: at, deletedAt: at };
+      workouts.take(ME, { session, sets: [...sets, gone] });
+    }
+    expect(open().sets).toHaveLength(1);
+    expect(log()).toBe(false);
+  });
+
+  it("closes the workout here once it is finished on another device", () => {
+    workouts.start(ME, DAY, START);
+    log();
+    const { session, sets } = open();
+    const later = new Date(Date.parse(session.updatedAt) + 1).toISOString();
+    workouts.take(ME, { session: { ...session, completedAt: later, updatedAt: later }, sets });
+    expect(workouts.open(ME)).toBeNull();
     expect(workouts.previousSets(ME, ["squat"])).toHaveLength(1);
-    workouts.removeTests();
-    expect(await sync()).toEqual([]);
   });
 
   it("keeps each person's workouts apart", () => {

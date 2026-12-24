@@ -1,4 +1,10 @@
-import type { LoggedSetRecord, WorkoutSessionRecord } from "@formfuel/shared";
+import type {
+  FavoriteMealRecord,
+  FoodEntryRecord,
+  LoggedSetRecord,
+  NutritionCheckInRecord,
+  WorkoutSessionRecord,
+} from "@formfuel/shared";
 
 // The phone's copy of a person's records and which of them still have to be sent (PRD §20.1).
 // Every write lands here first; `lib/sync.ts` sends it. Storage is passed in, so tests can run
@@ -11,7 +17,15 @@ export interface LocalDb {
 }
 
 export type OutboxRecord =
-  ({ kind: "workoutSession" } & WorkoutSessionRecord) | ({ kind: "loggedSet" } & LoggedSetRecord);
+  | ({ kind: "workoutSession" } & WorkoutSessionRecord)
+  | ({ kind: "loggedSet" } & LoggedSetRecord)
+  | ({ kind: "foodEntry" } & FoodEntryRecord)
+  | ({ kind: "favoriteMeal" } & FavoriteMealRecord)
+  | ({ kind: "nutritionCheckIn" } & NutritionCheckInRecord);
+
+/** A change's time: always after the record's last one, so the server never drops it as stale. */
+export const after = (updatedAt: string) =>
+  new Date(Math.max(Date.now(), Date.parse(updatedAt) + 1)).toISOString();
 
 type RecordStatus = "applied" | "stale" | "forbidden" | "retry";
 
@@ -54,6 +68,31 @@ export function createOutbox(db: LocalDb) {
             clientId,
             JSON.stringify(record),
           );
+        }
+      });
+    },
+
+    /** Saves records as the server has them: nothing to send. */
+    receive(clientId: string, records: OutboxRecord[]): void {
+      db.transaction(() => {
+        for (const record of records) {
+          db.run(
+            `INSERT INTO records (id, clientId, body, rev, pending) VALUES (?, ?, ?, 1, 0)
+             ON CONFLICT (id) DO UPDATE SET body = excluded.body, rev = rev + 1, pending = 0,
+             refused = 0 WHERE clientId = excluded.clientId`,
+            record.id,
+            clientId,
+            JSON.stringify(record),
+          );
+        }
+      });
+    },
+
+    /** Forgets records the server no longer has. One still waiting to be sent stays. */
+    forget(clientId: string, ids: readonly string[]): void {
+      db.transaction(() => {
+        for (const id of ids) {
+          db.run("DELETE FROM records WHERE clientId = ? AND id = ? AND pending = 0", clientId, id);
         }
       });
     },

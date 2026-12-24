@@ -4,14 +4,16 @@ import {
   type FavoriteMealRecord,
   type FoodEntryRecord,
   handsFromMacros,
+  type FoodInput,
   macroFieldsFor,
+  type MealPick,
   type NutritionLevel,
   type NutritionMacros,
   previousLocalDate,
+  type QuickAdd,
+  quickAddsFor,
   remainingMacros,
   sumMacros,
-  suggestUsualMeals,
-  uuidv7Time,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Copy, Plus, Star } from "lucide-react";
@@ -30,7 +32,6 @@ import {
   deleteFoodEntry,
   entriesOn,
   favoritesOf,
-  type FoodInput,
   logFavorite,
   readCache,
   RECENT_FOOD_CACHE_KEY,
@@ -229,13 +230,6 @@ function HandsSummary({
   );
 }
 
-/** A one-tap add: a usual meal from the client's own log, or one their coach picked. */
-interface QuickAdd extends NutritionMacros {
-  key: string;
-  name: string;
-  source: "usual" | "pick";
-}
-
 /**
  * The client's usual meals for this time of day (from the last four weeks of named entries saved
  * on this device), then their coach's picks, leaving out what is already logged today.
@@ -259,39 +253,15 @@ function useQuickAdds(
     }),
     [clientId, localDate],
   ) ?? { recent: [], hour: 12 };
-  const loggedToday = (todayEntries ?? []).filter((entry) => entry.name !== null);
-  const usuals = suggestUsualMeals(
-    [
-      ...recent.map((food) => {
-        const at = new Date(food.loggedAt);
-        return { ...food, hour: at.getHours(), loggedAtMs: at.getTime() };
-      }),
-      ...loggedToday.map((entry) => ({
-        ...entry,
-        name: entry.name ?? "",
-        hour,
-        loggedAtMs: uuidv7Time(entry.id),
-      })),
-    ],
+  return quickAddsFor({
+    recent,
+    entries: todayEntries ?? [],
+    picks,
+    hour,
+    today: localDate,
     // A meal by hand portions has a generic name, so it never says what was eaten.
-    { hour, today: localDate, exclude: [t("handsMealName")] },
-  );
-  const taken = new Set(
-    [...usuals.map((meal) => meal.name), ...loggedToday.map((entry) => entry.name ?? "")].map(
-      (name) => name.trim().toLocaleLowerCase(),
-    ),
-  );
-  return [
-    ...usuals.map((meal) => ({ ...meal, key: `usual:${meal.name}`, source: "usual" as const })),
-    ...picks
-      .filter((pick) => !taken.has(pick.name.trim().toLocaleLowerCase()))
-      .map((pick) => ({ ...pick, key: `pick:${pick.id}`, source: "pick" as const })),
-  ];
-}
-
-export interface MealPick extends NutritionMacros {
-  id: string;
-  name: string;
+    exclude: [t("handsMealName")],
+  });
 }
 
 interface Notice {

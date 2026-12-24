@@ -135,7 +135,7 @@ export function WorkoutSummary({
   // Names of every exercise a set might have been logged as (planned or swapped in).
   const exerciseName = (id: string) =>
     day.exercises.find((ex) => ex.exerciseId === id)?.name ??
-    Object.values(session.swaps ?? {}).find((alt) => alt.id === id)?.name ??
+    Object.values(session.swaps ?? {}).find((alt) => alt?.id === id)?.name ??
     day.exercises.flatMap((ex) => ex.alternatives ?? []).find((alt) => alt.id === id)?.name ??
     t("untitled");
 

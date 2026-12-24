@@ -4,7 +4,8 @@
  * kcal and macros, so totals, targets and the coach's views work the same at every level.
  */
 
-import { roundGrams, sumMacros } from "./food";
+import { type FoodEntryRecord, roundGrams, sumMacros } from "./food";
+import { uuidv7Time } from "./ids";
 import type { NutritionMacros } from "./nutrition";
 
 /**
@@ -195,4 +196,57 @@ export function suggestUsualMeals(
       fatG: latest.fatG,
       days: dates.size,
     }));
+}
+
+/** A meal a coach picked for the client. */
+export interface MealPick extends NutritionMacros {
+  id: string;
+  name: string;
+}
+
+/** A one-tap add: a usual meal from the client's own log, or one their coach picked. */
+export interface QuickAdd extends NutritionMacros {
+  key: string;
+  name: string;
+  source: "usual" | "pick";
+}
+
+/**
+ * The client's usual meals for this time of day, then their coach's picks, leaving out what is
+ * already logged today. `exclude` holds generic names, which never say what was eaten.
+ */
+export function quickAddsFor({
+  recent,
+  entries,
+  picks,
+  hour,
+  today,
+  exclude,
+}: {
+  /** Named entries from the last weeks, as the server sends them. */
+  recent: readonly (NutritionMacros & { name: string; localDate: string; loggedAt: string })[];
+  /** Today's entries on this device. */
+  entries: readonly FoodEntryRecord[];
+  picks: readonly MealPick[];
+  hour: number;
+  today: string;
+  exclude: readonly string[];
+}): QuickAdd[] {
+  const logged = entries.flatMap((entry) =>
+    entry.name === null
+      ? []
+      : [{ ...entry, name: entry.name, hour, loggedAtMs: uuidv7Time(entry.id) }],
+  );
+  const earlier = recent.map((food) => {
+    const at = new Date(food.loggedAt);
+    return { ...food, hour: at.getHours(), loggedAtMs: at.getTime() };
+  });
+  const usuals = suggestUsualMeals([...earlier, ...logged], { hour, today, exclude });
+  const taken = new Set([...usuals, ...logged].map((meal) => nameKey(meal.name)));
+  return [
+    ...usuals.map((meal) => ({ ...meal, key: `usual:${meal.name}`, source: "usual" as const })),
+    ...picks
+      .filter((pick) => !taken.has(nameKey(pick.name)))
+      .map((pick) => ({ ...pick, key: `pick:${pick.id}`, source: "pick" as const })),
+  ];
 }

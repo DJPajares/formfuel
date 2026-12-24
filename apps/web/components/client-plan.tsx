@@ -5,6 +5,7 @@ import {
   type FinishedHere,
   overviewOnDevice,
   type PlanOverview,
+  scheduledOn,
   toLocalDateString,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -62,10 +63,7 @@ function readCachedOverview(clientId: string): Overview | null | undefined {
 
 /** Whether the schedule cached on this device has a workout on `localDate` (offline nutrition). */
 export function cachedScheduledOn(clientId: string, localDate: string): boolean {
-  const cached = readCachedOverview(clientId);
-  return (cached?.calendar?.entries ?? []).some(
-    (e) => e.localDate === localDate && (e.dayId !== null || e.doneDate !== null),
-  );
+  return scheduledOn(readCachedOverview(clientId)?.calendar, localDate);
 }
 
 function cacheOverview(clientId: string, overview: Overview | null): void {

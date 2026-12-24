@@ -3,7 +3,8 @@
 
 const PREFIX = "formfuel:saved:";
 /** What is saved; each workout day on its own. */
-export type SavedName = "me" | "overview" | `day:${string}`;
+export type SavedName =
+  "me" | "overview" | "nutrition" | "recentFood" | "dayType" | `day:${string}`;
 
 const keyOf = (name: SavedName, clientId: string) => `${PREFIX}${name}:${clientId}`;
 

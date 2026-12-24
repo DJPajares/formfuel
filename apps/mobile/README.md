@@ -1,7 +1,8 @@
 # @formfuel/mobile
 
 The native app ([ADR 0004](../../docs/decisions/0004-native-app.md)). It has sign-in, Today, live
-workouts and a Profile screen. What it can't do yet, such as food logging, opens in the web app.
+workouts, food logging and a Profile screen. What it can't do yet, such as progress, opens in the web
+app.
 
 - Screens are files in `app/` (Expo Router). Tabs sit at the bottom on phones and at the side from
   768 px.
@@ -12,6 +13,8 @@ workouts and a Profile screen. What it can't do yet, such as food logging, opens
 - A live workout reads and writes only the phone's database (`lib/workouts.ts`), so it works offline.
   Its place (exercise, swaps, rest end time) is saved too and never synced. The rules it shares with
   the web app are in `packages/shared/src/live.ts`.
+- Food logging works the same way (`lib/meals.ts` stores it, `lib/food.ts` is what screens use). Its
+  rules are in `packages/shared/src/food.ts` and `food-logging.ts`.
 - The rest alert is a local notification set for the rest's end (`lib/rest-alert.ts`). Android leaves
   exact alarms off by default, so the rest bar offers the setting when alerts could come late.
 - Not in live workouts yet: notes, pain flags, the readiness check, gyms and exercise demos.

@@ -17,7 +17,7 @@ import {
   supersetRangeOf,
   supersetRounds,
   supersetSlotsOf,
-  type SwapOption,
+  swapsIn,
   toLocalDateString,
   trackingModeOf,
   valuesForMode,
@@ -67,6 +67,7 @@ import { formatLoad } from "@/lib/format";
 import { SPRING_SNAPPY } from "@/lib/motion";
 import { saveExerciseGyms, useAvailability, useTrainingAt } from "@/lib/offline/availability";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
+import { discardEmpty, watchWorkout } from "@/lib/offline/pull";
 import { flushSyncQuick } from "@/lib/offline/sync";
 import {
   activeSession,
@@ -93,7 +94,8 @@ import { cn } from "@/lib/utils";
 import { MuscleZoom } from "@/components/muscle-zoom";
 
 const TODAY_HREF = "/today";
-const EMPTY_SWAPS: Readonly<Record<number, SwapOption>> = {};
+/** How long opening a workout waits to hear of one in progress on another device. */
+const PULL_WAIT_MS = 1_500;
 
 type LiveView = "overview" | "sets";
 const liveViewKey = (sessionId: string) => `formfuel:live-view:${sessionId}`;
@@ -186,12 +188,30 @@ function LiveWorkoutFor({
   // The session just finished here, whose summary shows until Done. It's in the URL too, so a
   // reload (or the phone dropping the page) brings the summary back, not a fresh workout.
   const [finished, setFinished] = useState(useSearchParams().get("summary"));
-  useWakeLock(finished === null);
   const showSummary = (sessionId: string) => {
     // Outside the router: no request, so it works offline.
     window.history.replaceState(null, "", `?summary=${sessionId}`);
     setFinished(sessionId);
   };
+
+  // Without a workout here, one may be in progress on the phone: starting another would split it.
+  const [pulled, setPulled] = useState(false);
+  // The workout this screen showed, to tell when another device closes it.
+  const [shownId, setShownId] = useState<string | null>(null);
+  // Closed from here: the screen is on its way out.
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const stop = watchWorkout(clientId, () => active && setPulled(true), PULL_WAIT_MS);
+    return () => {
+      active = false;
+      stop();
+      // A page left behind keeps its state, so start over when it shows again.
+      setPulled(false);
+      setShownId(null);
+      setLeaving(false);
+    };
+  }, [clientId]);
 
   useEffect(() => {
     let active = true;
@@ -205,19 +225,35 @@ function LiveWorkoutFor({
 
   // undefined while loading; null when there is no unfinished session.
   const session = useLiveQuery(async () => (await activeSession(clientId)) ?? null, [clientId]);
+  if (session && session.planDayId === dayId && session.id !== shownId) setShownId(session.id);
+  const shown = useLiveQuery(
+    async () => (shownId ? await db.workoutSessions.get(shownId) : undefined),
+    [shownId],
+  );
+  // Finished, here or on another device.
+  const doneId = !session && shown?.id === shownId && shown?.completedAt ? shown.id : null;
+  useEffect(() => {
+    if (doneId) window.history.replaceState(null, "", `?summary=${doneId}`);
+  }, [doneId]);
+  const summaryId = finished ?? doneId;
+  useWakeLock(summaryId === null);
 
-  if (finished && load?.kind === "ready") {
+  if (summaryId && load?.kind === "ready") {
     return (
       <WorkoutSummary
         clientId={clientId}
         unit={unit}
         day={load.day}
-        sessionId={finished}
+        sessionId={summaryId}
         todayHref={TODAY_HREF}
       />
     );
   }
-  if (load === null || session === undefined) return <LoadingState rows={3} />;
+  if (load === null || session === undefined || (session === null && !pulled))
+    return <LoadingState rows={3} />;
+  if (load.kind === "notFound" && session) {
+    return <OtherSessionInProgress session={session} gone={session.planDayId === dayId} />;
+  }
   if (load.kind === "notFound") {
     return (
       <Frame>
@@ -248,6 +284,19 @@ function LiveWorkoutFor({
   if (session && session.planDayId !== dayId) {
     return <OtherSessionInProgress session={session} />;
   }
+  if (!session && shownId) {
+    if (leaving || shown?.id !== shownId) return <LoadingState rows={3} />;
+    return (
+      <Frame>
+        <EmptyState
+          icon={Dumbbell}
+          title={t("cancelledElsewhereTitle")}
+          description={t("cancelledElsewhereBody")}
+          action={<BackToToday />}
+        />
+      </Frame>
+    );
+  }
   if (load.day.exercises.length === 0) {
     return (
       <Frame>
@@ -267,6 +316,7 @@ function LiveWorkoutFor({
       day={load.day}
       session={session}
       onFinished={showSummary}
+      onLeaving={setLeaving}
     />
   );
 }
@@ -295,8 +345,17 @@ function BackToToday() {
   );
 }
 
-/** A session for another day is still open: resume, finish, or cancel it first. */
-function OtherSessionInProgress({ session }: { session: LocalWorkoutSession }) {
+/**
+ * A session for another day is still open: resume, finish, or cancel it first. One whose day left
+ * the plan (`gone`) can only be finished or cancelled.
+ */
+function OtherSessionInProgress({
+  session,
+  gone = false,
+}: {
+  session: LocalWorkoutSession;
+  gone?: boolean;
+}) {
   const t = useTranslations("Live");
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -305,8 +364,10 @@ function OtherSessionInProgress({ session }: { session: LocalWorkoutSession }) {
     <Frame>
       <EmptyState
         icon={Dumbbell}
-        title={t("otherTitle")}
-        description={confirmCancel ? t("cancelOtherConfirm", { title }) : t("otherBody", { title })}
+        title={t(gone ? "goneTitle" : "otherTitle")}
+        description={t(confirmCancel ? "cancelOtherConfirm" : gone ? "goneBody" : "otherBody", {
+          title,
+        })}
         action={
           confirmCancel ? (
             <div className="flex w-full flex-col gap-3 md:w-auto md:flex-row">
@@ -334,7 +395,7 @@ function OtherSessionInProgress({ session }: { session: LocalWorkoutSession }) {
             </div>
           ) : (
             <div className="flex w-full flex-col gap-3 md:w-auto md:flex-row">
-              {session.planDayId && (
+              {session.planDayId && !gone && (
                 <Link
                   href={`/workout/${session.planDayId}`}
                   className={buttonVariants({ className: "h-12 w-full md:w-auto md:px-6" })}
@@ -380,6 +441,7 @@ function Session({
   day,
   session,
   onFinished,
+  onLeaving,
 }: {
   clientId: string;
   unit: "kg" | "lb";
@@ -387,6 +449,8 @@ function Session({
   session: LocalWorkoutSession | null;
   /** Shows the summary of the finished session. */
   onFinished: (sessionId: string) => void;
+  /** It is being closed from here, not by another device. */
+  onLeaving: (leaving: boolean) => void;
 }) {
   const t = useTranslations("Live");
   const tMuscle = useTranslations("Muscles");
@@ -467,8 +531,14 @@ function Session({
     }
     return counts;
   }, [clientId, sessionId]);
+  const doneRows = useMemo(() => logged?.filter((row) => row.deletedAt === null) ?? [], [logged]);
+  const chosenSwaps = session?.swaps;
+  const swaps = useMemo(
+    () => swapsIn(day.exercises, doneRows, chosenSwaps),
+    [day.exercises, doneRows, chosenSwaps],
+  );
   // Last time's values for the planned exercises and any swapped in.
-  const swapIds = Object.values(session?.swaps ?? {})
+  const swapIds = Object.values(swaps)
     .map((swap) => swap.id)
     .join();
   const exerciseIds = useMemo(
@@ -541,11 +611,9 @@ function Session({
   if (session && !logged) return <LoadingState rows={3} />;
 
   const byKey = new Map<string, LocalLoggedSet>();
-  for (const row of logged ?? []) byKey.set(setKey(row.exercisePosition, row.position), row);
-  const doneRow = (exercisePosition: number, position: number) => {
-    const row = byKey.get(setKey(exercisePosition, position));
-    return row && row.deletedAt === null ? row : undefined;
-  };
+  for (const row of doneRows) byKey.set(setKey(row.exercisePosition, row.position), row);
+  const doneRow = (exercisePosition: number, position: number) =>
+    byKey.get(setKey(exercisePosition, position));
 
   const focusExercises = day.exercises.map((ex) => ({
     supersetGroup: ex.supersetGroup,
@@ -559,7 +627,7 @@ function Session({
   const focus = session ? Math.min(Math.max(0, session.focus), day.exercises.length - 1) : 0;
   const plannedExercise = day.exercises[focus]!;
   // A swap shows the exercise swapped in, with the plan's sets.
-  const swap = session?.swaps?.[plannedExercise.position] ?? null;
+  const swap = swaps[plannedExercise.position] ?? null;
   const swapEquipment = swap
     ? (swap.equipment ?? plannedExercise.alternatives?.find((alt) => alt.id === swap.id)?.equipment)
     : undefined;
@@ -586,7 +654,7 @@ function Session({
     day.exercises.find((ex) => ex.exerciseId === exerciseId)?.equipment ??
     day.exercises.flatMap((ex) => ex.alternatives ?? []).find((alt) => alt.id === exerciseId)
       ?.equipment ??
-    Object.values(session?.swaps ?? {}).find((alt) => alt.id === exerciseId)?.equipment;
+    Object.values(swaps).find((alt) => alt.id === exerciseId)?.equipment;
   // Supersets: A1, A2... tags, and the run the shown exercise belongs to.
   const supersetSlots = supersetSlotsOf(day.exercises);
   const supersetRange = supersetRangeOf(day.exercises, focus);
@@ -652,7 +720,7 @@ function Session({
       return {
         index,
         number: sectioned ? offset + 1 : index + 1,
-        name: session?.swaps?.[planned.position]?.name ?? planned.name,
+        name: swaps[planned.position]?.name ?? planned.name,
         tag: supersetRangeOf(day.exercises, index) ? (supersetSlots[index]?.tag ?? null) : null,
         done: focusExercises[index]!.doneCount,
         total: focusExercises[index]!.setCount,
@@ -749,7 +817,7 @@ function Session({
     );
     // Within a superset round: say there's no rest, and name the exercise to go into.
     if (step.straightInto) {
-      const into = session!.swaps?.[nextExercise.position]?.name ?? nextExercise.name;
+      const into = swaps[nextExercise.position]?.name ?? nextExercise.name;
       setStraightInto({
         focus: next,
         name: t("taggedSet", { tag: supersetSlots[next]?.tag ?? "", set: into }),
@@ -821,7 +889,7 @@ function Session({
   const exerciseName = (id: string) =>
     day.exercises.find((ex) => ex.exerciseId === id)?.name ??
     day.exercises.flatMap((ex) => ex.alternatives ?? []).find((alt) => alt.id === id)?.name ??
-    Object.values(session?.swaps ?? {}).find((alt) => alt.id === id)?.name;
+    Object.values(swaps).find((alt) => alt.id === id)?.name;
 
   function change(planned: (typeof exercise.sets)[number], values: SetValues) {
     const row = doneRow(exercise.position, planned.position);
@@ -837,6 +905,7 @@ function Session({
   }
 
   async function finish() {
+    if (doneRows.length === 0) return leave();
     if (busy.current) return;
     busy.current = true;
     // Nothing logged: dropped, so there is nothing to sum up.
@@ -853,10 +922,11 @@ function Session({
   async function leave() {
     if (busy.current) return;
     busy.current = true;
-    // Opened by mistake: nothing logged, so drop the empty session but keep any warm-up pain flags.
-    if (doneSets === 0) {
+    onLeaving(true);
+    // Opened by mistake: nothing logged, so drop the empty session.
+    if (doneRows.length === 0) {
       clearLiveView(session!.id);
-      await discardSession(session!, { deleteNotes: false });
+      await discardEmpty(session!).catch(() => {});
       if (session!.scheduledWorkoutId) await flushSyncQuick();
     }
     router.push(TODAY_HREF);
@@ -883,12 +953,14 @@ function Session({
   async function cancel() {
     if (busy.current) return;
     busy.current = true;
+    onLeaving(true);
     try {
       clearLiveView(session!.id);
       await discardSession(session!);
       if (session!.scheduledWorkoutId) await flushSyncQuick();
     } catch {
       busy.current = false;
+      onLeaving(false);
       return;
     }
     router.replace(TODAY_HREF);
@@ -899,7 +971,7 @@ function Session({
   const close = () => {
     if (busy.current || startBusy.current) return;
     if (!session) router.push(TODAY_HREF);
-    else if (doneSets === 0) void leave();
+    else if (doneRows.length === 0) void leave();
     else setConfirm("leave");
   };
 
@@ -962,7 +1034,7 @@ function Session({
           : null;
     if (!targetPlanned) return null;
     const isCurrent = targetPlanned.position === plannedExercise.position;
-    const targetSwap = session.swaps?.[targetPlanned.position] ?? null;
+    const targetSwap = swaps[targetPlanned.position] ?? null;
     const targetExerciseId = targetSwap?.id ?? targetPlanned.exerciseId;
     const targetName = targetSwap?.name ?? targetPlanned.name;
     const nextIdx = isCurrent
@@ -1043,7 +1115,7 @@ function Session({
     );
     const members = indexes.map((index) => {
       const planned = day.exercises[index]!;
-      const name = session?.swaps?.[planned.position]?.name ?? planned.name;
+      const name = swaps[planned.position]?.name ?? planned.name;
       return {
         index,
         planned,
@@ -1354,7 +1426,7 @@ function Session({
               day={day}
               unit={unit}
               focus={focus}
-              swaps={session?.swaps ?? EMPTY_SWAPS}
+              swaps={swaps}
               doneCounts={focusExercises.map((ex) => ex.doneCount)}
               previousSets={allPreviousSets}
               totalSets={totalSets}

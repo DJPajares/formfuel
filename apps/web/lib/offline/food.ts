@@ -1,13 +1,14 @@
 import {
+  cleanFood,
   copyEntriesToDate,
   entryFromFavorite,
   type FavoriteMealRecord,
   favoriteFromEntries,
   type FoodEntryRecord,
+  type FoodInput,
   latestCheckInPerDate,
   type NutritionCheckInRecord,
   type NutritionMacros,
-  roundGrams,
   uuidv7,
 } from "@formfuel/shared";
 import { api } from "@/lib/api";
@@ -24,20 +25,6 @@ import { requestSync, syncUser } from "./sync";
 
 // Food logging on the device (PRD §12, §20.1): each change is written to IndexedDB and queued in
 // one transaction, then synced in the background. The screen reads only the local store.
-
-export interface FoodInput extends NutritionMacros {
-  name: string | null;
-}
-
-function cleanInput(input: FoodInput): FoodInput {
-  return {
-    name: input.name?.trim() || null,
-    kcal: Math.round(input.kcal),
-    proteinG: roundGrams(input.proteinG),
-    carbsG: roundGrams(input.carbsG),
-    fatG: roundGrams(input.fatG),
-  };
-}
 
 async function writeEntries(clientId: string, entries: FoodEntryRecord[]) {
   await db.transaction("rw", db.foodEntries, db.outbox, async () => {
@@ -57,7 +44,7 @@ export async function addFoodEntry(
   const entry: FoodEntryRecord = {
     id: uuidv7(now.getTime()),
     localDate,
-    ...cleanInput(input),
+    ...cleanFood(input),
     updatedAt: now.toISOString(),
     deletedAt: null,
   };
@@ -67,7 +54,7 @@ export async function addFoodEntry(
 
 export function updateFoodEntry(clientId: string, entry: FoodEntryRecord, input: FoodInput) {
   return writeEntries(clientId, [
-    { ...entry, ...cleanInput(input), updatedAt: new Date().toISOString() },
+    { ...entry, ...cleanFood(input), updatedAt: new Date().toISOString() },
   ]);
 }
 

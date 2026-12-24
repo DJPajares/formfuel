@@ -1,7 +1,9 @@
 import {
   categoriesOf,
   type FinishedHere,
+  lastExerciseOf,
   type LoggedSetRecord,
+  mergeWorkout,
   newPersonalRecords,
   type PersonalRecord,
   type PreviousSet,
@@ -10,10 +12,11 @@ import {
   type SwapOption,
   uuidv7,
   withCategories,
+  type WorkoutCopy,
   type WorkoutDayRecord,
   type WorkoutSessionRecord,
 } from "@formfuel/shared";
-import type { LocalDb, Outbox, OutboxRecord } from "./outbox";
+import { after, type LocalDb, type Outbox, type OutboxRecord } from "./outbox";
 
 // Workouts on the phone (PRD §9, §20.1). Every tap is saved here at once and queued to sync; the
 // screen only reads this copy. Storage is passed in, so tests can run it on Node's SQLite.
@@ -34,10 +37,12 @@ export type Place = {
   /** The exercise shown, as an index. */
   focus: number;
   rest: RestTimer | null;
-  /** The exercises swapped in, by the position of the one they replace. */
-  swaps: Record<number, SwapOption>;
+  /** What was swapped in here, by the position of the planned exercise; null: swapped back. */
+  swaps: Record<number, SwapOption | null>;
   /** The PRs it set, worked out once at finish; null when they couldn't be. */
   prs: PersonalRecord[] | null;
+  /** It was started on another device. */
+  takenOver?: boolean;
 };
 
 export type Workout = {
@@ -52,10 +57,6 @@ export type Workout = {
 type PlannedSet = WorkoutDayRecord["exercises"][number]["sets"][number];
 
 const NOWHERE: Place = { focus: 0, rest: null, swaps: {}, prs: null };
-
-/** A change's time: always after the record's last one, so the server never drops it as stale. */
-const after = (updatedAt: string) =>
-  new Date(Math.max(Date.now(), Date.parse(updatedAt) + 1)).toISOString();
 
 const sessionRecord = (session: WorkoutSessionRecord) =>
   ({ kind: "workoutSession", ...session }) as const;
@@ -171,22 +172,40 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
     setPlace,
     discard,
 
-    /**
-     * Removes the test workouts the trial app made on the person's account. Only those have
-     * neither a plan nor a day.
-     */
-    removeTests(): void {
-      const tests = db.all<{ clientId: string; body: string }>(
-        `SELECT clientId, body FROM records
-         WHERE json_extract(body, '$.kind') = 'workoutSession'
-         AND json_extract(body, '$.planDayId') IS NULL
-         AND json_extract(body, '$.assignmentId') IS NULL
-         AND json_extract(body, '$.deletedAt') IS NULL`,
+    /** Takes in the server's copy of a workout, which another device may have changed. */
+    take(clientId: string, remote: WorkoutCopy): void {
+      const { id } = remote.session;
+      const session = sessionById(clientId, id);
+      const { duplicates, ...merged } = mergeWorkout(
+        session ? { session, sets: allSets(clientId, id) } : null,
+        remote,
       );
-      for (const { clientId, body } of tests) {
-        outbox.save(clientId, deleted(clientId, JSON.parse(body) as WorkoutSessionRecord));
+      if (!session && merged.session) {
+        setPlace(id, { focus: lastExerciseOf(remote.sets), takenOver: true });
       }
+      outbox.receive(clientId, [
+        ...(merged.session ? [sessionRecord(merged.session)] : []),
+        ...merged.sets.map(setRecord),
+      ]);
+      outbox.save(
+        clientId,
+        duplicates.map((set) => {
+          const at = after(set.updatedAt);
+          return setRecord({ ...set, updatedAt: at, deletedAt: at });
+        }),
+      );
     },
+
+    /** Whether a workout was started on a date, finished or not: it makes a training day (PRD §12). */
+    trainedOn: (clientId: string, localDate: string): boolean =>
+      read<WorkoutSessionRecord>(
+        `SELECT body FROM records WHERE clientId = ?
+         AND json_extract(body, '$.kind') = 'workoutSession'
+         AND json_extract(body, '$.localDate') = ?
+         AND json_extract(body, '$.deletedAt') IS NULL LIMIT 1`,
+        clientId,
+        localDate,
+      ).length > 0,
 
     /** Workouts finished here that the server hasn't counted yet. */
     finishedHere: (clientId: string): FinishedHere[] =>
@@ -246,9 +265,11 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
       values: SetValues,
     ): boolean {
       if (!unfinished(clientId, sessionId)) return false;
-      const existing = allSets(clientId, sessionId).find(
+      const here = allSets(clientId, sessionId).filter(
         (set) => set.exercisePosition === exercise.position && set.position === planned.position,
       );
+      // Two devices may each have a record for this place, one of them deleted.
+      const existing = here.find((set) => set.deletedAt === null) ?? here[0];
       if (existing?.deletedAt === null) return false;
       const now = existing ? after(existing.updatedAt) : new Date().toISOString();
       outbox.save(clientId, [
@@ -303,8 +324,7 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
 
     /** Swaps an exercise for this workout (PRD §9.1), or undoes the swap with null. */
     swap(sessionId: string, position: number, option: SwapOption | null): void {
-      const { [position]: _, ...others } = placeOf(sessionId).swaps;
-      setPlace(sessionId, { swaps: option ? { ...others, [position]: option } : others });
+      setPlace(sessionId, { swaps: { ...placeOf(sessionId).swaps, [position]: option } });
     },
 
     /**

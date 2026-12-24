@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { api } from "@/lib/api";
+import { startPull } from "@/lib/offline/pull";
 import { startSync } from "@/lib/offline/sync";
 import { clearCachedOverviews, clearOfflineStore } from "@/lib/sign-out";
 import { getSupabase } from "@/lib/supabase/client";
@@ -149,6 +150,7 @@ export function MeProvider({ children }: { children: ReactNode }) {
   // Changes saved on this device sync for whoever is signed in (PRD §20.1).
   const userId = state.kind === "ready" ? state.me.id : null;
   useEffect(() => startSync(userId), [userId]);
+  useEffect(() => (userId ? startPull(userId) : undefined), [userId]);
 
   const value = useMemo(() => ({ state, reload, setMe }), [state, reload, setMe]);
   return <MeContext value={value}>{children}</MeContext>;

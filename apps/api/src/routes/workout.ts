@@ -190,6 +190,41 @@ export const getWorkoutDayRoute = createRoute({
   },
 });
 
+export const listOpenWorkoutsRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/open-workouts",
+  tags: ["Workout"],
+  summary: "The client's workout in progress, with its sets, to go on with on another device",
+  description:
+    "Only the client themselves. The latest unfinished workout of the past week, and the one the " +
+    "device has open (`known`), whatever became of it. Deleted sets are included, so an undone " +
+    "set is undone everywhere.",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({ clientId: z.uuid() }),
+    query: z.object({ known: z.uuid().optional() }),
+  },
+  responses: {
+    200: {
+      description: "The workouts",
+      content: {
+        "application/json": {
+          schema: z
+            .object({
+              workouts: z.array(
+                z.object({ session: WorkoutSessionSchema, sets: z.array(LoggedSetSchema) }),
+              ),
+            })
+            .openapi("OpenWorkouts"),
+        },
+      },
+    },
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Not the client"),
+    422: errorResponse("The request is not valid"),
+  },
+});
+
 /** Sessions per page of history: a few recent ones, and older on request. */
 export const SESSION_HISTORY_MAX = 5;
 

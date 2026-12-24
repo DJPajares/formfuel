@@ -1,6 +1,14 @@
 "use client";
 
-import { FOOD_LIMITS, type FoodEntryRecord } from "@formfuel/shared";
+import {
+  FOOD_LIMITS,
+  type FoodEntryRecord,
+  type FoodFields,
+  foodFields,
+  type FoodInput,
+  type FoodNumberField,
+  parseFoodFields,
+} from "@formfuel/shared";
 import { Star, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
@@ -16,66 +24,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import type { FoodInput } from "@/lib/offline/food";
 import { cn } from "@/lib/utils";
 
 /** Bottom sheet on phones; centered modal from tablet up (via SheetContent). */
 export const FOOD_SHEET_CLASS =
   "max-h-[90dvh] rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4";
 
-type Fields = Record<"name" | "kcal" | "proteinG" | "carbsG" | "fatG", string>;
-
 const MACRO_FIELDS = ["proteinG", "carbsG", "fatG"] as const;
 type MacroField = (typeof MACRO_FIELDS)[number];
-
-function toFields(entry: FoodEntryRecord | null): Fields {
-  if (!entry) return { name: "", kcal: "", proteinG: "", carbsG: "", fatG: "" };
-  return {
-    name: entry.name ?? "",
-    kcal: String(entry.kcal),
-    proteinG: String(entry.proteinG),
-    carbsG: String(entry.carbsG),
-    fatG: String(entry.fatG),
-  };
-}
-
-/**
- * A typed number; blank is `blank`, anything unreadable is null. Grams take a comma as the decimal
- * point ("12,5"); calories are whole, so a comma there groups thousands ("1,000").
- */
-function readNumber(raw: string, comma: "decimal" | "thousands"): number | "blank" | null {
-  const trimmed = raw.trim().replace(/,/g, comma === "decimal" ? "." : "");
-  if (!trimmed) return "blank";
-  const value = Number(trimmed);
-  return Number.isFinite(value) ? value : null;
-}
-
-type NumberField = "kcal" | (typeof MACRO_FIELDS)[number];
-
-/** The entry, or the fields that can't be saved (kcal: whole 0 to 20,000; grams: 0 to 2,000). */
-function parse(fields: Fields): { input: FoodInput } | { bad: Set<NumberField> } {
-  const bad = new Set<NumberField>();
-  const kcal = readNumber(fields.kcal, "thousands");
-  if (
-    kcal === null ||
-    kcal === "blank" ||
-    !Number.isInteger(kcal) ||
-    kcal < 0 ||
-    kcal > FOOD_LIMITS.kcalMax
-  ) {
-    bad.add("kcal");
-  }
-  const grams: number[] = [];
-  for (const field of MACRO_FIELDS) {
-    const value = readNumber(fields[field], "decimal");
-    const g = value === "blank" ? 0 : value;
-    if (g === null || g < 0 || g > FOOD_LIMITS.gramsMax) bad.add(field);
-    grams.push(g ?? 0);
-  }
-  if (bad.size > 0 || typeof kcal !== "number") return { bad };
-  const [proteinG = 0, carbsG = 0, fatG = 0] = grams;
-  return { input: { name: fields.name.trim() || null, kcal, proteinG, carbsG, fatG } };
-}
 
 /**
  * Quick-add or edit one food entry: optional name, kcal, and macros (blank is zero). Editing also
@@ -139,15 +95,15 @@ export function EntryForm({
 }) {
   const t = useTranslations("Nutrition");
   const id = useId();
-  const [fields, setFields] = useState<Fields>(() => toFields(entry));
-  const [bad, setBad] = useState<Set<NumberField>>(() => new Set());
+  const [fields, setFields] = useState<FoodFields>(() => foodFields(entry));
+  const [bad, setBad] = useState<Set<FoodNumberField>>(() => new Set());
   const kcalErrorId = `${id}-kcal-error`;
   const gramsErrorId = `${id}-grams-error`;
   const gramsBad = MACRO_FIELDS.some((field) => bad.has(field));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = parse(fields);
+    const result = parseFoodFields(fields);
     if ("bad" in result) {
       setBad(result.bad);
       return;
@@ -155,14 +111,14 @@ export function EntryForm({
     onSave(result.input);
   }
 
-  const set = (key: keyof Fields) => (event: { target: { value: string } }) => {
+  const set = (key: keyof FoodFields) => (event: { target: { value: string } }) => {
     setFields((prev) => ({ ...prev, [key]: event.target.value }));
     if (key !== "name" && bad.has(key)) {
       setBad((prev) => new Set([...prev].filter((field) => field !== key)));
     }
   };
 
-  const numberProps = (key: NumberField) => ({
+  const numberProps = (key: FoodNumberField) => ({
     id: `${id}-${key}`,
     value: fields[key],
     onChange: set(key),

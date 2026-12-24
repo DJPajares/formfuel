@@ -51,7 +51,7 @@ export type LocalWorkoutSession = WorkoutSessionRecord & {
   clientId: string;
   focus: number;
   rest?: RestTimer | null;
-  swaps?: Record<number, SwapOption>;
+  swaps?: Record<number, SwapOption | null>;
   /** The PRs set, worked out once at finish so the summary reads the same after a reload (when
    *  the server's best sets already include this session). null when they couldn't be. */
   prs?: PersonalRecord[] | null;
@@ -59,6 +59,8 @@ export type LocalWorkoutSession = WorkoutSessionRecord & {
   milestone?: number | null;
   /** The readiness pulse was skipped (PRD §16), so it stays hidden. */
   pulseSkipped?: boolean;
+  /** It was started on another device. */
+  takenOver?: boolean;
 };
 export type LocalLoggedSet = LoggedSetRecord & { clientId: string };
 /** A note or pain flag on a session or one of its exercises (PRD §15). */
@@ -141,6 +143,23 @@ db.version(4).stores({
 // Daily nutrition check-ins (2026-12-12).
 db.version(5).stores({
   checkIns: "id, [clientId+localDate]",
+});
+
+/** The session's own fields. What live mode keeps on this device only isn't part of the record. */
+export const syncedSession = (row: LocalWorkoutSession): WorkoutSessionRecord => ({
+  id: row.id,
+  localDate: row.localDate,
+  assignmentId: row.assignmentId,
+  planDayId: row.planDayId,
+  planDayTitle: row.planDayTitle,
+  ...(row.scheduledWorkoutId !== undefined && { scheduledWorkoutId: row.scheduledWorkoutId }),
+  startedAt: row.startedAt,
+  completedAt: row.completedAt,
+  // Sessions saved before the readiness pulse existed have no readiness fields.
+  readinessEnergy: row.readinessEnergy ?? null,
+  readinessSoreness: row.readinessSoreness ?? null,
+  updatedAt: row.updatedAt,
+  deletedAt: row.deletedAt,
 });
 
 export const outboxKey = (kind: SyncKind, id: string) => `${kind}:${id}`;

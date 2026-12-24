@@ -31,6 +31,7 @@ import {
   type WorkoutDayRecord,
   type WorkoutNoteKind,
   type WorkoutNoteRecord,
+  type WorkoutCopy,
   type WorkoutSessionRecord,
   type NutritionMacros,
   type NutritionCheckInRecord,
@@ -1013,6 +1014,11 @@ export interface Store {
    * finished session that logged it. Null when the day isn't in their active plan.
    */
   getWorkoutDay(clientId: string, dayId: string): Promise<WorkoutDayRecord | null>;
+  /**
+   * The client's latest unfinished session started since `since`, and session `known` if it is
+   * theirs, finished or deleted too. Each with all its sets, deleted ones included.
+   */
+  listOpenWorkouts(clientId: string, since: Date, known?: string): Promise<WorkoutCopy[]>;
   /**
    * Like syncFoodEntry. A link to an assignment or plan day that isn't the client's is dropped
    * (stored as null), so history never points at someone else's plan.
@@ -4101,6 +4107,13 @@ const syncTimes = (record: { updatedAt: string; deletedAt: string | null }) => (
  * update applies only when the stored row is the caller's and older; otherwise the row is
  * created, or the outcome is `stale` (the caller's, not newer) or `forbidden` (someone else's).
  */
+/** Whether a set was deleted only after its workout was finished. */
+export const removedAfterFinish = (
+  set: { deletedAt: string | null; updatedAt: string },
+  completedAt: Date | string | null | undefined,
+): boolean =>
+  set.deletedAt !== null && !!completedAt && new Date(set.updatedAt) > new Date(completedAt);
+
 async function lwwUpsert(ops: {
   updateIfOlder: () => Promise<{ count: number }>;
   create: () => Promise<unknown>;
@@ -4457,6 +4470,7 @@ export function prismaWorkoutStore(
 ): Pick<
   Store,
   | "getWorkoutDay"
+  | "listOpenWorkouts"
   | "syncWorkoutSession"
   | "syncLoggedSet"
   | "syncNote"
@@ -4656,6 +4670,47 @@ export function prismaWorkoutStore(
       };
     },
 
+    async listOpenWorkouts(clientId, since, known) {
+      const db = getDb();
+      const include = { sets: { omit: { createdAt: true }, orderBy: { id: "asc" } } } as const;
+      const [open, mine] = await Promise.all([
+        db.workoutSession.findFirst({
+          where: { clientId, completedAt: null, deletedAt: null, startedAt: { gte: since } },
+          orderBy: { startedAt: "desc" },
+          include,
+        }),
+        known ? db.workoutSession.findFirst({ where: { id: known, clientId }, include }) : null,
+      ]);
+      return [mine, open?.id === mine?.id ? null : open].flatMap((row) =>
+        row
+          ? {
+              session: {
+                id: row.id,
+                localDate: row.localDate.toISOString().slice(0, 10),
+                assignmentId: row.assignmentId,
+                planDayId: row.planDayId,
+                planDayTitle: row.planDayTitle,
+                scheduledWorkoutId: row.scheduledWorkoutId,
+                startedAt: row.startedAt.toISOString(),
+                completedAt: row.completedAt?.toISOString() ?? null,
+                readinessEnergy: row.readinessEnergy,
+                readinessSoreness: row.readinessSoreness,
+                updatedAt: row.updatedAt.toISOString(),
+                deletedAt: row.deletedAt?.toISOString() ?? null,
+              },
+              sets: row.sets.map((set) => ({
+                ...set,
+                loadKg: Number(set.loadKg),
+                prescribedLoadKg: toNumber(set.prescribedLoadKg),
+                completedAt: set.completedAt.toISOString(),
+                updatedAt: set.updatedAt.toISOString(),
+                deletedAt: set.deletedAt?.toISOString() ?? null,
+              })),
+            }
+          : [],
+      );
+    },
+
     async syncWorkoutSession(clientId, record) {
       const db = getDb();
       // Keep links only to the client's own assignment and to a day of its plan.
@@ -4691,20 +4746,25 @@ export function prismaWorkoutStore(
         planDayTitle: record.planDayTitle,
         startedAt: new Date(record.startedAt),
         completedAt: record.completedAt === null ? null : new Date(record.completedAt),
-        // A cancelled completion clears it, so finishing again counts as new.
-        ...(record.completedAt === null && { completedReceivedAt: null }),
+        // Null from a device that never heard of the answer given on another one: it stays.
         ...definedFields({
-          readinessEnergy: record.readinessEnergy,
-          readinessSoreness: record.readinessSoreness,
+          readinessEnergy: record.readinessEnergy ?? undefined,
+          readinessSoreness: record.readinessSoreness ?? undefined,
         }),
         ...syncTimes(record),
       };
       const outcome = await lwwUpsert({
         clientId,
         updatedAt: record.updatedAt,
+        // A finished workout is final: a device that still shows it open can't cancel or reopen it.
         updateIfOlder: () =>
           db.workoutSession.updateMany({
-            where: { id: record.id, clientId, updatedAt: { lt: data.updatedAt } },
+            where: {
+              id: record.id,
+              clientId,
+              ...((data.completedAt === null || data.deletedAt !== null) && { completedAt: null }),
+              updatedAt: { lt: data.updatedAt },
+            },
             data,
           }),
         create: () => db.workoutSession.create({ data: { id: record.id, clientId, ...data } }),
@@ -4780,7 +4840,7 @@ export function prismaWorkoutStore(
       const [session, visible] = await Promise.all([
         db.workoutSession.findUnique({
           where: { id: record.sessionId },
-          select: { clientId: true },
+          select: { clientId: true, completedAt: true },
         }),
         // The performed exercise and, after a swap, the plan's one. Each must be a library
         // exercise, the client's own, or from a plan the client has been assigned: never another
@@ -4803,6 +4863,19 @@ export function prismaWorkoutStore(
       ]);
       if (!session) return "retry";
       if (session.clientId !== clientId || visible !== exerciseIds.length) return "forbidden";
+      // Nor can such a device remove a finished workout's sets, except one logged twice.
+      if (removedAfterFinish(record, session.completedAt)) {
+        const twins = await db.loggedSet.count({
+          where: {
+            id: { not: record.id },
+            sessionId: record.sessionId,
+            exercisePosition: record.exercisePosition,
+            position: record.position,
+            deletedAt: null,
+          },
+        });
+        if (twins === 0) return "stale";
+      }
       const data = {
         exerciseId: record.exerciseId,
         exercisePosition: record.exercisePosition,

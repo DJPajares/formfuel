@@ -1,0 +1,243 @@
+import {
+  type CatalogFood,
+  type CatalogFoodId,
+  FOOD_CATALOG,
+  FOOD_CATEGORIES,
+  type FoodInput,
+  HAND_PORTION_MAX,
+  HAND_PORTIONS,
+  type HandPortion,
+  macrosFromHands,
+  NO_HANDS,
+  type NutritionLevel,
+  scaleMacros,
+  SERVING_MULTIPLIERS,
+} from "@formfuel/shared";
+import Minus from "lucide-react-native/icons/minus";
+import Plus from "lucide-react-native/icons/plus";
+import { useState } from "react";
+import { Keyboard, Text, TextInput, View } from "react-native";
+import { useTranslations } from "use-intl";
+import { Button, IconButton } from "../button";
+import { Choices } from "../choices";
+import { INPUT } from "../field";
+import { SheetBody } from "../sheet";
+import { EntryForm } from "./entry-form";
+import { MealRow } from "./food-list";
+import { useFoodWords } from "./words";
+
+type Way = "foods" | "hands" | "numbers";
+const SERVINGS = { 0.5: "half", 1: "one", 1.5: "oneHalf", 2: "two" } as const;
+type Multiplier = (typeof SERVING_MULTIPLIERS)[number];
+
+type Props = { level: NutritionLevel; onLog: (input: FoodInput) => void };
+
+/**
+ * Logs a meal (PRD §12.3): a food from the built-in list, a plate measured in hand portions, or
+ * typed numbers.
+ */
+export function LogMeal({ level, onLog }: Props) {
+  const t = useTranslations("Nutrition");
+  const [way, setWay] = useState<Way>(level === "portions" ? "hands" : "foods");
+  return (
+    <>
+      <Choices
+        label={t("logMethod")}
+        options={[
+          { value: "foods", label: t("tabFoods") },
+          { value: "hands", label: t("tabHands") },
+          { value: "numbers", label: t("tabNumbers") },
+        ]}
+        value={way}
+        onChange={setWay}
+      />
+      {way === "foods" && <Foods level={level} onLog={onLog} />}
+      {way === "hands" && <Hands level={level} onLog={onLog} />}
+      {way === "numbers" && <EntryForm entry={null} level={level} onSave={onLog} />}
+    </>
+  );
+}
+
+function Foods({ level, onLog }: Props) {
+  const t = useTranslations("Nutrition");
+  const tFood = useTranslations("FoodCatalog");
+  const words = useFoodWords(level);
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<CatalogFood | null>(null);
+  const [multiplier, setMultiplier] = useState<Multiplier>(1);
+
+  const nameOf = (food: CatalogFood) => tFood(`items.${food.id as CatalogFoodId}.name`);
+  const servingOf = (food: CatalogFood) => tFood(`items.${food.id as CatalogFoodId}.serving`);
+  const needle = query.trim().toLocaleLowerCase();
+  const matches = FOOD_CATALOG.filter((food) => nameOf(food).toLocaleLowerCase().includes(needle));
+  const numbers = level !== "portions";
+  const macros = picked && scaleMacros(picked, multiplier);
+
+  const log = () => {
+    if (!picked || !macros) return;
+    const name = nameOf(picked);
+    const count = t(`servingLabels.${SERVINGS[multiplier]}`);
+    onLog({ ...macros, name: multiplier === 1 ? name : t("servingsOf", { serving: name, count }) });
+  };
+
+  return (
+    <>
+      <TextInput
+        accessibilityLabel={t("foodSearchLabel")}
+        placeholder={t("foodSearchPlaceholder")}
+        className={INPUT}
+        value={query}
+        onChangeText={setQuery}
+        autoCorrect={false}
+        returnKeyType="search"
+      />
+      <SheetBody>
+        {matches.length === 0 && (
+          <Text className="py-6 text-center text-base text-muted-foreground">
+            {t("foodNoMatch")}
+          </Text>
+        )}
+        {FOOD_CATEGORIES.map((category) => {
+          const foods = matches.filter((food) => food.category === category);
+          if (foods.length === 0) return null;
+          return (
+            <View key={category} className="gap-2">
+              <Text
+                accessibilityRole="header"
+                className="text-sm font-semibold text-muted-foreground"
+              >
+                {tFood(`category_${category}`)}
+              </Text>
+              {foods.map((food) => (
+                <MealRow
+                  key={food.id}
+                  label={[
+                    nameOf(food),
+                    servingOf(food),
+                    ...(numbers ? [words.kcal(food.kcal)] : []),
+                  ].join(", ")}
+                  name={nameOf(food)}
+                  detail={servingOf(food)}
+                  selected={picked?.id === food.id}
+                  onPress={() => {
+                    // Makes room for the servings and the Log button.
+                    Keyboard.dismiss();
+                    setPicked(picked?.id === food.id ? null : food);
+                    setMultiplier(1);
+                  }}
+                  end={
+                    numbers && (
+                      <Text className="text-base text-muted-foreground">
+                        {words.kcal(food.kcal)}
+                      </Text>
+                    )
+                  }
+                />
+              ))}
+            </View>
+          );
+        })}
+      </SheetBody>
+      {picked && macros && (
+        <View className="gap-2">
+          <Text className="text-base font-semibold text-foreground">
+            {numbers
+              ? `${nameOf(picked)} · ${t("kcalAndProtein", {
+                  kcal: words.kcal(macros.kcal),
+                  protein: words.grams(macros.proteinG),
+                })}`
+              : nameOf(picked)}
+          </Text>
+          <Choices
+            label={t("servingsLabel")}
+            options={SERVING_MULTIPLIERS.map((value) => ({
+              value,
+              label: t(`servingLabels.${SERVINGS[value]}`),
+            }))}
+            value={multiplier}
+            onChange={setMultiplier}
+          />
+        </View>
+      )}
+      <View className="flex-row">
+        <Button
+          large
+          disabled={!picked}
+          label={picked ? t("logFood", { name: nameOf(picked) }) : t("pickFoodFirst")}
+          onPress={log}
+        />
+      </View>
+    </>
+  );
+}
+
+function Hands({ level, onLog }: Props) {
+  const t = useTranslations("Nutrition");
+  const words = useFoodWords(level);
+  const [counts, setCounts] = useState(NO_HANDS);
+  const total = HAND_PORTIONS.reduce((sum, portion) => sum + counts[portion], 0);
+  const macros = macrosFromHands(counts);
+  const change = (portion: HandPortion, by: number) =>
+    setCounts((all) => ({ ...all, [portion]: all[portion] + by }));
+  return (
+    <>
+      <SheetBody>
+        <Text className="text-sm text-muted-foreground">{t("handsIntro")}</Text>
+        {HAND_PORTIONS.map((portion) => {
+          const name = t(`handName_${portion}`);
+          const count = counts[portion];
+          return (
+            <View
+              key={portion}
+              className="flex-row items-center gap-2 rounded-2xl border border-border px-4 py-2.5"
+            >
+              <View className="flex-1">
+                <Text className="text-base font-semibold text-foreground">{name}</Text>
+                <Text className="text-sm text-muted-foreground">{t(`handHint_${portion}`)}</Text>
+              </View>
+              <IconButton
+                large
+                variant="outline"
+                icon={Minus}
+                label={t("handLess", { portion: name })}
+                disabled={count === 0}
+                onPress={() => change(portion, -1)}
+              />
+              <Text
+                accessibilityLabel={`${name}: ${count}`}
+                accessibilityLiveRegion="polite"
+                className="min-w-9 text-center text-2xl font-bold text-foreground"
+              >
+                {words.number(count)}
+              </Text>
+              <IconButton
+                large
+                variant="outline"
+                icon={Plus}
+                label={t("handMore", { portion: name })}
+                disabled={count === HAND_PORTION_MAX}
+                onPress={() => change(portion, 1)}
+              />
+            </View>
+          );
+        })}
+      </SheetBody>
+      <Text className="text-sm text-muted-foreground">
+        {level === "portions"
+          ? t("handsEstimatePortions")
+          : t("handsEstimate", {
+              kcal: words.kcal(macros.kcal),
+              protein: words.grams(macros.proteinG),
+            })}
+      </Text>
+      <View className="flex-row">
+        <Button
+          large
+          disabled={total === 0}
+          label={total === 0 ? t("addHandsFirst") : t("handsCount", { count: total })}
+          onPress={() => onLog({ name: t("handsMealName"), ...macros })}
+        />
+      </View>
+    </>
+  );
+}

@@ -3,6 +3,7 @@
 import {
   type CatalogFood,
   type CatalogFoodId,
+  type FoodInput,
   FOOD_CATALOG,
   FOOD_CATEGORIES,
   HAND_PORTION_MAX,
@@ -32,7 +33,6 @@ import {
 } from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatEnergy, formatGrams } from "@/lib/format";
-import type { FoodInput } from "@/lib/offline/food";
 import { cn } from "@/lib/utils";
 
 type Tab = "foods" | "hands" | "numbers";

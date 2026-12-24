@@ -41,6 +41,7 @@ import {
   exerciseProgressSummary,
   weeklyMuscleSets,
   weeklyStreak,
+  OPEN_WORKOUT_DAYS,
 } from "@formfuel/shared";
 
 import { hashInviteToken, newInviteToken } from "./invite-token";
@@ -95,6 +96,7 @@ import {
   acknowledgePainFlagRoute,
   getClientProgressRoute,
   getWorkoutDayRoute,
+  listOpenWorkoutsRoute,
   listPainFlagsRoute,
   getWeeklyDigestRoute,
   listSessionHistoryRoute,
@@ -890,6 +892,25 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const day = await store.getWorkoutDay(clientId, dayId);
       if (!day) return c.json(errorBody("not_found", "This day isn't in your plan."), 404);
       return c.json(day, 200);
+    })
+    .openapi(listOpenWorkoutsRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      requireSelf(c.get("user"), clientId);
+      const since = new Date(now().getTime() - OPEN_WORKOUT_DAYS * 86_400_000);
+      const workouts = await store.listOpenWorkouts(clientId, since, c.req.valid("query").known);
+      return c.json(
+        {
+          workouts: workouts.map(({ session, sets }) => ({
+            session,
+            sets: sets.map((set) => ({
+              ...set,
+              durationSeconds: set.durationSeconds ?? null,
+              prescribedDurationSeconds: set.prescribedDurationSeconds ?? null,
+            })),
+          })),
+        },
+        200,
+      );
     })
     .openapi(listSessionHistoryRoute, async (c) => {
       const { clientId } = c.req.valid("param");

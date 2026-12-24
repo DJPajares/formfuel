@@ -144,3 +144,73 @@ export function incomingWins(stored: { updatedAt: string } | null, incomingUpdat
   if (!stored) return true;
   return Date.parse(incomingUpdatedAt) > Date.parse(stored.updatedAt);
 }
+
+/** What a person logs: a name, if they gave one, with kcal and macros. */
+export interface FoodInput extends NutritionMacros {
+  name: string | null;
+}
+
+/** An entry form's fields as typed. */
+export type FoodFields = Record<"name" | "kcal" | "proteinG" | "carbsG" | "fatG", string>;
+export type FoodNumberField = Exclude<keyof FoodFields, "name">;
+
+/** The form for an entry, or an empty one. */
+export const foodFields = (entry: FoodInput | null): FoodFields => ({
+  name: entry?.name ?? "",
+  kcal: entry ? String(entry.kcal) : "",
+  proteinG: entry ? String(entry.proteinG) : "",
+  carbsG: entry ? String(entry.carbsG) : "",
+  fatG: entry ? String(entry.fatG) : "",
+});
+
+/**
+ * A typed number; blank is `blank`, anything unreadable is null. Grams take a comma as the decimal
+ * point ("12,5"); calories are whole, so a comma there groups thousands ("1,000").
+ */
+function readNumber(raw: string, comma: "decimal" | "thousands"): number | "blank" | null {
+  const trimmed = raw.trim().replace(/,/g, comma === "decimal" ? "." : "");
+  if (!trimmed) return "blank";
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * The typed entry, or the fields that can't be saved (kcal: whole, 0 to 20,000; grams: 0 to 2,000,
+ * blank for zero).
+ */
+export function parseFoodFields(
+  fields: FoodFields,
+): { input: FoodInput } | { bad: Set<FoodNumberField> } {
+  const bad = new Set<FoodNumberField>();
+  const kcal = readNumber(fields.kcal, "thousands");
+  if (
+    typeof kcal !== "number" ||
+    !Number.isInteger(kcal) ||
+    kcal < 0 ||
+    kcal > FOOD_LIMITS.kcalMax
+  ) {
+    bad.add("kcal");
+  }
+  const grams = (field: Exclude<FoodNumberField, "kcal">) => {
+    const value = readNumber(fields[field], "decimal");
+    const g = value === "blank" ? 0 : value;
+    if (g === null || g < 0 || g > FOOD_LIMITS.gramsMax) bad.add(field);
+    return g ?? 0;
+  };
+  const macros = {
+    proteinG: grams("proteinG"),
+    carbsG: grams("carbsG"),
+    fatG: grams("fatG"),
+  };
+  if (bad.size > 0 || typeof kcal !== "number") return { bad };
+  return { input: { name: fields.name.trim() || null, kcal, ...macros } };
+}
+
+/** An entry as stored: a trimmed name or none, whole kcal, grams to one decimal. */
+export const cleanFood = (input: FoodInput): FoodInput => ({
+  name: input.name?.trim() || null,
+  kcal: Math.round(input.kcal),
+  proteinG: roundGrams(input.proteinG),
+  carbsG: roundGrams(input.carbsG),
+  fatG: roundGrams(input.fatG),
+});

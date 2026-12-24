@@ -1,35 +1,15 @@
 import { type SetValues, toLocalDateString } from "@formfuel/shared";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
+import { AppState } from "react-native";
 import { outbox, workouts } from "./db";
 import { cancelRestAlert } from "./rest-alert";
-import { onSyncTried, syncNow } from "./sync";
+import { api, as } from "./api";
+import { askServer, changed, save, useStored } from "./stored";
+import { syncNow } from "./sync";
 import type { Place, Workout } from "./workouts";
 
 // Live workout actions: each saves on the phone, updates the screens that show workouts, and syncs
 // in the background.
-
-/** What the screens have read since the last change. */
-let answers = new Map<string, unknown>();
-const listeners = new Set<() => void>();
-function changed() {
-  answers = new Map();
-  for (const listener of listeners) listener();
-}
-// What still waits to sync changes with every try.
-onSyncTried(changed);
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-}
-
-/** Reads the phone's copy, once per change. */
-function useStored<T>(key: string, read: () => T): T {
-  return useSyncExternalStore(subscribe, () => {
-    if (!answers.has(key)) answers.set(key, read());
-    return answers.get(key) as T;
-  });
-}
 
 export const useOpenWorkout = (clientId: string) =>
   useStored(`open:${clientId}`, () => workouts.open(clientId));
@@ -40,13 +20,83 @@ export const useWorkout = (clientId: string, sessionId: string) =>
 export const useFinishedHere = (clientId: string) =>
   useStored(`finished:${clientId}`, () => workouts.finishedHere(clientId));
 
-export const useWaitingToSync = (clientId: string) =>
-  useStored(`waiting:${clientId}`, () => outbox.pendingCount(clientId) > 0);
+/** How often a workout on screen asks what another device did, next to coming back to it. */
+const PULL_EVERY_MS = 60_000;
+/** How long opening a day waits to hear of a workout in progress on another device. */
+const PULL_WAIT_MS = 1_500;
 
-/** Shows a change to the records and sends it. */
-function save(clientId: string) {
+let pulling: { clientId: string; run: Promise<boolean> } | null = null;
+
+/**
+ * Takes over a workout in progress from the person's other devices, and what they changed in the
+ * one open here. False when it couldn't, such as offline: then this phone's copy stands.
+ */
+export function pullWorkout(clientId: string): Promise<boolean> {
+  if (pulling?.clientId === clientId) return pulling.run;
+  const run = pull(clientId)
+    .catch(() => false)
+    .finally(() => {
+      if (pulling?.run === run) pulling = null;
+    });
+  pulling = { clientId, run };
+  return run;
+}
+
+async function pull(clientId: string): Promise<boolean> {
+  let open: Workout | null = null;
+  const answer = await askServer(clientId, async (session) => {
+    open = workouts.open(clientId);
+    const res = await api.clients[":clientId"]["open-workouts"].$get(
+      { param: { clientId }, query: open ? { known: open.session.id } : {} },
+      as(session),
+    );
+    return res.ok ? res.json() : null;
+  });
+  if (!answer) return false;
+  const before = open as Workout | null;
+  for (const workout of answer.workouts) workouts.take(clientId, workout);
+  // Finished or cancelled elsewhere: its rest alert would come for nothing.
+  if (before?.place.rest && workouts.open(clientId)?.session.id !== before.session.id) {
+    cancelRestAlert();
+  }
   changed();
-  void syncNow(clientId);
+  if (outbox.pendingCount(clientId) > 0) void syncNow(clientId);
+  return true;
+}
+
+/**
+ * Keeps an open workout screen up to date: its screen stays on, so the app never comes back to it.
+ * True once the first answer is in, or took too long to wait for.
+ */
+export function useWatchedWorkout(clientId: string): boolean {
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const done = () => active && setAsked(true);
+    void pullWorkout(clientId).then(done);
+    const wait = setTimeout(done, PULL_WAIT_MS);
+    const every = setInterval(() => {
+      if (AppState.currentState === "active") void pullWorkout(clientId);
+    }, PULL_EVERY_MS);
+    return () => {
+      active = false;
+      clearTimeout(wait);
+      clearInterval(every);
+    };
+  }, [clientId]);
+  return asked;
+}
+
+/**
+ * Removes a workout closed with nothing logged, unless another device is logging in it. When that
+ * can't be asked, one started on another device stays open.
+ */
+export async function discardEmpty(clientId: string, sessionId: string): Promise<void> {
+  cancelRestAlert();
+  const asked = await pullWorkout(clientId);
+  const workout = workouts.get(clientId, sessionId);
+  if (!workout || workout.sets.length > 0 || (!asked && workout.place.takenOver)) return;
+  discardWorkout(clientId, sessionId);
 }
 
 export function startWorkout(clientId: string, ...how: Tail<typeof workouts.start>): void {

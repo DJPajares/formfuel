@@ -31,6 +31,19 @@ export const entryRef = (entry: ScheduledEntry) => ({
   hasDay: entry.dayId !== null,
 });
 
+/** Whether the calendar has a workout on `localDate`. One whose plan day was deleted doesn't count. */
+export function scheduledOn(
+  calendar:
+    | { entries: readonly Pick<ScheduledEntry, "localDate" | "dayId" | "doneDate">[] }
+    | null
+    | undefined,
+  localDate: string,
+): boolean {
+  return (calendar?.entries ?? []).some(
+    (entry) => entry.localDate === localDate && (entry.dayId !== null || entry.doneDate !== null),
+  );
+}
+
 /** A scheduled workout's status on `today`, on this device's calendar. */
 export function entryStatus(entry: ScheduledEntry, today: string): ScheduledStatus {
   return scheduledStatus(entryRef(entry), today);

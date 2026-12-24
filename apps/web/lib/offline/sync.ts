@@ -1,7 +1,7 @@
 import { api } from "@/lib/api";
 import { getSupabase } from "@/lib/supabase/client";
 import { isAuthConfigured } from "@/lib/supabase/env";
-import { db, type OutboxItem, outboxKey } from "./db";
+import { db, type OutboxItem, outboxKey, syncedSession } from "./db";
 
 // Sends the outbox to the idempotent `POST /sync` endpoint (PRD §20.1). Runs after each write
 // (debounced), when the device comes back online and when the app returns to the foreground.
@@ -44,7 +44,7 @@ export function requestSync(): void {
 }
 
 /** True only while the signed-in session still belongs to `clientId`. */
-async function sessionIs(clientId: string): Promise<boolean> {
+export async function sessionIs(clientId: string): Promise<boolean> {
   if (currentUser !== clientId) return false;
   if (!isAuthConfigured) return true;
   const { data } = await getSupabase().auth.getSession();
@@ -83,24 +83,7 @@ async function recordFor(
     case "workoutSession": {
       const row = mine(await db.workoutSessions.get(item.id));
       if (!row) return undefined;
-      // Where live mode is on this device (exercise, rest, swaps, the summary's PRs) isn't part of
-      // the record.
-      const {
-        clientId: _c,
-        focus: _f,
-        rest: _r,
-        swaps: _s,
-        prs: _p,
-        pulseSkipped: _k,
-        ...session
-      } = row;
-      // Sessions saved before the readiness pulse existed have no readiness fields.
-      return {
-        kind: "workoutSession",
-        ...session,
-        readinessEnergy: session.readinessEnergy ?? null,
-        readinessSoreness: session.readinessSoreness ?? null,
-      };
+      return { kind: "workoutSession", ...syncedSession(row) };
     }
     case "note": {
       const row = mine(await db.notes.get(item.id));
