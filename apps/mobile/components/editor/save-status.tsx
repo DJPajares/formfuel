@@ -3,6 +3,7 @@ import { useTranslations } from "use-intl";
 import type { SaveState } from "../../lib/autosave";
 import { Button } from "../button";
 import { Sheet } from "../sheet";
+import { SpokenText } from "../spoken-text";
 
 /** Whether what was typed has reached the server. */
 export function SaveStatus({ state }: { state: SaveState }) {
@@ -17,13 +18,9 @@ export function SaveWarning({ state, onRetry }: { state: SaveState; onRetry: () 
   if (state === "saved" || state === "saving") return null;
   return (
     <View className="flex-row items-center gap-3">
-      <Text
-        accessibilityRole="alert"
-        accessibilityLiveRegion="assertive"
-        className="flex-1 text-base font-medium text-danger"
-      >
+      <SpokenText urgent className="flex-1 text-base font-medium text-danger">
         {t(`save_${state}`)}
-      </Text>
+      </SpokenText>
       {state === "failed" && (
         <Button fit variant="secondary" label={t("retry")} onPress={onRetry} />
       )}

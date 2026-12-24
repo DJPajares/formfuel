@@ -10,6 +10,7 @@ import { useAlertState } from "../../lib/use-alert-state";
 import { useBuzz } from "../../lib/use-buzz";
 import { useNow } from "../../lib/use-now";
 import { Button } from "../button";
+import { SpokenText } from "../spoken-text";
 import { Ring } from "./ring";
 import { clock } from "./words";
 
@@ -64,12 +65,9 @@ export function SetTimer({
   return (
     <View className="gap-3">
       <View className="items-center gap-2">
-        <Text
-          accessibilityLiveRegion="polite"
-          className="text-center text-base font-semibold text-energy-ink"
-        >
+        <SpokenText className="text-center text-base font-semibold text-energy-ink">
           {ready ? t("setTimerGetReady") : over ? t("setTimerDone") : exerciseName}
-        </Text>
+        </SpokenText>
         <Ring share={ready ? left / GET_READY_SECONDS : left / seconds} size={160}>
           {/* Capped, so a large text setting keeps the time inside the ring. */}
           <Text maxFontSizeMultiplier={1.2} className="text-3xl font-bold text-foreground">
