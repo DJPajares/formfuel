@@ -10,19 +10,20 @@ export function Choices<T extends string | number>({
   onChange,
 }: {
   label: string;
-  options: readonly { value: T; label: string; icon?: LucideIcon }[];
+  options: readonly { value: T; label: string; accessibilityLabel?: string; icon?: LucideIcon }[];
   value: T | null;
   onChange: (value: T) => void;
 }) {
   const colors = useColors();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} className="flex-row gap-2">
-      {options.map(({ value: option, label: name, icon: Icon }) => {
+      {options.map(({ value: option, label: name, accessibilityLabel, icon: Icon }) => {
         const on = option === value;
         return (
           <Pressable
             key={option}
             accessibilityRole="radio"
+            accessibilityLabel={accessibilityLabel ?? name}
             accessibilityState={{ checked: on }}
             onPress={() => onChange(option)}
             className={`min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-2 py-2 active:opacity-80 ${

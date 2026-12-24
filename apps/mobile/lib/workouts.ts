@@ -14,6 +14,8 @@ import {
   withCategories,
   type WorkoutCopy,
   type WorkoutDayRecord,
+  type WorkoutNoteKind,
+  type WorkoutNoteRecord,
   type WorkoutSessionRecord,
 } from "@formfuel/shared";
 import { after, type LocalDb, type Outbox, type OutboxRecord } from "./outbox";
@@ -43,12 +45,16 @@ export type Place = {
   prs: PersonalRecord[] | null;
   /** It was started on another device. */
   takenOver?: boolean;
+  /** The readiness check was skipped (PRD §16). */
+  pulseSkipped?: boolean;
 };
 
 export type Workout = {
   session: WorkoutSessionRecord;
   /** The sets done, in workout order. */
   sets: LoggedSetRecord[];
+  /** The notes and pain flags written on this phone (PRD §15), oldest first. */
+  notes: WorkoutNoteRecord[];
   place: Place;
   /** The server didn't take some of it, so it isn't all in the account. */
   refused: boolean;
@@ -61,6 +67,12 @@ const NOWHERE: Place = { focus: 0, rest: null, swaps: {}, prs: null };
 const sessionRecord = (session: WorkoutSessionRecord) =>
   ({ kind: "workoutSession", ...session }) as const;
 const setRecord = (set: LoggedSetRecord) => ({ kind: "loggedSet", ...set }) as const;
+const noteRecord = (note: WorkoutNoteRecord) => ({ kind: "note", ...note }) as const;
+
+const deletedNote = (note: WorkoutNoteRecord): WorkoutNoteRecord => {
+  const at = after(note.updatedAt);
+  return { ...note, updatedAt: at, deletedAt: at };
+};
 
 export function createWorkouts(db: LocalDb, outbox: Outbox) {
   db.run(`CREATE TABLE IF NOT EXISTS places (
@@ -93,6 +105,15 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
       .filter((set) => set.deletedAt === null)
       .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position);
 
+  const notesOn = (clientId: string, sessionId: string) =>
+    read<WorkoutNoteRecord>(
+      `SELECT body FROM records WHERE clientId = ? AND json_extract(body, '$.kind') = 'note'
+       AND json_extract(body, '$.subjectId') = ? AND json_extract(body, '$.deletedAt') IS NULL
+       ORDER BY id`,
+      clientId,
+      sessionId,
+    );
+
   const placeOf = (sessionId: string): Place =>
     read<Place>("SELECT body FROM places WHERE sessionId = ?", sessionId)[0] ?? NOWHERE;
 
@@ -118,6 +139,7 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
       ? {
           session,
           sets: doneSets(clientId, session.id),
+          notes: notesOn(clientId, session.id),
           place: placeOf(session.id),
           refused: outbox.refused(clientId, session.id),
         }
@@ -141,8 +163,15 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
       clientId,
     ).filter((set) => exerciseIds.includes(set.exerciseId));
 
-  /** The records that delete a session and its sets. */
-  const deleted = (clientId: string, session: WorkoutSessionRecord): OutboxRecord[] => {
+  /**
+   * The records that delete a session and its sets. Its notes go too, unless it is only removed for
+   * being empty: a pain flag from the warm-up still reaches the coach.
+   */
+  const deleted = (
+    clientId: string,
+    session: WorkoutSessionRecord,
+    keepNotes = false,
+  ): OutboxRecord[] => {
     const at = after(session.updatedAt);
     return [
       sessionRecord({ ...session, updatedAt: at, deletedAt: at }),
@@ -150,13 +179,16 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
         const setAt = after(set.updatedAt);
         return setRecord({ ...set, updatedAt: setAt, deletedAt: setAt });
       }),
+      ...(keepNotes ? [] : notesOn(clientId, session.id)).map((note) =>
+        noteRecord(deletedNote(note)),
+      ),
     ];
   };
 
-  const discard = (clientId: string, sessionId: string) => {
+  const discard = (clientId: string, sessionId: string, { keepNotes = false } = {}) => {
     const session = unfinished(clientId, sessionId);
     if (!session) return;
-    outbox.save(clientId, deleted(clientId, session));
+    outbox.save(clientId, deleted(clientId, session, keepNotes));
     db.run("DELETE FROM places WHERE sessionId = ?", sessionId);
   };
 
@@ -308,6 +340,68 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
       outbox.save(clientId, [setRecord({ ...set, updatedAt: at, deletedAt: at })]);
     },
 
+    /** One tap of the readiness check (PRD §16). Sent with the workout. */
+    setReadiness(
+      clientId: string,
+      sessionId: string,
+      field: "readinessEnergy" | "readinessSoreness",
+      value: number,
+    ): void {
+      const session = unfinished(clientId, sessionId);
+      if (!session) return;
+      outbox.save(clientId, [
+        sessionRecord({ ...session, [field]: value, updatedAt: after(session.updatedAt) }),
+      ]);
+    },
+
+    /** Adds a note or pain flag to a workout, finished or not (PRD §15). */
+    addNote(
+      clientId: string,
+      sessionId: string,
+      {
+        position,
+        name,
+        kind,
+        body,
+      }: {
+        /** The exercise's position in the day, or null for the whole workout. */
+        position: number | null;
+        /** The exercise's name, or the workout's title, as shown. */
+        name: string;
+        kind: WorkoutNoteKind;
+        /** Trimmed, and not empty. */
+        body: string;
+      },
+    ): void {
+      const now = new Date();
+      outbox.save(clientId, [
+        noteRecord({
+          id: uuidv7(now.getTime()),
+          subject: position === null ? "session" : "loggedExercise",
+          subjectId: sessionId,
+          subjectPosition: position,
+          subjectName: name,
+          noteKind: kind,
+          body,
+          updatedAt: now.toISOString(),
+          deletedAt: null,
+        }),
+      ]);
+    },
+
+    /** Removes a note. Returns it as removed, for `restoreNote`. */
+    removeNote(clientId: string, note: WorkoutNoteRecord): WorkoutNoteRecord {
+      const removed = deletedNote(note);
+      outbox.save(clientId, [noteRecord(removed)]);
+      return removed;
+    },
+
+    restoreNote(clientId: string, removed: WorkoutNoteRecord): void {
+      outbox.save(clientId, [
+        noteRecord({ ...removed, updatedAt: after(removed.updatedAt), deletedAt: null }),
+      ]);
+    },
+
     /** +15 s, from now when the rest is already over. */
     extendRest(sessionId: string): void {
       const { rest } = placeOf(sessionId);
@@ -337,7 +431,7 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
       if (!session) return false;
       const sets = doneSets(clientId, sessionId);
       if (sets.length === 0) {
-        discard(clientId, sessionId);
+        discard(clientId, sessionId, { keepNotes: true });
         return false;
       }
       const exerciseIds = [...new Set(sets.map((set) => set.exerciseId))];
@@ -366,6 +460,8 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
           id: uuidv7(Date.parse(at)),
           localDate,
           startedAt: at,
+          readinessEnergy: null,
+          readinessSoreness: null,
           updatedAt: at,
         }),
       ]);

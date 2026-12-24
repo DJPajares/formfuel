@@ -9,8 +9,9 @@ import {
   type WorkoutDayRecord,
 } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
+import MessageSquarePlus from "lucide-react-native/icons/message-square-plus";
 import Trophy from "lucide-react-native/icons/trophy";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { workouts } from "../../lib/db";
@@ -18,6 +19,7 @@ import type { Workout } from "../../lib/workouts";
 import { Button } from "../button";
 import { useColors } from "../colors";
 import { Screen } from "../screen";
+import { EMPTY_NOTE, NoteSheet } from "./note-sheet";
 import { useWords } from "./words";
 
 /** What a finished workout came to (PRD §9.1, §11). Read from the phone, so it shows offline. */
@@ -38,6 +40,9 @@ export function Summary({
   const colors = useColors();
   const words = useWords(unit);
   const { session, sets, place } = workout;
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [draft, setDraft] = useState(EMPTY_NOTE);
+  const notes = workout.notes.filter((note) => note.subjectPosition === null);
 
   const { volumeKg, comparison } = useMemo(() => {
     const categories = categoriesOf(day.exercises, sets);
@@ -74,96 +79,124 @@ export function Summary({
   ]);
 
   return (
-    <Screen
-      footer={
-        <View className="flex-row">
-          <Button large label={t("summaryDone")} onPress={onDone} />
-        </View>
-      }
-    >
-      <View className="gap-2">
-        <View className="size-12 items-center justify-center rounded-full border border-success/50">
-          <Check size={24} strokeWidth={2.75} color={colors.success} />
-        </View>
-        <Text accessibilityRole="header" className="text-3xl font-bold text-foreground">
-          {t("summaryTitle")}
-        </Text>
-        <Text className="text-base text-muted-foreground">{day.title}</Text>
-      </View>
-
-      <View className="items-center gap-1.5 rounded-2xl border-2 border-primary/40 bg-surface p-5">
-        <Text className="text-sm font-semibold text-primary">{t("summaryVolumeLabel")}</Text>
-        <Text className="text-4xl font-bold text-foreground">{words.volume(volumeKg)}</Text>
-        {comparison && comparison.previousVolumeKg > 0 && (
-          <Text
-            className={`text-center text-sm font-semibold ${
-              comparison.volumeDeltaKg > 0 ? "text-success" : "text-muted-foreground"
-            }`}
-          >
-            {comparison.volumeDeltaKg > 0
-              ? t("summaryVolumeUp", {
-                  delta: words.volume(comparison.volumeDeltaKg),
-                  percent: words.number(comparison.volumeDeltaPercent ?? 0),
-                })
-              : t(comparison.volumeDeltaKg === 0 ? "summaryVolumeMatched" : "summaryVolumeLighter")}
-          </Text>
-        )}
-        <Text className="text-sm text-muted-foreground">{t("summaryVolumeNote")}</Text>
-        {comparison && comparison.progressedExercises > 0 && (
-          <Text className="text-center text-sm font-medium text-foreground">
-            {t("summaryProgressed", {
-              progressed: comparison.progressedExercises,
-              total: comparison.comparedExercises,
-            })}
-          </Text>
-        )}
-      </View>
-
-      <View className="flex-row gap-3">
-        <Stat
-          label={t("summaryDuration")}
-          value={
-            minutes < 60
-              ? t("durationMinutes", { minutes })
-              : t("durationHours", { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
-          }
-        />
-        <Stat
-          label={t("summarySets")}
-          value={t("summarySetsValue", { done: sets.length, total: planned })}
-        />
-        <Stat
-          label={t("summaryPrsStat")}
-          value={place.prs ? words.number(records.length) : t("summaryPrsUnavailable")}
-        />
-      </View>
-
-      <View className="gap-3">
-        <View className="flex-row items-center gap-2">
-          <Trophy size={20} color={colors.pr} />
-          <Text accessibilityRole="header" className="text-lg font-semibold text-foreground">
-            {t("prsTitle")}
-          </Text>
-        </View>
-        {records.length === 0 && (
-          <Text className="text-base text-muted-foreground">
-            {t(place.prs ? "prsNone" : "prsUnavailable")}
-          </Text>
-        )}
-        {[...new Set(records.map((record) => record.exerciseId))].map((id) => (
-          <View key={id} className="gap-3 rounded-2xl border-2 border-pr/50 bg-surface p-4">
-            <Text className="text-base font-semibold text-foreground">
-              {names.get(id) ?? t("untitled")}
-            </Text>
-            {records
-              .filter((record) => record.exerciseId === id)
-              .map((record) => (
-                <Record key={`${record.kind}:${record.loadKg}`} record={record} unit={unit} />
-              ))}
+    <>
+      <Screen
+        footer={
+          <View className="flex-row">
+            <Button large label={t("summaryDone")} onPress={onDone} />
           </View>
-        ))}
-      </View>
-    </Screen>
+        }
+      >
+        <View className="gap-2">
+          <View className="size-12 items-center justify-center rounded-full border border-success/50">
+            <Check size={24} strokeWidth={2.75} color={colors.success} />
+          </View>
+          <Text accessibilityRole="header" className="text-3xl font-bold text-foreground">
+            {t("summaryTitle")}
+          </Text>
+          <Text className="text-base text-muted-foreground">{day.title}</Text>
+        </View>
+
+        <View className="items-center gap-1.5 rounded-2xl border-2 border-primary/40 bg-surface p-5">
+          <Text className="text-sm font-semibold text-primary">{t("summaryVolumeLabel")}</Text>
+          <Text className="text-4xl font-bold text-foreground">{words.volume(volumeKg)}</Text>
+          {comparison && comparison.previousVolumeKg > 0 && (
+            <Text
+              className={`text-center text-sm font-semibold ${
+                comparison.volumeDeltaKg > 0 ? "text-success" : "text-muted-foreground"
+              }`}
+            >
+              {comparison.volumeDeltaKg > 0
+                ? t("summaryVolumeUp", {
+                    delta: words.volume(comparison.volumeDeltaKg),
+                    percent: words.number(comparison.volumeDeltaPercent ?? 0),
+                  })
+                : t(
+                    comparison.volumeDeltaKg === 0
+                      ? "summaryVolumeMatched"
+                      : "summaryVolumeLighter",
+                  )}
+            </Text>
+          )}
+          <Text className="text-sm text-muted-foreground">{t("summaryVolumeNote")}</Text>
+          {comparison && comparison.progressedExercises > 0 && (
+            <Text className="text-center text-sm font-medium text-foreground">
+              {t("summaryProgressed", {
+                progressed: comparison.progressedExercises,
+                total: comparison.comparedExercises,
+              })}
+            </Text>
+          )}
+        </View>
+
+        <View className="flex-row gap-3">
+          <Stat
+            label={t("summaryDuration")}
+            value={
+              minutes < 60
+                ? t("durationMinutes", { minutes })
+                : t("durationHours", { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
+            }
+          />
+          <Stat
+            label={t("summarySets")}
+            value={t("summarySetsValue", { done: sets.length, total: planned })}
+          />
+          <Stat
+            label={t("summaryPrsStat")}
+            value={place.prs ? words.number(records.length) : t("summaryPrsUnavailable")}
+          />
+        </View>
+
+        {/* For the coach: anything the sets don't say (PRD §15). */}
+        <View className="flex-row">
+          <Button
+            variant="outline"
+            icon={MessageSquarePlus}
+            label={t("sessionNoteButton", { count: notes.length })}
+            onPress={() => setNoteOpen(true)}
+          />
+        </View>
+
+        <View className="gap-3">
+          <View className="flex-row items-center gap-2">
+            <Trophy size={20} color={colors.pr} />
+            <Text accessibilityRole="header" className="text-lg font-semibold text-foreground">
+              {t("prsTitle")}
+            </Text>
+          </View>
+          {records.length === 0 && (
+            <Text className="text-base text-muted-foreground">
+              {t(place.prs ? "prsNone" : "prsUnavailable")}
+            </Text>
+          )}
+          {[...new Set(records.map((record) => record.exerciseId))].map((id) => (
+            <View key={id} className="gap-3 rounded-2xl border-2 border-pr/50 bg-surface p-4">
+              <Text className="text-base font-semibold text-foreground">
+                {names.get(id) ?? t("untitled")}
+              </Text>
+              {records
+                .filter((record) => record.exerciseId === id)
+                .map((record) => (
+                  <Record key={`${record.kind}:${record.loadKg}`} record={record} unit={unit} />
+                ))}
+            </View>
+          ))}
+        </View>
+      </Screen>
+      {noteOpen && (
+        <NoteSheet
+          clientId={clientId}
+          sessionId={session.id}
+          position={null}
+          name={day.title}
+          notes={notes}
+          draft={draft}
+          onDraft={setDraft}
+          onClose={() => setNoteOpen(false)}
+        />
+      )}
+    </>
   );
 }
 

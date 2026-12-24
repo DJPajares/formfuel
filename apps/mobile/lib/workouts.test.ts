@@ -65,6 +65,16 @@ async function sync(): Promise<OutboxRecord[]> {
   return sent;
 }
 
+/** Whether a pain flag written in a workout without sets outlives how the workout ends. */
+const flagOutlives = async (end: (id: string) => void) => {
+  workouts.start(ME, DAY, START);
+  const { id } = open().session;
+  workouts.addNote(ME, id, { position: null, name: "Legs", kind: "pain", body: "Back" });
+  end(id);
+  const note = (await sync()).find((record) => record.kind === "note");
+  return note?.deletedAt === null;
+};
+
 describe("workouts on the phone", () => {
   it("starts once and logs a set once, however often they are tapped", () => {
     workouts.start(ME, DAY, START);
@@ -191,5 +201,35 @@ describe("workouts on the phone", () => {
     expect(workouts.completeSet("someone-else", id, SQUAT, SET, { reps: 1, loadKg: 1 })).toBe(
       false,
     );
+  });
+
+  it("sends notes after their workout, and brings a removed one back as a newer change", async () => {
+    workouts.start(ME, DAY, START);
+    const { id } = open().session;
+    const note = { position: 0, name: "Squat", kind: "pain", body: "Left knee" } as const;
+    workouts.addNote(ME, id, note);
+    expect((await sync()).map((record) => record.kind)).toEqual(["workoutSession", "note"]);
+    const [flag] = open().notes;
+    const removed = workouts.removeNote(ME, flag!);
+    expect(open().notes).toEqual([]);
+    await sync();
+    workouts.restoreNote(ME, removed);
+    expect(open().notes).toMatchObject([{ id: flag!.id, body: "Left knee", deletedAt: null }]);
+    expect(open().notes[0]!.updatedAt > removed.updatedAt).toBe(true);
+  });
+
+  it("keeps a pain flag when an empty workout is removed, but not when it is cancelled", async () => {
+    expect(await flagOutlives((id) => workouts.finish(ME, id, DAY))).toBe(true);
+    expect(await flagOutlives((id) => workouts.discard(ME, id))).toBe(false);
+  });
+
+  it("keeps both readiness answers, and asks again after a restart", () => {
+    workouts.start(ME, DAY, START);
+    const { id } = open().session;
+    workouts.setReadiness(ME, id, "readinessEnergy", 4);
+    workouts.setReadiness(ME, id, "readinessSoreness", 2);
+    expect(open().session).toMatchObject({ readinessEnergy: 4, readinessSoreness: 2 });
+    workouts.restart(ME, id, "2026-12-24");
+    expect(open().session).toMatchObject({ readinessEnergy: null, readinessSoreness: null });
   });
 });

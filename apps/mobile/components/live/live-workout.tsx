@@ -16,9 +16,11 @@ import Check from "lucide-react-native/icons/check";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import LayoutList from "lucide-react-native/icons/layout-list";
+import MessageSquarePlus from "lucide-react-native/icons/message-square-plus";
 import Play from "lucide-react-native/icons/play";
 import RotateCcw from "lucide-react-native/icons/rotate-ccw";
 import Trash2 from "lucide-react-native/icons/trash-2";
+import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import X from "lucide-react-native/icons/x";
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, BackHandler, Pressable, ScrollView, Text, View } from "react-native";
@@ -34,6 +36,7 @@ import {
   finishWorkout,
   restartWorkout,
   setPlace,
+  setReadiness,
   startWorkout,
   swapExercise,
   undoSet,
@@ -54,6 +57,8 @@ import { Button, IconButton } from "../button";
 import { useColors } from "../colors";
 import { Dock } from "../screen";
 import { ExerciseList } from "./exercise-list";
+import { EMPTY_NOTE, type NoteDraft, NoteSheet } from "./note-sheet";
+import { ReadinessCheck } from "./readiness-check";
 import { RestBar } from "./rest-bar";
 import { SetCard } from "./set-card";
 import { SwapSheet } from "./swap-sheet";
@@ -89,6 +94,9 @@ export function LiveWorkout({
   const [listOpen, setListOpen] = useState(workout === null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  /** What is typed but not saved, by exercise, so closing the sheet by accident loses nothing. */
+  const [noteDrafts, setNoteDrafts] = useState<Record<number, NoteDraft>>({});
   // Values changed on sets not done yet; done sets keep theirs in the store.
   const [drafts, setDrafts] = useState<Record<string, SetValues>>({});
   /** The set opened by hand; otherwise the next one to do is open. */
@@ -119,6 +127,16 @@ export function LiveWorkout({
     exercise.sets.find((set) => set.key === picked) ?? nextSet ?? exercise.sets.at(-1);
   const ctaSet = activeSet?.done === null ? activeSet : nextSet;
   const rest = workout?.place.rest ?? null;
+  const { position } = exercise.planned;
+  const notes = (workout?.notes ?? []).filter((note) => note.subjectPosition === position);
+  const pain = notes.some((note) => note.noteKind === "pain");
+  const { readinessEnergy = null, readinessSoreness = null } = workout?.session ?? {};
+  // Until it is answered or skipped, or a set is done (PRD §16).
+  const asksReadiness =
+    workout !== null &&
+    !workout.place.pulseSkipped &&
+    logged === 0 &&
+    (readinessEnergy === null || readinessSoreness === null);
 
   const next = rest && upNextOf(exercises, rest.next, focus, picked);
   const upNext = next && {
@@ -230,8 +248,9 @@ export function LiveWorkout({
   const [scroller, showSet] = useScrollTo(focus, listOpen);
   const activeKey = activeSet?.key;
   useEffect(() => {
-    if (activeKey) showSet(activeKey);
-  }, [activeKey, showSet]);
+    // The readiness check stays in view above the first set.
+    if (activeKey && !asksReadiness) showSet(activeKey);
+  }, [activeKey, asksReadiness, showSet]);
 
   return (
     <View
@@ -258,6 +277,14 @@ export function LiveWorkout({
           scrollEventThrottle={32}
           contentContainerClassName="w-full max-w-5xl gap-4 self-center p-4 md:px-8"
         >
+          {asksReadiness && sessionId && (
+            <ReadinessCheck
+              energy={readinessEnergy}
+              soreness={readinessSoreness}
+              onPick={(field, value) => setReadiness(clientId, sessionId, field, value)}
+              onSkip={() => setPlace(sessionId, { pulseSkipped: true })}
+            />
+          )}
           {listOpen ? (
             <ExerciseList
               exercises={exercises}
@@ -292,13 +319,23 @@ export function LiveWorkout({
                     />
                   </View>
                 ))}
-                <View className="flex-row">
+                <View className="flex-row gap-2">
                   <Button
                     variant="outline"
                     icon={ArrowLeftRight}
                     label={t(exercise.swap ? "swapAgain" : "swap")}
                     accessibilityLabel={t("swapButtonLabel", { name: exercise.name })}
                     onPress={() => setSwapOpen(true)}
+                  />
+                  <Button
+                    variant={pain ? "danger" : "outline"}
+                    icon={pain ? TriangleAlert : MessageSquarePlus}
+                    label={t("noteButton", { count: notes.length })}
+                    accessibilityLabel={[
+                      t("noteButtonLabel", { name: exercise.name, count: notes.length }),
+                      ...(pain ? [t("painFlag")] : []),
+                    ].join(", ")}
+                    onPress={() => setNoteOpen(true)}
                   />
                 </View>
               </View>
@@ -339,6 +376,7 @@ export function LiveWorkout({
             onRestart={() => {
               if (sessionId) restartWorkout(clientId, sessionId);
               setDrafts({});
+              setNoteDrafts({});
               setPicked(null);
               setStraightInto(null);
               setAsk(null);
@@ -409,6 +447,18 @@ export function LiveWorkout({
       </Dock>
       {swapOpen && (
         <SwapSheet exercise={exercise} onPick={swap} onClose={() => setSwapOpen(false)} />
+      )}
+      {noteOpen && sessionId && (
+        <NoteSheet
+          clientId={clientId}
+          sessionId={sessionId}
+          position={position}
+          name={exercise.name}
+          notes={notes}
+          draft={noteDrafts[position] ?? EMPTY_NOTE}
+          onDraft={(draft) => setNoteDrafts((all) => ({ ...all, [position]: draft }))}
+          onClose={() => setNoteOpen(false)}
+        />
       )}
     </View>
   );
