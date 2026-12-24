@@ -94,9 +94,13 @@ export function LiveWorkout({
   const [listOpen, setListOpen] = useState(workout === null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
-  const [noteOpen, setNoteOpen] = useState(false);
-  /** What is typed but not saved, by exercise, so closing the sheet by accident loses nothing. */
-  const [noteDrafts, setNoteDrafts] = useState<Record<number, NoteDraft>>({});
+  /** What the notes are open for: they close when the workout or the exercise changes. */
+  const [noteOpen, setNoteOpen] = useState<string | null>(null);
+  /**
+   * What is typed but not saved, by workout and exercise, so closing the sheet by accident loses
+   * nothing, and it never lands on another one after a swap or a restart on another device.
+   */
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, NoteDraft>>({});
   // Values changed on sets not done yet; done sets keep theirs in the store.
   const [drafts, setDrafts] = useState<Record<string, SetValues>>({});
   /** The set opened by hand; otherwise the next one to do is open. */
@@ -128,6 +132,7 @@ export function LiveWorkout({
   const ctaSet = activeSet?.done === null ? activeSet : nextSet;
   const rest = workout?.place.rest ?? null;
   const { position } = exercise.planned;
+  const noteKey = [sessionId, position, exercise.id].join(":");
   const notes = (workout?.notes ?? []).filter((note) => note.subjectPosition === position);
   const pain = notes.some((note) => note.noteKind === "pain");
   const { readinessEnergy = null, readinessSoreness = null } = workout?.session ?? {};
@@ -248,9 +253,9 @@ export function LiveWorkout({
   const [scroller, showSet] = useScrollTo(focus, listOpen);
   const activeKey = activeSet?.key;
   useEffect(() => {
-    // The readiness check stays in view above the first set.
-    if (activeKey && !asksReadiness) showSet(activeKey);
-  }, [activeKey, asksReadiness, showSet]);
+    // The readiness check stays in view, until a set is opened by hand.
+    if (activeKey && (!asksReadiness || picked)) showSet(activeKey);
+  }, [activeKey, asksReadiness, picked, showSet]);
 
   return (
     <View
@@ -335,7 +340,7 @@ export function LiveWorkout({
                       t("noteButtonLabel", { name: exercise.name, count: notes.length }),
                       ...(pain ? [t("painFlag")] : []),
                     ].join(", ")}
-                    onPress={() => setNoteOpen(true)}
+                    onPress={() => setNoteOpen(noteKey)}
                   />
                 </View>
               </View>
@@ -376,7 +381,6 @@ export function LiveWorkout({
             onRestart={() => {
               if (sessionId) restartWorkout(clientId, sessionId);
               setDrafts({});
-              setNoteDrafts({});
               setPicked(null);
               setStraightInto(null);
               setAsk(null);
@@ -448,16 +452,16 @@ export function LiveWorkout({
       {swapOpen && (
         <SwapSheet exercise={exercise} onPick={swap} onClose={() => setSwapOpen(false)} />
       )}
-      {noteOpen && sessionId && (
+      {noteOpen === noteKey && sessionId && (
         <NoteSheet
           clientId={clientId}
           sessionId={sessionId}
           position={position}
           name={exercise.name}
           notes={notes}
-          draft={noteDrafts[position] ?? EMPTY_NOTE}
-          onDraft={(draft) => setNoteDrafts((all) => ({ ...all, [position]: draft }))}
-          onClose={() => setNoteOpen(false)}
+          draft={noteDrafts[noteKey] ?? EMPTY_NOTE}
+          onDraft={(draft) => setNoteDrafts((all) => ({ ...all, [noteKey]: draft }))}
+          onClose={() => setNoteOpen(null)}
         />
       )}
     </View>

@@ -522,6 +522,19 @@ describe("syncing a workout", () => {
     expect(await statuses(await sync(CLIENT_1, [removed]))).toEqual(["applied"]);
   });
 
+  it("keeps a cancelled workout from a device that still shows it open, unless it finishes it", async () => {
+    const cancelled = "2026-11-30T02:00:00.000Z";
+    const later = "2026-11-30T03:00:00.000Z";
+    await sync(CLIENT_1, [session(), session({ updatedAt: cancelled, deletedAt: cancelled })]);
+    const tap = session({ updatedAt: later, readinessEnergy: 4 });
+    expect(await statuses(await sync(CLIENT_1, [tap]))).toEqual(["stale"]);
+    expect((await openWorkouts(session().id))[0]).toMatchObject({
+      session: { deletedAt: cancelled, readinessEnergy: null },
+    });
+    const finish = session({ updatedAt: later, completedAt: later });
+    expect(await statuses(await sync(CLIENT_1, [finish]))).toEqual(["applied"]);
+  });
+
   it("refuses a set for an exercise that doesn't exist, and invalid values", async () => {
     await sync(CLIENT_1, [session()]);
     expect(await statuses(await sync(CLIENT_1, [loggedSet(0, { exerciseId: uuidv7() })]))).toEqual([

@@ -72,6 +72,10 @@ export function NoteSheet({
                     </View>
                   )}
                   <Text className="text-base text-foreground">{note.body}</Text>
+                  {/* Written before or after a swap. */}
+                  {note.subjectName !== name && (
+                    <Text className="text-sm text-muted-foreground">{note.subjectName}</Text>
+                  )}
                 </View>
                 <Button
                   fit
