@@ -1,0 +1,20 @@
+appId: com.wndrhive.formfuel.trial
+---
+- launchApp
+- waitForAnimationToEnd
+- takeScreenshot: b01-today
+- scrollUntilVisible: { element: "(Start|Resume) workout", optional: true }
+- tapOn: { text: "(Start|Resume) workout", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: b02-live
+- tapOn: { text: "Skip", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: b03-live
+- tapOn: { text: "(Done|Log set|Complete).*", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: b04-rest
+- tapOn: { text: "Allow", optional: true }
+- takeScreenshot: b05-allowed
+- pressKey: Lock
+- pressKey: Lock
+- takeScreenshot: b06-locked

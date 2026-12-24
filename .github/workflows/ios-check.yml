@@ -1,0 +1,73 @@
+# Temporary: runs the app on an iPhone simulator with made-up data. Never merged.
+name: iPhone simulator check
+on:
+  push:
+    branches: [claude/ios-simulator-check]
+permissions:
+  contents: read
+concurrency:
+  group: ios-check
+  cancel-in-progress: true
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      EXPO_PUBLIC_API_URL: http://localhost:5990
+      EXPO_PUBLIC_SUPABASE_URL: http://localhost:5990
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test
+      EXPO_PUBLIC_WEB_URL: http://localhost:3000
+      EXPO_NO_TELEMETRY: 1
+      MAESTRO_CLI_NO_ANALYTICS: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Local database and API
+        run: |
+          brew install postgresql@16 >/dev/null 2>&1
+          export PATH="$(brew --prefix postgresql@16)/bin:$PATH"
+          brew services start postgresql@16; sleep 5
+          createuser -s ff || true; createdb -O ff ffe2e
+          psql -q -v ON_ERROR_STOP=0 -U ff ffe2e < ios-check/dump.sql 2>&1 | tail -5
+          pnpm --filter @formfuel/db build > /dev/null
+          nohup node ios-check/hub.mjs > /tmp/hub.log 2>&1 &
+          cd apps/api
+          SUPABASE_URL=http://localhost:5990 DATABASE_URL=postgresql://ff@localhost:5432/ffe2e DIRECT_URL=postgresql://ff@localhost:5432/ffe2e nohup pnpm dlx tsx ../../ios-check/api.ts > /tmp/api.log 2>&1 &
+          sleep 25; curl -si localhost:5990/me | head -5; cat /tmp/api.log /tmp/hub.log
+      - uses: actions/cache@v6
+        id: native
+        with:
+          path: /tmp/app
+          key: ios-app-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.json', 'apps/mobile/package.json') }}
+      - name: Build the app
+        if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          cd apps/mobile
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install 2>&1 | tail -5
+          xcodebuild -workspace *.xcworkspace -scheme "$(ls -d *.xcworkspace | sed 's/.xcworkspace//')" -configuration Release -sdk iphonesimulator -arch arm64 -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES > /tmp/xc.log 2>&1 || { grep -n "error:" /tmp/xc.log | head -30; tail -40 /tmp/xc.log; exit 1; }
+          mkdir -p /tmp/app && cp -R /tmp/dd/Build/Products/Release-iphonesimulator/*.app /tmp/app/FormFuel.app
+      - name: Put this commit's code in the app
+        if: steps.native.outputs.cache-hit == 'true'
+        run: |
+          cd apps/mobile
+          npx expo export:embed --platform ios --dev false --entry-file index.ts --bundle-output /tmp/main.jsbundle --assets-dest /tmp/app/FormFuel.app --bytecode true 2>&1 | tail -5
+          cp /tmp/main.jsbundle /tmp/app/FormFuel.app/main.jsbundle
+      - name: Run
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash > /dev/null
+          export PATH="$PATH:$HOME/.maestro/bin"
+          D=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot $D; xcrun simctl bootstatus $D
+          xcrun simctl ui $D appearance dark
+          codesign -s - --force --deep /tmp/app/FormFuel.app
+          xcrun simctl install $D /tmp/app/FormFuel.app
+          mkdir -p /tmp/out; cd /tmp/out
+          for f in client live coach; do maestro --device $D test --no-ansi $GITHUB_WORKSPACE/ios-check/$f.yaml 2>&1 | tail -90; done
+          xcrun simctl spawn $D log show --last 15m --predicate 'process CONTAINS "FormFuel" AND (eventMessage CONTAINS "Attempt to present" OR eventMessage CONTAINS "Unhandled" OR messageType == fault)' 2>/dev/null | tail -30
+      - name: Screenshots
+        if: always()
+        run: bash ios-check/shots.sh /tmp/out

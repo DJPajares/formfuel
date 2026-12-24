@@ -1,0 +1,54 @@
+appId: com.wndrhive.formfuel.trial
+---
+- launchApp: { clearState: true }
+- extendedWaitUntil: { visible: "Sign in to FormFuel", timeout: 60000 }
+- tapOn: "Email"
+- inputText: "coach@example.com"
+- tapOn: "Password"
+- inputText: "secret123"
+- pressKey: Enter
+- tapOn: { text: "Not Now", optional: true }
+- extendedWaitUntil: { visible: "Profile.*", timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: c01-start
+- tapOn: "Profile.*"
+- tapOn: { text: "Coach", optional: true }
+- tapOn: { text: "Clients.*", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: c02-clients
+- tapOn: { text: "Demo Client.*", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: c03-client
+- scrollUntilVisible: { element: "Training calendar", optional: true }
+- tapOn: { text: "Training calendar", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: c04-calendar
+- swipe: { start: "1%, 50%", end: "90%, 50%" }
+- waitForAnimationToEnd
+- takeScreenshot: c05-swiped-back
+- launchApp
+- waitForAnimationToEnd
+- tapOn: "Plans.*"
+- waitForAnimationToEnd
+- takeScreenshot: c06-plans
+- tapOn: { text: "New plan", optional: true }
+- waitForAnimationToEnd
+- inputText: "Phone check"
+- takeScreenshot: c07-new-plan
+- tapOn: { text: "Create", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: c08-plan
+- scrollUntilVisible: { element: "Workout 1.*", optional: true }
+- tapOn: { text: "Workout 1.*", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: c09-day
+- tapOn: { text: "Add exercises", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: c10-picker
+- tapOn: { text: "Search.*", optional: true }
+- inputText: "Zzcurl"
+- waitForAnimationToEnd
+- takeScreenshot: c11-none
+- tapOn: { text: "(Create|New).*", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: c12-sheet-to-sheet

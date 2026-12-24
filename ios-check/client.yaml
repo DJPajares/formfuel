@@ -1,0 +1,46 @@
+appId: com.wndrhive.formfuel.trial
+---
+- launchApp: { clearState: true }
+- extendedWaitUntil: { visible: "Sign in to FormFuel", timeout: 60000 }
+- takeScreenshot: a01-signin
+- tapOn: "Email"
+- inputText: "alex@example.com"
+- tapOn: "Password"
+- inputText: "secret123"
+- takeScreenshot: a02-signin-typed
+- pressKey: Enter
+- tapOn: { text: "Not Now", optional: true }
+- extendedWaitUntil: { visible: "This week", timeout: 30000, optional: true }
+- takeScreenshot: a03-today
+- scroll
+- takeScreenshot: a04-today-end
+- tapOn: "Nutrition.*"
+- waitForAnimationToEnd
+- takeScreenshot: a05-nutrition
+- tapOn: { text: "Log a meal", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: a06-log
+- tapOn: { text: "Numbers", optional: true }
+- tapOn: { text: "Name \\(optional\\)", optional: true }
+- inputText: "Rice bowl"
+- tapOn: { text: "Calories \\(kcal\\)", optional: true }
+- inputText: "520"
+- waitForAnimationToEnd
+- takeScreenshot: a07-number-pad
+- tapOn: { text: "Done", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: a08-after-done
+- tapOn: { text: "Add", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: a09-added
+- scrollUntilVisible: { element: "Edit Rice bowl.*", optional: true }
+- tapOn: { text: "Edit Rice bowl.*", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: a10-edit
+- tapOn: { text: "Save as favorite", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: a11-sheet-to-sheet
+- tapOn: { text: "Close", optional: true }
+- tapOn: "Profile.*"
+- waitForAnimationToEnd
+- takeScreenshot: a12-profile
