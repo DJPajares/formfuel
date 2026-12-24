@@ -1,5 +1,6 @@
 import { type SetValues, toLocalDateString } from "@formfuel/shared";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
 import { outbox, workouts } from "./db";
 import { cancelRestAlert } from "./rest-alert";
 import { api, as } from "./api";
@@ -55,26 +56,46 @@ function save(clientId: string) {
   void syncNow(clientId);
 }
 
+/** How often a workout on screen asks what another device did, next to coming back to it. */
+const PULL_EVERY_MS = 60_000;
+/** How long opening a day waits to hear of a workout in progress on another device. */
+const PULL_WAIT_MS = 1_500;
+const PULL_TRIES = 3;
+
+let pulling: { clientId: string; run: Promise<boolean> } | null = null;
+
 /**
  * Takes over a workout in progress from the person's other devices, and what they changed in the
- * one open here. Never throws: offline, this phone's copy stands.
+ * one open here. False when it couldn't, such as offline: then this phone's copy stands.
  */
-export async function pullWorkout(clientId: string): Promise<void> {
-  try {
+export function pullWorkout(clientId: string): Promise<boolean> {
+  if (pulling?.clientId === clientId) return pulling.run;
+  const run = pull(clientId)
+    .catch(() => false)
+    .finally(() => {
+      if (pulling?.run === run) pulling = null;
+    });
+  pulling = { clientId, run };
+  return run;
+}
+
+async function pull(clientId: string): Promise<boolean> {
+  for (let tries = 0; tries < PULL_TRIES; tries += 1) {
     // This phone's changes first, so the answer already has them.
-    if (!(await syncNow(clientId))) return;
-    const session = await currentSession();
-    if (session?.user.id !== clientId) return;
+    if (!(await syncNow(clientId))) return false;
     const before = writes;
+    const session = await currentSession();
+    if (session?.user.id !== clientId) return false;
     const open = workouts.open(clientId);
     const res = await api.clients[":clientId"]["open-workouts"].$get(
       { param: { clientId }, query: open ? { known: open.session.id } : {} },
       as(session),
     );
-    if (!res.ok) return;
+    if (!res.ok) return false;
     const answer = await res.json();
-    // A tap or a sign-out meanwhile: the answer may bring back what was just removed.
-    if (writes !== before || savedAccount()?.id !== clientId) return;
+    if (savedAccount()?.id !== clientId) return false;
+    // A tap meanwhile: the answer may bring back what was just removed, so ask again.
+    if (writes !== before) continue;
     for (const workout of answer.workouts) workouts.take(clientId, workout);
     // Finished or cancelled elsewhere: its rest alert would come for nothing.
     if (open?.place.rest && workouts.open(clientId)?.session.id !== open.session.id) {
@@ -82,9 +103,44 @@ export async function pullWorkout(clientId: string): Promise<void> {
     }
     changed();
     if (outbox.pendingCount(clientId) > 0) void syncNow(clientId);
-  } catch {
-    // Tried again when the app is next opened or back online.
+    return true;
   }
+  return false;
+}
+
+/**
+ * Keeps an open workout screen up to date: its screen stays on, so the app never comes back to it.
+ * True once the first answer is in, or took too long to wait for.
+ */
+export function useWatchedWorkout(clientId: string): boolean {
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const done = () => active && setAsked(true);
+    void pullWorkout(clientId).then(done);
+    const wait = setTimeout(done, PULL_WAIT_MS);
+    const every = setInterval(() => {
+      if (AppState.currentState === "active") void pullWorkout(clientId);
+    }, PULL_EVERY_MS);
+    return () => {
+      active = false;
+      clearTimeout(wait);
+      clearInterval(every);
+    };
+  }, [clientId]);
+  return asked;
+}
+
+/**
+ * Removes a workout closed with nothing logged, unless another device is logging in it. When that
+ * can't be asked, one started on another device stays open.
+ */
+export async function discardEmpty(clientId: string, sessionId: string): Promise<void> {
+  cancelRestAlert();
+  const asked = await pullWorkout(clientId);
+  const workout = workouts.get(clientId, sessionId);
+  if (!workout || workout.sets.length > 0 || (!asked && workout.place.takenOver)) return;
+  discardWorkout(clientId, sessionId);
 }
 
 export function startWorkout(clientId: string, ...how: Tail<typeof workouts.start>): void {

@@ -194,6 +194,8 @@
     "loadFailedBody": "It hasn't been saved on this phone yet. Connect once, then it opens offline too.",
     "emptyDayTitle": "This day has no exercises yet",
     "emptyDayBody": "There's nothing to log here until exercises are added to the plan.",
+    "cancelledElsewhereTitle": "Workout cancelled",
+    "cancelledElsewhereBody": "It was cancelled on another device.",
     "otherTitle": "Another workout is still open",
     "otherBody": "{title} isn't finished yet. Resume it, finish it, or cancel it to start this one.",
     "untitled": "Your last workout",

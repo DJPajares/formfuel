@@ -6,9 +6,10 @@ import {
   setNumbersOf,
   setsBefore,
   stepAfterSet,
+  swapsIn,
   withCategories,
 } from "./live";
-import type { LoggedSetRecord, PreviousSet, WorkoutSessionRecord } from "./workout";
+import type { LoggedSetRecord, PreviousSet, SwapOption, WorkoutSessionRecord } from "./workout";
 
 const ex = (setCount: number, doneCount: number, supersetGroup: number | null = null) => ({
   setCount,
@@ -145,9 +146,33 @@ describe("mergeWorkout", () => {
     expect(drop(theirs, mine)).toEqual(["b"]);
   });
 
+  it("closes a workout finished elsewhere, even after a later change here", () => {
+    const local = { session: session({ updatedAt: at(9) }), sets: [] };
+    const finished = session({ completedAt: at(4), updatedAt: at(4) });
+    expect(mergeWorkout(local, { session: finished, sets: [] }).session).toEqual(finished);
+  });
+
   it("opens on the exercise of the last set done", () => {
     const sets = [set("a", 0, 1), set("b", 0, 3, { exercisePosition: 2 }), set("c", 0, 2)];
     expect(lastExerciseOf(sets)).toBe(2);
     expect(lastExerciseOf([])).toBe(0);
+  });
+});
+
+describe("swapsIn", () => {
+  const press = { id: "press", name: "Dumbbell Press" } as SwapOption;
+  const day = [{ exerciseId: "bench", position: 0, alternatives: [press] }];
+  const benched = set("a", 0, 1, { exerciseId: "bench" });
+  const pressed = set("b", 1, 2, { exerciseId: "press" });
+
+  it("goes on with a swap made on another device, from the last set done", () => {
+    expect(swapsIn(day, [benched, pressed])).toEqual({ 0: press });
+    expect(swapsIn(day, [pressed, { ...benched, completedAt: at(5) }])).toEqual({});
+    expect(swapsIn(day, [benched, { ...pressed, deletedAt: at(3) }])).toEqual({});
+  });
+
+  it("follows what was chosen on this device", () => {
+    expect(swapsIn(day, [pressed], { 0: null })).toEqual({});
+    expect(swapsIn(day, [benched], { 0: press })).toEqual({ 0: press });
   });
 });

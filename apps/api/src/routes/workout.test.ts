@@ -493,6 +493,35 @@ describe("syncing a workout", () => {
     expect(stored).toMatchObject({ assignmentId: null, planDayId: null });
   });
 
+  it("keeps a finished workout from a device that still shows it open", async () => {
+    const done = "2026-11-30T02:00:00.000Z";
+    const later = "2026-11-30T03:00:00.000Z";
+    const pulse = { readinessEnergy: 4, readinessSoreness: 2 };
+    await sync(CLIENT_1, [session(pulse), loggedSet(1)]);
+    const finish = session({
+      completedAt: done,
+      updatedAt: done,
+      readinessEnergy: null,
+      readinessSoreness: null,
+    });
+    expect(await statuses(await sync(CLIENT_1, [finish]))).toEqual(["applied"]);
+    const late = [
+      session({ updatedAt: later }),
+      session({ updatedAt: later, deletedAt: later }),
+      loggedSet(1, { updatedAt: later, deletedAt: later }),
+    ];
+    expect(await statuses(await sync(CLIENT_1, late))).toEqual(["stale", "stale", "stale"]);
+    expect((await openWorkouts(session().id))[0]).toMatchObject({
+      session: { completedAt: done, deletedAt: null, ...pulse },
+      sets: [{ deletedAt: null }],
+    });
+    // One of two sets logged for the same place still goes.
+    const twin = loggedSet(1, { id: "0193a8f0-6000-7000-8000-000000000009" });
+    const removed = { ...twin, updatedAt: later, deletedAt: later };
+    await sync(CLIENT_1, [twin]);
+    expect(await statuses(await sync(CLIENT_1, [removed]))).toEqual(["applied"]);
+  });
+
   it("refuses a set for an exercise that doesn't exist, and invalid values", async () => {
     await sync(CLIENT_1, [session()]);
     expect(await statuses(await sync(CLIENT_1, [loggedSet(0, { exerciseId: uuidv7() })]))).toEqual([

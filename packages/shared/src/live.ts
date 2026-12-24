@@ -14,6 +14,8 @@ import {
   restsAfterSet,
   type LoggedSetRecord,
   type SetValues,
+  type SwapOption,
+  type WorkoutDayRecord,
   type WorkoutSessionRecord,
 } from "./workout";
 
@@ -173,7 +175,10 @@ export function mergeWorkout(
   const closed = remote.session.completedAt !== null || remote.session.deletedAt !== null;
   if (!local && closed) return none;
 
-  const session = newer(remote.session, local?.session) ? remote.session : null;
+  // Finished or cancelled elsewhere always counts: the server never opens it again, so a later
+  // change made here, before this device knew, can't keep it open.
+  const open = local?.session.completedAt === null && local.session.deletedAt === null;
+  const session = newer(remote.session, local?.session) || (closed && open) ? remote.session : null;
   const all = new Map(local?.sets.map((set) => [set.id, set]));
   const sets = remote.sets.filter((set) => newer(set, all.get(set.id)));
   for (const set of sets) all.set(set.id, set);
@@ -194,12 +199,42 @@ export function mergeWorkout(
   return { session, sets, duplicates };
 }
 
-/** The exercise to show when a workout is taken over: the one with the last set done, by index. */
-export const lastExerciseOf = (sets: readonly LoggedSetRecord[]): number =>
+/**
+ * The exercises swapped in, by the position of the planned one (PRD §9.1). A choice made on this
+ * device wins (null: swapped back). Without one, the last set done there tells, so a swap made on
+ * another device goes on here.
+ */
+export function swapsIn(
+  exercises: readonly Pick<
+    WorkoutDayRecord["exercises"][number],
+    "exerciseId" | "position" | "alternatives"
+  >[],
+  sets: readonly LoggedSetRecord[],
+  chosen: Readonly<Record<number, SwapOption | null>> = {},
+): Record<number, SwapOption> {
+  const swaps: Record<number, SwapOption> = {};
+  for (const { exerciseId, position, alternatives } of exercises) {
+    let swap: SwapOption | null | undefined = chosen[position];
+    if (swap === undefined) {
+      const last = lastDone(sets.filter((set) => set.exercisePosition === position));
+      if (last && last.exerciseId !== exerciseId) {
+        swap = alternatives?.find((option) => option.id === last.exerciseId);
+      }
+    }
+    if (swap) swaps[position] = swap;
+  }
+  return swaps;
+}
+
+const lastDone = (sets: readonly LoggedSetRecord[]) =>
   sets
     .filter((set) => set.deletedAt === null)
     .reduce<LoggedSetRecord | null>(
       (last, set) =>
         last && Date.parse(last.completedAt) >= Date.parse(set.completedAt) ? last : set,
       null,
-    )?.exercisePosition ?? 0;
+    );
+
+/** The exercise to show when a workout is taken over: the one with the last set done, by index. */
+export const lastExerciseOf = (sets: readonly LoggedSetRecord[]): number =>
+  lastDone(sets)?.exercisePosition ?? 0;

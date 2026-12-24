@@ -107,7 +107,7 @@ export async function setReadiness(
   // land.
   await db.transaction("rw", db.workoutSessions, db.outbox, async () => {
     const current = await db.workoutSessions.get(session.id);
-    if (!current) return;
+    if (!current || current.completedAt !== null || current.deletedAt !== null) return;
     await db.workoutSessions.put({
       ...current,
       [field]: value,
@@ -176,10 +176,9 @@ export async function swapExercise(
   await db.transaction("rw", db.workoutSessions, async () => {
     const row = await db.workoutSessions.get(sessionId);
     if (!row) return;
-    const swaps = { ...row.swaps };
-    if (option) swaps[exercisePosition] = option;
-    else delete swaps[exercisePosition];
-    await db.workoutSessions.update(sessionId, { swaps });
+    await db.workoutSessions.update(sessionId, {
+      swaps: { ...row.swaps, [exercisePosition]: option },
+    });
   });
 }
 
@@ -188,10 +187,14 @@ export async function swapExercise(
  * counts as a workout or moves Next up along. Returns whether the session was kept.
  */
 export async function finishSession(
-  session: LocalWorkoutSession,
+  shown: LocalWorkoutSession,
   recordSets?: WorkoutDayRecord["recordSets"],
   exercises: WorkoutDayRecord["exercises"] = [],
 ): Promise<boolean> {
+  // Another device may have closed it since the screen last read it.
+  const session = (await db.workoutSessions.get(shown.id)) ?? shown;
+  if (session.deletedAt !== null) return false;
+  if (session.completedAt !== null) return true;
   const logged = (await db.loggedSets.where({ sessionId: session.id }).toArray()).filter(
     (row) => row.clientId === session.clientId && row.deletedAt === null,
   );
@@ -373,12 +376,14 @@ export async function completeSet(
   const iso = now.toISOString();
   // The lookup and the write share one transaction, so two quick taps can't both miss the row.
   const wrote = await db.transaction("rw", db.loggedSets, db.outbox, async () => {
-    const existing = (await db.loggedSets.where({ sessionId: session.id }).toArray()).find(
+    const rows = (await db.loggedSets.where({ sessionId: session.id }).toArray()).filter(
       (row) =>
         row.clientId === session.clientId &&
         row.exercisePosition === exercise.position &&
         row.position === planned.position,
     );
+    // Two devices may each have a record for this place, one of them deleted.
+    const existing = rows.find((row) => row.deletedAt === null) ?? rows[0];
     if (existing && existing.deletedAt === null) return false;
     // A set undone earlier comes back as the same record, so the server keeps one row per set.
     const set: LocalLoggedSet = {

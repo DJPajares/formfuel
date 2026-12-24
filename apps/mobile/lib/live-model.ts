@@ -7,6 +7,7 @@ import {
   type SetValues,
   supersetRangeOf,
   supersetSlotsOf,
+  swapsIn,
   type SwapOption,
   type TrackingMode,
   trackingModeOf,
@@ -76,8 +77,9 @@ export function liveExercises({
   unit: LoadUnit;
 }): LiveExercise[] {
   const slots = supersetSlotsOf(day.exercises);
+  const swaps = swapsIn(day.exercises, workout?.sets ?? [], workout?.place.swaps);
   return day.exercises.map((planned, index) => {
-    const swap = workout?.place.swaps[planned.position] ?? null;
+    const swap = swaps[planned.position] ?? null;
     const id = swap?.id ?? planned.exerciseId;
     const name = swap?.name ?? planned.name;
     const mode = trackingModeOf(

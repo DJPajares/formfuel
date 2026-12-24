@@ -4107,6 +4107,13 @@ const syncTimes = (record: { updatedAt: string; deletedAt: string | null }) => (
  * update applies only when the stored row is the caller's and older; otherwise the row is
  * created, or the outcome is `stale` (the caller's, not newer) or `forbidden` (someone else's).
  */
+/** Whether a set was deleted only after its workout was finished. */
+export const removedAfterFinish = (
+  set: { deletedAt: string | null; updatedAt: string },
+  completedAt: Date | string | null | undefined,
+): boolean =>
+  set.deletedAt !== null && !!completedAt && new Date(set.updatedAt) > new Date(completedAt);
+
 async function lwwUpsert(ops: {
   updateIfOlder: () => Promise<{ count: number }>;
   create: () => Promise<unknown>;
@@ -4739,20 +4746,25 @@ export function prismaWorkoutStore(
         planDayTitle: record.planDayTitle,
         startedAt: new Date(record.startedAt),
         completedAt: record.completedAt === null ? null : new Date(record.completedAt),
-        // A cancelled completion clears it, so finishing again counts as new.
-        ...(record.completedAt === null && { completedReceivedAt: null }),
+        // Null from a device that never heard of the answer given on another one: it stays.
         ...definedFields({
-          readinessEnergy: record.readinessEnergy,
-          readinessSoreness: record.readinessSoreness,
+          readinessEnergy: record.readinessEnergy ?? undefined,
+          readinessSoreness: record.readinessSoreness ?? undefined,
         }),
         ...syncTimes(record),
       };
       const outcome = await lwwUpsert({
         clientId,
         updatedAt: record.updatedAt,
+        // A finished workout is final: a device that still shows it open can't cancel or reopen it.
         updateIfOlder: () =>
           db.workoutSession.updateMany({
-            where: { id: record.id, clientId, updatedAt: { lt: data.updatedAt } },
+            where: {
+              id: record.id,
+              clientId,
+              ...((data.completedAt === null || data.deletedAt !== null) && { completedAt: null }),
+              updatedAt: { lt: data.updatedAt },
+            },
             data,
           }),
         create: () => db.workoutSession.create({ data: { id: record.id, clientId, ...data } }),
@@ -4828,7 +4840,7 @@ export function prismaWorkoutStore(
       const [session, visible] = await Promise.all([
         db.workoutSession.findUnique({
           where: { id: record.sessionId },
-          select: { clientId: true },
+          select: { clientId: true, completedAt: true },
         }),
         // The performed exercise and, after a swap, the plan's one. Each must be a library
         // exercise, the client's own, or from a plan the client has been assigned: never another
@@ -4851,6 +4863,19 @@ export function prismaWorkoutStore(
       ]);
       if (!session) return "retry";
       if (session.clientId !== clientId || visible !== exerciseIds.length) return "forbidden";
+      // Nor can such a device remove a finished workout's sets, except one logged twice.
+      if (removedAfterFinish(record, session.completedAt)) {
+        const twins = await db.loggedSet.count({
+          where: {
+            id: { not: record.id },
+            sessionId: record.sessionId,
+            exercisePosition: record.exercisePosition,
+            position: record.position,
+            deletedAt: null,
+          },
+        });
+        if (twins === 0) return "stale";
+      }
       const data = {
         exerciseId: record.exerciseId,
         exercisePosition: record.exercisePosition,

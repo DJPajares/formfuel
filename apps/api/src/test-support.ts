@@ -53,6 +53,7 @@ import {
   type PlanDetailRecord,
   type ScheduledWorkoutInput,
   type ScheduledWorkoutRecord,
+  removedAfterFinish,
   sameGymName,
   sortAssignees,
   sortProgram,
@@ -2178,6 +2179,7 @@ export function memoryStore(
       const existing = sessions.find((x) => x.id === record.id);
       if (existing && existing.clientId !== clientId) return "forbidden";
       if (existing?.record && !incomingWins(existing.record, record.updatedAt)) return "stale";
+      if (existing?.completedAt && (!record.completedAt || record.deletedAt)) return "stale";
       const assignment = assignments.find(
         (a) => a.id === record.assignmentId && a.clientId === clientId,
       );
@@ -2201,14 +2203,8 @@ export function memoryStore(
               ? record.scheduledWorkoutId
               : null,
         // A device on a build from before the pulse leaves the stored readiness as it is.
-        readinessEnergy:
-          record.readinessEnergy === undefined
-            ? (existing?.record?.readinessEnergy ?? null)
-            : record.readinessEnergy,
-        readinessSoreness:
-          record.readinessSoreness === undefined
-            ? (existing?.record?.readinessSoreness ?? null)
-            : record.readinessSoreness,
+        readinessEnergy: record.readinessEnergy ?? existing?.record?.readinessEnergy ?? null,
+        readinessSoreness: record.readinessSoreness ?? existing?.record?.readinessSoreness ?? null,
       };
       const row: MemorySession = {
         id: record.id,
@@ -2275,6 +2271,15 @@ export function memoryStore(
       const existing = loggedSets.get(record.id);
       if (existing && existing.sessionId !== record.sessionId) return "forbidden";
       if (existing && !incomingWins(existing, record.updatedAt)) return "stale";
+      const twin = [...loggedSets.values()].some(
+        (set) =>
+          set.id !== record.id &&
+          set.sessionId === record.sessionId &&
+          set.exercisePosition === record.exercisePosition &&
+          set.position === record.position &&
+          set.deletedAt === null,
+      );
+      if (removedAfterFinish(record, session.completedAt) && !twin) return "stale";
       loggedSets.set(record.id, { ...record });
       return "applied";
     },

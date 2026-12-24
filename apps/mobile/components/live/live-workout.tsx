@@ -5,6 +5,7 @@ import {
   type SetValues,
   stepAfterSet,
   supersetRangeOf,
+  swapsIn,
   type SwapOption,
   toLocalDateString,
   type WorkoutDayRecord,
@@ -27,6 +28,7 @@ import { workouts } from "../../lib/db";
 import {
   clearRest,
   completeSet,
+  discardEmpty,
   discardWorkout,
   extendRest,
   finishWorkout,
@@ -69,7 +71,6 @@ export function LiveWorkout({
   day,
   scheduledId,
   workout,
-  onFinished,
   onLeave,
 }: {
   clientId: string;
@@ -78,7 +79,6 @@ export function LiveWorkout({
   scheduledId: string | null;
   /** The workout in progress, or null before it starts. */
   workout: Workout | null;
-  onFinished: (sessionId: string) => void;
   onLeave: () => void;
 }) {
   useKeepAwake();
@@ -97,8 +97,8 @@ export function LiveWorkout({
   const [straightInto, setStraightInto] = useState<number | null>(null);
   const lastLogged = useRef(0);
 
-  const swaps = workout?.place.swaps;
-  const swappedIn = Object.values(swaps ?? {})
+  const swaps = swapsIn(day.exercises, workout?.sets ?? [], workout?.place.swaps);
+  const swappedIn = Object.values(swaps)
     .map((option) => option.id)
     .join();
   const previous = useMemo(() => {
@@ -203,14 +203,15 @@ export function LiveWorkout({
   };
 
   const finish = () => {
-    if (sessionId && finishWorkout(clientId, sessionId, day)) onFinished(sessionId);
-    else onLeave();
+    // Its summary shows once it is finished.
+    if (sessionId && logged > 0) finishWorkout(clientId, sessionId, day);
+    else leave();
   };
 
   /** Opened by mistake, with nothing logged: the workout is removed, so it never counts. */
   const leave = () => {
-    if (sessionId && logged === 0) discardWorkout(clientId, sessionId);
     onLeave();
+    if (sessionId && logged === 0) void discardEmpty(clientId, sessionId);
   };
 
   const close = () => (logged > 0 && !ask ? setAsk("leave") : ask ? setAsk(null) : leave());
@@ -343,8 +344,8 @@ export function LiveWorkout({
               setAsk(null);
             }}
             onCancel={() => {
-              if (sessionId) discardWorkout(clientId, sessionId);
               onLeave();
+              if (sessionId) discardWorkout(clientId, sessionId);
             }}
           />
         ) : allDone && workout ? (
@@ -416,11 +417,11 @@ export function LiveWorkout({
 /** The name of an exercise a set may have been logged as: planned, or swapped in. */
 const nameOf = (
   day: WorkoutDayRecord,
-  swaps: Workout["place"]["swaps"] | undefined,
+  swaps: Readonly<Record<number, SwapOption>>,
   id: string,
 ): string | undefined =>
   day.exercises.find((exercise) => exercise.exerciseId === id)?.name ??
-  [...Object.values(swaps ?? {}), ...day.exercises.flatMap((ex) => ex.alternatives)].find(
+  [...Object.values(swaps), ...day.exercises.flatMap((ex) => ex.alternatives)].find(
     (option) => option.id === id,
   )?.name;
 

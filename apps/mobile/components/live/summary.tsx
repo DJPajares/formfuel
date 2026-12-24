@@ -69,7 +69,7 @@ export function Summary({
   const records = place.prs ?? [];
   const names = new Map([
     ...day.exercises.flatMap((ex) => ex.alternatives.map((alt) => [alt.id, alt.name] as const)),
-    ...Object.values(place.swaps).map((swap) => [swap.id, swap.name] as const),
+    ...Object.values(place.swaps).flatMap((swap) => (swap ? [[swap.id, swap.name] as const] : [])),
     ...day.exercises.map((ex) => [ex.exerciseId, ex.name] as const),
   ]);
 

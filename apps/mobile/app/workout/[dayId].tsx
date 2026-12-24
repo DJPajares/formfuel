@@ -10,7 +10,13 @@ import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { useAccount } from "../../lib/account";
 import { workoutPath } from "../../lib/dates";
-import { discardWorkout, finishWorkout, useOpenWorkout, useWorkout } from "../../lib/live";
+import {
+  discardWorkout,
+  finishWorkout,
+  useOpenWorkout,
+  useWatchedWorkout,
+  useWorkout,
+} from "../../lib/live";
 import { useWorkoutDay } from "../../lib/workout-days";
 import type { Workout } from "../../lib/workouts";
 
@@ -31,12 +37,23 @@ function WorkoutDay({ dayId, scheduledId }: { dayId: string; scheduledId: string
   const unit = me.data?.unitPreference ?? "kg";
   const [answer, retry] = useWorkoutDay(clientId, dayId);
   const open = useOpenWorkout(clientId);
-  const [finishedId, setFinishedId] = useState("");
-  const finished = useWorkout(clientId, finishedId);
-  const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  const asked = useWatchedWorkout(clientId);
+  // The workout this screen showed, to tell when it closes, here or on another device.
+  const [shownId, setShownId] = useState("");
+  if (open?.session.planDayId === dayId && open.session.id !== shownId) setShownId(open.session.id);
+  const shown = useWorkout(clientId, shownId);
+  const closed = shownId !== "" && open?.session.id !== shownId;
+  const [leaving, setLeaving] = useState(false);
+  const leave = () => {
+    setLeaving(true);
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  };
   const toToday = <Button variant="secondary" label={t("backToToday")} onPress={leave} />;
 
-  if (answer.kind === "loading") {
+  if (leaving) return <View className="flex-1 bg-background" />;
+  // Another device's workout may be on its way: starting one here would split it.
+  if (answer.kind === "loading" || (!open && !shownId && !asked)) {
     return (
       <View className="flex-1 items-center justify-center bg-background">
         <ActivityIndicator
@@ -65,11 +82,18 @@ function WorkoutDay({ dayId, scheduledId }: { dayId: string; scheduledId: string
     );
   }
   const { day } = answer;
-  if (finished) {
-    return <Summary clientId={clientId} unit={unit} day={day} workout={finished} onDone={leave} />;
+  if (closed && shown?.session.completedAt) {
+    return <Summary clientId={clientId} unit={unit} day={day} workout={shown} onDone={leave} />;
   }
   if (open && open.session.planDayId !== dayId) {
     return <OtherWorkout clientId={clientId} open={open} />;
+  }
+  if (closed) {
+    return (
+      <Notice title={t("cancelledElsewhereTitle")} body={t("cancelledElsewhereBody")}>
+        {toToday}
+      </Notice>
+    );
   }
   if (day.exercises.length === 0) {
     return (
@@ -85,7 +109,6 @@ function WorkoutDay({ dayId, scheduledId }: { dayId: string; scheduledId: string
       day={day}
       scheduledId={scheduledId}
       workout={open}
-      onFinished={setFinishedId}
       onLeave={leave}
     />
   );

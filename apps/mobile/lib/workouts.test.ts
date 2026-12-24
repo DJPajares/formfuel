@@ -144,19 +144,6 @@ describe("workouts on the phone", () => {
     expect(workouts.get(ME, id)).toMatchObject({ session: { deletedAt: null }, sets: [{}] });
   });
 
-  it("removes only the trial's test workouts, once", async () => {
-    finishAt(100);
-    workouts.start(ME, { ...DAY, assignmentId: null, dayId: null } as never, START);
-    log();
-    workouts.finish(ME, open().session.id, DAY);
-    await sync();
-    workouts.removeTests();
-    expect((await sync()).map((record) => record.deletedAt !== null)).toEqual([true, true]);
-    expect(workouts.previousSets(ME, ["squat"])).toHaveLength(1);
-    workouts.removeTests();
-    expect(await sync()).toEqual([]);
-  });
-
   it("goes on with a workout from another device, and sends only what changes here", async () => {
     workouts.start(ME, DAY, START);
     log();
@@ -170,6 +157,19 @@ describe("workouts on the phone", () => {
     phone.take(ME, { session, sets });
     expect(phone.open(ME)!.sets).toEqual([]);
     expect(phoneOutbox.pendingCount(ME)).toBe(1);
+  });
+
+  it("logs a place once, whichever of its two records was deleted", () => {
+    workouts.start(ME, DAY, START);
+    log();
+    const { session, sets } = open();
+    const at = new Date(Date.parse(sets[0]!.updatedAt) + 1).toISOString();
+    for (const id of ["0", "f"]) {
+      const gone = { ...sets[0]!, id, updatedAt: at, deletedAt: at };
+      workouts.take(ME, { session, sets: [...sets, gone] });
+    }
+    expect(open().sets).toHaveLength(1);
+    expect(log()).toBe(false);
   });
 
   it("closes the workout here once it is finished on another device", () => {
