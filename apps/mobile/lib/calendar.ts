@@ -169,18 +169,6 @@ export function useCalendarWorkouts(clientId: string) {
   return useAnswer(null, account.id, load);
 }
 
-const loadPlans = async (session: Session) => {
-  const res = await api.plans.$get({}, as(session));
-  if (!res.ok) throw new Error("plans_failed");
-  return (await res.json()).plans.filter((plan) => plan.dayCount > 0);
-};
-
-/** The coach's own plans that have workouts. */
-export function usePlans() {
-  const { account } = useAccount();
-  return useAnswer(null, account.id, loadPlans);
-}
-
 /** A plan's workouts, with the training days it suggests. */
 export function usePlanDays(planId: string) {
   const { account } = useAccount();

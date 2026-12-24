@@ -53,6 +53,12 @@ export function useAutosave<T>(initial: T, send: (value: T) => Promise<SaveResul
     version,
     retry: saver.retry,
     adopt: saver.adopt,
+    /** Leaves the page without what isn't saved yet, such as once it is deleted. */
+    abandon: (leave: () => void) => {
+      if (!unsaved) return leave();
+      go.current = leave;
+      saver.discard();
+    },
     /** Set when the person tried to leave and the save didn't get through. */
     leaving: stuck && unsaved ? { stay, drop: saver.discard } : null,
   };

@@ -1,5 +1,4 @@
 import {
-  addDays,
   type IsoWeekday,
   monthOf,
   planFill,
@@ -13,10 +12,10 @@ import CalendarDays from "lucide-react-native/icons/calendar-days";
 import Minus from "lucide-react-native/icons/minus";
 import Plus from "lucide-react-native/icons/plus";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { useFormatter, useTranslations } from "use-intl";
-import { loadAround, type NewEntry, type Outcome, usePlanDays, usePlans } from "../../lib/calendar";
-import { calendarDate } from "../../lib/dates";
+import { Text, View } from "react-native";
+import { useTranslations } from "use-intl";
+import { loadAround, type NewEntry, type Outcome, usePlanDays } from "../../lib/calendar";
+import { usePlans } from "../../lib/plans";
 import { Button, IconButton } from "../button";
 import { Choices } from "../choices";
 import { FieldError } from "../field";
@@ -24,6 +23,7 @@ import { Sheet, SheetBody } from "../sheet";
 import { LoadState } from "./load-state";
 import { MonthGrid } from "./month-grid";
 import { PickRow } from "./pick-row";
+import { WeekdayPicker } from "./weekday-picker";
 import { useShortDate } from "./words";
 
 export type PlanSpread = {
@@ -37,6 +37,7 @@ export function AddPlanSheet({
   clientId,
   start,
   today,
+  initialPlanId,
   onAdd,
   onRetry,
   onClose,
@@ -45,6 +46,8 @@ export function AddPlanSheet({
   /** The date to start on unless another is picked. */
   start: string;
   today: string;
+  /** Picked before the sheet opened, such as on the plan's own page. */
+  initialPlanId: string | null;
   onAdd: (spread: PlanSpread) => Promise<Outcome>;
   /** Trying again after a failed load: the calendar itself may have changed. */
   onRetry: () => void;
@@ -52,27 +55,29 @@ export function AddPlanSheet({
 }) {
   const t = useTranslations("Calendar");
   const plans = usePlans();
-  const [plan, setPlan] = useState<{ id: string; title: string } | null>(null);
+  const [planId, setPlanId] = useState(initialPlanId);
+  const plan = plans.data?.find(({ id }) => id === planId);
+  const usable = plans.data?.filter(({ dayCount }) => dayCount > 0);
   const [busy, setBusy] = useState(false);
   return (
     <Sheet
       title={plan?.title ?? t("addPlan")}
-      description={t(plan ? "spreadBody" : "addPlanBody")}
+      description={t(planId ? "spreadBody" : "addPlanBody")}
       closeLabel={t("close")}
       onClose={() => {
         if (!busy) onClose();
       }}
     >
-      {plan ? (
+      {planId ? (
         <Spread
-          key={plan.id}
+          key={planId}
           clientId={clientId}
-          planId={plan.id}
+          planId={planId}
           initialStart={start}
           today={today}
           busy={busy}
           onRetry={onRetry}
-          onBack={() => setPlan(null)}
+          onBack={() => setPlanId(null)}
           onAdd={async (spread) => {
             setBusy(true);
             const outcome = await onAdd(spread);
@@ -82,17 +87,17 @@ export function AddPlanSheet({
         />
       ) : (
         <SheetBody>
-          {!plans.data ? (
+          {!usable ? (
             <LoadState answer={plans} error={t("plansFailed")} />
-          ) : plans.data.length === 0 ? (
+          ) : usable.length === 0 ? (
             <Text className="text-base text-muted-foreground">{t("noPlans")}</Text>
           ) : (
-            plans.data.map((option) => (
+            usable.map((option) => (
               <PickRow
                 key={option.id}
                 title={option.title}
                 detail={t("workoutCount", { count: option.dayCount })}
-                onPress={() => setPlan(option)}
+                onPress={() => setPlanId(option.id)}
               />
             ))
           )}
@@ -203,7 +208,7 @@ function Spread({
             min={today}
           />
         )}
-        <WeekdayPicker value={weekdays} onChange={setPickedDays} />
+        <WeekdayPicker label={t("weekdays")} value={weekdays} onChange={setPickedDays} />
         <View className="flex-row items-center gap-3">
           <Text className="flex-1 text-sm font-medium text-foreground">{t("repeatsLabel")}</Text>
           <IconButton
@@ -322,56 +327,4 @@ function useAround(clientId: string, spread: Parameters<typeof loadAround>[1]) {
     failed: known?.entries === null,
     refresh: async () => setTries(tries + 1),
   };
-}
-
-/** A Monday, to name the weekdays in the phone's language. */
-const A_MONDAY = "2024-01-01";
-const WEEKDAYS: readonly IsoWeekday[] = [1, 2, 3, 4, 5, 6, 7];
-
-function WeekdayPicker({
-  value,
-  onChange,
-}: {
-  value: readonly IsoWeekday[];
-  onChange: (weekdays: IsoWeekday[]) => void;
-}) {
-  const t = useTranslations("Calendar");
-  const format = useFormatter();
-  const name = (weekday: IsoWeekday, style: "long" | "narrow") =>
-    format.dateTime(calendarDate(addDays(A_MONDAY, weekday - 1)), {
-      weekday: style,
-      timeZone: "UTC",
-    });
-  return (
-    <View className="gap-2">
-      <Text className="text-sm font-medium text-foreground">{t("weekdays")}</Text>
-      <View className="flex-row gap-1">
-        {WEEKDAYS.map((weekday) => {
-          const on = value.includes(weekday);
-          return (
-            <Pressable
-              key={weekday}
-              accessibilityRole="checkbox"
-              accessibilityLabel={name(weekday, "long")}
-              accessibilityState={{ checked: on }}
-              onPress={() =>
-                onChange(WEEKDAYS.filter((day) => (day === weekday ? !on : value.includes(day))))
-              }
-              className={`h-12 flex-1 items-center justify-center rounded-xl border active:opacity-80 ${
-                on ? "border-primary bg-primary" : "border-border"
-              }`}
-            >
-              <Text
-                className={`text-base font-semibold ${
-                  on ? "text-primary-foreground" : "text-foreground"
-                }`}
-              >
-                {name(weekday, "narrow")}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
 }

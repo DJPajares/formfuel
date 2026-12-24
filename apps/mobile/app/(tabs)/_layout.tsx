@@ -1,5 +1,6 @@
 import { Tabs } from "expo-router/js-tabs";
 import Apple from "lucide-react-native/icons/apple";
+import ClipboardList from "lucide-react-native/icons/clipboard-list";
 import Dumbbell from "lucide-react-native/icons/dumbbell";
 import UserRound from "lucide-react-native/icons/user-round";
 import Users from "lucide-react-native/icons/users";
@@ -14,6 +15,7 @@ type IconProps = { color: ColorValue; size: number };
 const TodayIcon = ({ color, size }: IconProps) => <Dumbbell color={color} size={size} />;
 const NutritionIcon = ({ color, size }: IconProps) => <Apple color={color} size={size} />;
 const ClientsIcon = ({ color, size }: IconProps) => <Users color={color} size={size} />;
+const PlansIcon = ({ color, size }: IconProps) => <ClipboardList color={color} size={size} />;
 const ProfileIcon = ({ color, size }: IconProps) => <UserRound color={color} size={size} />;
 
 /** A bottom bar on phones, a rail on tablets and a sidebar on wider screens (PRD §4.4). */
@@ -55,6 +57,7 @@ export default function TabsLayout() {
       </Tabs.Protected>
       <Tabs.Protected guard={view === "coach"} redirectTo="index">
         <Tabs.Screen name="clients" options={{ title: t("clients"), tabBarIcon: ClientsIcon }} />
+        <Tabs.Screen name="plans" options={{ title: t("plans"), tabBarIcon: PlansIcon }} />
       </Tabs.Protected>
       <Tabs.Screen name="profile" options={{ title: t("profile"), tabBarIcon: ProfileIcon }} />
     </Tabs>

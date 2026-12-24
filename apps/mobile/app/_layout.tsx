@@ -42,6 +42,7 @@ function Screens({ signedIn }: { signedIn: boolean }) {
         <Stack.Screen name="clients/[clientId]/calendar" />
         <Stack.Screen name="clients/[clientId]/session/[scheduledId]" />
         <Stack.Screen name="clients/[clientId]/progress" />
+        <Stack.Screen name="plans/[planId]" />
         <Stack.Screen name="workout/[dayId]" options={{ gestureEnabled: false }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>

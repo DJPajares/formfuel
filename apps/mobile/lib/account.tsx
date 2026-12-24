@@ -86,19 +86,20 @@ export function useAccount(): SignedIn {
   return signedIn;
 }
 
-/** Opens the first tab of a view, switching to it when the person has it. */
-export function useOpenView(): (view: View) => void {
+/** Opens a view's first tab, or its plans, switching to that view when the person has it. */
+export function useOpenView(): (view: View, tab?: "/plans") => void {
   const { view, setView } = useAccount();
   // The other view's tabs exist only once the switch has rendered.
-  const asked = useRef(false);
+  const asked = useRef<{ tab?: "/plans" | undefined } | null>(null);
   const [, render] = useState({});
   useEffect(() => {
     if (!asked.current) return;
-    asked.current = false;
-    router.dismissTo(view === "coach" ? "/clients" : "/");
+    const { tab } = asked.current;
+    asked.current = null;
+    router.dismissTo(view === "coach" ? (tab ?? "/clients") : "/");
   });
-  return (next) => {
-    asked.current = true;
+  return (next, tab) => {
+    asked.current = { tab };
     setView(next);
     // Also when that view shows already.
     render({});
