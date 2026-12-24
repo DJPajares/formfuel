@@ -2,7 +2,6 @@ import { entryStatus, monthOf, type ScheduledEntry } from "@formfuel/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
-import X from "lucide-react-native/icons/x";
 import { useState } from "react";
 import { AccessibilityInfo, Pressable, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -14,6 +13,7 @@ import { LoadState } from "../../../components/calendar/load-state";
 import { MonthGrid } from "../../../components/calendar/month-grid";
 import { useShortDate } from "../../../components/calendar/words";
 import { useColors } from "../../../components/colors";
+import { type Notice, NoticeBar } from "../../../components/notice-bar";
 import { STATUS_COLOR } from "../../../components/schedule-status";
 import { Screen } from "../../../components/screen";
 import { useAccount } from "../../../lib/account";
@@ -28,7 +28,6 @@ export default function CalendarScreen() {
 }
 
 type Open = { sheet: "entry"; entry: ScheduledEntry } | { sheet: "session" } | { sheet: "plan" };
-type Notice = { text: string; undo?: () => void };
 
 function ClientCalendar({ clientId }: { clientId: string }) {
   const t = useTranslations("Calendar");
@@ -78,6 +77,14 @@ function ClientCalendar({ clientId }: { clientId: string }) {
     say(next);
   }
 
+  function edit(scheduledId: string) {
+    setOpen(null);
+    router.push({
+      pathname: "/clients/[clientId]/session/[scheduledId]",
+      params: { clientId, scheduledId },
+    });
+  }
+
   /** Puts a removed workout back. A sheet opened meanwhile stays, and a failed try can be repeated. */
   async function putBack(entry: ScheduledEntry, dayId: string) {
     setNotice(null);
@@ -114,19 +121,7 @@ function ClientCalendar({ clientId }: { clientId: string }) {
       <Screen
         refreshing={refreshing}
         onRefresh={() => void pull()}
-        footer={
-          notice && (
-            <View className="flex-row items-center gap-2">
-              <Text className="flex-1 text-base text-foreground">{notice.text}</Text>
-              {notice.undo && (
-                <View className="flex-row">
-                  <Button variant="secondary" label={t("undo")} onPress={notice.undo} />
-                </View>
-              )}
-              <IconButton icon={X} label={t("dismiss")} onPress={() => setNotice(null)} />
-            </View>
-          )
-        }
+        footer={notice && <NoticeBar notice={notice} onDismiss={() => setNotice(null)} />}
       >
         <View className="flex-row items-center gap-2">
           <IconButton
@@ -236,8 +231,8 @@ function ClientCalendar({ clientId }: { clientId: string }) {
         <EntrySheet
           key={opened.id}
           entry={opened}
-          clientId={clientId}
           today={today}
+          onEdit={() => edit(opened.id)}
           onMove={async (date) => {
             const outcome = await calendar.move(opened, date);
             if (outcome === "ok") {
@@ -256,7 +251,11 @@ function ClientCalendar({ clientId }: { clientId: string }) {
           date={selected}
           onAdd={async (entry) => {
             const outcome = await calendar.add({ entries: [entry], calendarTitle });
-            if (outcome === "ok") done({ text: t("added", { date: shortDate(entry.localDate) }) });
+            if (outcome === "ok") {
+              done({ text: t("added", { date: shortDate(entry.localDate) }) });
+              // A new one is empty: its exercises come next.
+              if (entry.title) edit(entry.id);
+            }
             return outcome;
           }}
           onClose={() => setOpen(null)}

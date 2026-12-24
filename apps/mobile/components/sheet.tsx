@@ -9,12 +9,15 @@ export function Sheet({
   title,
   description,
   closeLabel,
+  tall = false,
   onClose,
   children,
 }: {
   title: string;
   description?: string;
   closeLabel: string;
+  /** Always as high as it can be, for a list that changes length as it is searched. */
+  tall?: boolean;
   onClose: () => void;
   /** A `SheetBody`, then its actions, which stay in thumb reach. */
   children: ReactNode;
@@ -38,7 +41,7 @@ export function Sheet({
             className="absolute inset-0"
           />
           <View
-            className="max-h-[90%] w-full max-w-xl gap-3 rounded-t-3xl bg-surface p-4 md:rounded-3xl"
+            className={`${tall ? "h-[92%]" : "max-h-[92%]"} w-full max-w-xl gap-3 rounded-t-3xl bg-surface p-4 md:rounded-3xl`}
             style={{ paddingBottom: insets.bottom + 16 }}
           >
             <View className="flex-row items-start gap-2">

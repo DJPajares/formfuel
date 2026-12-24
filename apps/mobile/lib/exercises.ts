@@ -1,0 +1,66 @@
+import type { ExerciseOption, LoadUnit } from "@formfuel/shared";
+import type { Session } from "@supabase/supabase-js";
+import { useCallback } from "react";
+import { useAccount } from "./account";
+import { api, as } from "./api";
+import { currentSession } from "./supabase";
+import { useAnswer } from "./use-answer";
+
+/** Every exercise the coach can plan, with the ones they used last. */
+export async function loadLibrary(session: Session) {
+  const res = await api.exercises.$get({ query: { recent: "1" } }, as(session));
+  if (!res.ok) throw new Error("exercises_failed");
+  const { exercises, recentIds }: { exercises: ExerciseOption[]; recentIds: string[] } =
+    await res.json();
+  return { exercises, recentIds };
+}
+export type Library = Awaited<ReturnType<typeof loadLibrary>>;
+
+export type NewExercise = Parameters<typeof api.exercises.$post>[0]["json"];
+
+/**
+ * Saves the coach's own exercise. The server names it, so a retry first looks whether an earlier
+ * try arrived after all.
+ */
+export async function createExercise(
+  accountId: string,
+  json: NewExercise,
+  known: readonly ExerciseOption[],
+  retry: boolean,
+): Promise<ExerciseOption> {
+  const session = await currentSession();
+  if (session?.user.id !== accountId) throw new Error("no_session");
+  if (retry) {
+    const ids = new Set(known.map(({ id }) => id));
+    const arrived = (await loadLibrary(session)).exercises.find(
+      (exercise) => exercise.isCustom && exercise.name === json.name && !ids.has(exercise.id),
+    );
+    if (arrived) return arrived;
+  }
+  const res = await api.exercises.$post({ json }, as(session));
+  if (!res.ok) throw new Error("exercise_failed");
+  return res.json();
+}
+
+/** What the client logged for an exercise last time, null when never. */
+export function useLastTime(clientId: string, exerciseId: string) {
+  const { account } = useAccount();
+  const load = useCallback(
+    async (session: Session) => {
+      const res = await api.clients[":clientId"].exercises[":exerciseId"].last.$get(
+        { param: { clientId, exerciseId } },
+        as(session),
+      );
+      if (!res.ok) throw new Error("last_failed");
+      return (await res.json()).last;
+    },
+    [clientId, exerciseId],
+  );
+  return useAnswer(null, account.id, load).data ?? null;
+}
+export type LastTime = NonNullable<ReturnType<typeof useLastTime>>;
+
+/** The unit the signed-in person reads loads in. */
+export function useUnit(): LoadUnit {
+  return useAccount().me.data?.unitPreference ?? "kg";
+}

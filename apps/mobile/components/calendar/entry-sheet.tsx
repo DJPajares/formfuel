@@ -1,5 +1,6 @@
 import { entryStatus, isScheduledLocked, monthOf, type ScheduledEntry } from "@formfuel/shared";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
+import Pencil from "lucide-react-native/icons/pencil";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -8,22 +9,21 @@ import type { Outcome } from "../../lib/calendar";
 import { Button } from "../button";
 import { FieldError } from "../field";
 import { Sheet, SheetBody } from "../sheet";
-import { WebButton } from "../web-button";
 import { MonthGrid } from "./month-grid";
 import { useShortDate } from "./words";
 
 /** One workout on a client's calendar: edit it, move it or remove it, until they start it. */
 export function EntrySheet({
   entry,
-  clientId,
   today,
+  onEdit,
   onMove,
   onRemove,
   onClose,
 }: {
   entry: ScheduledEntry;
-  clientId: string;
   today: string;
+  onEdit: () => void;
   onMove: (date: string) => Promise<Outcome>;
   onRemove: () => Promise<Outcome>;
   onClose: () => void;
@@ -108,10 +108,9 @@ export function EntrySheet({
       ) : (
         <View className="gap-3">
           {entry.dayId && (
-            <WebButton
-              path={`/coach/clients/${clientId}/plan/session/${entry.id}`}
-              label={t("editWeb")}
-            />
+            <View className="flex-row">
+              <Button icon={Pencil} label={t("edit")} disabled={busy} onPress={onEdit} />
+            </View>
           )}
           {error && <FieldError>{error}</FieldError>}
           <View className="flex-row gap-3">
