@@ -8,17 +8,20 @@ import {
   type QuickAdd,
   quickAddsFor,
   resolveDayType,
+  scheduledOn,
   toLocalDateString,
 } from "@formfuel/shared";
 import type { Session } from "@supabase/supabase-js";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import * as Network from "expo-network";
+import { useCallback, useEffect, useState } from "react";
 import { useAccount } from "./account";
 import { api, as } from "./api";
 import { meals, workouts } from "./db";
 import { onReconnect } from "./reconnect";
 import { readSaved, writeSaved } from "./saved";
 import { askServer, changed, save, useStored } from "./stored";
+import { onSyncTried } from "./sync";
 import { useAnswer } from "./use-answer";
 import { useHour } from "./use-today";
 
@@ -78,8 +81,11 @@ export function answerCheckIn(...answer: Parameters<typeof meals.checkIn>): void
   save(answer[0]);
 }
 
-/** Brings today's and yesterday's food, the favorites and the check-ins up to date. */
-async function refreshFood(clientId: string, today: string): Promise<void> {
+/**
+ * Brings today's and yesterday's food, the favorites and the check-ins up to date. False when the
+ * server didn't answer.
+ */
+async function refreshFood(clientId: string, today: string): Promise<boolean> {
   const dates = [previousLocalDate(today), today];
   const query = { from: dates[0]!, to: today };
   const answer = await askServer(clientId, async (session) => {
@@ -97,34 +103,33 @@ async function refreshFood(clientId: string, today: string): Promise<void> {
       ...(await checkIns.json()),
     };
   });
-  if (!answer) return;
+  if (!answer) return false;
   const inDates = (record: { localDate: string }) => dates.includes(record.localDate);
   meals.replace(clientId, "foodEntry", answer.entries, inDates);
   meals.replace(clientId, "favoriteMeal", answer.favorites);
   meals.replace(clientId, "nutritionCheckIn", answer.checkIns, inDates);
   changed();
+  return true;
 }
 
 /**
- * Keeps the day's food up to date while its screen shows. `asked` is the date the server was last
- * asked for: until then, today may hold entries this phone hasn't seen.
+ * Keeps the day's food up to date while its screen shows. `checked` is the date the server last
+ * answered for, or that was opened offline: until then, today may hold entries this phone hasn't
+ * seen.
  */
 export function useFreshFood(clientId: string, today: string) {
-  const [asked, setAsked] = useState<string | null>(null);
-  const refresh = useCallback(
-    () =>
-      refreshFood(clientId, today)
-        .catch(() => undefined)
-        .then(() => setAsked(today)),
-    [clientId, today],
-  );
+  const [checked, setChecked] = useState<string | null>(null);
+  const refresh = useCallback(async () => {
+    const answered = await refreshFood(clientId, today).catch(() => false);
+    if (answered || (await isOffline())) setChecked(today);
+  }, [clientId, today]);
   useFocusEffect(
     useCallback(() => {
       void refresh();
       return onReconnect(() => void refresh());
     }, [refresh]),
   );
-  return { asked: asked === today, refresh };
+  return { checked: checked === today, refresh };
 }
 
 const loadTargets = async (session: Session) => {
@@ -145,21 +150,32 @@ const loadRecent = async (session: Session) => {
   return (await res.json()).entries;
 };
 
+const isOffline = () =>
+  Network.getNetworkStateAsync().then(
+    ({ isInternetReachable }) => isInternetReachable === false,
+    () => false,
+  );
+
 type Chosen = { localDate: string; dayType: DayType };
 
 /** Today's day type and target (PRD §12.1), and how much detail the coach asks for. */
 export function useNutritionDay(clientId: string, today: string) {
   const { data, failed, refresh } = useAnswer("nutrition", clientId, loadTargets);
   const { overview } = useAccount();
+  // A workout started or cancelled meanwhile, a new target or a new date changes the answer.
+  useFocusEffect(
+    useCallback(() => {
+      if (today) void refresh();
+    }, [refresh, today]),
+  );
+  useEffect(() => onSyncTried((sentWorkout) => void (sentWorkout && refresh())), [refresh]);
   const [chosen, setChosen] = useState(() => readSaved<Chosen | null>("dayType", clientId));
   const trained = useStored(`trained:${clientId}:${today}`, () =>
     workouts.trainedOn(clientId, today),
   );
   // Targets saved on another day still hold, but that day's workouts don't.
   const ofToday = data?.date === today;
-  const scheduled = ofToday
-    ? data.scheduled
-    : (overview.data?.calendar?.entries.some((entry) => entry.localDate === today) ?? false);
+  const scheduled = ofToday ? data.scheduled : scheduledOn(overview.data?.calendar, today);
   const input = {
     localDate: today,
     sessionDates: trained || (ofToday && data.hasWorkout) ? [today] : [],

@@ -29,29 +29,29 @@ const tagged = <K extends Kind>(kind: K, records: readonly Records[K][]) =>
 
 export function createMeals(db: LocalDb, outbox: Outbox) {
   /** A person's records of a kind, those deleted too, in the order they were made. */
-  const rows = <K extends Kind>(kind: K, clientId: string): Records[K][] =>
+  const rows = <K extends Kind>(kind: K, clientId: string, localDate?: string): Records[K][] =>
     db
       .all<{ body: string }>(
-        "SELECT body FROM records WHERE clientId = ? AND json_extract(body, '$.kind') = ? ORDER BY id",
+        `SELECT body FROM records WHERE clientId = ? AND json_extract(body, '$.kind') = ?${
+          localDate ? " AND json_extract(body, '$.localDate') = ?" : ""
+        } ORDER BY id`,
         clientId,
         kind,
+        ...(localDate ? [localDate] : []),
       )
       .map((row) => {
         const { kind: _, ...record } = JSON.parse(row.body);
         return record as Records[K];
       });
-  const live = <K extends Kind>(kind: K, clientId: string) =>
-    rows(kind, clientId).filter((row) => row.deletedAt === null);
+  const live = <K extends Kind>(kind: K, clientId: string, localDate?: string) =>
+    rows(kind, clientId, localDate).filter((row) => row.deletedAt === null);
 
   const save = <K extends Kind>(clientId: string, kind: K, ...records: Records[K][]) =>
     outbox.save(clientId, tagged(kind, records));
 
-  const entriesOn = (clientId: string, localDate: string) =>
-    live("foodEntry", clientId).filter((entry) => entry.localDate === localDate);
+  const entriesOn = (clientId: string, localDate: string) => live("foodEntry", clientId, localDate);
   const checkInOn = (clientId: string, localDate: string) =>
-    latestCheckInPerDate(
-      live("nutritionCheckIn", clientId).filter((row) => row.localDate === localDate),
-    )[0] ?? null;
+    latestCheckInPerDate(live("nutritionCheckIn", clientId, localDate))[0] ?? null;
 
   return {
     entriesOn,

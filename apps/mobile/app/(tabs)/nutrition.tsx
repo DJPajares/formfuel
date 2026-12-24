@@ -7,7 +7,13 @@ import {
 import Plus from "lucide-react-native/icons/plus";
 import Star from "lucide-react-native/icons/star";
 import { type ReactNode, useEffect, useState } from "react";
-import { ActivityIndicator, Text, useWindowDimensions, View } from "react-native";
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useTranslations } from "use-intl";
 import { RAIL_WIDTH } from "../../components/breakpoints";
 import { Button } from "../../components/button";
@@ -73,6 +79,7 @@ export default function NutritionScreen() {
 
   useEffect(() => {
     if (!notice) return;
+    AccessibilityInfo.announceForAccessibility(notice.text);
     const timer = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
@@ -137,7 +144,7 @@ export default function NutritionScreen() {
       level={level}
       entries={entries}
       quickAdds={quickAdds}
-      yesterday={fresh.asked ? yesterday : []}
+      yesterday={fresh.checked ? yesterday : []}
       onQuickAdd={log}
       onEdit={(entry) => setOpen({ kind: "edit", entry })}
       onCopy={() => {
@@ -299,9 +306,7 @@ function FoodSheet({
 function NoticeBar({ notice, undoLabel }: { notice: Notice; undoLabel: string }) {
   return (
     <View className="min-h-12 flex-row items-center gap-3">
-      <Text accessibilityLiveRegion="polite" className="flex-1 text-base text-foreground">
-        {notice.text}
-      </Text>
+      <Text className="flex-1 text-base text-foreground">{notice.text}</Text>
       {notice.undo && (
         <View className="flex-row">
           <Button variant="secondary" label={undoLabel} onPress={notice.undo} />

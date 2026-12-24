@@ -38,7 +38,7 @@ export function Favorites({
         const kcal = words.kcal(favorite.kcal);
         const macros = words.macros(favorite);
         return (
-          <View key={favorite.id} className="flex-row items-center gap-1">
+          <View key={favorite.id} className="flex-row items-center gap-2">
             <MealRow
               label={
                 level === "portions"

@@ -16,7 +16,7 @@ import {
 import Minus from "lucide-react-native/icons/minus";
 import Plus from "lucide-react-native/icons/plus";
 import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Keyboard, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button, IconButton } from "../button";
 import { Choices } from "../choices";
@@ -111,11 +111,17 @@ function Foods({ level, onLog }: Props) {
               {foods.map((food) => (
                 <MealRow
                   key={food.id}
-                  label={`${nameOf(food)}, ${servingOf(food)}`}
+                  label={[
+                    nameOf(food),
+                    servingOf(food),
+                    ...(numbers ? [words.kcal(food.kcal)] : []),
+                  ].join(", ")}
                   name={nameOf(food)}
                   detail={servingOf(food)}
                   selected={picked?.id === food.id}
                   onPress={() => {
+                    // Makes room for the servings and the Log button.
+                    Keyboard.dismiss();
                     setPicked(picked?.id === food.id ? null : food);
                     setMultiplier(1);
                   }}

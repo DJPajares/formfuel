@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextScheduledAfter, overviewOnDevice, type PlanOverview } from "./overview";
+import { nextScheduledAfter, overviewOnDevice, type PlanOverview, scheduledOn } from "./overview";
 
 const day = (dayId: string) => ({
   dayId,
@@ -89,4 +89,17 @@ describe("overviewOnDevice", () => {
       target: 3,
     });
   });
+});
+
+describe("scheduledOn", () => {
+  const workout = { localDate: "2026-12-24", dayId: "day", doneDate: null };
+  it.each([
+    ["a planned workout", workout, true],
+    ["another date", { ...workout, localDate: "2026-12-25" }, false],
+    ["a deleted plan day", { ...workout, dayId: null }, false],
+    ["a done one, day deleted", { ...workout, dayId: null, doneDate: "2026-12-24" }, true],
+  ])("%s", (_name, one, expected) => {
+    expect(scheduledOn({ entries: [one] }, "2026-12-24")).toBe(expected);
+  });
+  it("no calendar", () => expect(scheduledOn(null, "2026-12-24")).toBe(false));
 });
