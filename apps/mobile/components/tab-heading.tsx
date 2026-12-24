@@ -23,7 +23,7 @@ export function TabHeading({ children }: { children: ReactNode }) {
       >
         <Bell size={24} color={colors.foreground} />
         {unread > 0 && (
-          <View className="absolute right-0 top-0 h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1">
+          <View className="absolute right-0 top-0 min-h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1">
             <Text className="text-sm font-bold text-primary-foreground">
               {unread > 9 ? t("badgeMany") : format.number(unread)}
             </Text>

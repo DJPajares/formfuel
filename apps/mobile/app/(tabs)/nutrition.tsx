@@ -63,7 +63,7 @@ export default function NutritionScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const today = useToday();
-  const { account, me } = useAccount();
+  const { account, me, inbox } = useAccount();
   const clientId = account.id;
   const day = useNutritionDay(clientId, today);
   const { level } = day;
@@ -111,7 +111,7 @@ export default function NutritionScreen() {
 
   async function refresh() {
     setRefreshing(true);
-    await Promise.all([day.refresh(), fresh.refresh()]);
+    await Promise.all([day.refresh(), fresh.refresh(), inbox.refresh()]);
     setRefreshing(false);
   }
 

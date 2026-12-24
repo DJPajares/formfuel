@@ -41,7 +41,14 @@ export default function ProfileScreen() {
           title={t("viewTitle")}
           body={t(view === "coach" ? "viewBodyCoach" : "viewBodyClient")}
         >
-          <Choices label={t("viewTitle")} options={views} value={view} onChange={openView} />
+          <Choices
+            label={t("viewTitle")}
+            options={views}
+            value={view}
+            onChange={(next) => {
+              if (next !== view) openView(next);
+            }}
+          />
         </Section>
       )}
       {view === "client" && (

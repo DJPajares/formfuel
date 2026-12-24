@@ -6,7 +6,7 @@ import MessageSquare from "lucide-react-native/icons/message-square";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import UserPlus from "lucide-react-native/icons/user-plus";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button, IconButton } from "../components/button";
 import { useColors } from "../components/colors";
@@ -28,23 +28,29 @@ export default function NotificationsScreen() {
   const t = useTranslations("Inbox");
   const tStates = useTranslations("States");
   const colors = useColors();
-  const { inbox } = useAccount();
+  const { inbox, me } = useAccount();
   const { data, failed, refresh, markSeen } = inbox;
+  // What was read on an earlier visit isn't new, also when the server can't say so.
+  const [seenBefore] = useState(inbox.seen);
+  const { refresh: refreshMe } = me;
   const [refreshing, setRefreshing] = useState(false);
   /** The newest were asked for, so marking them read can't hide which ones are new. */
   const [asked, setAsked] = useState(false);
   useEffect(() => {
     void refresh().then(() => setAsked(true));
-  }, [refresh]);
+    // A line can be about a view they just got, such as from a new coach.
+    void refreshMe();
+  }, [refresh, refreshMe]);
   useFocusEffect(
     useCallback(() => {
-      if (asked && data) markSeen(data);
-    }, [asked, data, markSeen]),
+      // Not what arrives while the phone is locked, nor an older copy.
+      if (asked && data && !failed && AppState.currentState === "active") markSeen(data);
+    }, [asked, data, failed, markSeen]),
   );
 
   async function pull() {
     setRefreshing(true);
-    await refresh();
+    await Promise.all([refresh(), refreshMe()]);
     setRefreshing(false);
   }
 
@@ -83,13 +89,13 @@ export default function NotificationsScreen() {
       ) : data.items.length === 0 ? (
         <Section title={t("empty")} body={t("emptyBody")} />
       ) : (
-        <Lines items={data.items} />
+        <Lines items={data.items} seenBefore={seenBefore} />
       )}
     </Screen>
   );
 }
 
-function Lines({ items }: { items: readonly InboxItem[] }) {
+function Lines({ items, seenBefore }: { items: readonly InboxItem[]; seenBefore: string }) {
   const t = useTranslations("Inbox");
   const tProfile = useTranslations("Profile");
   const colors = useColors();
@@ -104,7 +110,8 @@ function Lines({ items }: { items: readonly InboxItem[] }) {
   return (
     <View className="overflow-hidden rounded-2xl border border-border bg-card">
       {items.map((item, i) => {
-        const { kind, view, title, unread } = item;
+        const { kind, view, title } = item;
+        const unread = item.unread && item.at > seenBefore;
         const pain = kind === "painFlag";
         const Icon = ICONS[kind];
         const line = t(kind === "workoutFinished" && !title ? "workoutFinishedUntitled" : kind, {

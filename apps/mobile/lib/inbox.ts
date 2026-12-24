@@ -18,6 +18,8 @@ export type InboxItem = InboxAnswer["items"][number];
 export type Inbox = Answer<InboxAnswer> & {
   /** How many are new, in both views. */
   unread: number;
+  /** The time of the newest line read here. */
+  seen: string;
   /** Marks what an answer showed as read, here and on the person's other devices. */
   markSeen: (shown: InboxAnswer) => void;
 };
@@ -27,7 +29,6 @@ export function useInboxAnswer(accountId: string): Inbox {
   /** The newest line seen here: an answer from before the server knew still counts it as new. */
   const [seen, setSeen] = useState("");
   const { data } = answer;
-  const newest = data?.items[0]?.at ?? "";
 
   const markSeen = useCallback(
     (shown: InboxAnswer) => {
@@ -47,7 +48,8 @@ export function useInboxAnswer(accountId: string): Inbox {
   );
   return {
     ...answer,
-    unread: data && newest > seen ? data.unread.coach + data.unread.client : 0,
+    unread: data?.items.filter((item) => item.unread && item.at > seen).length ?? 0,
+    seen,
     markSeen,
   };
 }
