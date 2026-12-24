@@ -87,8 +87,9 @@ export function createOutbox(db: LocalDb) {
     async flush(clientId: string, send: Send): Promise<void> {
       for (;;) {
         const rows = db.all<Row>(
+          // Workouts before their sets: ids made in the same millisecond come in any order.
           `SELECT id, body, rev FROM records WHERE clientId = ? AND pending = 1
-           ORDER BY id LIMIT ${BATCH_SIZE}`,
+           ORDER BY json_extract(body, '$.kind') = 'loggedSet', id LIMIT ${BATCH_SIZE}`,
           clientId,
         );
         if (rows.length === 0) return;
