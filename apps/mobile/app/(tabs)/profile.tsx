@@ -13,6 +13,7 @@ import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { WebButton } from "../../components/web-button";
 import { useAccount, useOpenView, type View as AccountView } from "../../lib/account";
+import { dropPush } from "../../lib/push";
 import { signOut } from "../../lib/supabase";
 
 export default function ProfileScreen() {
@@ -80,7 +81,8 @@ export default function ProfileScreen() {
           disabled={signingOut}
           onPress={() => {
             setSigningOut(true);
-            void signOut()
+            void dropPush(account.id)
+              .then(signOut)
               .catch(() => undefined)
               .finally(() => setSigningOut(false));
           }}

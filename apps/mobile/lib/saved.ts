@@ -13,6 +13,7 @@ export type SavedName =
   | "sessions"
   | "clients"
   | "view"
+  | "push"
   | `day:${string}`;
 
 const keyOf = (name: SavedName, clientId: string) => `${PREFIX}${name}:${clientId}`;

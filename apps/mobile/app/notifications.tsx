@@ -10,6 +10,7 @@ import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native
 import { useTranslations } from "use-intl";
 import { Button, IconButton } from "../components/button";
 import { useColors } from "../components/colors";
+import { PushCard } from "../components/push-card";
 import { Screen } from "../components/screen";
 import { Section } from "../components/section";
 import { useAccount, useOpenView } from "../lib/account";
@@ -91,6 +92,7 @@ export default function NotificationsScreen() {
       ) : (
         <Lines items={data.items} seenBefore={seenBefore} />
       )}
+      <PushCard />
     </Screen>
   );
 }

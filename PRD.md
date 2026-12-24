@@ -665,7 +665,8 @@ next-intl with English at launch; no hard-coded user-facing strings; units (kg o
 
 - Applicable law for first users: Singapore PDPA and Philippine Data Privacy Act of 2012.
 - Readiness, soreness and pain flags are treated as sensitive health-adjacent data: visible only to
-  the client and their active coach, never used for advertising, never in URLs or logs.
+  the client and their active coach, never used for advertising, never in URLs, logs or the text of
+  an alert.
 - Clear consent at invite acceptance about what the coach sees; data export on request.
 - Anyone can delete their account in the app (Settings, or Welcome when they have no role). It
   removes their data and the plans they made; their clients keep their own logs. A custom exercise
@@ -733,6 +734,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-10 | Standardize load logging by equipment (per dumbbell, total barbell, added bodyweight); 1x volume                       | approved              | User choice: zero mental math mid-set, clear UI labels, no hidden volume multipliers                                          | 6, 9, 11                                       |
 | 2026-12-18 | Drop templates: every plan is reusable, Duplicate replaces Save as template; Schedule replaces Rotation in the builder | approved              | User choice: adding a plan to a calendar already copies it, so templates added nothing                                        | 1.3, 6, 8.3                                    |
 | 2026-12-23 | Native app (Expo) for coaches and clients, in steps: client screens, everyday coach screens, then plan building        | approved              | User choice: native is needed whatever the iPhone check shows; replaces "native only if the iPhone spike fails"; see ADR 0004 | 1.5, 2.2, 3.1, 3.5, 3.7, 4.3, 17, 20.1, 21, 23 |
+| 2026-12-25 | Alerts for a closed native app, through Expo and Google; they never say that a note is a pain flag                     | approved              | User request, after the native steps were built; see ADR 0005                                                                 | 3.5, 20.3, 23                                  |
 
 # 23. Delivery Phases and Dependency Guidance
 

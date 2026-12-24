@@ -163,6 +163,7 @@ model User {
   weeklyTargets      WeeklyTargetChange[]   @relation("WeeklyTargetClient")
   coachProfile       CoachProfile?
   availability       ExerciseAvailability[]
+  pushDevices        PushDevice[]
   gyms               Gym[]
   nutritionSettings  NutritionSettings[]    @relation("NutritionSettingsClient")
   coachNutrition     NutritionSettings[]    @relation("NutritionSettingsCoach")
@@ -706,5 +707,22 @@ model NutritionCheckIn {
   client User @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@index([clientId, localDate])
+  @@schema("formfuel")
+}
+
+/// A phone that gets alerts when the app is closed (ADR 0005), for whoever turned them on there
+/// last. The token is Expo's address for the app on that phone: never log it.
+model PushDevice {
+  token        String   @id
+  userId       String   @db.Uuid
+  /// Inbox activity up to here was sent, or happened before alerts were turned on.
+  notifiedAt   DateTime @db.Timestamptz(3)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  /// When the app last registered it. It does so at each start.
+  registeredAt DateTime @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
   @@schema("formfuel")
 }

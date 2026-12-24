@@ -14,6 +14,8 @@ import {
   requireSelf,
 } from "./auth/access";
 import { getInboxRoute, INBOX_DAYS, INBOX_LIMIT, markInboxSeenRoute } from "./routes/inbox";
+import { removePushDeviceRoute, savePushDeviceRoute } from "./routes/push";
+import { type PushSender, sendAlerts } from "./push";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
 import type { SyncStatus } from "./store";
@@ -135,6 +137,10 @@ export interface AppOptions {
   auth: AuthDeps;
   /** The clock, so tests can move past an invite's expiry. */
   now?: () => Date;
+  /** Sends alerts to phones; without it none are sent. */
+  push?: PushSender;
+  /** Keeps work going after the response, which never waits for alerts. */
+  background?: (work: Promise<void>) => void;
 }
 
 const STATUS_CODES: Partial<Record<number, ApiErrorCode>> = {
@@ -185,7 +191,13 @@ function safeErrorCode(err: unknown): string | undefined {
   return undefined;
 }
 
-export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptions) {
+export function createApp({
+  webOrigins,
+  auth,
+  now = () => new Date(),
+  push,
+  background = () => undefined,
+}: AppOptions) {
   const app = new OpenAPIHono<AuthEnv>({
     defaultHook: (result, c) => {
       if (!result.success) {
@@ -256,6 +268,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   app.use("/me/stats", signedIn);
   app.use("/me/inbox", signedIn);
   app.use("/me/inbox/seen", signedIn);
+  app.use("/me/push-devices", signedIn);
+  app.use("/me/push-devices/*", signedIn);
   app.use("/me/gyms", signedIn);
   app.use("/me/gyms/*", signedIn);
   app.use("/invites", signedIn);
@@ -266,6 +280,25 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   app.use("/clients/*", signedIn);
   app.use("/sync", signedIn);
   const { store } = auth;
+  /** Tells these people's phones about their new inbox activity, once the change is stored. */
+  const alertPeople = (request: string, find: () => Promise<string[]>) => {
+    if (!push) return;
+    background(
+      find()
+        .then((userIds) => sendAlerts(store, push, userIds, now()))
+        .catch((err: unknown) => {
+          const code = safeErrorCode(err);
+          const error = err instanceof Error ? err.name : "unknown";
+          console.error(
+            JSON.stringify({ requestId: request, push: error, ...(code ? { code } : {}) }),
+          );
+        }),
+    );
+  };
+  /** After workouts may have gone onto a client's calendar. */
+  const alertClient = (request: string, userId: string, clientId: string) => {
+    if (userId !== clientId) alertPeople(request, async () => [clientId]);
+  };
   const inviteGone = errorBody(
     "invite_unavailable",
     "This invite link has expired or was already used. Ask your coach for a new one.",
@@ -361,6 +394,15 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const upTo = new Date(c.req.valid("json").upTo);
       const at = now();
       await store.markInboxSeen(c.get("user").id, upTo > at ? at : upTo);
+      return c.body(null, 204);
+    })
+    .openapi(savePushDeviceRoute, async (c) => {
+      // Only ever the caller's alerts: no user id in the request (PRD §3.6).
+      await store.savePushDevice(c.get("user").id, c.req.valid("json").token, now());
+      return c.body(null, 204);
+    })
+    .openapi(removePushDeviceRoute, async (c) => {
+      await store.removePushDevice(c.get("user").id, c.req.valid("json").token);
       return c.body(null, 204);
     })
     .openapi(getMeStatsRoute, async (c) => {
@@ -461,6 +503,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       if (result === "alreadyCoached") {
         return c.json(errorBody("already_coached", "This coach already coaches you."), 409);
       }
+      alertPeople(c.get("requestId"), async () => [invite.coachId]);
       return c.json({ coachName: invite.coachName }, 200);
     })
     .openapi(listCoachClientsRoute, async (c) => {
@@ -883,6 +926,17 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         id: record.id,
         status: statuses[index]!,
       }));
+      const news = records.some(
+        (record, index) =>
+          statuses[index] === "applied" &&
+          ((record.kind === "workoutSession" && record.completedAt !== null) ||
+            record.kind === "note"),
+      );
+      if (news) {
+        alertPeople(c.get("requestId"), async () =>
+          (await store.listCoaches(clientId)).map((coach) => coach.coachId),
+        );
+      }
       return c.json({ results }, 200);
     })
     .openapi(getWorkoutDayRoute, async (c) => {
@@ -1180,6 +1234,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         );
       }
       const { assignment, removed } = result;
+      alertClient(c.get("requestId"), user.id, clientId);
       return c.json(
         {
           ...assignment,
@@ -1243,6 +1298,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           409,
         );
       }
+      alertClient(c.get("requestId"), user.id, clientId);
       return c.json({ blockId: result.blockId, status: result.status }, 201);
     })
     .openapi(updateBlockRoute, async (c) => {
@@ -1259,6 +1315,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           422,
         );
       }
+      // A longer block puts more workouts on their calendar.
+      alertClient(c.get("requestId"), user.id, clientId);
       return c.body(null, 204);
     })
     .openapi(removeBlockRoute, async (c) => {
@@ -1352,6 +1410,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       if (result === "badDay") {
         return c.json(errorBody("not_found", "That day isn't in this plan."), 404);
       }
+      alertClient(c.get("requestId"), c.get("user").id, clientId);
       return c.body(null, 204);
     })
     .openapi(moveScheduledRoute, async (c) => {
@@ -1479,6 +1538,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           409,
         );
       }
+      alertClient(c.get("requestId"), user.id, clientId);
       return c.json({ planId: result.planId }, 201);
     });
 }

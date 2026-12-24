@@ -18,7 +18,10 @@ client, opens in the web app.
 - A plan (`app/plans/[planId]/`) is one draft that its page and its workouts' pages share, saved the
   same way as a whole (`lib/plans.ts`).
 - Notifications (`lib/inbox.ts`) are the web's inbox, read when the app opens or comes back on screen.
-  They aren't pushed to a closed app.
+- Alerts for a closed app ([ADR 0005](../../docs/decisions/0005-push-alerts.md)) are turned on per
+  phone at the bottom of Notifications (`lib/push.ts`). Signing out makes the phone's address stop
+  working. `google-services.json` names the Firebase project and isn't secret; the key that lets
+  Expo send through it is, and lives only on expo.dev.
 - Sign-in is email and password only for now. It uses Supabase; everything else goes through the API.
 - Sets are saved on the phone first (`lib/outbox.ts`), then sent to `POST /sync` (`lib/sync.ts`).
 - A live workout reads and writes only the phone's database (`lib/workouts.ts`), so it works offline.

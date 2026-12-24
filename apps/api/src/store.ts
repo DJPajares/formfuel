@@ -81,6 +81,14 @@ export interface InboxEventRecord {
   count: number | null;
 }
 
+export interface PushDeviceRecord {
+  token: string;
+  notifiedAt: Date;
+}
+
+/** How many phones get one person's alerts: the ones used last. */
+export const PUSH_DEVICES_MAX = 10;
+
 export interface UserUpdate {
   displayName?: string | undefined;
   unitPreference?: "kg" | "lb" | undefined;
@@ -1076,6 +1084,15 @@ export interface Store {
   inboxSeenAt(userId: string): Promise<Date | null>;
   /** Marks read everything received up to `upTo`. */
   markInboxSeen(userId: string, upTo: Date): Promise<void>;
+  /** The phones that get the person's alerts, and up to when each was told. */
+  listPushDevices(userId: string): Promise<PushDeviceRecord[]>;
+  /** Sends the person's alerts from `now` on to this phone, and no one else's anymore. */
+  savePushDevice(userId: string, token: string, now: Date): Promise<void>;
+  removePushDevice(userId: string, token: string): Promise<void>;
+  /** Forgets phones that no longer take alerts, unless the app registered again after `asOf`. */
+  dropPushDevices(tokens: readonly string[], asOf: Date): Promise<void>;
+  /** Moves a phone's mark; false when another request did so first. */
+  claimPush(userId: string, token: string, from: Date, to: Date): Promise<boolean>;
   /** The best working sets of these exercises (most reps at each load, overall and within the
    *  estimated-1RM range) from the client's sessions finished before `before`: enough for PRs. */
   listWorkingSetsBefore(
@@ -1503,6 +1520,46 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     },
     async markInboxSeen(userId, upTo) {
       await getDb().user.update({ where: { id: userId }, data: { inboxSeenAt: upTo } });
+    },
+    async listPushDevices(userId) {
+      return getDb().pushDevice.findMany({
+        where: { userId },
+        select: { token: true, notifiedAt: true },
+      });
+    },
+    async savePushDevice(userId, token, now) {
+      await getDb().$transaction(async (tx) => {
+        // Someone else's until now: nothing of theirs, and none of this person's old activity.
+        await tx.pushDevice.deleteMany({ where: { token, userId: { not: userId } } });
+        await tx.pushDevice.upsert({
+          where: { token },
+          create: { token, userId, notifiedAt: now, registeredAt: now },
+          update: { registeredAt: now },
+        });
+        const old = await tx.pushDevice.findMany({
+          where: { userId },
+          orderBy: { registeredAt: "desc" },
+          skip: PUSH_DEVICES_MAX,
+          select: { token: true },
+        });
+        await tx.pushDevice.deleteMany({ where: { token: { in: old.map((row) => row.token) } } });
+      });
+    },
+    async removePushDevice(userId, token) {
+      await getDb().pushDevice.deleteMany({ where: { token, userId } });
+    },
+    async dropPushDevices(tokens, asOf) {
+      if (tokens.length === 0) return;
+      await getDb().pushDevice.deleteMany({
+        where: { token: { in: [...tokens] }, registeredAt: { lte: asOf } },
+      });
+    },
+    async claimPush(userId, token, from, to) {
+      const { count } = await getDb().pushDevice.updateMany({
+        where: { token, userId, notifiedAt: from },
+        data: { notifiedAt: to },
+      });
+      return count === 1;
     },
     async inboxEvents(userId, since, limit) {
       const db = getDb();
