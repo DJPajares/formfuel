@@ -56,7 +56,7 @@ export function StepField({
             if (text !== null) onText(text, true);
             setTyped(null);
           }}
-          className="min-h-12 min-w-0 flex-1 p-0 text-center text-lg font-bold text-foreground placeholder:text-muted-foreground"
+          className="min-h-12 min-w-0 flex-1 p-0 text-center text-lg font-bold text-foreground ios:leading-[0px] placeholder:text-muted-foreground"
         />
         <Step icon={Plus} label={t("stepUp", { label })} on={canRaise} go={step(1)} />
       </View>
