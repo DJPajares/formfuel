@@ -1,8 +1,8 @@
 # @formfuel/mobile
 
 The native app ([ADR 0004](../../docs/decisions/0004-native-app.md)). It has sign-in, Today, live
-workouts, food logging and a Profile screen. What it can't do yet, such as progress, opens in the web
-app.
+workouts, food logging, progress and a Profile screen. What it can't do yet, such as the coach view,
+opens in the web app.
 
 - Screens are files in `app/` (Expo Router). Tabs sit at the bottom on phones and at the side from
   768 px.

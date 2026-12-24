@@ -1,8 +1,12 @@
+import { router } from "expo-router";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import TrendingUp from "lucide-react-native/icons/trending-up";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { AppUpdate } from "../../components/app-update";
 import { Button } from "../../components/button";
+import { useColors } from "../../components/colors";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { WebButton } from "../../components/web-button";
@@ -11,6 +15,8 @@ import { signOut } from "../../lib/supabase";
 
 export default function ProfileScreen() {
   const t = useTranslations("Profile");
+  const tProgress = useTranslations("Progress");
+  const colors = useColors();
   const { account, me } = useAccount();
   const [signingOut, setSigningOut] = useState(false);
   return (
@@ -23,6 +29,20 @@ export default function ProfileScreen() {
           {t("signedInAs", { email: account.email })}
         </Text>
       </View>
+      <Pressable
+        accessibilityRole="link"
+        onPress={() => router.navigate("/progress")}
+        className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-80"
+      >
+        <TrendingUp size={24} color={colors.primary} />
+        <View className="flex-1 gap-0.5">
+          <Text className="text-lg font-semibold text-card-foreground">
+            {tProgress("gatewayTitle")}
+          </Text>
+          <Text className="text-sm text-muted-foreground">{tProgress("gatewayDescription")}</Text>
+        </View>
+        <ChevronRight size={20} color={colors["muted-foreground"]} />
+      </Pressable>
       {me.data?.isCoach && (
         <Section title={t("coachTitle")} body={t("coachBody")}>
           <WebButton path="/coach/clients" label={t("coachOpen")} />

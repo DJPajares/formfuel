@@ -1,6 +1,6 @@
 "use client";
 
-import { isMuscle, type LoadUnit, toLocalDateString } from "@formfuel/shared";
+import { headlineOf, isMuscle, type LoadUnit, toLocalDateString, trendOf } from "@formfuel/shared";
 import { ArrowRight, Check, ChevronLeft, Dumbbell, Flame, TrendingUp, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
@@ -355,23 +355,22 @@ function PrWallSection({
       ) : (
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {exercises.map((ex) => {
-            const isBodyweight = ex.bestLoadKg === 0;
-            const headlineLabel = isBodyweight
-              ? t("bestRepsLabel")
-              : ex.bestE1rmKg !== null
-                ? t("bestE1rmLabel")
-                : t("bestLoadLabel");
-            const headlineValue = isBodyweight
-              ? t("repsOnlyValue", { reps: ex.bestReps })
-              : ex.bestE1rmKg !== null
-                ? formatLoad(format, ex.bestE1rmKg, unit)
-                : t("loadRepsValue", {
-                    load: formatLoad(format, ex.bestLoadKg, unit),
-                    reps: ex.bestLoadReps,
-                  });
-            const series = ex.points.map((p) =>
-              isBodyweight ? p.bestReps : (p.bestE1rmKg ?? p.bestLoadKg),
+            const headline = headlineOf(ex);
+            const headlineLabel = t(
+              ({ reps: "bestRepsLabel", e1rm: "bestE1rmLabel", load: "bestLoadLabel" } as const)[
+                headline
+              ],
             );
+            const headlineValue =
+              headline === "reps"
+                ? t("repsOnlyValue", { reps: ex.bestReps })
+                : headline === "e1rm"
+                  ? formatLoad(format, ex.bestE1rmKg ?? 0, unit)
+                  : t("loadRepsValue", {
+                      load: formatLoad(format, ex.bestLoadKg, unit),
+                      reps: ex.bestLoadReps,
+                    });
+            const series = trendOf(ex);
             return (
               <li key={ex.exerciseId}>
                 <Button
