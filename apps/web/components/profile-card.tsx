@@ -1,5 +1,6 @@
 "use client";
 
+import { initialsOf } from "@formfuel/shared";
 import { Pencil, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
@@ -8,18 +9,6 @@ import { isSolo, type Me, useMe, type View } from "@/components/me-provider";
 import { type MeStats, useMeStats } from "@/components/profile-stats";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-
-/** Up to two initials from the name, by whole characters so accents and emoji stay intact. */
-export function initialsOf(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => Array.from(word)[0] ?? "")
-    .join("")
-    .toLocaleUpperCase();
-}
 
 /** Moves focus to what replaced the control the user just pressed. */
 const focusOnMount = (element: HTMLElement | null) => element?.focus();

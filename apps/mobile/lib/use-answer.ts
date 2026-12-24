@@ -17,19 +17,20 @@ export type Answer<T> = {
 /**
  * An answer from the API that shows its saved copy at once and refreshes when the screen opens and
  * whenever the server may be reachable again. `load` must be stable and throw when it fails.
+ * Without a name nothing is kept on the phone, such as for another person's records.
  */
 export function useAnswer<T>(
-  name: SavedName,
+  name: SavedName | null,
   clientId: string,
   load: (session: Session) => Promise<T>,
   /** The answer counts workouts: ask again once the server has new ones. */
   { withWorkouts = false } = {},
 ): Answer<T> {
   const [state, setState] = useState(() => ({
-    data: readSaved<T>(name, clientId),
+    data: name === null ? undefined : readSaved<T>(name, clientId),
     failed: false,
   }));
-  const inFlight = useRef<Promise<void> | null>(null);
+  const inFlight = useRef<{ load: typeof load; done: Promise<void> } | null>(null);
 
   const refresh = useCallback(() => {
     const run = async () => {
@@ -39,16 +40,21 @@ export function useAnswer<T>(
         const data = await load(session);
         // Signed out meanwhile: nothing of theirs stays on the phone.
         if (savedAccount()?.id !== clientId) return;
-        writeSaved(name, clientId, data);
+        // Something else is asked for by now, such as another day.
+        if (inFlight.current?.load !== load) return;
+        if (name !== null) writeSaved(name, clientId, data);
         setState({ data, failed: false });
       } catch {
         setState((last) => ({ ...last, failed: true }));
       }
     };
-    inFlight.current ??= run().finally(() => {
-      inFlight.current = null;
+    const running = inFlight.current;
+    if (running?.load === load) return running.done;
+    const done = (running?.done ?? Promise.resolve()).then(run).finally(() => {
+      if (inFlight.current?.done === done) inFlight.current = null;
     });
-    return inFlight.current;
+    inFlight.current = { load, done };
+    return done;
   }, [name, clientId, load]);
 
   useEffect(() => {
@@ -59,7 +65,7 @@ export function useAnswer<T>(
     if (!withWorkouts) return;
     return onSyncTried((sentWorkout) => {
       // A request already on its way may have been answered before the workout arrived.
-      if (sentWorkout) void (inFlight.current ?? Promise.resolve()).then(refresh);
+      if (sentWorkout) void (inFlight.current?.done ?? Promise.resolve()).then(refresh);
     });
   }, [withWorkouts, refresh]);
 

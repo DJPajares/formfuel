@@ -25,3 +25,4 @@ export * from "./coaches";
 export * from "./food-logging";
 export * from "./food-catalog";
 export * from "./progress";
+export * from "./clients";

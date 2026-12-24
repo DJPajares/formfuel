@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { type ClientPlan, initialsOf, planStatus, weekMarks } from "./clients";
+
+const today = "2026-12-24"; // A Thursday.
+
+describe("weekMarks", () => {
+  it("marks each day of the week", () => {
+    const marks = weekMarks({
+      weekStart: "2026-12-21",
+      today,
+      workouts: [
+        { localDate: "2026-12-21", completed: true },
+        { localDate: "2026-12-23", completed: false },
+      ],
+      missed: [{ localDate: "2026-12-22" }],
+      entries: [
+        { localDate: "2026-12-22", doneDate: null },
+        { localDate: "2026-12-24", doneDate: null },
+        { localDate: "2026-12-26", doneDate: null },
+      ],
+    });
+    expect(marks.map(({ mark }) => mark)).toEqual([
+      "done",
+      "missed",
+      "none",
+      "today",
+      "none",
+      "planned",
+      "none",
+    ]);
+    expect(marks[6]?.date).toBe("2026-12-27");
+  });
+
+  it("counts a scheduled day as done when its workout was done on another date", () => {
+    const marks = weekMarks({
+      weekStart: "2026-12-21",
+      today,
+      workouts: [],
+      missed: [],
+      entries: [{ localDate: "2026-12-22", doneDate: "2026-12-20" }],
+    });
+    expect(marks[1]?.mark).toBe("done");
+  });
+});
+
+describe("planStatus", () => {
+  const plan: ClientPlan = { scheduleMode: "calendar", dayCount: 3, nextUp: null, calendar: null };
+
+  it("tells a plan without days from a workout to do", () => {
+    expect(planStatus({ ...plan, dayCount: 0 }, today)).toEqual({ kind: "noDays" });
+    expect(planStatus({ ...plan, nextUp: { title: "Pull", estimatedMinutes: 40 } }, today)).toEqual(
+      { kind: "workout", scheduledToday: true, title: "Pull", minutes: 40 },
+    );
+  });
+
+  it("names what follows a day off, also beyond the loaded weeks", () => {
+    const later = { localDate: "2027-01-20", title: "Legs" };
+    const done = { localDate: "2026-12-23", title: "Push", doneDate: today };
+    const soon = { localDate: "2026-12-26", title: "Pull", doneDate: null };
+    const off = (entries: (typeof done | typeof soon)[]) =>
+      planStatus({ ...plan, calendar: { entries, next: later } }, today);
+    expect(off([])).toEqual({ kind: "off", doneToday: false, next: later });
+    expect(off([done, soon])).toMatchObject({ doneToday: true, next: { title: "Pull" } });
+  });
+});
+
+it("takes the first letters of two words", () => {
+  expect(initialsOf("  maria de la cruz ")).toBe("MD");
+  expect(initialsOf("")).toBe("");
+});

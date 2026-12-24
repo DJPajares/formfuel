@@ -1,12 +1,12 @@
 "use client";
 
+import { initialsOf } from "@formfuel/shared";
 import { ChevronDown, Ellipsis, UserRound } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { CoachProfileDetails, useCoachWhere } from "@/components/coach-profile-card";
 import { useMe } from "@/components/me-provider";
-import { initialsOf } from "@/components/profile-card";
 import { SectionHeading } from "@/components/section-heading";
 import { LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";

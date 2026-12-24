@@ -2,21 +2,25 @@ import { Tabs } from "expo-router/js-tabs";
 import Apple from "lucide-react-native/icons/apple";
 import Dumbbell from "lucide-react-native/icons/dumbbell";
 import UserRound from "lucide-react-native/icons/user-round";
+import Users from "lucide-react-native/icons/users";
 import { type ColorValue, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { RAIL_WIDTH, SIDEBAR_WIDTH } from "../../components/breakpoints";
 import { useColors } from "../../components/colors";
+import { useAccount } from "../../lib/account";
 
 type IconProps = { color: ColorValue; size: number };
 const TodayIcon = ({ color, size }: IconProps) => <Dumbbell color={color} size={size} />;
 const NutritionIcon = ({ color, size }: IconProps) => <Apple color={color} size={size} />;
+const ClientsIcon = ({ color, size }: IconProps) => <Users color={color} size={size} />;
 const ProfileIcon = ({ color, size }: IconProps) => <UserRound color={color} size={size} />;
 
 /** A bottom bar on phones, a rail on tablets and a sidebar on wider screens (PRD §4.4). */
 export default function TabsLayout() {
   const t = useTranslations("Nav");
   const colors = useColors();
+  const { view } = useAccount();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const beside = width >= RAIL_WIDTH;
@@ -42,11 +46,16 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: colors["muted-foreground"],
       }}
     >
-      <Tabs.Screen name="index" options={{ title: t("today"), tabBarIcon: TodayIcon }} />
-      <Tabs.Screen
-        name="nutrition"
-        options={{ title: t("nutrition"), tabBarIcon: NutritionIcon }}
-      />
+      <Tabs.Protected guard={view === "client"} redirectTo="clients">
+        <Tabs.Screen name="index" options={{ title: t("today"), tabBarIcon: TodayIcon }} />
+        <Tabs.Screen
+          name="nutrition"
+          options={{ title: t("nutrition"), tabBarIcon: NutritionIcon }}
+        />
+      </Tabs.Protected>
+      <Tabs.Protected guard={view === "coach"} redirectTo="index">
+        <Tabs.Screen name="clients" options={{ title: t("clients"), tabBarIcon: ClientsIcon }} />
+      </Tabs.Protected>
       <Tabs.Screen name="profile" options={{ title: t("profile"), tabBarIcon: ProfileIcon }} />
     </Tabs>
   );

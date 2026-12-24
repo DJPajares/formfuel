@@ -1,10 +1,11 @@
 import { type PlanOverview, toLocalDateString } from "@formfuel/shared";
 import type { Session } from "@supabase/supabase-js";
-import { createContext, type ReactNode, use, useEffect } from "react";
+import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { api, as } from "./api";
-import { pullWorkout } from "./live";
+import { pullWorkout, useOpenWorkout } from "./live";
 import { onReconnect } from "./reconnect";
 import { cancelRestAlert } from "./rest-alert";
+import { readSaved, writeSaved } from "./saved";
 import { startSync } from "./sync";
 import type { Account } from "./supabase";
 import { type Answer, useAnswer } from "./use-answer";
@@ -29,7 +30,18 @@ const loadOverview = async (session: Session): Promise<PlanOverview | null> => {
 
 export type Me = Awaited<ReturnType<typeof loadMe>>;
 
-type SignedIn = { account: Account; me: Answer<Me>; overview: Answer<PlanOverview | null> };
+export type View = "client" | "coach";
+
+type SignedIn = {
+  account: Account;
+  me: Answer<Me>;
+  overview: Answer<PlanOverview | null>;
+  /** Which screens show: their own training, or their clients (PRD §4.4). */
+  view: View;
+  /** They have both views and can switch. */
+  canSwitch: boolean;
+  setView: (view: View) => void;
+};
 
 const AccountContext = createContext<SignedIn | null>(null);
 
@@ -37,6 +49,16 @@ const AccountContext = createContext<SignedIn | null>(null);
 export function AccountProvider({ account, children }: { account: Account; children: ReactNode }) {
   const me = useAnswer("me", account.id, loadMe);
   const overview = useAnswer("overview", account.id, loadOverview, { withWorkouts: true });
+  const [chosen, setChosen] = useState(() => readSaved<View>("view", account.id));
+  // A workout in progress can still be finished after their coach ended coaching.
+  const training = useOpenWorkout(account.id) !== null;
+  const isCoach = me.data?.isCoach ?? false;
+  const trains = !me.data || me.data.hasActiveCoach || isSolo(me.data) || training;
+  const view = isCoach && (chosen === "coach" || !trains) ? "coach" : "client";
+  function setView(next: View) {
+    writeSaved("view", account.id, next);
+    setChosen(next);
+  }
   useEffect(() => startSync(account.id), [account.id]);
   // A workout in progress may have started, or moved on, on another device.
   useEffect(() => {
@@ -45,7 +67,11 @@ export function AccountProvider({ account, children }: { account: Account; child
   }, [account.id]);
   // Signed out: a rest alert would name the last person's workout.
   useEffect(() => cancelRestAlert, []);
-  return <AccountContext value={{ account, me, overview }}>{children}</AccountContext>;
+  return (
+    <AccountContext value={{ account, me, overview, view, canSwitch: isCoach && trains, setView }}>
+      {children}
+    </AccountContext>
+  );
 }
 
 export function useAccount(): SignedIn {

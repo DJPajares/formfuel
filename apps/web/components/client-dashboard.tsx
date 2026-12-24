@@ -1,6 +1,12 @@
 "use client";
 
-import { addDays, type ScheduleMode, toLocalDateString, weekOf } from "@formfuel/shared";
+import {
+  type ClientPlan,
+  planStatus,
+  toLocalDateString,
+  weekMarks,
+  weekOf,
+} from "@formfuel/shared";
 import {
   ArrowRight,
   CalendarX2,
@@ -76,16 +82,7 @@ function useLoaded<T>(clientId: string, load: () => Promise<T | null>): Loaded<T
   return current;
 }
 
-interface Overview {
-  planTitle: string;
-  scheduleMode: ScheduleMode;
-  dayCount: number;
-  nextUp: { title: string; estimatedMinutes: number } | null;
-  calendar: {
-    entries: { id: string; localDate: string; title: string; doneDate: string | null }[];
-    next: { localDate: string; title: string } | null;
-  } | null;
-}
+type Overview = ClientPlan & { planTitle: string };
 
 interface Targets {
   dayType: "training" | "rest";
@@ -362,22 +359,17 @@ function planLine(
   today: string,
   day: (date: string) => string,
 ): string {
-  if (assignment.dayCount === 0) return t("noDays");
-  if (assignment.nextUp) {
-    return t(assignment.scheduleMode === "calendar" ? "todayLine" : "nextUpLine", {
-      title: assignment.nextUp.title,
-      minutes: assignment.nextUp.estimatedMinutes,
+  const status = planStatus(assignment, today);
+  if (status.kind === "noDays") return t("noDays");
+  if (status.kind === "workout") {
+    return t(status.scheduledToday ? "todayLine" : "nextUpLine", {
+      title: status.title,
+      minutes: status.minutes,
     });
   }
-  if (!assignment.calendar) return t("noDays");
-  const upcoming =
-    assignment.calendar.entries.find((e) => e.localDate > today && e.doneDate === null) ??
-    assignment.calendar.next;
-  // Done today, even when it was an earlier day's workout caught up on today.
-  const doneToday = assignment.calendar.entries.some((e) => e.doneDate === today);
-  const lead = t(doneToday ? "doneToday" : "restToday");
-  return upcoming
-    ? t("thenNext", { lead, title: upcoming.title, day: day(upcoming.localDate) })
+  const lead = t(status.doneToday ? "doneToday" : "restToday");
+  return status.next
+    ? t("thenNext", { lead, title: status.next.title, day: day(status.next.localDate) })
     : t("nothingNext", { lead });
 }
 
@@ -433,8 +425,6 @@ function NeedsYou({
   );
 }
 
-type DayMark = "done" | "missed" | "today" | "planned" | "none";
-
 /** This week at a glance: done against the target or schedule, each day's mark, and readiness. */
 function WeekCard({
   clientId,
@@ -455,31 +445,17 @@ function WeekCard({
   const value = digest.kind === "ready" ? digest.value : null;
   const calendar = overview.kind === "ready" ? (overview.value.assignment?.calendar ?? null) : null;
 
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(weekStart, i);
-    const done = value?.workouts.some((w) => w.completed && w.localDate === date) ?? false;
-    const missed = value?.missed.some((m) => m.localDate === date) ?? false;
-    const onDate = calendar?.entries.filter((e) => e.localDate === date) ?? [];
-    // A calendar workout can be done on another date; its own date still counts as done.
-    const doneElsewhere = onDate.some((e) => e.doneDate !== null);
-    const scheduled = onDate.some((e) => e.doneDate === null);
-    const mark: DayMark =
-      done || doneElsewhere
-        ? "done"
-        : missed
-          ? "missed"
-          : scheduled && date === today
-            ? "today"
-            : scheduled && date > today
-              ? "planned"
-              : "none";
-    return {
-      date,
-      mark,
-      narrow: format.dateTime(utcDate(date), { weekday: "narrow", timeZone: "UTC" }),
-      long: format.dateTime(utcDate(date), { weekday: "long", timeZone: "UTC" }),
-    };
-  });
+  const days = weekMarks({
+    weekStart,
+    today,
+    workouts: value?.workouts ?? [],
+    missed: value?.missed ?? [],
+    entries: calendar?.entries ?? [],
+  }).map((day) => ({
+    ...day,
+    narrow: format.dateTime(utcDate(day.date), { weekday: "narrow", timeZone: "UTC" }),
+    long: format.dateTime(utcDate(day.date), { weekday: "long", timeZone: "UTC" }),
+  }));
 
   const pct =
     value && value.target ? Math.min(1, value.completed / value.target) : value?.completed ? 1 : 0;

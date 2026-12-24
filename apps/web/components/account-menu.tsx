@@ -1,5 +1,6 @@
 "use client";
 
+import { initialsOf } from "@formfuel/shared";
 import {
   Bell,
   Check,
@@ -18,7 +19,6 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { type Inbox, InboxPanel } from "@/components/inbox";
 import { type Me, type View, VIEW_HOME, viewsFor } from "@/components/me-provider";
-import { initialsOf } from "@/components/profile-card";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { signOut } from "@/lib/sign-out";
