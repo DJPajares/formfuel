@@ -544,7 +544,7 @@ export function SessionEditor({
       action: {
         label: t("undo"),
         // Put back only the removed exercise, so edits made since are kept.
-        onClick: () => change((list) => restoreExercise(list, removed, index)),
+        onClick: () => change((list) => restoreExercise(list, exercises, exerciseId)),
       },
     });
   }

@@ -80,9 +80,19 @@ describe("a workout's exercises", () => {
     // One left of a superset is no superset.
     const removed = removeExercise(linked, list[1]!.id);
     expect(groups(removed)).toEqual([null, null]);
-    const restored = restoreExercise(removed, list[1]!, 1);
+    const restored = restoreExercise(removed, linked, list[1]!.id);
     expect(names(restored)).toBe("A B C");
-    expect(names(restoreExercise(restored, list[1]!, 1))).toBe("A B C");
+    expect(groups(restored)).toEqual([1, 1, null]);
+    expect(names(restoreExercise(restored, linked, list[1]!.id))).toBe("A B C");
+  });
+
+  it("puts an exercise back in its own superset, not the next one", () => {
+    const list = [lift("A"), lift("B"), lift("C"), lift("D")];
+    const two = linkExercise(linkExercise(list, list[0]!.id, true), list[2]!.id, true);
+    expect(groups(two)).toEqual([1, 1, 2, 2]);
+    const restored = restoreExercise(removeExercise(two, list[1]!.id), two, list[1]!.id);
+    expect(names(restored)).toBe("A B C D");
+    expect(groups(restored)).toEqual([1, 1, 2, 2]);
   });
 
   it("moves an exercise to the section it is given", () => {

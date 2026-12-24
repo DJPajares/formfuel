@@ -142,13 +142,12 @@ export function WorkoutEditor({
   }
 
   function remove(item: PlanExerciseDraft) {
-    const index = exercises.findIndex(({ id }) => id === item.id);
     update((list) => removeExercise(list, item.id));
     close();
     say({
       text: t("removed", { name: item.exercise.name }),
       undo: () => {
-        update((list) => restoreExercise(list, item, index));
+        update((list) => restoreExercise(list, exercises, item.id));
         say({ text: t("putBack", { name: item.exercise.name }) });
       },
     });

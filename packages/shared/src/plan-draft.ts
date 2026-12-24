@@ -514,16 +514,37 @@ export const linkExercise = (list: readonly PlanExerciseDraft[], id: string, lin
 export const removeExercise = (list: readonly PlanExerciseDraft[], id: string) =>
   normalizeSupersetGroups(list.filter((ex) => ex.id !== id));
 
-/** Undoes a removal: only that exercise comes back, so changes made since are kept. */
+/**
+ * Undoes a removal: only that exercise comes back, so changes made since are kept. `before` is the
+ * list it was removed from. It rejoins the members of its superset that are still next to it.
+ */
 export function restoreExercise(
   list: readonly PlanExerciseDraft[],
-  removed: PlanExerciseDraft,
-  index: number,
+  before: readonly PlanExerciseDraft[],
+  id: string,
 ): PlanExerciseDraft[] {
-  if (list.some((ex) => ex.id === removed.id)) return [...list];
-  const next = [...list];
-  next.splice(Math.min(index, next.length), 0, removed);
-  return normalizeSupersetGroups(next);
+  const index = before.findIndex((ex) => ex.id === id);
+  const removed = before[index];
+  if (!removed || list.some((ex) => ex.id === id)) return [...list];
+  const at = Math.min(index, list.length);
+  const group = Math.max(0, ...list.map((ex) => ex.supersetGroup ?? 0)) + 1;
+  const mates = new Set(
+    before
+      .filter((ex) => ex.supersetGroup !== null && ex.supersetGroup === removed.supersetGroup)
+      .map((ex) => ex.id),
+  );
+  let from = at;
+  while (from > 0 && mates.has(list[from - 1]!.id)) from -= 1;
+  let to = at;
+  while (to < list.length && mates.has(list[to]!.id)) to += 1;
+  const rejoin = (ex: PlanExerciseDraft) => ({ ...ex, supersetGroup: group });
+  return normalizeSupersetGroups([
+    ...list.slice(0, from),
+    ...list.slice(from, at).map(rejoin),
+    rejoin(removed),
+    ...list.slice(at, to).map(rejoin),
+    ...list.slice(to),
+  ]);
 }
 
 /** Where an exercise's rest applies: after each set, after each superset round, or not at all. */
