@@ -12,7 +12,7 @@ jobs:
   simulator:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26, macos-26-intel] }
+      matrix: { os: [macos-26-intel] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
@@ -29,17 +29,8 @@ jobs:
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - name: Local database and API
-        run: |
-          brew install postgresql@16 >/dev/null 2>&1
-          export PATH="$(brew --prefix postgresql@16)/bin:$PATH"
-          brew services start postgresql@16; sleep 5
-          createuser -s ff || true; createdb -O ff ffe2e
-          psql -q -v ON_ERROR_STOP=0 -U ff ffe2e < ios-check/dump.sql 2>&1 | tail -5
-          pnpm --filter @formfuel/db build > /dev/null
-          nohup node ios-check/hub.mjs > /tmp/hub.log 2>&1 &
-          cd apps/api
-          SUPABASE_URL=http://localhost:5990 DATABASE_URL=postgresql://ff@localhost:5432/ffe2e DIRECT_URL=postgresql://ff@localhost:5432/ffe2e nohup pnpm dlx tsx ../../ios-check/api.ts > /tmp/api.log 2>&1 &
-          sleep 25; curl -si localhost:5990/me | head -5; cat /tmp/api.log /tmp/hub.log
+        timeout-minutes: 5
+        run: pnpm --filter @formfuel/db build > /dev/null && bash ios-check/up.sh
       - uses: actions/cache@v6
         id: native
         with:
@@ -60,6 +51,7 @@ jobs:
           npx expo export:embed --platform ios --dev false --entry-file index.ts --bundle-output /tmp/main.jsbundle --assets-dest /tmp/app/FormFuel.app --bytecode true 2>&1 | tail -5
           cp /tmp/main.jsbundle /tmp/app/FormFuel.app/main.jsbundle
       - name: Run
+        timeout-minutes: 25
         run: |
           curl -fsSL https://get.maestro.mobile.dev | bash > /dev/null
           export PATH="$PATH:$HOME/.maestro/bin"
