@@ -4,6 +4,7 @@ import {
   addDays,
   type DayType,
   type LoadUnit,
+  nextScheduledAfter,
   resolveDayType,
   sumMacros,
   toDisplayLoad,
@@ -38,7 +39,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { type ClientProgress, fetchClientProgress } from "@/components/client-progress-data";
-import { ClientWeekSchedule, nextScheduledAfter } from "@/components/client-week-schedule";
+import { ClientWeekSchedule } from "@/components/client-week-schedule";
 import { MacroLine } from "@/components/favorite-meals";
 import { LogMealSheet } from "@/components/log-meal-sheet";
 import { NutritionCheckIn } from "@/components/nutrition-check-in";
@@ -303,8 +304,8 @@ export function ClientTodayDashboard() {
   if (!today) return <LoadingState rows={3} />;
 
   const states = <OverviewStates load={load} retry={retry} namespace="Today" />;
-  if (load.kind !== "ready" || !load.assignment || load.assignment.days.length === 0) return states;
-  // Calendar mode (PRD §8.3) has no Next up on a rest day; rotation always has one.
+  if (load.kind !== "ready" || !load.assignment) return states;
+  // Calendar mode (PRD §8.3) has no Next up on a rest day; rotation has one once it has days.
   const calendar = load.assignment.calendar !== null;
   if (!calendar && !load.assignment.nextUp) return states;
 

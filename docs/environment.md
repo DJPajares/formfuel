@@ -18,8 +18,9 @@ The `.env.example` files hold every variable name, with local defaults where the
 
 Variables starting with `NEXT_PUBLIC_` are exposed to the browser. Never put a secret in one.
 The same goes for `EXPO_PUBLIC_` and the native app: `EXPO_PUBLIC_SUPABASE_URL`,
-`EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `EXPO_PUBLIC_API_URL`. Installable builds take these from
-`apps/mobile/eas.json`, not from `.env`.
+`EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_WEB_URL`. Installable builds take these from
+`apps/mobile/eas.json`, not from `.env`. Updates to installed apps take the same values from
+`apps/mobile/.eas/workflows/publish-update.yml`.
 
 ## Supabase
 

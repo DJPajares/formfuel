@@ -2,7 +2,7 @@ import { type ComponentRef, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button } from "./button";
-import { signIn, type SignInResult } from "./lib/supabase";
+import { signIn, type SignInResult } from "../lib/supabase";
 import { Section } from "./section";
 
 const INPUT =
@@ -22,7 +22,7 @@ export function SignInForm() {
     setBusy(true);
     setError(null);
     const result = await signIn(email, password).catch(() => "failed" as const);
-    // Once signed in, the session listener swaps this form for the sync trial.
+    // Once signed in, the app leaves this screen.
     if (result === "signedIn") return;
     setBusy(false);
     setError(result);

@@ -1,0 +1,47 @@
+import { Tabs } from "expo-router/js-tabs";
+import Dumbbell from "lucide-react-native/icons/dumbbell";
+import UserRound from "lucide-react-native/icons/user-round";
+import { type ColorValue, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslations } from "use-intl";
+import { RAIL_WIDTH, SIDEBAR_WIDTH } from "../../components/breakpoints";
+import { useColors } from "../../components/colors";
+
+type IconProps = { color: ColorValue; size: number };
+const TodayIcon = ({ color, size }: IconProps) => <Dumbbell color={color} size={size} />;
+const ProfileIcon = ({ color, size }: IconProps) => <UserRound color={color} size={size} />;
+
+/** A bottom bar on phones, a rail on tablets and a sidebar on wider screens (PRD §4.4). */
+export default function TabsLayout() {
+  const t = useTranslations("Nav");
+  const colors = useColors();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const beside = width >= RAIL_WIDTH;
+  const wide = width >= SIDEBAR_WIDTH;
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        sceneStyle: { backgroundColor: colors.background },
+        tabBarPosition: beside ? "left" : "bottom",
+        tabBarVariant: beside && !wide ? "material" : "uikit",
+        tabBarLabelPosition: wide ? "beside-icon" : "below-icon",
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          // The bar sets its own minimum, wider than the labels need.
+          ...(wide && { width: 240, minWidth: 240 }),
+          ...(!beside && { height: 60 + insets.bottom }),
+        },
+        tabBarLabelStyle: wide ? undefined : { fontSize: 14, lineHeight: 20 },
+        ...(wide && { tabBarActiveBackgroundColor: colors["surface-raised"] }),
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors["muted-foreground"],
+      }}
+    >
+      <Tabs.Screen name="index" options={{ title: t("today"), tabBarIcon: TodayIcon }} />
+      <Tabs.Screen name="profile" options={{ title: t("profile"), tabBarIcon: ProfileIcon }} />
+    </Tabs>
+  );
+}

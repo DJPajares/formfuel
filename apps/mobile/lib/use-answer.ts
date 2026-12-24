@@ -1,0 +1,57 @@
+import type { Session } from "@supabase/supabase-js";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { onReconnect } from "./reconnect";
+import { readSaved, type SavedName, writeSaved } from "./saved";
+import { currentSession, savedAccount } from "./supabase";
+
+export type Answer<T> = {
+  /** The newest answer on this phone, or undefined when there is none yet. */
+  data: T | undefined;
+  /** The last try didn't get through, so `data` is a saved copy or missing. */
+  failed: boolean;
+  /** Asks the server again. */
+  refresh: () => Promise<void>;
+};
+
+/**
+ * An answer from the API that shows its saved copy at once and refreshes when the screen opens and
+ * whenever the server may be reachable again. `load` must be stable and throw when it fails.
+ */
+export function useAnswer<T>(
+  name: SavedName,
+  clientId: string,
+  load: (session: Session) => Promise<T>,
+): Answer<T> {
+  const [state, setState] = useState(() => ({
+    data: readSaved<T>(name, clientId),
+    failed: false,
+  }));
+  const inFlight = useRef<Promise<void> | null>(null);
+
+  const refresh = useCallback(() => {
+    const run = async () => {
+      try {
+        const session = await currentSession();
+        if (session?.user.id !== clientId) throw new Error("no_session");
+        const data = await load(session);
+        // Signed out meanwhile: nothing of theirs stays on the phone.
+        if (savedAccount()?.id !== clientId) return;
+        writeSaved(name, clientId, data);
+        setState({ data, failed: false });
+      } catch {
+        setState((last) => ({ ...last, failed: true }));
+      }
+    };
+    inFlight.current ??= run().finally(() => {
+      inFlight.current = null;
+    });
+    return inFlight.current;
+  }, [name, clientId, load]);
+
+  useEffect(() => {
+    void refresh();
+    return onReconnect(() => void refresh());
+  }, [refresh]);
+
+  return { ...state, refresh };
+}

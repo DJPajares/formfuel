@@ -3,6 +3,7 @@ import { createClient, isAuthRetryableFetchError, type Session } from "@supabase
 import "expo-sqlite/localStorage/install";
 import { AppState } from "react-native";
 import { fetchWithTimeout } from "./fetch";
+import { clearSaved } from "./saved";
 
 const AUTH_KEY = "formfuel:auth";
 const ACCOUNT_KEY = "formfuel:account";
@@ -60,6 +61,8 @@ export function onAccountChange(callback: (account: Account | null) => void): ()
       callback(account);
     } else if (event === "SIGNED_OUT" || localStorage.getItem(AUTH_KEY) === null) {
       // Offline with an expired token there is no session either, but it is still stored.
+      const account = savedAccount();
+      if (account) clearSaved(account.id);
       localStorage.removeItem(ACCOUNT_KEY);
       callback(null);
     }

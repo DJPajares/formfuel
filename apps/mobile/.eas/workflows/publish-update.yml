@@ -1,0 +1,28 @@
+# Sends the app's code to phones that already have it installed. Also run by hand on a branch, to
+# try a pull request on a phone. An install only takes updates that fit its native code; after a
+# native change, make a new build.
+name: Publish update
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "apps/mobile/**"
+      - "packages/shared/**"
+      - "pnpm-lock.yaml"
+      - "!**/*.md"
+
+jobs:
+  publish_update:
+    name: Publish to the trial app
+    type: update
+    environment: preview
+    # Same values as the trial profile in eas.json, which updates don't read.
+    env:
+      EXPO_PUBLIC_API_URL: https://api.formfuel.wndrhive.com
+      EXPO_PUBLIC_SUPABASE_URL: https://zqidfkofbzusvpikftdf.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_VOAHEtcOZvplUPb-6UPi6A_VvOETcUU
+      EXPO_PUBLIC_WEB_URL: https://formfuel.wndrhive.com
+    params:
+      channel: trial
+      platform: android

@@ -1,0 +1,46 @@
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useEffect, useState } from "react";
+import { IntlProvider } from "use-intl";
+import { useColors } from "../components/colors";
+import { AccountProvider } from "../lib/account";
+import { onAccountChange, savedAccount } from "../lib/supabase";
+import messages from "../messages/en.json";
+
+export default function RootLayout() {
+  const [account, setAccount] = useState(savedAccount);
+  useEffect(() => onAccountChange(setAccount), []);
+  const screens = <Screens signedIn={account !== null} />;
+  return (
+    <IntlProvider locale="en" messages={messages}>
+      <StatusBar />
+      {account ? (
+        <AccountProvider key={account.id} account={account}>
+          {screens}
+        </AccountProvider>
+      ) : (
+        screens
+      )}
+    </IntlProvider>
+  );
+}
+
+function Screens({ signedIn }: { signedIn: boolean }) {
+  const colors = useColors();
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.background },
+      }}
+    >
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="test-tools" />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="sign-in" />
+      </Stack.Protected>
+    </Stack>
+  );
+}

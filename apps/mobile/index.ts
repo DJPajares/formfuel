@@ -3,7 +3,5 @@ import "./lib/crypto";
 // oxlint-disable-next-line import/no-unassigned-import -- before any message is formatted
 import "./lib/plural-rules";
 import "./global.css";
-import { registerRootComponent } from "expo";
-import { App } from "./app";
-
-registerRootComponent(App);
+// oxlint-disable-next-line import/no-unassigned-import -- starts the app from the `app` folder
+import "expo-router/entry";

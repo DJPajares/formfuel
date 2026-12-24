@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button } from "./button";
-import { type AlertMode, clearRests, listRests, type Rest, runningRest } from "./lib/db";
+import { type AlertMode, clearRests, listRests, type Rest, runningRest } from "../lib/db";
 import {
   allowAlerts,
   askForExactAlerts,
@@ -13,7 +13,7 @@ import {
   pendingAlerts,
   skipRest,
   startRest,
-} from "./lib/rest-alert";
+} from "../lib/rest-alert";
 import { Section } from "./section";
 
 const RESTS = [15, 60, 120];
