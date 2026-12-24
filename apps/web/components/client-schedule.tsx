@@ -2,7 +2,9 @@
 
 import {
   addDays,
+  isScheduledLocked,
   type IsoWeekday,
+  planFill,
   REPEAT_FILL_DEFAULT,
   repeatFill,
   repeatFillMax,
@@ -237,11 +239,6 @@ async function fetchEntriesRange(
     for (const entry of res.value) combined.set(entry.id, entry);
   }
   return { kind: "ready", value: [...combined.values()] };
-}
-
-/** True once the client has started or finished the scheduled workout (locked on its date). */
-function isEntryLocked(entry: ScheduledEntry): boolean {
-  return entry.startedDate != null || entry.doneDate != null;
 }
 
 async function fetchLibrary(): Promise<Load<LibraryPlan[]>> {
@@ -557,7 +554,7 @@ export function ClientSchedule({
         open={planSheet}
         clientId={clientId}
         hasCalendar={calendar.kind !== "ready" || current?.planId !== null}
-        todayLocked={entries.some((e) => e.localDate === today && isEntryLocked(e))}
+        todayLocked={entries.some((e) => e.localDate === today && isScheduledLocked(e))}
         library={library}
         today={today}
         self={self}
@@ -1197,7 +1194,7 @@ function AddPlanBody({
         const placeholderDays = Array.from({ length: workoutCount });
         for (let step = 0; step < MAX_EXPANSIONS; step++) {
           const locked = new Set(
-            [...merged.values()].filter(isEntryLocked).map((e) => e.localDate),
+            [...merged.values()].filter(isScheduledLocked).map((e) => e.localDate),
           );
           const shifted = repeatFill({
             start,
@@ -1226,7 +1223,7 @@ function AddPlanBody({
         if (
           !startTouchedRef.current &&
           start === today &&
-          allEntries.some((e) => e.localDate === today && isEntryLocked(e))
+          allEntries.some((e) => e.localDate === today && isScheduledLocked(e))
         ) {
           setStart(addDays(today, 1));
           return;
@@ -1287,18 +1284,18 @@ function AddPlanBody({
   }
 
   const rangeEntries = overlapLoad.kind === "ready" ? overlapLoad.value : [];
-  const lockedDates = new Set(rangeEntries.filter(isEntryLocked).map((e) => e.localDate));
-  const fill = validStart
-    ? repeatFill({ start, weekdays, repeats: rounds, days: workouts, skipDates: lockedDates })
-    : [];
+  const {
+    fill,
+    upcoming: unstartedCount,
+    locked: lockedCount,
+  } = planFill({
+    start,
+    weekdays,
+    repeats: rounds,
+    days: validStart ? workouts : [],
+    entries: rangeEntries,
+  });
   const tooMany = fill.length > SCHEDULE_WRITE_MAX;
-  const finalEnd = fill.at(-1)?.localDate ?? null;
-  const entriesInRange =
-    finalEnd !== null
-      ? rangeEntries.filter((e) => e.localDate >= start && e.localDate <= finalEnd)
-      : [];
-  const unstartedCount = entriesInRange.filter((e) => !isEntryLocked(e)).length;
-  const lockedCount = entriesInRange.filter(isEntryLocked).length;
   const showReplaceChoice = unstartedCount > 0 || overlapLoad.kind === "failed";
 
   async function submit() {

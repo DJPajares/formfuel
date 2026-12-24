@@ -1,5 +1,7 @@
 import { planStatus, weekOf } from "@formfuel/shared";
 import { router, useLocalSearchParams } from "expo-router";
+import type { LucideIcon } from "lucide-react-native";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
 import Check from "lucide-react-native/icons/check";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
@@ -104,14 +106,30 @@ function Client({ clientId }: { clientId: string }) {
           {data.week.weekStart === weekOf(today).start && (
             <ClientWeek client={data} today={today} />
           )}
-          <ProgressLink clientId={clientId} self={self} />
+          <View className="gap-4 md:flex-row">
+            <PageLink
+              icon={CalendarDays}
+              title={t("calendarTitle")}
+              body={t("calendarBody")}
+              onPress={() =>
+                router.navigate({ pathname: "/clients/[clientId]/calendar", params: { clientId } })
+              }
+            />
+            <PageLink
+              icon={TrendingUp}
+              title={t("progressTitle")}
+              body={t(self ? "progressBodySelf" : "progressBody")}
+              onPress={() =>
+                router.navigate({ pathname: "/clients/[clientId]/progress", params: { clientId } })
+              }
+            />
+          </View>
           <View className="gap-4 md:flex-row">
             <PlanCard client={data} today={today} fresh={fresh} />
             {fresh && <TargetsCard client={data} />}
           </View>
           <Section title={t("webTitle")} body={t("webBody")}>
             <View className="flex-row flex-wrap gap-2">
-              <WebButton path={`/coach/clients/${clientId}/plan`} label={t("webPlan")} compact />
               <WebButton
                 path={`/coach/clients/${clientId}/nutrition`}
                 label={t("webNutrition")}
@@ -145,23 +163,28 @@ function Client({ clientId }: { clientId: string }) {
   );
 }
 
-function ProgressLink({ clientId, self }: { clientId: string; self: boolean }) {
-  const t = useTranslations("ClientHub");
+function PageLink({
+  icon: Icon,
+  title,
+  body,
+  onPress,
+}: {
+  icon: LucideIcon;
+  title: string;
+  body: string;
+  onPress: () => void;
+}) {
   const colors = useColors();
   return (
     <Pressable
       accessibilityRole="link"
-      onPress={() =>
-        router.navigate({ pathname: "/clients/[clientId]/progress", params: { clientId } })
-      }
-      className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-80"
+      onPress={onPress}
+      className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-80 md:flex-1"
     >
-      <TrendingUp size={24} color={colors.primary} />
+      <Icon size={24} color={colors.primary} />
       <View className="flex-1 gap-0.5">
-        <Text className="text-lg font-semibold text-card-foreground">{t("progressTitle")}</Text>
-        <Text className="text-sm text-muted-foreground">
-          {t(self ? "progressBodySelf" : "progressBody")}
-        </Text>
+        <Text className="text-lg font-semibold text-card-foreground">{title}</Text>
+        <Text className="text-sm text-muted-foreground">{body}</Text>
       </View>
       <ChevronRight size={20} color={colors["muted-foreground"]} />
     </Pressable>

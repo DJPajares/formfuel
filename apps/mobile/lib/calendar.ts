@@ -1,0 +1,225 @@
+import {
+  addDays,
+  type IsoWeekday,
+  monthOf,
+  planFill,
+  planTrainingWeekdays,
+  repeatFill,
+  SCHEDULE_RANGE_MAX_DAYS,
+  type ScheduledEntry,
+  toLocalDateString,
+} from "@formfuel/shared";
+import type { Session } from "@supabase/supabase-js";
+import { useFocusEffect } from "expo-router";
+import { useCallback } from "react";
+import { useAccount } from "./account";
+import { api, as } from "./api";
+import { savedClient } from "./clients";
+import { currentSession } from "./supabase";
+import { useAnswer } from "./use-answer";
+
+// A client's calendar as their coach plans it (PRD §8.3). It needs a connection: nothing here is
+// kept on the phone, and a change shows once the server has it.
+
+/** Null when they aren't this coach's client anymore. */
+const loadMonth = async (session: Session, clientId: string, month: string) => {
+  const { from, to } = monthOf(month);
+  const known = clientId === session.user.id || savedClient(session.user.id, clientId);
+  const [res, listed] = await Promise.all([
+    api.clients[":clientId"].schedule.$get(
+      { param: { clientId }, query: { from, to } },
+      as(session),
+    ),
+    known ? null : api.coach.clients.$get({}, as(session)),
+  ]);
+  if (res.status === 403) return null;
+  if (!res.ok || listed?.ok === false) throw new Error("schedule_failed");
+  const { scheduleMode, entries } = await res.json();
+  const client = listed
+    ? (await listed.json()).find((entry) => entry.clientId === clientId)
+    : savedClient(session.user.id, clientId);
+  return {
+    month,
+    name: client?.name ?? null,
+    /** They still follow a plan in rotation, from before the calendar: it has no dates. */
+    rotation: scheduleMode === "rotation",
+    entries: scheduleMode === "calendar" ? entries : [],
+  };
+};
+
+/**
+ * How a change went. `failed`: it may not have arrived. `locked`: the client has started the
+ * workout, so it stays as it is. `refused`: the calendar changed meanwhile, or isn't theirs to plan.
+ */
+export type Outcome = "ok" | "failed" | "locked" | "full" | "refused";
+
+export type NewEntry = { id: string; localDate: string; dayId?: string; title?: string };
+
+export function useCalendar(clientId: string, month: string) {
+  const { account, overview } = useAccount();
+  const load = useCallback(
+    (session: Session) => loadMonth(session, clientId, month),
+    [clientId, month],
+  );
+  const { data, failed, refresh, renew } = useAnswer(null, account.id, load);
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
+
+  /** Asks for the calendar again, and for their own Today, which it fills. */
+  async function reload() {
+    if (clientId === account.id) void overview.renew();
+    await renew();
+  }
+
+  /** Sends a change, then shows the calendar as the server has it. */
+  async function change(
+    send: (
+      to: ReturnType<typeof as>,
+    ) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>,
+    /** Already gone is as good as removed. */
+    { goneIsOk = false } = {},
+  ): Promise<Outcome> {
+    let outcome: Outcome = "ok";
+    try {
+      const session = await currentSession();
+      if (session?.user.id !== account.id) return "failed";
+      const res = await send(as(session));
+      if (!res.ok && !(goneIsOk && res.status === 404)) {
+        const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
+        const code = body?.error?.code;
+        outcome =
+          code === "session_locked"
+            ? "locked"
+            : code === "calendar_full"
+              ? "full"
+              : res.status < 500
+                ? "refused"
+                : "failed";
+      }
+    } catch {
+      // It may have arrived all the same.
+      await reload();
+      return "failed";
+    }
+    // Also when it was refused: the calendar changed since it was shown.
+    await reload();
+    return outcome;
+  }
+
+  const param = (scheduledId: string) => ({ param: { clientId, scheduledId } });
+  return {
+    /** The month asked for, undefined while it loads. */
+    data: data === null || data?.month === month ? data : undefined,
+    name: data?.name ?? null,
+    failed,
+    refresh,
+    add: (json: {
+      entries: NewEntry[];
+      replace?: { from: string; to: string };
+      planId?: string;
+      calendarTitle: string;
+    }) =>
+      change((to) =>
+        api.clients[":clientId"].calendar.$post(
+          { param: { clientId }, json: { ...json, localDate: toLocalDateString() } },
+          to,
+        ),
+      ),
+    move: (entry: ScheduledEntry, localDate: string) =>
+      change((to) =>
+        api.clients[":clientId"].schedule[":scheduledId"].$patch(
+          { ...param(entry.id), json: { localDate } },
+          to,
+        ),
+      ),
+    remove: (entry: ScheduledEntry) =>
+      change(
+        (to) => api.clients[":clientId"].schedule[":scheduledId"].$delete(param(entry.id), to),
+        { goneIsOk: true },
+      ),
+    /** Undoes `remove`: the same id puts it back as it was. */
+    putBack: ({ id, localDate }: ScheduledEntry, dayId: string) =>
+      change((to) =>
+        api.clients[":clientId"].schedule.$post(
+          { param: { clientId }, json: { entries: [{ id, dayId, localDate }] } },
+          to,
+        ),
+      ),
+  };
+}
+export type CalendarData = NonNullable<ReturnType<typeof useCalendar>["data"]>;
+
+/** Every workout on the client's calendar, on any date, to add again. */
+export function useCalendarWorkouts(clientId: string) {
+  const { account } = useAccount();
+  const load = useCallback(
+    async (session: Session) => {
+      const res = await api.clients[":clientId"].calendar.workouts.$get(
+        { param: { clientId }, query: { date: toLocalDateString() } },
+        as(session),
+      );
+      if (!res.ok) throw new Error("workouts_failed");
+      return (await res.json()).workouts;
+    },
+    [clientId],
+  );
+  return useAnswer(null, account.id, load);
+}
+
+const loadPlans = async (session: Session) => {
+  const res = await api.plans.$get({}, as(session));
+  if (!res.ok) throw new Error("plans_failed");
+  return (await res.json()).plans.filter((plan) => plan.dayCount > 0);
+};
+
+/** The coach's own plans that have workouts. */
+export function usePlans() {
+  const { account } = useAccount();
+  return useAnswer(null, account.id, loadPlans);
+}
+
+/** A plan's workouts, with the training days it suggests. */
+export function usePlanDays(planId: string) {
+  const { account } = useAccount();
+  const load = useCallback(
+    async (session: Session) => {
+      const res = await api.plans[":id"].$get({ param: { id: planId } }, as(session));
+      if (!res.ok) throw new Error("plan_failed");
+      const plan = await res.json();
+      return {
+        days: plan.days.map(({ id, title }) => ({ dayId: id, title })),
+        weekdays: planTrainingWeekdays({ ...plan, dayCount: plan.days.length }),
+      };
+    },
+    [planId],
+  );
+  return useAnswer(null, account.id, load);
+}
+
+type Spread = { start: string; weekdays: IsoWeekday[]; repeats: number; days: readonly unknown[] };
+
+/** The calendar's workouts on the dates a plan would cover, however far started ones push it. */
+export async function loadAround(clientId: string, spread: Spread): Promise<ScheduledEntry[]> {
+  const session = await currentSession();
+  if (!session) throw new Error("no_session");
+  const entries: ScheduledEntry[] = [];
+  let from = spread.start;
+  let end = repeatFill(spread).at(-1)?.localDate ?? null;
+  while (end !== null && from <= end) {
+    const to = addDays(from, SCHEDULE_RANGE_MAX_DAYS - 1);
+    const res = await api.clients[":clientId"].schedule.$get(
+      { param: { clientId }, query: { from, to } },
+      as(session),
+    );
+    if (!res.ok) throw new Error("schedule_failed");
+    const answer = await res.json();
+    if (answer.scheduleMode !== "calendar") return [];
+    entries.push(...answer.entries);
+    from = addDays(to, 1);
+    end = planFill({ ...spread, entries }).end;
+  }
+  return entries;
+}

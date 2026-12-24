@@ -1,6 +1,6 @@
 "use client";
 
-import { addDays, weekOf } from "@formfuel/shared";
+import { addDays, monthOf, weekOf } from "@formfuel/shared";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type ComponentProps, createContext, use, useState } from "react";
@@ -17,15 +17,6 @@ import { cn } from "@/lib/utils";
 type CalendarView = "month" | "week";
 
 export type Load<T> = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; value: T };
-
-/** The first day of `date`'s month. */
-const firstOfMonth = (date: string) => `${date.slice(0, 7)}-01`;
-
-/** The last day of `date`'s month. */
-function lastOfMonth(date: string): string {
-  const [y, m] = date.split("-").map(Number) as [number, number];
-  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-}
 
 /** A calendar date as the date picker's local midnight, and back: no time zone shifts it. */
 export function pickerDate(date: string): Date {
@@ -56,14 +47,13 @@ export function useShortDate() {
 export function useCalendarNav(today: string) {
   const [view, setView] = useState<CalendarView>("month");
   const [selected, setSelected] = useState(today);
-  const [month, setMonth] = useState(() => firstOfMonth(today));
-  const windowStart = view === "month" ? weekOf(month).start : weekOf(selected).start;
-  const windowEnd =
-    view === "month" ? addDays(weekOf(lastOfMonth(month)).start, 6) : addDays(windowStart, 6);
+  const [month, setMonth] = useState(() => monthOf(today).first);
+  const windowStart = view === "month" ? monthOf(month).from : weekOf(selected).start;
+  const windowEnd = view === "month" ? monthOf(month).to : addDays(windowStart, 6);
   /** Chooses a day, and shows its month. */
   function pickDay(date: string) {
     setSelected(date);
-    setMonth(firstOfMonth(date));
+    setMonth(monthOf(date).first);
   }
   return { today, view, setView, selected, month, setMonth, pickDay, windowStart, windowEnd };
 }
@@ -310,7 +300,7 @@ export function ScheduleCalendar({
     byDate.set(entry.localDate, [...(byDate.get(entry.localDate) ?? []), entry]);
   }
   const week = Array.from({ length: 7 }, (_d, d) => addDays(weekOf(selected).start, d));
-  const onToday = selected === today && (view === "week" || month === firstOfMonth(today));
+  const onToday = selected === today && (view === "week" || month === monthOf(today).first);
 
   const dayPanel = (
     <DayPanel
@@ -337,7 +327,7 @@ export function ScheduleCalendar({
           onValueChange={(next) => {
             const picked = next[0] as CalendarView | undefined;
             if (picked) setView(picked);
-            if (picked === "month") nav.setMonth(firstOfMonth(selected));
+            if (picked === "month") nav.setMonth(monthOf(selected).first);
           }}
         >
           <ToggleGroupItem value="month" className="h-11 px-4 text-sm lg:h-9">
@@ -380,7 +370,7 @@ export function ScheduleCalendar({
               onMonthChange={(date) => {
                 // The chosen day follows the month, so the panel never shows a day out of view.
                 const first = isoDate(date);
-                pickDay(firstOfMonth(today) === first ? today : first);
+                pickDay(monthOf(today).first === first ? today : first);
               }}
               labels={{
                 labelDayButton: (date, modifiers) => {

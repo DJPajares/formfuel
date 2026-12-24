@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  addMonths,
   isoWeekday,
   isScheduledLive,
+  monthOf,
+  planFill,
   quickFill,
   repeatFill,
   repeatFillMax,
@@ -202,5 +205,56 @@ describe("sortScheduled", () => {
       { id: "a", localDate: "2026-12-09" },
     ]);
     expect(sorted.map((e) => e.id)).toEqual(["c", "a", "b"]);
+  });
+});
+
+describe("planFill (PRD §8.3)", () => {
+  const input = {
+    start: "2026-12-07",
+    weekdays: [1, 3] as const,
+    repeats: 1,
+    days: ["A", "B"],
+  };
+
+  it("skips started and done dates, and counts what its range already holds", () => {
+    const result = planFill({
+      ...input,
+      entries: [
+        { localDate: "2026-12-02", doneDate: null }, // before the start
+        { localDate: "2026-12-07", doneDate: "2026-12-07" },
+        { localDate: "2026-12-08", startedDate: "2026-12-08", doneDate: null },
+        { localDate: "2026-12-09", startedDate: null, doneDate: null },
+        { localDate: "2026-12-14", doneDate: null },
+        { localDate: "2026-12-16", doneDate: null }, // after the end
+      ],
+    });
+    expect(result.fill).toEqual([
+      { localDate: "2026-12-09", day: "A" },
+      { localDate: "2026-12-14", day: "B" },
+    ]);
+    expect(result).toMatchObject({ end: "2026-12-14", upcoming: 2, locked: 2 });
+  });
+
+  it("is empty without workouts or training days", () => {
+    const entries = [{ localDate: "2026-12-07", doneDate: null }];
+    const none = { fill: [], end: null, upcoming: 0, locked: 0 };
+    expect(planFill({ ...input, days: [], entries })).toEqual(none);
+    expect(planFill({ ...input, weekdays: [], entries })).toEqual(none);
+  });
+});
+
+describe("monthOf and addMonths", () => {
+  it("covers a month's whole weeks", () => {
+    expect(monthOf("2026-12-24")).toEqual({
+      first: "2026-12-01",
+      from: "2026-11-30",
+      to: "2027-01-03",
+    });
+  });
+
+  it("steps across years, from any day", () => {
+    expect(addMonths("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addMonths("2026-01-31", -1)).toBe("2025-12-01");
+    expect(addMonths("2026-01-31", 1)).toBe("2026-02-01");
   });
 });

@@ -1,8 +1,9 @@
 # @formfuel/mobile
 
 The native app ([ADR 0004](../../docs/decisions/0004-native-app.md)). It has sign-in, Today, live
-workouts, food logging, progress and a Profile screen, and for coaches their client list and each
-client's page. What it can't do yet, such as editing plans, opens in the web app.
+workouts, food logging, progress and a Profile screen, and for coaches their client list, each
+client's page and their training calendar. What it can't do yet, such as editing plans, opens in the
+web app.
 
 - Screens are files in `app/` (Expo Router). Tabs sit at the bottom on phones and at the side from
   768 px.
@@ -10,6 +11,7 @@ client's page. What it can't do yet, such as editing plans, opens in the web app
   are removed on sign-out.
 - Coach and client view switch on Profile. Only the client list is saved on the phone: a client's own
   records, such as pain flags and readiness, are asked for each time (`lib/clients.ts`).
+- A client's calendar (`lib/calendar.ts`) needs a connection: a change shows once the server has it.
 - Notifications (`lib/inbox.ts`) are the web's inbox, read when the app opens or comes back on screen.
   They aren't pushed to a closed app.
 - Sign-in is email and password only for now. It uses Supabase; everything else goes through the API.
