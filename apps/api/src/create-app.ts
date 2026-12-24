@@ -1315,6 +1315,8 @@ export function createApp({
           422,
         );
       }
+      // A longer block puts more workouts on their calendar.
+      alertClient(c.get("requestId"), user.id, clientId);
       return c.body(null, 204);
     })
     .openapi(removeBlockRoute, async (c) => {

@@ -74,8 +74,19 @@ export function AccountProvider({ account, children }: { account: Account; child
   const { refresh: refreshInbox } = inbox;
   useEffect(() => onPush(() => void refreshInbox()), [refreshInbox]);
   useEffect(() => {
-    keepPush(account.id);
-    return forgetPush;
+    let kept: Promise<boolean> | null = null;
+    const keep = () => {
+      kept ??= keepPush(account.id).then((done) => {
+        if (!done) kept = null;
+        return done;
+      });
+    };
+    keep();
+    const stop = onReconnect(keep);
+    return () => {
+      stop();
+      forgetPush();
+    };
   }, [account.id]);
   useEffect(() => startSync(account.id), [account.id]);
   // A workout in progress may have started, or moved on, on another device.

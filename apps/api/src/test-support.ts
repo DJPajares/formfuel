@@ -451,7 +451,7 @@ export function memoryStore(
     }
   };
   const inboxSeen = new Map<string, Date>();
-  const pushDevices = new Map<string, { userId: string; notifiedAt: Date }>();
+  const pushDevices = new Map<string, { userId: string; notifiedAt: Date; registeredAt: Date }>();
   const store: Store = {
     async inboxSeenAt(userId) {
       return inboxSeen.get(userId) ?? null;
@@ -466,13 +466,17 @@ export function memoryStore(
     },
     async savePushDevice(userId, token, now) {
       const known = pushDevices.get(token);
-      if (known?.userId !== userId) pushDevices.set(token, { userId, notifiedAt: now });
+      const notifiedAt = known?.userId === userId ? known.notifiedAt : now;
+      pushDevices.set(token, { userId, notifiedAt, registeredAt: now });
     },
     async removePushDevice(userId, token) {
       if (pushDevices.get(token)?.userId === userId) pushDevices.delete(token);
     },
-    async dropPushDevices(tokens) {
-      for (const token of tokens) pushDevices.delete(token);
+    async dropPushDevices(tokens, asOf) {
+      for (const token of tokens) {
+        const device = pushDevices.get(token);
+        if (device && device.registeredAt <= asOf) pushDevices.delete(token);
+      }
     },
     async claimPush(userId, token, from, to) {
       const device = pushDevices.get(token);

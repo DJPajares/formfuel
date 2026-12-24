@@ -117,6 +117,17 @@ describe("sendAlerts", () => {
     await run();
     expect(await store.listPushDevices(COACH_A)).toEqual([]);
   });
+
+  it("keeps a phone that someone turned alerts on for while it was sending", async () => {
+    const { store, send, run } = await setup();
+    await store.savePushDevice(COACH_A, "t-1", at("08:00"));
+    send.mockImplementation(async () => {
+      await store.savePushDevice(CLIENT_1, "t-1", at("09:06"));
+      return ["t-1"];
+    });
+    await run();
+    expect(await store.listPushDevices(CLIENT_1)).toHaveLength(1);
+  });
 });
 
 const message = (to: string) => ({ to }) as PushMessage;

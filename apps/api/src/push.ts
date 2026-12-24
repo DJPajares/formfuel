@@ -81,7 +81,7 @@ export async function sendAlerts(
   const outgoing: PushMessage[] = [];
   for (const userId of new Set(userIds)) outgoing.push(...(await claimAlerts(store, userId, now)));
   if (outgoing.length === 0) return;
-  await store.dropPushDevices(await send(outgoing));
+  await store.dropPushDevices(await send(outgoing), now);
 }
 
 async function claimAlerts(store: Store, userId: string, now: Date): Promise<PushMessage[]> {

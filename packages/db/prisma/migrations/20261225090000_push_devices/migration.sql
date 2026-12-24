@@ -5,7 +5,7 @@ CREATE TABLE "formfuel"."PushDevice" (
     "userId" UUID NOT NULL,
     "notifiedAt" TIMESTAMPTZ(3) NOT NULL,
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+    "registeredAt" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "PushDevice_pkey" PRIMARY KEY ("token")
 );

@@ -1089,8 +1089,8 @@ export interface Store {
   /** Sends the person's alerts from `now` on to this phone, and no one else's anymore. */
   savePushDevice(userId: string, token: string, now: Date): Promise<void>;
   removePushDevice(userId: string, token: string): Promise<void>;
-  /** Forgets phones that no longer take alerts. */
-  dropPushDevices(tokens: readonly string[]): Promise<void>;
+  /** Forgets phones that no longer take alerts, unless the app registered again after `asOf`. */
+  dropPushDevices(tokens: readonly string[], asOf: Date): Promise<void>;
   /** Moves a phone's mark; false when another request did so first. */
   claimPush(userId: string, token: string, from: Date, to: Date): Promise<boolean>;
   /** The best working sets of these exercises (most reps at each load, overall and within the
@@ -1533,12 +1533,12 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         await tx.pushDevice.deleteMany({ where: { token, userId: { not: userId } } });
         await tx.pushDevice.upsert({
           where: { token },
-          create: { token, userId, notifiedAt: now },
-          update: { userId },
+          create: { token, userId, notifiedAt: now, registeredAt: now },
+          update: { registeredAt: now },
         });
         const old = await tx.pushDevice.findMany({
           where: { userId },
-          orderBy: { updatedAt: "desc" },
+          orderBy: { registeredAt: "desc" },
           skip: PUSH_DEVICES_MAX,
           select: { token: true },
         });
@@ -1548,9 +1548,11 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     async removePushDevice(userId, token) {
       await getDb().pushDevice.deleteMany({ where: { token, userId } });
     },
-    async dropPushDevices(tokens) {
+    async dropPushDevices(tokens, asOf) {
       if (tokens.length === 0) return;
-      await getDb().pushDevice.deleteMany({ where: { token: { in: [...tokens] } } });
+      await getDb().pushDevice.deleteMany({
+        where: { token: { in: [...tokens] }, registeredAt: { lte: asOf } },
+      });
     },
     async claimPush(userId, token, from, to) {
       const { count } = await getDb().pushDevice.updateMany({
