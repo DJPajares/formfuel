@@ -524,3 +524,46 @@ export function exerciseProgressSummary(
         a.exerciseName.localeCompare(b.exerciseName),
     );
 }
+
+type Strength = { bestLoadKg: number; bestE1rmKg: number | null; bestReps: number };
+
+/** Which best stands for an exercise: reps at bodyweight, else the estimated 1RM, else the load. */
+export function headlineOf(best: Strength): "reps" | "e1rm" | "load" {
+  if (best.bestLoadKg === 0) return "reps";
+  return best.bestE1rmKg === null ? "load" : "e1rm";
+}
+
+/** That best session by session, oldest first, for a trend line. */
+export function trendOf(exercise: Strength & { points: readonly Strength[] }): number[] {
+  const reps = headlineOf(exercise) === "reps";
+  return exercise.points.map((point) =>
+    reps ? point.bestReps : (point.bestE1rmKg ?? point.bestLoadKg),
+  );
+}
+
+/**
+ * A finished workout's sets by exercise, in workout order. Warm-ups have no number; the rest count
+ * from 1 within the exercise.
+ */
+export function setsByExercise<
+  T extends { exerciseId: string; exercisePosition: number; setType: SetType },
+>(sets: readonly T[]): { set: T; number: number | null }[][] {
+  const groups: { set: T; number: number | null }[][] = [];
+  let counted = 0;
+  for (const set of sets) {
+    let group = groups.at(-1);
+    const head = group?.[0]?.set;
+    if (
+      !group ||
+      head?.exerciseId !== set.exerciseId ||
+      head.exercisePosition !== set.exercisePosition
+    ) {
+      group = [];
+      groups.push(group);
+      counted = 0;
+    }
+    if (set.setType !== "warmup") counted += 1;
+    group.push({ set, number: set.setType === "warmup" ? null : counted });
+  }
+  return groups;
+}

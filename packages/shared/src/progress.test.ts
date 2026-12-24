@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   consistencyWeeks,
   exerciseProgressSummary,
+  headlineOf,
   sessionComparison,
+  setsByExercise,
+  trendOf,
   weeklyMuscleSets,
   weeklyStreak,
   workoutMilestone,
 } from "./progress";
+import type { SetType } from "./plans";
 
 describe("weeklyStreak", () => {
   it("returns 0/0 with no sessions", () => {
@@ -296,5 +300,46 @@ describe("exerciseProgressSummary", () => {
       bestReps: 12,
     });
     expect(list[0]?.points).toHaveLength(2);
+  });
+});
+
+describe("headlineOf and trendOf", () => {
+  const point = { bestLoadKg: 60, bestE1rmKg: 70, bestReps: 5 };
+  it("uses the estimated 1RM, and the load for sessions without one", () => {
+    const exercise = { ...point, points: [{ ...point, bestE1rmKg: null }, point] };
+    expect(headlineOf(exercise)).toBe("e1rm");
+    expect(trendOf(exercise)).toEqual([60, 70]);
+  });
+  it("uses the load when no set had an estimate", () => {
+    expect(headlineOf({ ...point, bestE1rmKg: null })).toBe("load");
+  });
+  it("uses reps at bodyweight", () => {
+    const pullUp = { bestLoadKg: 0, bestE1rmKg: 0, bestReps: 8 };
+    expect(headlineOf(pullUp)).toBe("reps");
+    expect(trendOf({ ...pullUp, points: [{ ...pullUp, bestReps: 6 }, pullUp] })).toEqual([6, 8]);
+  });
+});
+
+describe("setsByExercise", () => {
+  it("groups by exercise and place, and numbers all but warm-ups", () => {
+    const sets: [string, number, SetType][] = [
+      ["bench", 1, "warmup"],
+      ["bench", 1, "working"],
+      ["bench", 1, "drop"],
+      ["row", 2, "working"],
+      ["bench", 3, "working"],
+    ];
+    const groups = setsByExercise(
+      sets.map(([exerciseId, exercisePosition, setType]) => ({
+        exerciseId,
+        exercisePosition,
+        setType,
+      })),
+    );
+    expect(groups.map((group) => group.map(({ number }) => number))).toEqual([
+      [null, 1, 2],
+      [1],
+      [1],
+    ]);
   });
 });

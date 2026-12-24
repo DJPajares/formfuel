@@ -5,6 +5,7 @@ import {
   formatRepRange,
   type LoadUnit,
   type PersonalRecord,
+  setsByExercise,
   type SetType,
 } from "@formfuel/shared";
 import { Check, ChevronDown, TriangleAlert, Trophy } from "lucide-react";
@@ -326,20 +327,6 @@ function ExerciseSets({ sets, unit }: { sets: LoggedSet[]; unit: LoadUnit }) {
   const format = useFormatter();
   const load = (kg: number) => formatLoad(format, kg, unit);
 
-  // Consecutive sets of the same exercise at the same place in the day.
-  const groups: LoggedSet[][] = [];
-  for (const set of sets) {
-    const last = groups.at(-1);
-    const head = last?.[0];
-    if (
-      head &&
-      head.exercisePosition === set.exercisePosition &&
-      head.exerciseId === set.exerciseId
-    ) {
-      last.push(set);
-    } else groups.push([set]);
-  }
-
   const target = (set: LoggedSet) => {
     if (set.prescribedDurationSeconds != null) {
       return t("targetDuration", { duration: formatDuration(set.prescribedDurationSeconds) });
@@ -357,9 +344,8 @@ function ExerciseSets({ sets, unit }: { sets: LoggedSet[]; unit: LoadUnit }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {groups.map((group) => {
-        const head = group[0]!;
-        let counted = 0;
+      {setsByExercise(sets).map((group) => {
+        const head = group[0]!.set;
         return (
           <div key={`${head.exercisePosition}:${head.exerciseId}`} className="flex flex-col gap-2">
             <div className="flex flex-col">
@@ -371,14 +357,11 @@ function ExerciseSets({ sets, unit }: { sets: LoggedSet[]; unit: LoadUnit }) {
               )}
             </div>
             <ol className="flex flex-col divide-y rounded-md border">
-              {group.map((set) => {
-                if (set.setType !== "warmup") counted += 1;
+              {group.map(({ set, number }) => {
                 const label =
-                  set.setType === "warmup"
+                  number === null
                     ? t("warmup")
-                    : set.setType === "drop"
-                      ? t("dropSet", { number: counted })
-                      : t("setNumber", { number: counted });
+                    : t(set.setType === "drop" ? "dropSet" : "setNumber", { number });
                 return (
                   <li
                     key={set.id}
