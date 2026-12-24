@@ -12,9 +12,9 @@ appId: com.wndrhive.formfuel.trial
 - waitForAnimationToEnd
 - takeScreenshot: a06-log
 - tapOn: { text: "Numbers", optional: true }
-- tapOn: { text: "Name \\(optional\\)", optional: true }
+- tapOn: { text: "Name \\(optional\\)", index: 1, optional: true }
 - inputText: "Rice bowl"
-- tapOn: { text: "Calories \\(kcal\\)", optional: true }
+- tapOn: { text: "Calories \\(kcal\\)", index: 1, optional: true }
 - inputText: "520"
 - waitForAnimationToEnd
 - takeScreenshot: a07-number-pad
