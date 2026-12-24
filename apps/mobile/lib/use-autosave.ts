@@ -11,12 +11,11 @@ import { onReconnect } from "./reconnect";
  */
 export function useAutosave<T>(initial: T, send: (value: T) => Promise<SaveResult>) {
   const [saver] = useState(() => new Autosave(initial, send));
-  const { value, state } = useSyncExternalStore(saver.subscribe, saver.read);
+  const { value, state, version } = useSyncExternalStore(saver.subscribe, saver.read);
   /** Leaves the page, once the person has asked to. */
   const go = useRef<(() => void) | null>(null);
   const [stuck, setStuck] = useState(false);
-  const [dropped, setDropped] = useState(false);
-  const unsaved = state !== "saved" && !dropped;
+  const unsaved = state !== "saved";
 
   useEffect(() => {
     const stop = onReconnect(() => void saver.flush());
@@ -51,8 +50,10 @@ export function useAutosave<T>(initial: T, send: (value: T) => Promise<SaveResul
     value,
     state,
     change: saver.change,
-    save: saver.flush,
+    version,
+    retry: saver.retry,
+    adopt: saver.adopt,
     /** Set when the person tried to leave and the save didn't get through. */
-    leaving: stuck && unsaved ? { stay, drop: () => setDropped(true) } : null,
+    leaving: stuck && unsaved ? { stay, drop: saver.discard } : null,
   };
 }

@@ -121,8 +121,9 @@ export function ExercisePicker({
 
   function toggle(exercise: ExerciseOption) {
     setPicked((last) =>
-      last.includes(exercise)
-        ? last.filter((other) => other !== exercise)
+      // By id: the library may have been loaded again since.
+      last.some(({ id }) => id === exercise.id)
+        ? last.filter(({ id }) => id !== exercise.id)
         : last.length < limit
           ? [...last, exercise]
           : last,
@@ -265,7 +266,7 @@ export function ExercisePicker({
                 <ExerciseRow
                   exercise={row.exercise}
                   about={words.about(row.exercise)}
-                  order={picked.indexOf(row.exercise)}
+                  order={picked.findIndex(({ id }) => id === row.exercise.id)}
                   numbered={superset}
                   disabled={full}
                   onPress={() => toggle(row.exercise)}

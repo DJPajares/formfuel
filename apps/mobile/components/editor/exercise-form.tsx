@@ -46,7 +46,8 @@ export function ExerciseForm({
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const tried = useRef(false);
+  /** What there was before the first try, once one failed. */
+  const before = useRef<ReadonlySet<string> | null>(null);
 
   const similar = closeMatch(name, options);
   const muscles = MUSCLES.map((value) => ({ value, label: words.muscle(value) }));
@@ -57,6 +58,7 @@ export function ExerciseForm({
     if (!trimmed || !equipment || primary.length === 0 || busy) return;
     setBusy(true);
     setFailed(false);
+    const known = new Set(options.map(({ id }) => id));
     try {
       const exercise = await createExercise(
         account.id,
@@ -69,12 +71,11 @@ export function ExerciseForm({
           defaultCues: [],
           videoUrl: null,
         },
-        options,
-        tried.current,
+        before.current,
       );
       onCreated(exercise);
     } catch {
-      tried.current = true;
+      before.current ??= known;
       setFailed(true);
       setBusy(false);
     }

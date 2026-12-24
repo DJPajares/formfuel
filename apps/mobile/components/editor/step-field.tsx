@@ -24,15 +24,17 @@ export function StepField({
   keyboard: KeyboardTypeOptions;
   canLower?: boolean;
   canRaise?: boolean;
-  /** As typed so far; `done` once they leave the field. */
-  onText: (text: string, done: boolean) => void;
+  /** As typed so far; `done` once they leave the field. Returns the value it now stands for. */
+  onText: (text: string, done: boolean) => string;
   onStep: (direction: -1 | 1) => void;
 }) {
   const t = useTranslations("Editor");
-  // What is being typed stays as it is; the clean value shows once they are done.
-  const [text, setText] = useState<string | null>(null);
+  // What is being typed stays as it is; the clean value shows once they are done. When the value
+  // changes otherwise meanwhile, such as from a preset, that wins over what was typed.
+  const [typed, setTyped] = useState<{ text: string; value: string } | null>(null);
+  const text = typed?.value === value ? typed.text : null;
   const step = (direction: -1 | 1) => () => {
-    setText(null);
+    setTyped(null);
     onStep(direction);
   };
   return (
@@ -48,12 +50,11 @@ export function StepField({
           returnKeyType="done"
           selectTextOnFocus
           onChangeText={(raw) => {
-            setText(raw);
-            onText(raw, false);
+            setTyped({ text: raw, value: onText(raw, false) });
           }}
           onBlur={() => {
             if (text !== null) onText(text, true);
-            setText(null);
+            setTyped(null);
           }}
           className="min-h-12 min-w-0 flex-1 p-0 text-center text-lg font-bold text-foreground placeholder:text-muted-foreground"
         />

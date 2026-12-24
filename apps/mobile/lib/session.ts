@@ -13,6 +13,7 @@ import { useAnswer } from "./use-answer";
 
 /** Null when it is gone, or they aren't this coach's client anymore. */
 const loadSession = async (session: Session, clientId: string, scheduledId: string) => {
+  const askedAt = performance.now();
   const [res, library] = await Promise.all([
     api.clients[":clientId"].schedule[":scheduledId"].session.$get(
       { param: { clientId, scheduledId } },
@@ -23,7 +24,7 @@ const loadSession = async (session: Session, clientId: string, scheduledId: stri
   if (res.status === 403 || res.status === 404) return null;
   if (!res.ok) throw new Error("session_failed");
   const { localDate, locked, day } = await res.json();
-  return { localDate, locked, day: toDayDraft(day), library };
+  return { localDate, locked, day: toDayDraft(day), library, askedAt };
 };
 
 export function useCalendarSession(clientId: string, scheduledId: string) {
@@ -34,6 +35,15 @@ export function useCalendarSession(clientId: string, scheduledId: string) {
   );
   return useAnswer(null, account.id, load);
 }
+
+/** Whether two drafts would be saved as the same workout. */
+export const sameWorkout = (a: PlanDayDraft, b: PlanDayDraft) => {
+  const [one, other] = [a, b].map((day) => {
+    const { title, description, exercises } = toDaySavePayload(day);
+    return JSON.stringify([title, description, exercises]);
+  });
+  return one === other;
+};
 
 export type SessionSave = SaveResult | "locked" | "missing";
 
@@ -54,5 +64,6 @@ export async function saveSession(
   );
   if (res.status === 409) return "locked";
   if (res.status === 403 || res.status === 404) return "missing";
+  if (res.status === 422) return "refused";
   return res.ok ? "saved" : "failed";
 }

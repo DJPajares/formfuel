@@ -74,6 +74,7 @@ export function SetCard({
   const seconds = set.targetDurationSeconds ?? 30;
   const Chevron = typing ? ChevronUp : ChevronDown;
   const title = t("set", { number });
+  const shownLoad = (kg: number | null) => (kg === null ? "" : String(toDisplayLoad(kg, unit)));
   return (
     <View className="gap-2 rounded-2xl border border-border bg-card p-3">
       <View className="flex-row items-center justify-between">
@@ -120,6 +121,7 @@ export function SetCard({
             onText={(text) => {
               const typed = parseDurationSeconds(text);
               if (typed !== null) onChange({ targetDurationSeconds: typed });
+              return formatDuration(typed ?? seconds);
             }}
             onStep={(direction) =>
               onChange({ targetDurationSeconds: stepDurationSeconds(seconds, direction) })
@@ -139,6 +141,8 @@ export function SetCard({
               onText={(text, done) => {
                 const range = done ? parseRepRange(text) : typedRepRange(text);
                 if (range) onChange(range);
+                const { repMin, repMax } = range ?? set;
+                return formatRepRange(repMin, repMax);
               }}
               onStep={(direction) =>
                 onChange(
@@ -155,19 +159,17 @@ export function SetCard({
               <StepField
                 heading={t(`load_${loadBasis}`, { unit })}
                 label={t(`loadLabel_${loadBasis}`, { number, unit })}
-                value={load === null ? "" : String(toDisplayLoad(load, unit))}
+                value={shownLoad(load)}
                 keyboard="decimal-pad"
                 canLower={(load ?? 0) > 0}
                 canRaise={(load ?? 0) < SET_LIMITS.loadKgMax}
                 onText={(text) => {
                   const typed = typedNumber(text);
-                  if (typed === undefined) return;
-                  onChange({
-                    targetLoadKg:
-                      typed === null
-                        ? null
-                        : Math.min(SET_LIMITS.loadKgMax, toStoredKg(typed, unit)),
-                  });
+                  if (typed === undefined) return shownLoad(load);
+                  const targetLoadKg =
+                    typed === null ? null : Math.min(SET_LIMITS.loadKgMax, toStoredKg(typed, unit));
+                  onChange({ targetLoadKg });
+                  return shownLoad(targetLoadKg);
                 }}
                 onStep={(direction) =>
                   onChange({
@@ -181,16 +183,16 @@ export function SetCard({
               <StepField
                 heading={t("rirHeading")}
                 label={t("rirLabel", { number })}
-                value={rir === null ? "" : String(rir)}
+                value={String(rir ?? "")}
                 keyboard="number-pad"
                 canLower={(rir ?? 0) > 0}
                 canRaise={(rir ?? 0) < RIR_MAX}
                 onText={(text) => {
                   const typed = typedNumber(text);
-                  if (typed === undefined) return;
-                  onChange({
-                    targetRir: typed === null ? null : Math.min(RIR_MAX, Math.trunc(typed)),
-                  });
+                  if (typed === undefined) return String(rir ?? "");
+                  const targetRir = typed === null ? null : Math.min(RIR_MAX, Math.trunc(typed));
+                  onChange({ targetRir });
+                  return String(targetRir ?? "");
                 }}
                 // No target yet: + starts at 0.
                 onStep={(direction) =>

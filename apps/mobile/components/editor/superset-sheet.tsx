@@ -52,7 +52,10 @@ export function SupersetSheet({
   };
   const change = (edit: (item: PlanExerciseDraft) => PlanExerciseDraft) =>
     update((list) => changeSuperset(list, first.id, edit));
-  const setScheme = (next: SupersetScheme) => change((item) => withScheme(item, next));
+  // From the sets as they were: typing "10" passes 1 round, which must not lose the others' loads.
+  const [before] = useState(() => new Map(members.map(({ id, sets }) => [id, sets])));
+  const setScheme = (next: SupersetScheme) =>
+    change((item) => withScheme({ ...item, sets: before.get(item.id) ?? item.sets }, next));
   return (
     <Sheet
       title={t("superset", { letter })}

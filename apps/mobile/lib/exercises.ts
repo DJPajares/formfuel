@@ -25,15 +25,14 @@ export type NewExercise = Parameters<typeof api.exercises.$post>[0]["json"];
 export async function createExercise(
   accountId: string,
   json: NewExercise,
-  known: readonly ExerciseOption[],
-  retry: boolean,
+  /** On a retry, the exercises there were before the first try. */
+  before: ReadonlySet<string> | null,
 ): Promise<ExerciseOption> {
   const session = await currentSession();
   if (session?.user.id !== accountId) throw new Error("no_session");
-  if (retry) {
-    const ids = new Set(known.map(({ id }) => id));
+  if (before) {
     const arrived = (await loadLibrary(session)).exercises.find(
-      (exercise) => exercise.isCustom && exercise.name === json.name && !ids.has(exercise.id),
+      (exercise) => exercise.isCustom && exercise.name === json.name && !before.has(exercise.id),
     );
     if (arrived) return arrived;
   }

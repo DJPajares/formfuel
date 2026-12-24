@@ -22,8 +22,11 @@ export function SchemeFields({
 }) {
   const t = useTranslations("Editor");
   const { rounds, repMin, repMax } = value;
-  const setRounds = (next: number) =>
-    onChange({ ...value, rounds: Math.max(1, Math.min(MAX_ROUNDS, next)) });
+  const setRounds = (next: number) => {
+    const clamped = Math.max(1, Math.min(MAX_ROUNDS, next));
+    onChange({ ...value, rounds: clamped });
+    return String(clamped);
+  };
   return (
     <View className="flex-row gap-2">
       <StepField
@@ -35,7 +38,7 @@ export function SchemeFields({
         canRaise={rounds < MAX_ROUNDS}
         onText={(text) => {
           const typed = Number.parseInt(text, 10);
-          if (typed >= 1) setRounds(typed);
+          return typed >= 1 ? setRounds(typed) : String(rounds);
         }}
         onStep={(direction) => setRounds(rounds + direction)}
       />
@@ -49,6 +52,8 @@ export function SchemeFields({
         onText={(text, done) => {
           const range = done ? parseRepRange(text) : typedRepRange(text);
           if (range) onChange({ ...value, ...range });
+          const next = range ?? value;
+          return formatRepRange(next.repMin, next.repMax);
         }}
         onStep={(direction) =>
           onChange({ ...value, repMin: repMin + direction, repMax: repMax + direction })

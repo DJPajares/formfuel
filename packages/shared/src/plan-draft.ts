@@ -516,7 +516,7 @@ export const removeExercise = (list: readonly PlanExerciseDraft[], id: string) =
 
 /**
  * Undoes a removal: only that exercise comes back, so changes made since are kept. `before` is the
- * list it was removed from. It rejoins the members of its superset that are still next to it.
+ * list it was removed from. It rejoins the members of its superset that are still next to it, and never splits another one.
  */
 export function restoreExercise(
   list: readonly PlanExerciseDraft[],
@@ -526,13 +526,17 @@ export function restoreExercise(
   const index = before.findIndex((ex) => ex.id === id);
   const removed = before[index];
   if (!removed || list.some((ex) => ex.id === id)) return [...list];
-  const at = Math.min(index, list.length);
+  let at = Math.min(index, list.length);
   const group = Math.max(0, ...list.map((ex) => ex.supersetGroup ?? 0)) + 1;
   const mates = new Set(
     before
       .filter((ex) => ex.supersetGroup !== null && ex.supersetGroup === removed.supersetGroup)
       .map((ex) => ex.id),
   );
+  const isMate = (ex: PlanExerciseDraft | undefined) => ex !== undefined && mates.has(ex.id);
+  if (!isMate(list[at - 1]) && !isMate(list[at])) {
+    while (at > 0 && isLinkedToNext(list, at - 1)) at += 1;
+  }
   let from = at;
   while (from > 0 && mates.has(list[from - 1]!.id)) from -= 1;
   let to = at;

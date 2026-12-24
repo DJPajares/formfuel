@@ -86,6 +86,14 @@ describe("a workout's exercises", () => {
     expect(names(restoreExercise(restored, linked, list[1]!.id))).toBe("A B C");
   });
 
+  it("puts an exercise back without splitting a superset made since", () => {
+    const list = [lift("A"), lift("X"), lift("B"), lift("C")];
+    const removed = removeExercise(list, list[1]!.id);
+    const restored = restoreExercise(linkExercise(removed, list[0]!.id, true), list, list[1]!.id);
+    expect(names(restored)).toBe("A B X C");
+    expect(groups(restored)).toEqual([1, 1, null, null]);
+  });
+
   it("puts an exercise back in its own superset, not the next one", () => {
     const list = [lift("A"), lift("B"), lift("C"), lift("D")];
     const two = linkExercise(linkExercise(list, list[0]!.id, true), list[2]!.id, true);

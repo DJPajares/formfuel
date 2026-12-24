@@ -7,14 +7,14 @@ import { Sheet } from "../sheet";
 /** Whether what was typed has reached the server. */
 export function SaveStatus({ state }: { state: SaveState }) {
   const t = useTranslations("Editor");
-  if (state === "failed" || state === "incomplete") return null;
+  if (state !== "saved" && state !== "saving") return null;
   return <Text className="text-sm text-muted-foreground">{t(`save_${state}`)}</Text>;
 }
 
 /** Says that the last changes aren't saved, and why. */
 export function SaveWarning({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
   const t = useTranslations("Editor");
-  if (state !== "failed" && state !== "incomplete") return null;
+  if (state === "saved" || state === "saving") return null;
   return (
     <View className="flex-row items-center gap-3">
       <Text
@@ -35,11 +35,11 @@ export function SaveWarning({ state, onRetry }: { state: SaveState; onRetry: () 
 
 /** Asked when they leave and the last changes couldn't be saved. */
 export function LeaveSheet({
-  incomplete,
+  state,
   onStay,
   onLeave,
 }: {
-  incomplete: boolean;
+  state: SaveState;
   onStay: () => void;
   onLeave: () => void;
 }) {
@@ -47,7 +47,13 @@ export function LeaveSheet({
   return (
     <Sheet
       title={t("leaveTitle")}
-      description={t(incomplete ? "leaveIncomplete" : "leaveFailed")}
+      description={t(
+        state === "incomplete"
+          ? "leaveIncomplete"
+          : state === "refused"
+            ? "leaveRefused"
+            : "leaveFailed",
+      )}
       closeLabel={t("stay")}
       onClose={onStay}
     >

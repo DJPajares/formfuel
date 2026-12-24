@@ -6,7 +6,7 @@ import {
 } from "@formfuel/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { IconButton } from "../../../../components/button";
@@ -19,7 +19,7 @@ import { Screen } from "../../../../components/screen";
 import { useAccount } from "../../../../lib/account";
 import type { SaveResult } from "../../../../lib/autosave";
 import { type Library, useUnit } from "../../../../lib/exercises";
-import { saveSession, useCalendarSession } from "../../../../lib/session";
+import { sameWorkout, saveSession, useCalendarSession } from "../../../../lib/session";
 import { useAutosave } from "../../../../lib/use-autosave";
 
 type Params = { clientId: string; scheduledId: string };
@@ -72,6 +72,7 @@ function CalendarSession({ clientId, scheduledId }: Params) {
       clientId={clientId}
       scheduledId={scheduledId}
       initial={data.day}
+      askedAt={data.askedAt}
       library={data.library}
       date={shortDate(data.localDate)}
       back={back}
@@ -84,12 +85,15 @@ function Editor({
   clientId,
   scheduledId,
   initial,
+  askedAt,
   library,
   date,
   back,
   onEnded,
 }: Params & {
+  /** The newest copy from the server. */
   initial: PlanDayDraft;
+  askedAt: number;
   library: Library;
   date: string;
   back: ReactNode;
@@ -114,10 +118,20 @@ function Editor({
     },
     [accountId, clientId, scheduledId, onEnded, renew],
   );
-  const { value: draft, state, change, save, leaving } = useAutosave(initial, send);
+  const autosave = useAutosave(initial, send);
+  const { value: draft, state, version, change, retry, adopt, leaving } = autosave;
+  // It was changed elsewhere, such as on the web, while this was open.
+  const newest = useRef(draft);
+  useEffect(() => {
+    newest.current = draft;
+  }, [draft]);
+  useEffect(() => {
+    if (!sameWorkout(newest.current, initial)) adopt(initial, askedAt);
+  }, [initial, askedAt, adopt]);
   return (
     <>
       <WorkoutEditor
+        key={version}
         header={
           <>
             <View className="flex-row items-center gap-2">
@@ -159,20 +173,14 @@ function Editor({
             </View>
           </>
         }
-        warning={<SaveWarning state={state} onRetry={() => void save()} />}
+        warning={<SaveWarning state={state} onRetry={() => void retry()} />}
         exercises={draft.exercises}
         library={library}
         unit={unit}
         clientId={clientId}
         update={(updater) => change((day) => ({ ...day, exercises: updater(day.exercises) }))}
       />
-      {leaving && (
-        <LeaveSheet
-          incomplete={state === "incomplete"}
-          onStay={leaving.stay}
-          onLeave={leaving.drop}
-        />
-      )}
+      {leaving && <LeaveSheet state={state} onStay={leaving.stay} onLeave={leaving.drop} />}
     </>
   );
 }
