@@ -3,6 +3,7 @@
 import {
   formatDuration,
   formatRepRange,
+  isUpFromLast,
   type LoadBasis,
   type LoadUnit,
   SET_LIMITS,
@@ -23,20 +24,6 @@ import { formatLoad } from "@/lib/format";
 import { SPRING_POP, SPRING_SNAPPY } from "@/lib/motion";
 import type { PlannedSet } from "@/lib/offline/workout";
 import { cn } from "@/lib/utils";
-
-/** Whether a working set improves on the last logged set at this position (heavier or more reps). */
-function isUpFromLast(
-  mode: TrackingMode,
-  setType: SetType,
-  values: SetValues,
-  previous?: SetValues | null,
-): boolean {
-  if (mode === "duration" || setType !== "working" || !previous) return false;
-  if (mode === "reps") return values.reps > previous.reps;
-  const loadHigher = values.loadKg > previous.loadKg + 0.01 && values.reps >= previous.reps;
-  const repsHigher = values.loadKg >= previous.loadKg - 0.01 && values.reps > previous.reps;
-  return loadHigher || repsHigher;
-}
 
 function setTypeStyles(setType: SetType) {
   if (setType === "warmup") {

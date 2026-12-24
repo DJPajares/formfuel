@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  categoriesOf,
   type LoadUnit,
   type PersonalRecord,
   sessionComparison,
   sessionVolumeKg,
+  setsBefore,
+  withCategories,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Check, MessageSquarePlus, Sparkles, TrendingUp, Trophy } from "lucide-react";
@@ -170,44 +173,12 @@ export function WorkoutSummary({
   };
 
   const milestoneCount = session.milestone ?? null;
-  const categoryByExerciseId = new Map(day.exercises.map((ex) => [ex.exerciseId, ex.category]));
-  for (const set of sets) {
-    if (!categoryByExerciseId.has(set.exerciseId) && set.swappedFromExerciseId) {
-      const inherited = categoryByExerciseId.get(set.swappedFromExerciseId);
-      if (inherited) categoryByExerciseId.set(set.exerciseId, inherited);
-    }
-  }
-  const currentRecordSets = sets.map((set) => {
-    const category = categoryByExerciseId.get(set.exerciseId);
-    return category ? { ...set, category } : set;
-  });
-  // Merge server and local previous sets, excluding this session and anything completed at/after
-  // this session started so reloads after sync never compare a session against itself.
-  const startedMs = Date.parse(session.startedAt);
-  const earlierSets = [...day.previousSets, ...(localPrev ?? [])].filter(
-    (set) => set.sessionId !== sessionId && Date.parse(set.completedAt) < startedMs,
+  const categories = categoriesOf(day.exercises, sets);
+  const currentRecordSets = withCategories(sets, categories);
+  const previousRecordSets = withCategories(
+    setsBefore([...day.previousSets, ...(localPrev ?? [])], session),
+    categories,
   );
-  const latestSessionByExercise = new Map<string, { sessionId: string; completedMs: number }>();
-  for (const set of earlierSets) {
-    const ms = Date.parse(set.completedAt);
-    const prev = latestSessionByExercise.get(set.exerciseId);
-    if (!prev || ms > prev.completedMs) {
-      latestSessionByExercise.set(set.exerciseId, { sessionId: set.sessionId, completedMs: ms });
-    }
-  }
-  const seenPrevKeys = new Set<string>();
-  const previousRecordSets = earlierSets
-    .filter((set) => {
-      if (latestSessionByExercise.get(set.exerciseId)?.sessionId !== set.sessionId) return false;
-      const key = `${set.exerciseId}:${set.sessionId}:${set.position}`;
-      if (seenPrevKeys.has(key)) return false;
-      seenPrevKeys.add(key);
-      return true;
-    })
-    .map((set) => {
-      const category = categoryByExerciseId.get(set.exerciseId);
-      return category ? { ...set, category } : set;
-    });
   const comparison = sessionComparison({
     currentSets: currentRecordSets,
     previousSets: previousRecordSets,

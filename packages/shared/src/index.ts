@@ -12,6 +12,7 @@ export * from "./supersets";
 export * from "./food";
 export * from "./video";
 export * from "./workout";
+export * from "./live";
 export * from "./records";
 export * from "./notes";
 export * from "./digest";
