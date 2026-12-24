@@ -12,7 +12,7 @@ import { useTranslations } from "use-intl";
 import { IconButton } from "../../../../components/button";
 import { LoadState } from "../../../../components/calendar/load-state";
 import { useShortDate } from "../../../../components/calendar/words";
-import { LeaveSheet, SaveStatus } from "../../../../components/editor/save-status";
+import { LeaveSheet, SaveStatus, SaveWarning } from "../../../../components/editor/save-status";
 import { WorkoutEditor } from "../../../../components/editor/workout-editor";
 import { INPUT } from "../../../../components/field";
 import { Screen } from "../../../../components/screen";
@@ -125,7 +125,7 @@ function Editor({
               <Text accessibilityRole="header" className="flex-1 text-lg font-bold text-foreground">
                 {date}
               </Text>
-              <SaveStatus state={state} onRetry={() => void save()} />
+              <SaveStatus state={state} />
             </View>
             <View className="gap-2">
               <TextInput
@@ -159,6 +159,7 @@ function Editor({
             </View>
           </>
         }
+        warning={<SaveWarning state={state} onRetry={() => void save()} />}
         exercises={draft.exercises}
         library={library}
         unit={unit}

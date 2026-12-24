@@ -59,6 +59,7 @@ type Open =
  */
 export function WorkoutEditor({
   header,
+  warning,
   exercises,
   library,
   unit,
@@ -67,6 +68,8 @@ export function WorkoutEditor({
 }: {
   /** The workout's title and what is said about it. */
   header: ReactNode;
+  /** Stays in view above the main button, such as that the last changes aren't saved. */
+  warning?: ReactNode;
   exercises: PlanExerciseDraft[];
   library: Library;
   unit: LoadUnit;
@@ -163,6 +166,7 @@ export function WorkoutEditor({
       <Screen
         footer={
           <>
+            {warning}
             {notice && <NoticeBar notice={notice} onDismiss={() => setNotice(null)} />}
             {room > 0 ? (
               <View className="flex-row gap-3">

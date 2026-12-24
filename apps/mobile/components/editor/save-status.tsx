@@ -4,21 +4,29 @@ import type { SaveState } from "../../lib/autosave";
 import { Button } from "../button";
 import { Sheet } from "../sheet";
 
-/** Whether what was typed has reached the server, with a way to try again. */
-export function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
+/** Whether what was typed has reached the server. */
+export function SaveStatus({ state }: { state: SaveState }) {
   const t = useTranslations("Editor");
-  const bad = state === "failed" || state === "incomplete";
+  if (state === "failed" || state === "incomplete") return null;
+  return <Text className="text-sm text-muted-foreground">{t(`save_${state}`)}</Text>;
+}
+
+/** Says that the last changes aren't saved, and why. */
+export function SaveWarning({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
+  const t = useTranslations("Editor");
+  if (state !== "failed" && state !== "incomplete") return null;
   return (
-    <View className="flex-row items-center gap-1">
+    <View className="flex-row items-center gap-3">
       <Text
-        accessibilityLiveRegion={bad ? "assertive" : "none"}
-        className={`text-sm ${bad ? "font-medium text-danger" : "text-muted-foreground"}`}
+        accessibilityRole="alert"
+        accessibilityLiveRegion="assertive"
+        className="flex-1 text-base font-medium text-danger"
       >
         {t(`save_${state}`)}
       </Text>
       {state === "failed" && (
         <View className="flex-row">
-          <Button variant="ghost" label={t("retry")} onPress={onRetry} />
+          <Button variant="secondary" label={t("retry")} onPress={onRetry} />
         </View>
       )}
     </View>
