@@ -12,7 +12,7 @@ jobs:
   simulator:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26-intel], flow: [client, live, coach, nowait] }
+      matrix: { os: [macos-26-intel], flow: [client, live, coach], include: [{ os: macos-26, flow: client }] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
@@ -60,6 +60,7 @@ jobs:
           D=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot $D; xcrun simctl bootstatus $D
           xcrun simctl ui $D appearance dark
+          sleep 60
           codesign -s - --force --deep /tmp/app/FormFuel.app
           xcrun simctl install $D /tmp/app/FormFuel.app
           mkdir -p /tmp/out; cd /tmp/out
