@@ -7,15 +7,20 @@ import { useAnswer } from "./use-answer";
 
 // Progress and history (PRD §11): the server works them out, and the phone keeps the last answer.
 
+/** Coaching ended: the coach may not see that client's records anymore. */
+const isGone = (status: number, session: Session, clientId: string) =>
+  status === 403 && clientId !== session.user.id;
+
 const loadProgress = async (session: Session, clientId: string) => {
   const res = await api.clients[":clientId"].progress.$get(
     { param: { clientId }, query: { date: toLocalDateString() } },
     as(session),
   );
+  if (isGone(res.status, session, clientId)) return null;
   if (!res.ok) throw new Error("progress_failed");
   return res.json();
 };
-export type ClientProgress = Awaited<ReturnType<typeof loadProgress>>;
+export type ClientProgress = NonNullable<Awaited<ReturnType<typeof loadProgress>>>;
 export type ExerciseProgress = ClientProgress["exercises"][number];
 
 const loadPage = async (session: Session, clientId: string, before?: string) => {
@@ -23,10 +28,11 @@ const loadPage = async (session: Session, clientId: string, before?: string) => 
     { param: { clientId }, query: before ? { before } : {} },
     as(session),
   );
+  if (isGone(res.status, session, clientId)) return null;
   if (!res.ok) throw new Error("sessions_failed");
   return res.json();
 };
-type Page = Awaited<ReturnType<typeof loadPage>>;
+type Page = NonNullable<Awaited<ReturnType<typeof loadPage>>>;
 export type PastWorkout = Page["sessions"][number];
 
 /** Whose records: the signed-in person's own, or a client's. A client's never stay on the phone. */
@@ -63,6 +69,7 @@ export function useHistory({ accountId, clientId }: Whose) {
       if (session?.user.id !== accountId) throw new Error("no_session");
       const page = await loadPage(session, clientId, nextBefore);
       if (savedAccount()?.id !== accountId) return;
+      if (page === null) return void newest.refresh();
       setOlder({ ...page, after, sessions: [...(rest?.sessions ?? []), ...page.sessions] });
     } catch {
       setMissed(nextBefore);

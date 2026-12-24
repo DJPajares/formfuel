@@ -47,15 +47,16 @@ export function PainFlags({
       </View>
       {flags.map((flag) => {
         const about = flag.wholeWorkout ? t("wholeWorkout") : (flag.subjectName ?? t("anExercise"));
+        const date = format.dateTime(calendarDate(flag.localDate), {
+          dateStyle: "medium",
+          timeZone: "UTC",
+        });
         return (
           <View key={flag.id} className="gap-3 rounded-2xl border border-danger/50 bg-card p-4">
             <View accessible className="gap-1">
               <Text className="text-sm text-muted-foreground">
                 {t("context", {
-                  date: format.dateTime(calendarDate(flag.localDate), {
-                    dateStyle: "medium",
-                    timeZone: "UTC",
-                  }),
+                  date,
                   workout: flag.sessionTitle ?? t("untitled"),
                   about,
                 })}
@@ -67,7 +68,9 @@ export function PainFlags({
               <Button
                 variant="outline"
                 label={t(busy === flag.id ? "acknowledging" : "acknowledge")}
-                accessibilityLabel={t("acknowledgeLabel", { about })}
+                accessibilityLabel={
+                  busy === flag.id ? t("acknowledging") : t("acknowledgeLabel", { about, date })
+                }
                 disabled={busy !== null}
                 onPress={() => void press(flag.id)}
               />

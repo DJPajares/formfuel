@@ -1,7 +1,7 @@
-import { toLocalDateString, weekOf } from "@formfuel/shared";
+import { weekOf } from "@formfuel/shared";
 import type { Session } from "@supabase/supabase-js";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { isSolo, useAccount } from "./account";
 import { api, as } from "./api";
 import { readSaved } from "./saved";
@@ -12,13 +12,11 @@ import { useToday } from "./use-today";
 // The coach's clients (PRD §13). Only the list is kept on the phone, to open at once. A client's
 // own records, such as their pain flags and readiness, are asked for each time and never kept.
 
-const loadDigest = async (session: Session, clientId: string) => {
-  const date = toLocalDateString();
-  return api.clients[":clientId"].digest.$get(
+const loadDigest = (session: Session, clientId: string, date: string) =>
+  api.clients[":clientId"].digest.$get(
     { param: { clientId }, query: { week: weekOf(date).start, date } },
     as(session),
   );
-};
 
 const loadLastDate = async (session: Session, clientId: string) => {
   const res = await api.clients[":clientId"].sessions.$get(
@@ -29,10 +27,10 @@ const loadLastDate = async (session: Session, clientId: string) => {
   return (await res.json()).sessions[0]?.localDate ?? null;
 };
 
-/** A solo coach's own entry (PRD §19), worked out like a client's. */
-const loadSelf = async (session: Session, clientId: string) => {
+/** A solo coach's own entry (PRD §19), worked out like a client's, but without their own pain flags. */
+const loadSelf = async (session: Session, clientId: string, date: string) => {
   const [res, lastSessionDate] = await Promise.all([
-    loadDigest(session, clientId),
+    loadDigest(session, clientId, date),
     loadLastDate(session, clientId),
   ]);
   if (!res.ok) throw new Error("digest_failed");
@@ -49,12 +47,11 @@ const loadSelf = async (session: Session, clientId: string) => {
   };
 };
 
-const loadClients = async (session: Session, solo: boolean) => {
-  const date = toLocalDateString();
+const loadClients = async (session: Session, solo: boolean, date: string) => {
   const [listed, active, self] = await Promise.all([
     api.coach.clients.$get({}, as(session)),
     api.coach.clients.activity.$get({ query: { date } }, as(session)),
-    solo ? loadSelf(session, session.user.id) : null,
+    solo ? loadSelf(session, session.user.id, date) : null,
   ]);
   if (!listed.ok || !active.ok) throw new Error("clients_failed");
   const activity = new Map((await active.json()).map((entry) => [entry.clientId, entry]));
@@ -80,13 +77,13 @@ export function useClients() {
   const { account, me } = useAccount();
   const today = useToday();
   const solo = me.data !== undefined && isSolo(me.data);
-  const load = useCallback((session: Session) => loadClients(session, solo), [solo]);
+  const load = useCallback((session: Session) => loadClients(session, solo, today), [solo, today]);
   const { data, failed, refresh } = useAnswer("clients", account.id, load);
   // Also on coming back from a client, whose pain flags may have been acknowledged.
   useFocusEffect(
     useCallback(() => {
-      if (today) void refresh();
-    }, [refresh, today]),
+      void refresh();
+    }, [refresh]),
   );
   return {
     clients: data?.clients,
@@ -98,14 +95,14 @@ export function useClients() {
 }
 
 /** Everything a client's page shows, or null when they aren't this coach's client anymore. */
-const loadClient = async (session: Session, clientId: string) => {
+const loadClient = async (session: Session, clientId: string, date: string) => {
   const self = clientId === session.user.id;
   const param = { clientId };
-  const query = { date: toLocalDateString() };
+  const query = { date };
   const to = as(session);
   const [listed, digest, assigned, targets, flagged] = await Promise.all([
     self ? null : api.coach.clients.$get({}, to),
-    loadDigest(session, clientId),
+    loadDigest(session, clientId, date),
     api.clients[":clientId"].assignment.$get({ param, query }, to),
     api.clients[":clientId"].nutrition.targets.$get({ param, query }, to),
     self ? null : api.clients[":clientId"]["pain-flags"].$get({ param }, to),
@@ -119,6 +116,8 @@ const loadClient = async (session: Session, clientId: string) => {
   return {
     name: client?.name ?? null,
     since: client?.since ?? null,
+    /** The day it was asked for: what it says of today holds only then. */
+    date,
     week: await digest.json(),
     plan: (await assigned.json()).assignment,
     targets: await targets.json(),
@@ -131,12 +130,11 @@ export type PainFlag = ClientPage["flags"][number];
 export function useClient(clientId: string) {
   const { account } = useAccount();
   const today = useToday();
-  const load = useCallback((session: Session) => loadClient(session, clientId), [clientId]);
+  const load = useCallback(
+    (session: Session) => loadClient(session, clientId, today),
+    [clientId, today],
+  );
   const answer = useAnswer(null, account.id, load);
-  const { refresh } = answer;
-  useEffect(() => {
-    if (today) void refresh();
-  }, [today, refresh]);
   /** Acknowledged here: an answer already on its way may still have them. */
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
 
@@ -148,6 +146,8 @@ export function useClient(clientId: string) {
       { param: { clientId, noteId } },
       as(session),
     );
+    // Coaching ended: the page finds out and shows nothing of theirs.
+    if (res.status === 403) await answer.refresh();
     // 404: the client removed it meanwhile, so it isn't open either.
     if (!res.ok && res.status !== 404) throw new Error("acknowledge_failed");
     setSeen((prev) => new Set([...prev, noteId]));

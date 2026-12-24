@@ -11,7 +11,7 @@ export default function ClientProgressScreen() {
   const { clientId } = useLocalSearchParams<{ clientId: string }>();
   const name = savedClient(account.id, clientId)?.name || t("unnamed");
   return clientId === account.id ? (
-    <ProgressView />
+    <ProgressView fromClients />
   ) : (
     <ProgressView key={clientId} client={{ clientId, name }} />
   );

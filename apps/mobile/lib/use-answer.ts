@@ -30,7 +30,7 @@ export function useAnswer<T>(
     data: name === null ? undefined : readSaved<T>(name, clientId),
     failed: false,
   }));
-  const inFlight = useRef<Promise<void> | null>(null);
+  const inFlight = useRef<{ load: typeof load; done: Promise<void> } | null>(null);
 
   const refresh = useCallback(() => {
     const run = async () => {
@@ -40,16 +40,21 @@ export function useAnswer<T>(
         const data = await load(session);
         // Signed out meanwhile: nothing of theirs stays on the phone.
         if (savedAccount()?.id !== clientId) return;
+        // Something else is asked for by now, such as another day.
+        if (inFlight.current?.load !== load) return;
         if (name !== null) writeSaved(name, clientId, data);
         setState({ data, failed: false });
       } catch {
         setState((last) => ({ ...last, failed: true }));
       }
     };
-    inFlight.current ??= run().finally(() => {
-      inFlight.current = null;
+    const running = inFlight.current;
+    if (running?.load === load) return running.done;
+    const done = (running?.done ?? Promise.resolve()).then(run).finally(() => {
+      if (inFlight.current?.done === done) inFlight.current = null;
     });
-    return inFlight.current;
+    inFlight.current = { load, done };
+    return done;
   }, [name, clientId, load]);
 
   useEffect(() => {
@@ -60,7 +65,7 @@ export function useAnswer<T>(
     if (!withWorkouts) return;
     return onSyncTried((sentWorkout) => {
       // A request already on its way may have been answered before the workout arrived.
-      if (sentWorkout) void (inFlight.current ?? Promise.resolve()).then(refresh);
+      if (sentWorkout) void (inFlight.current?.done ?? Promise.resolve()).then(refresh);
     });
   }, [withWorkouts, refresh]);
 

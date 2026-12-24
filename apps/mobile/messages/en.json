@@ -22,7 +22,7 @@
     "loading": "Loading…",
     "retry": "Try again",
     "savedCopy": "Couldn't refresh. This is the copy saved on this phone.",
-    "earlierCopy": "Couldn't refresh. This is from a moment ago."
+    "earlierCopy": "Couldn't refresh. This may be out of date."
   },
   "Web": {
     "failed": "Couldn't open your browser. Go to {url} instead."
@@ -810,7 +810,6 @@
     "trainingDay": "Training day today",
     "restDay": "Rest day today",
     "macros": "P {protein} · C {carbs} · F {fat} g",
-    "foodDays": "{days, plural, =0 {No food logged this week} one {Food logged # day this week} other {Food logged # days this week}}",
     "noDays": "This plan has no days yet",
     "todayLine": "Today: {title} · about {minutes} min",
     "nextUpLine": "Next up: {title} · about {minutes} min",
@@ -819,7 +818,6 @@
     "thenNext": "{lead}. Next: {title} on {day}",
     "nothingNext": "{lead}. Nothing else scheduled",
     "allClear": "Nothing needs you. All on track this week.",
-    "missed": "{count, plural, one {# missed workout this week} other {# missed workouts this week}}",
     "weekHeading": "This week",
     "ring": "{done}/{target}",
     "weekDone": "{completed} of {target} {target, plural, one {session} other {sessions}} done",
@@ -828,7 +826,6 @@
     "dayMark": "{day}: {status}",
     "energy": "Energy",
     "soreness": "Soreness",
-    "prs": "{count, plural, one {# PR} other {# PRs}}",
     "noPlan": "No plan yet.",
     "noTargets": "No targets yet.",
     "loadFailedTitle": "Couldn't load this client",
@@ -859,6 +856,6 @@
     "acknowledging": "Saving…",
     "acknowledgedStatus": "{count, plural, =0 {Acknowledged. No pain flags left to review.} one {Acknowledged. # left to review.} other {Acknowledged. # left to review.}}",
     "failed": "We couldn't save that. Check your connection and try again.",
-    "acknowledgeLabel": "Acknowledge pain flag: {about}"
+    "acknowledgeLabel": "Acknowledge pain flag from {date}: {about}"
   }
 }

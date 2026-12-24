@@ -1,4 +1,4 @@
-import { planStatus } from "@formfuel/shared";
+import { planStatus, weekOf } from "@formfuel/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import Check from "lucide-react-native/icons/check";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
@@ -41,6 +41,9 @@ function Client({ clientId }: { clientId: string }) {
   // The list's copy names them while their page loads.
   const known = data === null ? null : (data ?? savedClient(account.id, clientId));
   const name = self ? tClients("you") : known?.name || (known ? tClients("unnamed") : "");
+
+  // A page left open past midnight without a connection can't speak for today.
+  const fresh = data?.date === today;
 
   async function pull() {
     setRefreshing(true);
@@ -92,17 +95,19 @@ function Client({ clientId }: { clientId: string }) {
       ) : data ? (
         <>
           {flags.length > 0 && <PainFlags flags={flags} acknowledge={acknowledge} />}
-          {!self && flags.length === 0 && data.week.missed.length === 0 && (
+          {fresh && !self && flags.length === 0 && data.week.missed.length === 0 && (
             <View className="flex-row items-center gap-2 rounded-2xl border border-success/30 bg-success/10 p-4">
               <Check size={18} color={colors.success} />
               <Text className="flex-1 text-base text-foreground">{t("allClear")}</Text>
             </View>
           )}
-          <ClientWeek client={data} today={today} />
+          {data.week.weekStart === weekOf(today).start && (
+            <ClientWeek client={data} today={today} />
+          )}
           <ProgressLink clientId={clientId} self={self} />
           <View className="gap-4 md:flex-row">
-            <PlanCard client={data} today={today} />
-            <TargetsCard client={data} />
+            <PlanCard client={data} today={today} fresh={fresh} />
+            {fresh && <TargetsCard client={data} />}
           </View>
           <Section title={t("webTitle")} body={t("webBody")}>
             <View className="flex-row flex-wrap gap-2">
@@ -174,7 +179,15 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function PlanCard({ client: { plan }, today }: { client: ClientPage; today: string }) {
+function PlanCard({
+  client: { plan },
+  today,
+  fresh,
+}: {
+  client: ClientPage;
+  today: string;
+  fresh: boolean;
+}) {
   const t = useTranslations("ClientHub");
   const format = useFormatter();
   if (!plan) {
@@ -208,7 +221,7 @@ function PlanCard({ client: { plan }, today }: { client: ClientPage; today: stri
   return (
     <Card title={t("planHeading")}>
       <Text className="text-lg font-semibold text-card-foreground">{plan.planTitle}</Text>
-      <Text className="text-base text-muted-foreground">{line}</Text>
+      {fresh && <Text className="text-base text-muted-foreground">{line}</Text>}
     </Card>
   );
 }

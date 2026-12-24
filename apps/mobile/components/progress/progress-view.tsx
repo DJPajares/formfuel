@@ -18,7 +18,14 @@ import { useHistory, useProgress } from "../../lib/progress";
 import { useToday } from "../../lib/use-today";
 
 /** Streaks, muscles, personal records and past workouts (PRD §11): their own, or a client's (§13). */
-export function ProgressView({ client }: { client?: { clientId: string; name: string } }) {
+export function ProgressView({
+  client,
+  fromClients = false,
+}: {
+  client?: { clientId: string; name: string };
+  /** Opened from their own entry among their clients. */
+  fromClients?: boolean;
+}) {
   const t = useTranslations("Progress");
   const tClients = useTranslations("Clients");
   const tStates = useTranslations("States");
@@ -32,6 +39,8 @@ export function ProgressView({ client }: { client?: { clientId: string; name: st
   const finishedHere = useFinishedHere(account.id).length;
   const waiting = client ? 0 : finishedHere;
   const [refreshing, setRefreshing] = useState(false);
+  const inCoachView = fromClients || client !== undefined;
+  const gone = progress.data === null || history.data === null;
   const { data, failed, refresh: refreshProgress } = progress;
   // The weeks and streaks depend on the date.
   useEffect(() => {
@@ -51,9 +60,15 @@ export function ProgressView({ client }: { client?: { clientId: string; name: st
       <View className="flex-row items-center gap-1">
         <IconButton
           icon={ChevronLeft}
-          label={client ? tClients("backTo", { name: client.name }) : t("backToProfile")}
+          label={
+            inCoachView
+              ? tClients("backTo", { name: client?.name ?? tClients("you") })
+              : t("backToProfile")
+          }
           onPress={() =>
-            router.canGoBack() ? router.back() : router.replace(client ? "/clients" : "/profile")
+            router.canGoBack()
+              ? router.back()
+              : router.replace(inCoachView ? "/clients" : "/profile")
           }
         />
         <View className="flex-1">
@@ -67,7 +82,7 @@ export function ProgressView({ client }: { client?: { clientId: string; name: st
           </Text>
         </View>
       </View>
-      {((data && failed) || (history.workouts && history.failed)) && (
+      {!gone && ((data && failed) || (history.workouts && history.failed)) && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
           {tStates(client ? "earlierCopy" : "savedCopy")}
         </Text>
@@ -75,7 +90,9 @@ export function ProgressView({ client }: { client?: { clientId: string; name: st
       {waiting > 0 && (
         <Text className="text-sm text-muted-foreground">{t("notCounted", { count: waiting })}</Text>
       )}
-      {!data ? (
+      {gone ? (
+        <Text className="text-base text-muted-foreground">{tClients("notFound")}</Text>
+      ) : !data ? (
         failed ? (
           <>
             <Section
@@ -108,9 +125,11 @@ export function ProgressView({ client }: { client?: { clientId: string; name: st
           />
         ) : (
           <Section title={t("emptyTitle")} body={t("emptyBody")}>
-            <View className="flex-row">
-              <Button label={t("startTraining")} onPress={() => router.dismissTo("/")} />
-            </View>
+            {!fromClients && (
+              <View className="flex-row">
+                <Button label={t("startTraining")} onPress={() => router.dismissTo("/")} />
+              </View>
+            )}
           </Section>
         )
       ) : (

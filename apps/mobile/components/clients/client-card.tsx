@@ -45,13 +45,12 @@ export function ClientCard({
             </Text>
           </View>
         )}
+        {hit && <Text className="text-sm font-semibold text-success">{t("statusTargetHit")}</Text>}
         {current && (
           <Text className="text-sm text-card-foreground">
-            {hit
-              ? t("statusTargetHit")
-              : target === null
-                ? t("activityWeekNoTarget", { completed })
-                : t("activityWeek", { completed, target })}
+            {target === null
+              ? t("activityWeekNoTarget", { completed })
+              : t("activityWeek", { completed, target })}
           </Text>
         )}
         <Text className="text-sm text-muted-foreground">
