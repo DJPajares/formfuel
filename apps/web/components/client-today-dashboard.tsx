@@ -3,6 +3,7 @@
 import {
   addDays,
   type DayType,
+  type FoodInput,
   type LoadUnit,
   nextScheduledAfter,
   resolveDayType,
@@ -54,13 +55,7 @@ import { api } from "@/lib/api";
 import { formatEnergy, formatGrams, formatLoad } from "@/lib/format";
 import { SPRING_GENTLE, SPRING_RING } from "@/lib/motion";
 import { db } from "@/lib/offline/db";
-import {
-  addFoodEntry,
-  type FoodInput,
-  readCache,
-  refreshFood,
-  writeCache,
-} from "@/lib/offline/food";
+import { addFoodEntry, readCache, refreshFood, writeCache } from "@/lib/offline/food";
 import { flushSyncQuick } from "@/lib/offline/sync";
 import { discardSession, restartSession } from "@/lib/offline/workout";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";

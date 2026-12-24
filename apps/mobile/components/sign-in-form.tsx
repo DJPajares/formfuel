@@ -2,11 +2,9 @@ import { type ComponentRef, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button } from "./button";
+import { INPUT } from "./field";
 import { signIn, type SignInResult } from "../lib/supabase";
 import { Section } from "./section";
-
-const INPUT =
-  "min-h-12 rounded-xl border border-input px-4 text-base text-foreground placeholder:text-muted-foreground";
 
 export function SignInForm() {
   const t = useTranslations("SignIn");

@@ -8,6 +8,7 @@ import {
   mealWindow,
   type NutritionCheckInRecord,
   type RecentFood,
+  quickAddsFor,
   scaleMacros,
   suggestUsualMeals,
 } from "./food-logging";
@@ -165,5 +166,40 @@ describe("FOOD_CATALOG", () => {
       const fromMacros = item.proteinG * 4 + item.carbsG * 4 + item.fatG * 9;
       expect(Math.abs(fromMacros - item.kcal)).toBeLessThanOrEqual(Math.max(30, item.kcal * 0.25));
     }
+  });
+});
+
+describe("quickAddsFor", () => {
+  const macros = { kcal: 400, proteinG: 30, carbsG: 40, fatG: 10 };
+  const oats = (day: number) => ({
+    ...macros,
+    name: "Oats",
+    localDate: `2026-12-0${day}`,
+    loggedAt: new Date(2026, 11, day, 8).toISOString(),
+  });
+  const ask = (logged: string[]) =>
+    quickAddsFor({
+      recent: [oats(1), oats(2)],
+      entries: logged.map((name) => ({
+        ...macros,
+        id: "0193a8f0-6000-7000-8000-000000000001",
+        name,
+        localDate: "2026-12-03",
+        updatedAt: "",
+        deletedAt: null,
+      })),
+      picks: [
+        { ...macros, id: "1", name: "oats " },
+        { ...macros, id: "2", name: "Shake" },
+      ],
+      hour: 8,
+      today: "2026-12-03",
+      exclude: [],
+    }).map((meal) => `${meal.source} ${meal.name}`);
+
+  it("offers usual meals, then the coach's other picks, but nothing logged today", () => {
+    expect(ask([])).toEqual(["usual Oats", "pick Shake"]);
+    expect(ask(["Oats"])).toEqual(["pick Shake"]);
+    expect(ask(["shake"])).toEqual(["usual Oats"]);
   });
 });

@@ -16,7 +16,7 @@ import {
   type WorkoutDayRecord,
   type WorkoutSessionRecord,
 } from "@formfuel/shared";
-import type { LocalDb, Outbox, OutboxRecord } from "./outbox";
+import { after, type LocalDb, type Outbox, type OutboxRecord } from "./outbox";
 
 // Workouts on the phone (PRD §9, §20.1). Every tap is saved here at once and queued to sync; the
 // screen only reads this copy. Storage is passed in, so tests can run it on Node's SQLite.
@@ -57,10 +57,6 @@ export type Workout = {
 type PlannedSet = WorkoutDayRecord["exercises"][number]["sets"][number];
 
 const NOWHERE: Place = { focus: 0, rest: null, swaps: {}, prs: null };
-
-/** A change's time: always after the record's last one, so the server never drops it as stale. */
-const after = (updatedAt: string) =>
-  new Date(Math.max(Date.now(), Date.parse(updatedAt) + 1)).toISOString();
 
 const sessionRecord = (session: WorkoutSessionRecord) =>
   ({ kind: "workoutSession", ...session }) as const;
@@ -199,6 +195,17 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
         }),
       );
     },
+
+    /** Whether a workout was started on a date, finished or not: it makes a training day (PRD §12). */
+    trainedOn: (clientId: string, localDate: string): boolean =>
+      read<WorkoutSessionRecord>(
+        `SELECT body FROM records WHERE clientId = ?
+         AND json_extract(body, '$.kind') = 'workoutSession'
+         AND json_extract(body, '$.localDate') = ?
+         AND json_extract(body, '$.deletedAt') IS NULL LIMIT 1`,
+        clientId,
+        localDate,
+      ).length > 0,
 
     /** Workouts finished here that the server hasn't counted yet. */
     finishedHere: (clientId: string): FinishedHere[] =>

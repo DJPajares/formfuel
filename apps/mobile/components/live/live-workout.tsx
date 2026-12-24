@@ -38,7 +38,6 @@ import {
   swapExercise,
   undoSet,
   updateSet,
-  useWaitingToSync,
 } from "../../lib/live";
 import {
   type LiveExercise,
@@ -48,6 +47,7 @@ import {
   upNextOf,
 } from "../../lib/live-model";
 import { allowAlerts, cancelRestAlert, setRestAlert } from "../../lib/rest-alert";
+import { useWaitingToSync } from "../../lib/stored";
 import { useAlertState } from "../../lib/use-alert-state";
 import type { Workout } from "../../lib/workouts";
 import { Button, IconButton } from "../button";
@@ -307,7 +307,7 @@ export function LiveWorkout({
         </ScrollView>
       </View>
 
-      <Dock>
+      <Dock bottom={insets.bottom}>
         {rest && sessionId && !ask && (
           <RestBar
             rest={rest}

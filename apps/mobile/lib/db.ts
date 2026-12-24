@@ -1,8 +1,9 @@
 import { openDatabaseSync } from "expo-sqlite";
+import { createMeals } from "./meals";
 import { createOutbox, type LocalDb } from "./outbox";
 import { createWorkouts } from "./workouts";
 
-// The phone's own data: workouts, and which of their records are waiting to sync. The file keeps
+// The phone's own data: workouts and food, and which of their records are waiting to sync. The file keeps
 // the name it had in the trial, so nothing saved then is lost.
 
 const db = openDatabaseSync("trial.db");
@@ -16,3 +17,4 @@ const local: LocalDb = {
 
 export const outbox = createOutbox(local);
 export const workouts = createWorkouts(local, outbox);
+export const meals = createMeals(local, outbox);

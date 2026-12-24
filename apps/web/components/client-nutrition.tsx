@@ -5,6 +5,7 @@ import {
   DEFAULT_NUTRITION_LEVEL,
   type DayType,
   type DayTypeSource,
+  type MealPick,
   type NutritionLevel,
   resolveDayType,
   toLocalDateString,
@@ -13,7 +14,7 @@ import { Apple, Dumbbell, Moon, RotateCcw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { FoodLog, type MealPick, RemainingSummary } from "@/components/food-log";
+import { FoodLog, RemainingSummary } from "@/components/food-log";
 import { NutritionCheckIn } from "@/components/nutrition-check-in";
 import { cachedScheduledOn } from "@/components/client-plan";
 import { useMe } from "@/components/me-provider";

@@ -53,16 +53,15 @@ export function Screen({
       >
         {children}
       </ScrollView>
-      {footer && <Dock>{footer}</Dock>}
+      {footer && <Dock bottom={inTabs && !rail ? 0 : insets.bottom}>{footer}</Dock>}
     </View>
   );
 }
 
 /** The bar under a scrolling screen that holds its main action. */
-export function Dock({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
+export function Dock({ bottom, children }: { bottom: number; children: ReactNode }) {
   return (
-    <View className="border-t border-border bg-background" style={{ paddingBottom: insets.bottom }}>
+    <View className="border-t border-border bg-background" style={{ paddingBottom: bottom }}>
       <View className="w-full max-w-5xl gap-3 self-center px-4 py-3 md:px-8">{children}</View>
     </View>
   );

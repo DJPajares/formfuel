@@ -14,7 +14,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { MacroLine } from "@/components/favorite-meals";
-import type { MealPick } from "@/components/food-log";
+import type { MealPick } from "@formfuel/shared";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

@@ -5,6 +5,7 @@ import {
   favoriteFromEntries,
   type FoodEntryRecord,
   incomingWins,
+  parseFoodFields,
   previousLocalDate,
   remainingMacros,
   sumMacros,
@@ -116,5 +117,21 @@ describe("incomingWins", () => {
     expect(incomingWins(stored, "2026-11-30T01:00:00.001Z")).toBe(true);
     expect(incomingWins(stored, stored.updatedAt)).toBe(false);
     expect(incomingWins(stored, "2026-11-30T00:59:59.999Z")).toBe(false);
+  });
+});
+
+describe("parseFoodFields", () => {
+  const typed = { name: " Rice ", kcal: "1,050", proteinG: "12,5", carbsG: "", fatG: "3" };
+
+  it("reads typed numbers, with a comma for thousands of kcal and for tenths of a gram", () => {
+    expect(parseFoodFields(typed)).toEqual({
+      input: { name: "Rice", kcal: 1050, proteinG: 12.5, carbsG: 0, fatG: 3 },
+    });
+  });
+
+  it("names every field that can't be saved", () => {
+    expect(parseFoodFields({ ...typed, kcal: "", proteinG: "x", fatG: "2001" })).toEqual({
+      bad: new Set(["kcal", "proteinG", "fatG"]),
+    });
   });
 });
