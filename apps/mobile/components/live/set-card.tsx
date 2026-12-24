@@ -20,6 +20,7 @@ import { useTranslations } from "use-intl";
 import type { LiveExercise, LiveSet } from "../../lib/live-model";
 import { Button, IconButton } from "../button";
 import { useColors } from "../colors";
+import { SpokenText } from "../spoken-text";
 import { SetTimer } from "./set-timer";
 import { useWords, type Words } from "./words";
 
@@ -267,13 +268,12 @@ function Stepper({
   return (
     <View className="flex-1 items-center gap-2 rounded-xl border border-border bg-surface-raised/60 p-2.5">
       <Text className="text-center text-sm font-medium text-muted-foreground">{heading}</Text>
-      <Text
+      <SpokenText
         accessibilityLabel={`${label}: ${value}`}
-        accessibilityLiveRegion="polite"
         className="text-4xl font-bold text-foreground"
       >
         {value}
-      </Text>
+      </SpokenText>
       <View className="flex-row gap-2">
         <Step icon={Minus} label={t("decrease", { label })} on={canLower} go={() => onStep(-1)} />
         <Step icon={Plus} label={t("increase", { label })} on={canRaise} go={() => onStep(1)} />

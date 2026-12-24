@@ -1,7 +1,7 @@
 import { REST_EXTEND_SECONDS, restSecondsLeft } from "@formfuel/shared";
 import Zap from "lucide-react-native/icons/zap";
 import { useEffect } from "react";
-import { AccessibilityInfo, Linking, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { AccessibilityInfo, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { type AlertState, askForExactAlerts } from "../../lib/rest-alert";
@@ -10,6 +10,7 @@ import { useNow } from "../../lib/use-now";
 import type { RestTimer } from "../../lib/workouts";
 import { Button } from "../button";
 import { useColors } from "../colors";
+import { FullModal } from "../full-modal";
 import { Ring } from "./ring";
 import { clock } from "./words";
 
@@ -128,7 +129,7 @@ function RestOver({
     AccessibilityInfo.announceForAccessibility(spoken);
   }, [spoken]);
   return (
-    <Modal statusBarTranslucent navigationBarTranslucent onRequestClose={onDone}>
+    <FullModal onRequestClose={onDone}>
       <ScrollView
         className="flex-1 bg-energy"
         contentContainerClassName="grow"
@@ -159,6 +160,6 @@ function RestOver({
           <Text className="text-base font-semibold text-energy-foreground">{t("restOverTap")}</Text>
         </Pressable>
       </ScrollView>
-    </Modal>
+    </FullModal>
   );
 }

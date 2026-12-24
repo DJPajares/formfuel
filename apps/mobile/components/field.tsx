@@ -1,4 +1,5 @@
 import { Text, TextInput, type TextInputProps, View } from "react-native";
+import { SpokenText } from "./spoken-text";
 
 export const INPUT =
   "min-h-12 rounded-xl border border-input px-4 text-base text-foreground placeholder:text-muted-foreground";
@@ -23,12 +24,8 @@ export function Field({
 
 export function FieldError({ children }: { children: string }) {
   return (
-    <Text
-      accessibilityRole="alert"
-      accessibilityLiveRegion="assertive"
-      className="text-sm text-danger"
-    >
+    <SpokenText urgent className="text-sm text-danger">
       {children}
-    </Text>
+    </SpokenText>
   );
 }

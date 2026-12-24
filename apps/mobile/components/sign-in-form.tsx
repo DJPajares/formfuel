@@ -5,6 +5,7 @@ import { Button } from "./button";
 import { INPUT } from "./field";
 import { signIn, type SignInResult } from "../lib/supabase";
 import { Section } from "./section";
+import { SpokenText } from "./spoken-text";
 
 export function SignInForm() {
   const t = useTranslations("SignIn");
@@ -61,13 +62,9 @@ export function SignInForm() {
         />
       </View>
       {error && (
-        <Text
-          accessibilityRole="alert"
-          accessibilityLiveRegion="assertive"
-          className="text-sm text-danger"
-        >
+        <SpokenText urgent className="text-sm text-danger">
           {t(error)}
-        </Text>
+        </SpokenText>
       )}
       <View className="flex-row">
         <Button
