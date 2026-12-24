@@ -1,21 +1,9 @@
-import {
-  type DeviceOverview,
-  entryStatus,
-  type ScheduledEntry,
-  type ScheduledStatus,
-} from "@formfuel/shared";
+import { type DeviceOverview, entryStatus, type ScheduledEntry } from "@formfuel/shared";
 import { useRouter } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { calendarDate, workoutPath } from "../lib/dates";
-
-const STATUS_COLOR: Record<ScheduledStatus, string> = {
-  done: "text-success",
-  inProgress: "text-primary",
-  today: "text-muted-foreground",
-  upcoming: "text-muted-foreground",
-  missed: "text-warning",
-};
+import { STATUS_COLOR } from "./schedule-status";
 
 /** This week's scheduled workouts with their status (PRD §8.3). A missed one can be done late. */
 export function WeekSchedule({ overview, today }: { overview: DeviceOverview; today: string }) {

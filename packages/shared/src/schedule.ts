@@ -83,6 +83,64 @@ export function repeatFill<T>(input: {
   return result;
 }
 
+/** A calendar workout's dates, as the API sends them. */
+interface ScheduledDates {
+  localDate: string;
+  startedDate?: string | null;
+  doneDate: string | null;
+}
+
+/** True once the client has started or finished a scheduled workout: it stays on its date. */
+export const isScheduledLocked = (entry: ScheduledDates): boolean =>
+  (entry.startedDate ?? null) !== null || entry.doneDate !== null;
+
+/**
+ * Adding a plan to a calendar that already holds `entries` (PRD §8.3): the new workouts, which
+ * skip the dates of started and done ones, and how many of each kind are already in their range.
+ */
+export function planFill<T>({
+  entries,
+  ...input
+}: {
+  start: string;
+  weekdays: readonly IsoWeekday[];
+  repeats: number;
+  days: readonly T[];
+  entries: readonly ScheduledDates[];
+}): {
+  fill: { localDate: string; day: T }[];
+  end: string | null;
+  upcoming: number;
+  locked: number;
+} {
+  const locked = entries.filter(isScheduledLocked);
+  const fill = repeatFill({ ...input, skipDates: new Set(locked.map((e) => e.localDate)) });
+  const end = fill.at(-1)?.localDate ?? null;
+  const inRange = ({ localDate }: ScheduledDates) =>
+    end !== null && localDate >= input.start && localDate <= end;
+  const lockedCount = locked.filter(inRange).length;
+  return {
+    fill,
+    end,
+    upcoming: entries.filter(inRange).length - lockedCount,
+    locked: lockedCount,
+  };
+}
+
+/** The month of a calendar date: its first day, and the whole weeks a month view shows. */
+export function monthOf(localDate: string): { first: string; from: string; to: string } {
+  const first = `${localDate.slice(0, 7)}-01`;
+  const [year, month] = first.split("-").map(Number) as [number, number];
+  const last = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  return { first, from: weekOf(first).start, to: weekOf(last).end };
+}
+
+/** The first day of the month `months` after (or before) the month of a calendar date. */
+export function addMonths(localDate: string, months: number): string {
+  const [year, month] = localDate.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(year, month - 1 + months, 1)).toISOString().slice(0, 10);
+}
+
 /** What a scheduled workout looks like on a given day (PRD §8.3). */
 export type ScheduledStatus = "done" | "inProgress" | "today" | "upcoming" | "missed";
 

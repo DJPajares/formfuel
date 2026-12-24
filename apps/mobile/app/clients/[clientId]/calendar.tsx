@@ -1,0 +1,298 @@
+import { entryStatus, monthOf, type ScheduledEntry } from "@formfuel/shared";
+import { router, useLocalSearchParams } from "expo-router";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import X from "lucide-react-native/icons/x";
+import { useState } from "react";
+import { AccessibilityInfo, Pressable, Text, View } from "react-native";
+import { useTranslations } from "use-intl";
+import { Button, IconButton } from "../../../components/button";
+import { AddPlanSheet } from "../../../components/calendar/add-plan-sheet";
+import { AddSessionSheet } from "../../../components/calendar/add-session-sheet";
+import { EntrySheet } from "../../../components/calendar/entry-sheet";
+import { LoadState } from "../../../components/calendar/load-state";
+import { MonthGrid } from "../../../components/calendar/month-grid";
+import { useShortDate } from "../../../components/calendar/words";
+import { useColors } from "../../../components/colors";
+import { STATUS_COLOR } from "../../../components/schedule-status";
+import { Screen } from "../../../components/screen";
+import { useAccount } from "../../../lib/account";
+import { useCalendar } from "../../../lib/calendar";
+import { savedClient } from "../../../lib/clients";
+import { useToday } from "../../../lib/use-today";
+
+/** A client's training calendar for the coach who plans it, or their own in solo mode (PRD §8.3). */
+export default function CalendarScreen() {
+  const { clientId } = useLocalSearchParams<{ clientId: string }>();
+  return <ClientCalendar key={clientId} clientId={clientId} />;
+}
+
+type Open = { sheet: "entry"; entry: ScheduledEntry } | { sheet: "session" } | { sheet: "plan" };
+type Notice = { text: string; undo?: () => void };
+
+function ClientCalendar({ clientId }: { clientId: string }) {
+  const t = useTranslations("Calendar");
+  const tClients = useTranslations("Clients");
+  const tStates = useTranslations("States");
+  const shortDate = useShortDate();
+  const today = useToday();
+  const { account } = useAccount();
+  const self = clientId === account.id;
+  const [selected, setSelected] = useState(today);
+  const [month, setMonth] = useState(monthOf(today).first);
+  const calendar = useCalendar(clientId, month);
+  const { data, failed } = calendar;
+  const [open, setOpen] = useState<Open | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const name =
+    calendar.name || savedClient(account.id, clientId)?.name || (self ? "" : tClients("unnamed"));
+  const entries = data?.entries ?? [];
+  const onDay = entries.filter((entry) => entry.localDate === selected);
+  const calendarTitle = self ? t("calendarTitleSelf") : t("calendarTitle", { name });
+
+  function show(date: string) {
+    setSelected(date);
+    setMonth(monthOf(date).first);
+  }
+
+  function openSheet(next: Open) {
+    setNotice(null);
+    setOpen(next);
+  }
+
+  /** Closes the sheet and says what changed. */
+  function say(next: Notice) {
+    setOpen(null);
+    setNotice(next);
+    AccessibilityInfo.announceForAccessibility(next.text);
+  }
+
+  async function remove(entry: ScheduledEntry) {
+    const { dayId, title, localDate } = entry;
+    const outcome = await calendar.remove(entry);
+    if (outcome === "ok") {
+      say({
+        text: t("removed", { title, date: shortDate(localDate) }),
+        ...(dayId && {
+          undo: () => {
+            setNotice(null);
+            void calendar.putBack(entry, dayId).then((back) => {
+              say({ text: back === "ok" ? t("putBack", { title }) : t("undoFailed") });
+            });
+          },
+        }),
+      });
+    }
+    return outcome;
+  }
+
+  async function pull() {
+    setRefreshing(true);
+    await calendar.refresh();
+    setRefreshing(false);
+  }
+
+  return (
+    <>
+      <Screen
+        refreshing={refreshing}
+        onRefresh={() => void pull()}
+        footer={
+          notice && (
+            <View className="flex-row items-center gap-2">
+              <Text className="flex-1 text-base text-foreground">{notice.text}</Text>
+              {notice.undo && (
+                <View className="flex-row">
+                  <Button variant="secondary" label={t("undo")} onPress={notice.undo} />
+                </View>
+              )}
+              <IconButton icon={X} label={t("dismiss")} onPress={() => setNotice(null)} />
+            </View>
+          )
+        }
+      >
+        <View className="flex-row items-center gap-2">
+          <IconButton
+            icon={ChevronLeft}
+            label={self || !name ? tClients("back") : tClients("backTo", { name })}
+            onPress={() =>
+              router.canGoBack()
+                ? router.back()
+                : router.replace({ pathname: "/clients/[clientId]", params: { clientId } })
+            }
+          />
+          <View className="flex-1">
+            <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
+              {t("title")}
+            </Text>
+            {data !== null && (
+              <Text numberOfLines={1} className="text-sm text-muted-foreground">
+                {self ? tClients("youDetail") : name}
+              </Text>
+            )}
+          </View>
+          {data !== null && selected !== today && (
+            <View className="flex-row">
+              <Button variant="ghost" label={t("today")} onPress={() => show(today)} />
+            </View>
+          )}
+        </View>
+        {data === null ? (
+          <Text className="text-base text-muted-foreground">{tClients("notFound")}</Text>
+        ) : (
+          <>
+            {data && failed && (
+              <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
+                {tStates("earlierCopy")}
+              </Text>
+            )}
+            {data?.rotation && (
+              <Text className="rounded-2xl bg-secondary p-4 text-base text-secondary-foreground">
+                {t(self ? "rotationSelf" : "rotation")}
+              </Text>
+            )}
+            <View className="gap-4 md:flex-row md:items-start">
+              <View className="rounded-2xl border border-border bg-card p-2 md:flex-1">
+                <MonthGrid
+                  month={month}
+                  // The chosen day follows the month, so the list never shows a day out of view.
+                  onMonth={(next) => {
+                    setNotice(null);
+                    show(monthOf(today).first === next ? today : next);
+                  }}
+                  selected={selected}
+                  onSelect={show}
+                  today={today}
+                  entries={entries}
+                />
+              </View>
+              <View className="gap-3 rounded-2xl border border-border bg-card p-4 md:flex-1">
+                <Text
+                  accessibilityRole="header"
+                  accessibilityLiveRegion="polite"
+                  className="text-lg font-semibold text-card-foreground"
+                >
+                  {selected === today
+                    ? t("todayHeading", { date: shortDate(selected) })
+                    : shortDate(selected)}
+                </Text>
+                {!data ? (
+                  <LoadState answer={calendar} error={t("loadFailed")} />
+                ) : (
+                  <>
+                    {onDay.length === 0 && (
+                      <Text className="text-base text-muted-foreground">
+                        {t(selected < today ? "nothingPast" : "nothing")}
+                      </Text>
+                    )}
+                    {onDay.map((entry) => (
+                      <EntryRow
+                        key={entry.id}
+                        entry={entry}
+                        today={today}
+                        onPress={() => openSheet({ sheet: "entry", entry })}
+                      />
+                    ))}
+                    <View className="flex-row gap-3">
+                      {/* Past days are history: sessions go on today or later. */}
+                      {selected >= today && (
+                        <Button
+                          label={t("addSession")}
+                          onPress={() => openSheet({ sheet: "session" })}
+                        />
+                      )}
+                      <Button
+                        variant="secondary"
+                        label={t("addPlan")}
+                        onPress={() => openSheet({ sheet: "plan" })}
+                      />
+                    </View>
+                  </>
+                )}
+              </View>
+            </View>
+            {!self && <Text className="text-sm text-muted-foreground">{t("intro")}</Text>}
+          </>
+        )}
+      </Screen>
+      {data && open?.sheet === "entry" && (
+        <EntrySheet
+          key={open.entry.id}
+          // As the calendar has it now: the client may have started it.
+          entry={entries.find((entry) => entry.id === open.entry.id) ?? open.entry}
+          clientId={clientId}
+          today={today}
+          onMove={async (date) => {
+            const outcome = await calendar.move(open.entry, date);
+            if (outcome === "ok") {
+              show(date);
+              say({ text: t("moved", { title: open.entry.title, date: shortDate(date) }) });
+            }
+            return outcome;
+          }}
+          onRemove={() => remove(open.entry)}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {data && open?.sheet === "session" && (
+        <AddSessionSheet
+          clientId={clientId}
+          date={selected}
+          onAdd={async (entry) => {
+            const outcome = await calendar.add({ entries: [entry], calendarTitle });
+            if (outcome === "ok") say({ text: t("added", { date: shortDate(entry.localDate) }) });
+            return outcome;
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {data && open?.sheet === "plan" && (
+        <AddPlanSheet
+          clientId={clientId}
+          start={selected > today ? selected : today}
+          today={today}
+          onAdd={async (spread) => {
+            const outcome = await calendar.add({ ...spread, calendarTitle });
+            if (outcome === "ok") {
+              show(spread.entries[0]!.localDate);
+              say({ text: t("filled", { count: spread.entries.length }) });
+            }
+            return outcome;
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function EntryRow({
+  entry,
+  today,
+  onPress,
+}: {
+  entry: ScheduledEntry;
+  today: string;
+  onPress: () => void;
+}) {
+  const t = useTranslations("Schedule");
+  const colors = useColors();
+  const status = entryStatus(entry, today);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      className="min-h-14 flex-row items-center gap-3 rounded-xl border border-border bg-background px-4 py-2 active:opacity-80"
+    >
+      <View className="flex-1">
+        <Text className="text-base font-semibold text-foreground">{entry.title}</Text>
+        <Text className={`text-sm font-medium ${STATUS_COLOR[status]}`}>
+          {t(`status_${status}`)}
+        </Text>
+      </View>
+      <ChevronRight size={20} color={colors["muted-foreground"]} />
+    </Pressable>
+  );
+}

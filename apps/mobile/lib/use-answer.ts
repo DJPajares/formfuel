@@ -12,6 +12,8 @@ export type Answer<T> = {
   failed: boolean;
   /** Asks the server again. */
   refresh: () => Promise<void>;
+  /** Asks after a change was saved: an answer already on its way may not have it. */
+  renew: () => Promise<void>;
 };
 
 /**
@@ -61,13 +63,22 @@ export function useAnswer<T>(
     void refresh();
     return onReconnect(() => void refresh());
   }, [refresh]);
+
+  // What is asked for may change while a change is being saved, such as to another month.
+  const newest = useRef(refresh);
+  useEffect(() => {
+    newest.current = refresh;
+  }, [refresh]);
+  const renew = useCallback(
+    () => (inFlight.current?.done ?? Promise.resolve()).then(() => newest.current()),
+    [],
+  );
   useEffect(() => {
     if (!withWorkouts) return;
     return onSyncTried((sentWorkout) => {
-      // A request already on its way may have been answered before the workout arrived.
-      if (sentWorkout) void (inFlight.current?.done ?? Promise.resolve()).then(refresh);
+      if (sentWorkout) void renew();
     });
-  }, [withWorkouts, refresh]);
+  }, [withWorkouts, renew]);
 
-  return { ...state, refresh };
+  return { ...state, refresh, renew };
 }
