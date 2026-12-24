@@ -1,6 +1,6 @@
 appId: com.wndrhive.formfuel.trial
 ---
-- launchApp
+- runFlow: { file: signin.yaml, env: { EMAIL: "alex@example.com" } }
 - waitForAnimationToEnd
 - takeScreenshot: b01-today
 - scrollUntilVisible: { element: "(Start|Resume) workout", optional: true }

@@ -1,14 +1,6 @@
 appId: com.wndrhive.formfuel.trial
 ---
-- launchApp: { clearState: true }
-- extendedWaitUntil: { visible: "Sign in to FormFuel", timeout: 60000 }
-- tapOn: "Email"
-- inputText: "coach@example.com"
-- tapOn: "Password"
-- inputText: "secret123"
-- pressKey: Enter
-- tapOn: { text: "Not Now", optional: true }
-- extendedWaitUntil: { visible: "Profile.*", timeout: 30000 }
+- runFlow: { file: signin.yaml, env: { EMAIL: "coach@example.com" } }
 - waitForAnimationToEnd
 - takeScreenshot: c01-start
 - tapOn: "Profile.*"

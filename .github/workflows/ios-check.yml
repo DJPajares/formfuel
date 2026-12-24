@@ -12,7 +12,7 @@ jobs:
   simulator:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26-intel] }
+      matrix: { os: [macos-26-intel], flow: [client, live, coach, nowait] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
@@ -48,6 +48,7 @@ jobs:
         if: steps.native.outputs.cache-hit == 'true'
         run: |
           cd apps/mobile
+          if [ ${{ matrix.flow }} = nowait ]; then sed -i '' 's/FADE_MS = 500/FADE_MS = 0/' components/full-modal.tsx; fi
           npx expo export:embed --platform ios --dev false --entry-file index.ts --bundle-output /tmp/main.jsbundle --assets-dest /tmp/app/FormFuel.app --bytecode true 2>&1 | tail -5
           cp /tmp/main.jsbundle /tmp/app/FormFuel.app/main.jsbundle
       - name: Run
@@ -61,19 +62,10 @@ jobs:
           codesign -s - --force --deep /tmp/app/FormFuel.app
           xcrun simctl install $D /tmp/app/FormFuel.app
           mkdir -p /tmp/out; cd /tmp/out
-          for f in client live coach; do maestro --device $D test --no-ansi $GITHUB_WORKSPACE/ios-check/$f.yaml 2>&1 | tail -90; done
-          xcrun simctl spawn $D log show --last 15m --predicate 'process CONTAINS "FormFuel" AND (eventMessage CONTAINS "Attempt to present" OR eventMessage CONTAINS "Unhandled" OR messageType == fault)' 2>/dev/null | tail -30
-      - name: Same check without the wait between sheets
-        run: |
-          export PATH="$PATH:$HOME/.maestro/bin"
-          D=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)
-          sed -i '' 's/FADE_MS = 500/FADE_MS = 0/' apps/mobile/components/full-modal.tsx
-          (cd apps/mobile && npx expo export:embed --platform ios --dev false --entry-file index.ts --bundle-output /tmp/m2.jsbundle --assets-dest /tmp/a2 --bytecode true 2>&1 | tail -3)
-          cp -R /tmp/app/FormFuel.app /tmp/nowait.app; cp /tmp/m2.jsbundle /tmp/nowait.app/main.jsbundle
-          codesign -s - --force --deep /tmp/nowait.app; xcrun simctl install $D /tmp/nowait.app
-          mkdir -p /tmp/out/nowait; cd /tmp/out/nowait
-          sed 's/takeScreenshot: a/takeScreenshot: z/' $GITHUB_WORKSPACE/ios-check/client.yaml > /tmp/z.yaml
-          maestro --device $D test --no-ansi /tmp/z.yaml 2>&1 | tail -20
+          maestro --device $D test --no-ansi $GITHUB_WORKSPACE/ios-check/${{ matrix.flow }}.yaml 2>&1 | tail -90
+          xcrun simctl io $D screenshot /tmp/out/zz-end.png
+          xcrun simctl spawn $D log show --last 6m --predicate 'process CONTAINS "FormFuel" AND (eventMessage CONTAINS "Attempt to present" OR eventMessage CONTAINS "Unhandled" OR eventMessage CONTAINS "transport security")' 2>/dev/null | cut -c1-300 | tail -20
+          tail -30 /tmp/api.log; cat /tmp/hub.log
       - name: Screenshots
         if: always()
-        run: bash ios-check/shots.sh /tmp/out
+        run: bash ios-check/shots.sh /tmp/out ~/.maestro/tests
