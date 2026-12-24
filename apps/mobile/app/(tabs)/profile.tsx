@@ -1,4 +1,3 @@
-import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -12,7 +11,6 @@ import { signOut } from "../../lib/supabase";
 
 export default function ProfileScreen() {
   const t = useTranslations("Profile");
-  const router = useRouter();
   const { account, me } = useAccount();
   const [signingOut, setSigningOut] = useState(false);
   return (
@@ -31,15 +29,6 @@ export default function ProfileScreen() {
         </Section>
       )}
       <AppUpdate />
-      <Section title={t("testTitle")} body={t("testBody")}>
-        <View className="flex-row">
-          <Button
-            variant="secondary"
-            label={t("testOpen")}
-            onPress={() => router.push("/test-tools")}
-          />
-        </View>
-      </Section>
       <View className="flex-row">
         <Button
           variant="secondary"

@@ -4,10 +4,10 @@ import {
   type ScheduledEntry,
   type ScheduledStatus,
 } from "@formfuel/shared";
-import { Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import { Pressable, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { calendarDate, workoutPath } from "../lib/dates";
-import { WebButton } from "./web-button";
 
 const STATUS_COLOR: Record<ScheduledStatus, string> = {
   done: "text-success",
@@ -43,9 +43,10 @@ export function WeekSchedule({ overview, today }: { overview: DeviceOverview; to
 function Entry({ entry, today }: { entry: ScheduledEntry; today: string }) {
   const t = useTranslations("Schedule");
   const format = useFormatter();
+  const router = useRouter();
   const status = entryStatus(entry, today);
   const now = status === "today" || status === "inProgress";
-  const { title } = entry;
+  const { title, dayId } = entry;
   const start = {
     done: null,
     inProgress: { label: t("resume"), spoken: t("resumeLabelFor", { title }) },
@@ -72,14 +73,23 @@ function Entry({ entry, today }: { entry: ScheduledEntry; today: string }) {
           {t(`status_${status}`)}
         </Text>
       </View>
-      {start && entry.dayId && (
-        <WebButton
-          compact
-          variant={now ? "primary" : "secondary"}
-          path={workoutPath(entry.dayId, entry.id)}
-          label={start.label}
+      {start && dayId && (
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel={start.spoken}
-        />
+          onPress={() => router.push(workoutPath(dayId, entry.id))}
+          className={`min-h-12 justify-center rounded-full px-4 active:opacity-80 ${
+            now ? "bg-primary" : "bg-secondary"
+          }`}
+        >
+          <Text
+            className={`text-sm font-semibold ${
+              now ? "text-primary-foreground" : "text-secondary-foreground"
+            }`}
+          >
+            {start.label}
+          </Text>
+        </Pressable>
       )}
     </View>
   );

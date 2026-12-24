@@ -2,9 +2,11 @@ import { type PlanOverview, toLocalDateString } from "@formfuel/shared";
 import type { Session } from "@supabase/supabase-js";
 import { createContext, type ReactNode, use, useEffect } from "react";
 import { api, as } from "./api";
+import { cancelRestAlert } from "./rest-alert";
 import { onSyncTried, startSync } from "./sync";
 import type { Account } from "./supabase";
 import { type Answer, useAnswer } from "./use-answer";
+import { saveWorkoutDays } from "./workout-days";
 
 const loadMe = async (session: Session) => {
   const res = await api.me.$get({}, as(session));
@@ -18,7 +20,9 @@ const loadOverview = async (session: Session): Promise<PlanOverview | null> => {
     as(session),
   );
   if (!res.ok) throw new Error("overview_failed");
-  return (await res.json()).assignment;
+  const { assignment } = await res.json();
+  void saveWorkoutDays(session, assignment);
+  return assignment;
 };
 
 export type Me = Awaited<ReturnType<typeof loadMe>>;
@@ -34,7 +38,9 @@ export function AccountProvider({ account, children }: { account: Account; child
   useEffect(() => startSync(account.id), [account.id]);
   // Next up and the week come from the server, so ask again once it has new workouts.
   const { refresh } = overview;
-  useEffect(() => onSyncTried((delivered) => void (delivered && refresh())), [refresh]);
+  useEffect(() => onSyncTried((sentWorkout) => void (sentWorkout && refresh())), [refresh]);
+  // Signed out: a rest alert would name the last person's workout.
+  useEffect(() => cancelRestAlert, []);
   return <AccountContext value={{ account, me, overview }}>{children}</AccountContext>;
 }
 

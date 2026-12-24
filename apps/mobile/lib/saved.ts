@@ -2,8 +2,8 @@
 // and removed when they sign out.
 
 const PREFIX = "formfuel:saved:";
-const NAMES = ["me", "overview"] as const;
-export type SavedName = (typeof NAMES)[number];
+/** What is saved; each workout day on its own. */
+export type SavedName = "me" | "overview" | `day:${string}`;
 
 const keyOf = (name: SavedName, clientId: string) => `${PREFIX}${name}:${clientId}`;
 
@@ -17,6 +17,21 @@ export function writeSaved(name: SavedName, clientId: string, answer: unknown): 
   localStorage.setItem(keyOf(name, clientId), JSON.stringify(answer));
 }
 
+/** The names of everything saved for a person. */
+export function savedNames(clientId: string): SavedName[] {
+  const end = `:${clientId}`;
+  return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? "").flatMap(
+    (key) =>
+      key.startsWith(PREFIX) && key.endsWith(end)
+        ? [key.slice(PREFIX.length, -end.length) as SavedName]
+        : [],
+  );
+}
+
+export function removeSaved(name: SavedName, clientId: string): void {
+  localStorage.removeItem(keyOf(name, clientId));
+}
+
 export function clearSaved(clientId: string): void {
-  for (const name of NAMES) localStorage.removeItem(keyOf(name, clientId));
+  for (const name of savedNames(clientId)) removeSaved(name, clientId);
 }

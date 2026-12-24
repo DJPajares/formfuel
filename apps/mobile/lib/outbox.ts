@@ -20,6 +20,8 @@ export type Send = (records: OutboxRecord[]) => Promise<{ id: string; status: Re
 
 const BATCH_SIZE = 100;
 
+export type Outbox = ReturnType<typeof createOutbox>;
+
 type Row = { id: string; body: string; rev: number };
 
 export function createOutbox(db: LocalDb) {
@@ -64,11 +66,6 @@ export function createOutbox(db: LocalDb) {
 
     pendingCount: (clientId: string) => count("pending = 1", clientId),
     refusedCount: (clientId: string) => count("refused = 1", clientId),
-
-    /** Queues everything again, unchanged, as if the server's answers had been lost. */
-    queueAgain(clientId: string): void {
-      db.run("UPDATE records SET pending = 1, rev = rev + 1 WHERE clientId = ?", clientId);
-    },
 
     /** Drops deleted records once the server has deleted them too. */
     dropDeleted(clientId: string): void {

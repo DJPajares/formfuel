@@ -4,7 +4,7 @@ import { ActivityIndicator, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { Button } from "../../components/button";
 import { useColors } from "../../components/colors";
-import { NextUpCard } from "../../components/next-up-card";
+import { NextUpCard, ResumeCard } from "../../components/next-up-card";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { WebButton } from "../../components/web-button";
@@ -12,6 +12,7 @@ import { WeekCard } from "../../components/week-card";
 import { WeekSchedule } from "../../components/week-schedule";
 import { isSolo, useAccount } from "../../lib/account";
 import { calendarDate } from "../../lib/dates";
+import { useFinishedHere, useOpenWorkout } from "../../lib/live";
 import { useToday } from "../../lib/use-today";
 
 /** The client's next workout and this week's progress (PRD §8). */
@@ -81,6 +82,9 @@ function Plan({
   const tSolo = useTranslations("Solo");
   const tStates = useTranslations("States");
   const colors = useColors();
+  const { account } = useAccount();
+  const open = useOpenWorkout(account.id);
+  const finished = useFinishedHere(account.id);
 
   if (overview === undefined) {
     if (!failed) {
@@ -117,12 +121,14 @@ function Plan({
     );
   }
 
-  // None finished here to add: only the test tools finish one, and Today refreshes once it syncs.
-  const seen = overviewOnDevice(overview, [], today);
+  const seen = overviewOnDevice(overview, finished, today);
   return (
     <View className="gap-4 lg:flex-row lg:items-start">
       <View className="gap-4 lg:flex-1">
-        <NextUpCard overview={seen} today={today} />
+        {open && <ResumeCard workout={open} />}
+        {(!open || open.session.planDayId !== seen.nextUp?.dayId) && (
+          <NextUpCard overview={seen} today={today} />
+        )}
         <WeekCard overview={seen} today={today} />
       </View>
       {seen.calendar && (

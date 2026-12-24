@@ -12,6 +12,10 @@ const NAMES = [
   "secondary-foreground",
   "success",
   "warning",
+  "danger",
+  "energy-foreground",
+  "energy-ink",
+  "pr",
 ] as const;
 
 type Name = (typeof NAMES)[number];
