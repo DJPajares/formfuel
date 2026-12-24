@@ -310,11 +310,7 @@ function NoticeBar({ notice, undoLabel }: { notice: Notice; undoLabel: string })
   return (
     <View className="min-h-12 flex-row items-center gap-3">
       <Text className="flex-1 text-base text-foreground">{notice.text}</Text>
-      {notice.undo && (
-        <View className="flex-row">
-          <Button variant="secondary" label={undoLabel} onPress={notice.undo} />
-        </View>
-      )}
+      {notice.undo && <Button fit variant="secondary" label={undoLabel} onPress={notice.undo} />}
     </View>
   );
 }

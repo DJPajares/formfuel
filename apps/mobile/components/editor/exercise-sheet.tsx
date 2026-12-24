@@ -443,9 +443,7 @@ function Cues({ item, onChange }: Pick<Props, "item" | "onChange">) {
             onSubmitEditing={add}
             className={`${INPUT} flex-1`}
           />
-          <View className="flex-row">
-            <Button variant="outline" label={t("add")} disabled={!cue.trim()} onPress={add} />
-          </View>
+          <Button fit variant="outline" label={t("add")} disabled={!cue.trim()} onPress={add} />
         </View>
       )}
     </Part>

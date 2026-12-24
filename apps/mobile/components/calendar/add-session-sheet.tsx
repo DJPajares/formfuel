@@ -80,13 +80,12 @@ export function AddSessionSheet({
               if (newTitle && !busy) addNew();
             }}
           />
-          <View className="flex-row">
-            <Button
-              label={t(busy ? "filling" : "add")}
-              disabled={busy || !newTitle}
-              onPress={addNew}
-            />
-          </View>
+          <Button
+            fit
+            label={t(busy ? "filling" : "add")}
+            disabled={busy || !newTitle}
+            onPress={addNew}
+          />
         </View>
         <Text className="text-sm text-muted-foreground">{t("newSessionHint")}</Text>
         {onCalendar.length > 0 && (

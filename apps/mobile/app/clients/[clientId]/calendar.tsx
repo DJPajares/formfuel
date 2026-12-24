@@ -154,9 +154,7 @@ function ClientCalendar({
             )}
           </View>
           {data !== null && selected !== today && (
-            <View className="flex-row">
-              <Button variant="ghost" label={t("today")} onPress={() => show(today)} />
-            </View>
+            <Button fit variant="ghost" label={t("today")} onPress={() => show(today)} />
           )}
         </View>
         {data === null ? (

@@ -194,6 +194,7 @@ export function WorkoutEditor({
         {exercises.length > 1 && (
           <View className="flex-row self-end">
             <Button
+              fit
               variant={reordering ? "secondary" : "ghost"}
               icon={reordering ? Check : ListOrdered}
               label={t(reordering ? "reorderDone" : "reorder")}
@@ -226,14 +227,13 @@ export function WorkoutEditor({
                         {t("superset", { letter: slot.letter })}
                       </Text>
                       {!reordering && (
-                        <View className="flex-row">
-                          <Button
-                            variant="ghost"
-                            label={t("edit")}
-                            accessibilityLabel={t("editSuperset", { letter: slot.letter })}
-                            onPress={() => show({ sheet: "superset", id: item.id })}
-                          />
-                        </View>
+                        <Button
+                          fit
+                          variant="ghost"
+                          label={t("edit")}
+                          accessibilityLabel={t("editSuperset", { letter: slot.letter })}
+                          onPress={() => show({ sheet: "superset", id: item.id })}
+                        />
                       )}
                     </View>
                   )}

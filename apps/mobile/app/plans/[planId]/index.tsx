@@ -167,14 +167,13 @@ export default function PlanScreen() {
               {t("workouts")}
             </Text>
             {days.length > 1 && (
-              <View className="flex-row">
-                <Button
-                  variant={reordering ? "secondary" : "ghost"}
-                  icon={reordering ? Check : ListOrdered}
-                  label={t(reordering ? "reorderDone" : "reorder")}
-                  onPress={() => setOrdering(!reordering)}
-                />
-              </View>
+              <Button
+                fit
+                variant={reordering ? "secondary" : "ghost"}
+                icon={reordering ? Check : ListOrdered}
+                label={t(reordering ? "reorderDone" : "reorder")}
+                onPress={() => setOrdering(!reordering)}
+              />
             )}
           </View>
           {days.length === 0 && (
