@@ -10,7 +10,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulator:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-26, macos-26-intel] }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
       EXPO_PUBLIC_API_URL: http://localhost:5990
@@ -41,14 +44,14 @@ jobs:
         id: native
         with:
           path: /tmp/app
-          key: ios-app-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.json', 'apps/mobile/package.json') }}
+          key: ios-app-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.json', 'apps/mobile/package.json') }}
       - name: Build the app
         if: steps.native.outputs.cache-hit != 'true'
         run: |
           cd apps/mobile
           npx expo prebuild --platform ios --no-install
           cd ios && pod install 2>&1 | tail -5
-          xcodebuild -workspace *.xcworkspace -scheme "$(ls -d *.xcworkspace | sed 's/.xcworkspace//')" -configuration Release -sdk iphonesimulator -arch arm64 -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES > /tmp/xc.log 2>&1 || { grep -n "error:" /tmp/xc.log | head -30; tail -40 /tmp/xc.log; exit 1; }
+          xcodebuild -workspace *.xcworkspace -scheme "$(ls -d *.xcworkspace | sed 's/.xcworkspace//')" -configuration Release -sdk iphonesimulator -arch $(uname -m) -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES > /tmp/xc.log 2>&1 || { grep -n "error:" /tmp/xc.log | head -30; tail -40 /tmp/xc.log; exit 1; }
           mkdir -p /tmp/app && cp -R /tmp/dd/Build/Products/Release-iphonesimulator/*.app /tmp/app/FormFuel.app
       - name: Put this commit's code in the app
         if: steps.native.outputs.cache-hit == 'true'
@@ -68,6 +71,17 @@ jobs:
           mkdir -p /tmp/out; cd /tmp/out
           for f in client live coach; do maestro --device $D test --no-ansi $GITHUB_WORKSPACE/ios-check/$f.yaml 2>&1 | tail -90; done
           xcrun simctl spawn $D log show --last 15m --predicate 'process CONTAINS "FormFuel" AND (eventMessage CONTAINS "Attempt to present" OR eventMessage CONTAINS "Unhandled" OR messageType == fault)' 2>/dev/null | tail -30
+      - name: Same check without the wait between sheets
+        run: |
+          export PATH="$PATH:$HOME/.maestro/bin"
+          D=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)
+          sed -i '' 's/FADE_MS = 500/FADE_MS = 0/' apps/mobile/components/full-modal.tsx
+          (cd apps/mobile && npx expo export:embed --platform ios --dev false --entry-file index.ts --bundle-output /tmp/m2.jsbundle --assets-dest /tmp/a2 --bytecode true 2>&1 | tail -3)
+          cp -R /tmp/app/FormFuel.app /tmp/nowait.app; cp /tmp/m2.jsbundle /tmp/nowait.app/main.jsbundle
+          codesign -s - --force --deep /tmp/nowait.app; xcrun simctl install $D /tmp/nowait.app
+          mkdir -p /tmp/out/nowait; cd /tmp/out/nowait
+          sed 's/takeScreenshot: a/takeScreenshot: z/' $GITHUB_WORKSPACE/ios-check/client.yaml > /tmp/z.yaml
+          maestro --device $D test --no-ansi /tmp/z.yaml 2>&1 | tail -20
       - name: Screenshots
         if: always()
         run: bash ios-check/shots.sh /tmp/out
