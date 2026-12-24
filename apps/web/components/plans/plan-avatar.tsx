@@ -1,6 +1,6 @@
+import { initialsOf } from "@formfuel/shared";
 import { UserRound } from "lucide-react";
 import { cn } from "cn";
-import { initialsOf } from "@/components/profile-card";
 
 // Token colors only, so both themes keep their contrast.
 const TONES = [

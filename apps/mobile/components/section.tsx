@@ -8,7 +8,7 @@ export function Section({
 }: {
   title: string;
   body?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <View className="gap-3 rounded-2xl border border-border bg-card p-4">

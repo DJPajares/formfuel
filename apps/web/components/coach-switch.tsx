@@ -1,5 +1,6 @@
 "use client";
 
+import { initialsOf } from "@formfuel/shared";
 import { Check, ChevronDown, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -7,7 +8,6 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
-import { initialsOf } from "@/components/profile-card";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/api";

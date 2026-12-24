@@ -1,6 +1,11 @@
 "use client";
 
-import { COACH_PROFILE_LIMITS as L, COACHING_FORMATS, type CoachingFormat } from "@formfuel/shared";
+import {
+  COACH_PROFILE_LIMITS as L,
+  COACHING_FORMATS,
+  type CoachingFormat,
+  initialsOf,
+} from "@formfuel/shared";
 import { ArrowLeft, Eye, Pencil, Plus, UserRound, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -21,7 +26,7 @@ import { DisplayNameForm } from "@/components/display-name-form";
 import { ErrorNotice } from "@/components/error-notice";
 import { InviteClient } from "@/components/invite-client";
 import { useMe } from "@/components/me-provider";
-import { initialsOf, ProfileNumbers } from "@/components/profile-card";
+import { ProfileNumbers } from "@/components/profile-card";
 import { useMeStats } from "@/components/profile-stats";
 import { ProfileLayout } from "@/components/profile-layout";
 import { SectionHeading } from "@/components/section-heading";

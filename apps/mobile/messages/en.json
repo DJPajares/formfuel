@@ -2,7 +2,8 @@
   "Nav": {
     "today": "Today",
     "nutrition": "Nutrition",
-    "profile": "Profile"
+    "profile": "Profile",
+    "clients": "Clients"
   },
   "SignIn": {
     "title": "Sign in to FormFuel",
@@ -20,7 +21,8 @@
   "States": {
     "loading": "Loading…",
     "retry": "Try again",
-    "savedCopy": "Couldn't refresh. This is the copy saved on this phone."
+    "savedCopy": "Couldn't refresh. This is the copy saved on this phone.",
+    "earlierCopy": "Couldn't refresh. This is from a moment ago."
   },
   "Web": {
     "failed": "Couldn't open your browser. Go to {url} instead."
@@ -105,9 +107,14 @@
     "title": "Profile",
     "signedInAs": "Signed in as {email}",
     "signOut": "Sign out",
-    "coachTitle": "Coaching",
-    "coachBody": "Your clients and plans are on the web for now.",
-    "coachOpen": "Open coach view on the web"
+    "viewTitle": "View",
+    "clientView": "Client",
+    "coachView": "Coach",
+    "viewBodyClient": "You see your own training. Switch to Coach for your clients.",
+    "viewBodyCoach": "You see your clients. Switch to Client for your own training.",
+    "coachWeb": "Plans, exercises and your coach profile are on the web for now.",
+    "coachOpen": "Open coach view on the web",
+    "webTitle": "On the web"
   },
   "AppUpdate": {
     "title": "App version",
@@ -729,7 +736,10 @@
     "exerciseDetailBestReps": "Top reps",
     "emptyValue": "—",
     "notCounted": "{count, plural, one {# workout is} other {# workouts are}} still waiting to sync, so not counted here yet.",
-    "consistencyUntil": "12 weeks up to {date}"
+    "consistencyUntil": "12 weeks up to {date}",
+    "emptyTitleClient": "No finished workouts yet",
+    "emptyBodyClient": "Once {name} finishes a workout, their streaks, PRs and history show here.",
+    "loadFailedTitleClient": "Couldn't load their progress"
   },
   "ClientSessions": {
     "heading": "Workouts",
@@ -768,5 +778,87 @@
     "readinessEnergy": "energy {value} of 5 (5 is high)",
     "readinessSoreness": "soreness {value} of 5 (5 is very sore)",
     "readinessBoth": "{energy}, {soreness}"
+  },
+  "Clients": {
+    "title": "Clients",
+    "emptyTitle": "No clients yet",
+    "emptyBody": "Invite a client with a link. They show up here once they accept.",
+    "unnamed": "Unnamed client",
+    "since": "Coaching since {date}",
+    "loadFailedTitle": "Couldn't load your clients",
+    "loadFailed": "Check your connection and try again.",
+    "back": "Back to clients",
+    "notFound": "This person isn't one of your clients anymore.",
+    "you": "You",
+    "activityWeek": "{completed} of {target} {target, plural, one {session} other {sessions}} this week",
+    "activityWeekNoTarget": "{completed, plural, one {# session} other {# sessions}} this week",
+    "activityLast": "Last workout {date}",
+    "activityNever": "No workouts yet",
+    "activityFood": "{days, plural, =0 {No food logged} other {Food logged {days}/7 days}}",
+    "activityPain": "{count, plural, one {# pain flag to review} other {# pain flags to review}}",
+    "rosterSummary": "{clients, plural, one {# active client} other {# active clients}} · {hit} hit target{care, plural, =0 { · all clear} one { · # care note to review} other { · # care notes to review}}",
+    "ringFraction": "{done}/{target}",
+    "statusTargetHit": "Target hit",
+    "backTo": "Back to {name}",
+    "youDetail": "Your own training",
+    "invite": "Invite a client on the web"
+  },
+  "ClientHub": {
+    "planHeading": "Plan & schedule",
+    "nutritionHeading": "Nutrition targets",
+    "noTargetToday": "No target today",
+    "trainingDay": "Training day today",
+    "restDay": "Rest day today",
+    "macros": "P {protein} · C {carbs} · F {fat} g",
+    "foodDays": "{days, plural, =0 {No food logged this week} one {Food logged # day this week} other {Food logged # days this week}}",
+    "noDays": "This plan has no days yet",
+    "todayLine": "Today: {title} · about {minutes} min",
+    "nextUpLine": "Next up: {title} · about {minutes} min",
+    "doneToday": "Done for today",
+    "restToday": "Rest day today",
+    "thenNext": "{lead}. Next: {title} on {day}",
+    "nothingNext": "{lead}. Nothing else scheduled",
+    "allClear": "Nothing needs you. All on track this week.",
+    "missed": "{count, plural, one {# missed workout this week} other {# missed workouts this week}}",
+    "weekHeading": "This week",
+    "ring": "{done}/{target}",
+    "weekDone": "{completed} of {target} {target, plural, one {session} other {sessions}} done",
+    "weekDoneNoTarget": "{count, plural, =0 {No sessions yet} one {# session done} other {# sessions done}}",
+    "dayNone": "{day}: nothing scheduled",
+    "dayMark": "{day}: {status}",
+    "energy": "Energy",
+    "soreness": "Soreness",
+    "prs": "{count, plural, one {# PR} other {# PRs}}",
+    "noPlan": "No plan yet.",
+    "noTargets": "No targets yet.",
+    "loadFailedTitle": "Couldn't load this client",
+    "loadFailedBody": "Check your connection and try again.",
+    "missedLine": "Missed: {workouts}",
+    "missedWorkout": "{title} on {day}",
+    "outOfFive": "{value} of 5",
+    "weekPrs": "PRs",
+    "weekFood": "Food logged",
+    "foodShort": "{days} of 7 days",
+    "none": "–",
+    "progressTitle": "Progress & workouts",
+    "progressBody": "Streaks, PRs, and every set they logged",
+    "progressBodySelf": "Streaks, PRs, and every set you logged",
+    "webTitle": "Make changes",
+    "webBody": "Plans, nutrition targets and coaching settings are on the web for now.",
+    "webPlan": "Plan & schedule",
+    "webNutrition": "Nutrition targets",
+    "webCoaching": "Coaching"
+  },
+  "PainFlags": {
+    "heading": "{count, plural, =0 {Pain flags} one {# pain flag to review} other {# pain flags to review}}",
+    "context": "{date} · {workout} · {about}",
+    "untitled": "Workout",
+    "wholeWorkout": "Whole workout",
+    "anExercise": "An exercise",
+    "acknowledge": "Acknowledge",
+    "acknowledging": "Saving…",
+    "acknowledgedStatus": "{count, plural, =0 {Acknowledged. No pain flags left to review.} one {Acknowledged. # left to review.} other {Acknowledged. # left to review.}}",
+    "failed": "We couldn't save that. Check your connection and try again.",
+    "acknowledgeLabel": "Acknowledge pain flag: {about}"
   }
 }

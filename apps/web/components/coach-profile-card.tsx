@@ -1,8 +1,8 @@
 "use client";
 
+import { initialsOf } from "@formfuel/shared";
 import { UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { initialsOf } from "@/components/profile-card";
 import type { CoachProfile } from "@/lib/coach-profile";
 import { cn } from "@/lib/utils";
 

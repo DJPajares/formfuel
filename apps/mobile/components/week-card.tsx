@@ -55,7 +55,8 @@ export function WeekCard({ overview, today }: { overview: DeviceOverview; today:
   );
 }
 
-function Ring({ share, full, label }: { share: number; full: boolean; label: string }) {
+/** Done of target, as a ring. */
+export function Ring({ share, full, label }: { share: number; full: boolean; label: string }) {
   const colors = useColors();
   const ring = { cx: 32, cy: 32, r: RADIUS, fill: "none", strokeWidth: 6 };
   return (

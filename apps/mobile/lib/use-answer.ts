@@ -17,16 +17,17 @@ export type Answer<T> = {
 /**
  * An answer from the API that shows its saved copy at once and refreshes when the screen opens and
  * whenever the server may be reachable again. `load` must be stable and throw when it fails.
+ * Without a name nothing is kept on the phone, such as for another person's records.
  */
 export function useAnswer<T>(
-  name: SavedName,
+  name: SavedName | null,
   clientId: string,
   load: (session: Session) => Promise<T>,
   /** The answer counts workouts: ask again once the server has new ones. */
   { withWorkouts = false } = {},
 ): Answer<T> {
   const [state, setState] = useState(() => ({
-    data: readSaved<T>(name, clientId),
+    data: name === null ? undefined : readSaved<T>(name, clientId),
     failed: false,
   }));
   const inFlight = useRef<Promise<void> | null>(null);
@@ -39,7 +40,7 @@ export function useAnswer<T>(
         const data = await load(session);
         // Signed out meanwhile: nothing of theirs stays on the phone.
         if (savedAccount()?.id !== clientId) return;
-        writeSaved(name, clientId, data);
+        if (name !== null) writeSaved(name, clientId, data);
         setState({ data, failed: false });
       } catch {
         setState((last) => ({ ...last, failed: true }));
