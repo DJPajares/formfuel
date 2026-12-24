@@ -12,7 +12,7 @@ jobs:
   simulator:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26], flow: [client, live, coach, nowait] }
+      matrix: { os: [macos-26-intel], flow: [client, live, coach, nowait] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
