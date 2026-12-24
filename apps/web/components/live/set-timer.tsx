@@ -462,7 +462,8 @@ export function SetTimer({
                       strokeWidth="5"
                       strokeLinecap="round"
                       strokeDasharray={RING_CIRCUMFERENCE}
-                      strokeDashoffset={RING_CIRCUMFERENCE * (1 - fraction)}
+                      // Past one full turn, so the ring empties clockwise from the top.
+                      strokeDashoffset={RING_CIRCUMFERENCE * (1 + fraction)}
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">

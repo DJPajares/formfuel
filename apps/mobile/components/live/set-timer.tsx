@@ -63,24 +63,22 @@ export function SetTimer({
   const left = restSecondsLeft(ready ? startsAt : endsAt, now);
   return (
     <View className="gap-3">
-      <View className="flex-row items-center gap-4">
-        <Ring share={ready ? left / GET_READY_SECONDS : left / seconds} size={72}>
-          <Text className="text-base font-bold text-foreground">{ready ? left : null}</Text>
+      <View className="items-center gap-2">
+        <Text
+          accessibilityLiveRegion="polite"
+          className="text-center text-base font-semibold text-energy-ink"
+        >
+          {ready ? t("setTimerGetReady") : over ? t("setTimerDone") : exerciseName}
+        </Text>
+        <Ring share={ready ? left / GET_READY_SECONDS : left / seconds} size={160}>
+          {/* Capped, so a large text setting keeps the time inside the ring. */}
+          <Text maxFontSizeMultiplier={1.2} className="text-3xl font-bold text-foreground">
+            {ready ? left : clock(left)}
+          </Text>
         </Ring>
-        <View className="flex-1">
-          <Text
-            accessibilityLiveRegion="polite"
-            className="text-base font-semibold text-energy-ink"
-          >
-            {ready ? t("setTimerGetReady") : over ? t("setTimerDone") : exerciseName}
-          </Text>
-          <Text className="text-4xl font-bold text-foreground">
-            {clock(ready ? seconds : left)}
-          </Text>
-          <Text className="text-sm text-muted-foreground">
-            {ready ? t("setTimerGetReadyHint") : t("setTimerOf", { total: clock(seconds) })}
-          </Text>
-        </View>
+        <Text className="text-center text-sm text-muted-foreground">
+          {ready ? t("setTimerGetReadyHint") : t("setTimerOf", { total: clock(seconds) })}
+        </Text>
       </View>
       <View className="flex-row gap-2">
         {ready && (
