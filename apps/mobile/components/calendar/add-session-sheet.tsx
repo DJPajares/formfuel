@@ -3,13 +3,8 @@ import Dumbbell from "lucide-react-native/icons/dumbbell";
 import { useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
-import {
-  type NewEntry,
-  type Outcome,
-  useCalendarWorkouts,
-  usePlanDays,
-  usePlans,
-} from "../../lib/calendar";
+import { type NewEntry, type Outcome, useCalendarWorkouts, usePlanDays } from "../../lib/calendar";
+import { usePlans } from "../../lib/plans";
 import { Button } from "../button";
 import { Field, FieldError, INPUT } from "../field";
 import { Sheet, SheetBody } from "../sheet";
@@ -38,6 +33,7 @@ export function AddSessionSheet({
   const shortDate = useShortDate();
   const workouts = useCalendarWorkouts(clientId);
   const plans = usePlans();
+  const usable = plans.data?.filter(({ dayCount }) => dayCount > 0);
   const [title, setTitle] = useState("");
   const [filter, setFilter] = useState("");
   const [openPlan, setOpenPlan] = useState<string | null>(null);
@@ -84,13 +80,12 @@ export function AddSessionSheet({
               if (newTitle && !busy) addNew();
             }}
           />
-          <View className="flex-row">
-            <Button
-              label={t(busy ? "filling" : "add")}
-              disabled={busy || !newTitle}
-              onPress={addNew}
-            />
-          </View>
+          <Button
+            fit
+            label={t(busy ? "filling" : "add")}
+            disabled={busy || !newTitle}
+            onPress={addNew}
+          />
         </View>
         <Text className="text-sm text-muted-foreground">{t("newSessionHint")}</Text>
         {onCalendar.length > 0 && (
@@ -129,12 +124,12 @@ export function AddSessionSheet({
           <Text accessibilityRole="header" className="text-sm font-semibold text-foreground">
             {t("fromPlan")}
           </Text>
-          {!plans.data ? (
+          {!usable ? (
             <LoadState answer={plans} error={t("plansFailed")} />
-          ) : plans.data.length === 0 ? (
+          ) : usable.length === 0 ? (
             <Text className="text-sm text-muted-foreground">{t("noPlans")}</Text>
           ) : (
-            plans.data.map((plan) => {
+            usable.map((plan) => {
               const open = plan.id === openPlan;
               return (
                 <View key={plan.id} className="gap-2">

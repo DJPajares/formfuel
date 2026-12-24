@@ -42,6 +42,12 @@ export function useAutosave<T>(initial: T, send: (value: T) => Promise<SaveResul
     go.current = null;
   }, [unsaved]);
 
+  // Given up on: decided once this has rendered, as a save may get through at any moment.
+  const [abandoned, setAbandoned] = useState<{ leave: () => void } | null>(null);
+  useEffect(() => {
+    if (!unsaved) abandoned?.leave();
+  }, [unsaved, abandoned]);
+
   const stay = () => {
     go.current = null;
     setStuck(false);
@@ -53,6 +59,11 @@ export function useAutosave<T>(initial: T, send: (value: T) => Promise<SaveResul
     version,
     retry: saver.retry,
     adopt: saver.adopt,
+    /** Leaves the page without what isn't saved yet, such as once it is deleted. */
+    abandon: (leave: () => void) => {
+      saver.discard();
+      setAbandoned({ leave });
+    },
     /** Set when the person tried to leave and the save didn't get through. */
     leaving: stuck && unsaved ? { stay, drop: saver.discard } : null,
   };

@@ -1,7 +1,7 @@
 import { type PlanOverview, toLocalDateString } from "@formfuel/shared";
 import type { Session } from "@supabase/supabase-js";
 import { router } from "expo-router";
-import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { api, as } from "./api";
 import { type Inbox, useInboxAnswer } from "./inbox";
 import { pullWorkout, useOpenWorkout } from "./live";
@@ -42,7 +42,7 @@ type SignedIn = {
   view: View;
   /** They have both views and can switch. */
   canSwitch: boolean;
-  setView: (view: View) => void;
+  openView: (view: View, tab?: "/plans") => void;
   inbox: Inbox;
 };
 
@@ -58,9 +58,16 @@ export function AccountProvider({ account, children }: { account: Account; child
   const isCoach = me.data?.isCoach ?? false;
   const trains = !me.data || me.data.hasActiveCoach || isSolo(me.data) || training;
   const view = isCoach && (chosen === "coach" || !trains) ? "coach" : "client";
-  function setView(next: View) {
+  // The other view's tabs exist only once the switch has rendered. Kept here, because the screen
+  // that asked may be gone by then.
+  const [asked, setAsked] = useState<{ path: "/" | "/clients" | "/plans" } | null>(null);
+  useEffect(() => {
+    if (asked) router.dismissTo(asked.path);
+  }, [asked]);
+  function openView(next: View, tab?: "/plans") {
     writeSaved("view", account.id, next);
     setChosen(next);
+    setAsked({ path: next === "coach" ? (tab ?? "/clients") : "/" });
   }
   const inbox = useInboxAnswer(account.id);
   useEffect(() => startSync(account.id), [account.id]);
@@ -73,7 +80,7 @@ export function AccountProvider({ account, children }: { account: Account; child
   useEffect(() => cancelRestAlert, []);
   return (
     <AccountContext
-      value={{ account, me, overview, view, canSwitch: isCoach && trains, setView, inbox }}
+      value={{ account, me, overview, view, canSwitch: isCoach && trains, openView, inbox }}
     >
       {children}
     </AccountContext>
@@ -86,24 +93,8 @@ export function useAccount(): SignedIn {
   return signedIn;
 }
 
-/** Opens the first tab of a view, switching to it when the person has it. */
-export function useOpenView(): (view: View) => void {
-  const { view, setView } = useAccount();
-  // The other view's tabs exist only once the switch has rendered.
-  const asked = useRef(false);
-  const [, render] = useState({});
-  useEffect(() => {
-    if (!asked.current) return;
-    asked.current = false;
-    router.dismissTo(view === "coach" ? "/clients" : "/");
-  });
-  return (next) => {
-    asked.current = true;
-    setView(next);
-    // Also when that view shows already.
-    render({});
-  };
-}
+/** Opens a view's first tab, or its plans, switching to that view when the person has it. */
+export const useOpenView = () => useAccount().openView;
 
 /** The person plans their own training (solo mode, PRD §19). */
 export const isSolo = (me: Me) => me.selfCoached && me.trainingWith === me.id;

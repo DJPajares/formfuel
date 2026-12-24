@@ -46,6 +46,12 @@ export const MUSCLE_GROUP_OF: Record<Muscle, MuscleGroup> = {
 /** The band the overview highlights: a common weekly range of hard sets per muscle group. */
 export const WEEKLY_SETS_BAND = { min: 10, max: 20 } as const;
 
+/** Where a group's weekly hard sets are against that range. */
+export function weeklySetsState(sets: number): "low" | "good" | "high" {
+  if (sets < WEEKLY_SETS_BAND.min) return "low";
+  return sets > WEEKLY_SETS_BAND.max ? "high" : "good";
+}
+
 export interface InsightExercise {
   category?: string;
   primaryMuscles: readonly string[];

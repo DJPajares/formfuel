@@ -128,7 +128,10 @@ export function MonthGrid({
                   on ? "bg-primary/20" : ""
                 } ${disabled ? "opacity-40" : ""}`}
               >
+                {/* Android leaves out a view with nothing to draw. Once it is drawn, it gets only
+                    what changed: a color, without the round corners. */}
                 <View
+                  collapsable={false}
                   className={`size-7 items-center justify-center rounded-full ${
                     on ? "bg-primary" : date === today ? "border border-primary" : ""
                   }`}

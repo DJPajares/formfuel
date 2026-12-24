@@ -11,7 +11,7 @@ import { Section } from "../../components/section";
 import { WebButton } from "../../components/web-button";
 import { WeekCard } from "../../components/week-card";
 import { WeekSchedule } from "../../components/week-schedule";
-import { isSolo, useAccount } from "../../lib/account";
+import { isSolo, useAccount, useOpenView } from "../../lib/account";
 import { calendarDate } from "../../lib/dates";
 import { useFinishedHere, useOpenWorkout } from "../../lib/live";
 import { useToday } from "../../lib/use-today";
@@ -84,6 +84,7 @@ function Plan({
   const tStates = useTranslations("States");
   const colors = useColors();
   const { account } = useAccount();
+  const openView = useOpenView();
   const open = useOpenWorkout(account.id);
   const finished = useFinishedHere(account.id);
   // Also without a plan: the coach may end it in the middle of a workout.
@@ -127,7 +128,11 @@ function Plan({
       <>
         {resume}
         <Section title={t("noDaysTitle")} body={t(solo ? "noDaysBodySolo" : "noDaysBody")}>
-          {solo && <WebButton path="/coach/plans" label={tSolo("openPlans")} />}
+          {solo && (
+            <View className="flex-row">
+              <Button label={tSolo("openPlans")} onPress={() => openView("coach", "/plans")} />
+            </View>
+          )}
         </Section>
       </>
     );

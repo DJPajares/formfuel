@@ -21,6 +21,11 @@ type Props = {
   icon?: LucideIcon;
   /** The main action in a workout: taller, for one thumb. */
   large?: boolean;
+  /**
+   * As wide as its label, for a button beside a text or a field. Otherwise it takes its share of a
+   * row, and a row that has no width of its own then pushes what is beside it to nothing.
+   */
+  fit?: boolean;
   disabled?: boolean;
   onPress: () => void;
 };
@@ -31,6 +36,7 @@ export function Button({
   variant = "primary",
   icon: Icon,
   large = false,
+  fit = false,
   disabled = false,
   onPress,
 }: Props) {
@@ -43,7 +49,9 @@ export function Button({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`flex-1 flex-row items-center justify-center gap-2 px-3 active:opacity-80 ${
+      className={`flex-row items-center justify-center gap-2 px-3 active:opacity-80 ${
+        fit ? "" : "flex-1"
+      } ${
         large ? "min-h-14 rounded-2xl py-2" : "min-h-12 rounded-xl py-3"
       } ${style.box} ${disabled ? "opacity-50" : ""}`}
     >
@@ -65,7 +73,7 @@ export function IconButton({
   large = false,
   disabled = false,
   onPress,
-}: Omit<Props, "accessibilityLabel" | "icon"> & { icon: LucideIcon }) {
+}: Omit<Props, "accessibilityLabel" | "icon" | "fit"> & { icon: LucideIcon }) {
   const colors = useColors();
   const style = VARIANTS[variant];
   return (

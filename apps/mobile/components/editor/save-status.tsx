@@ -25,9 +25,7 @@ export function SaveWarning({ state, onRetry }: { state: SaveState; onRetry: () 
         {t(`save_${state}`)}
       </Text>
       {state === "failed" && (
-        <View className="flex-row">
-          <Button variant="secondary" label={t("retry")} onPress={onRetry} />
-        </View>
+        <Button fit variant="secondary" label={t("retry")} onPress={onRetry} />
       )}
     </View>
   );

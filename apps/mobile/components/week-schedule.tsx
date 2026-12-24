@@ -44,6 +44,8 @@ function Entry({ entry, today }: { entry: ScheduledEntry; today: string }) {
   }[status];
   return (
     <View
+      // Android would drop the round corners when the color comes later.
+      collapsable={false}
       className={`min-h-16 flex-row items-center gap-3 rounded-xl px-3 py-2 ${now ? "bg-primary/10" : ""}`}
     >
       <Text className="w-14 text-sm font-semibold text-muted-foreground">

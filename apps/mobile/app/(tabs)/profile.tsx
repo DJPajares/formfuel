@@ -69,7 +69,7 @@ export default function ProfileScreen() {
       )}
       {view === "coach" && (
         <Section title={t("webTitle")} body={t("coachWeb")}>
-          <WebButton path="/coach/plans" label={t("coachOpen")} />
+          <WebButton path="/coach/exercises" label={t("coachOpen")} />
         </Section>
       )}
       <AppUpdate />

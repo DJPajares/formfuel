@@ -11,11 +11,7 @@ export function NoticeBar({ notice, onDismiss }: { notice: Notice; onDismiss: ()
   return (
     <View className="flex-row items-center gap-2">
       <Text className="flex-1 text-base text-foreground">{notice.text}</Text>
-      {notice.undo && (
-        <View className="flex-row">
-          <Button variant="secondary" label={t("undo")} onPress={notice.undo} />
-        </View>
-      )}
+      {notice.undo && <Button fit variant="secondary" label={t("undo")} onPress={notice.undo} />}
       <IconButton icon={X} label={t("dismiss")} onPress={onDismiss} />
     </View>
   );

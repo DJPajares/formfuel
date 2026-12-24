@@ -2,8 +2,8 @@
 
 The native app ([ADR 0004](../../docs/decisions/0004-native-app.md)). It has sign-in, Today, live
 workouts, food logging, progress and a Profile screen, and for coaches their client list, each
-client's page and their training calendar. What it can't do yet, such as editing plans, opens in the
-web app.
+client's page, their training calendar and the plan builder. What it can't do yet, such as inviting a
+client, opens in the web app.
 
 - Screens are files in `app/` (Expo Router). Tabs sit at the bottom on phones and at the side from
   768 px.
@@ -15,6 +15,8 @@ web app.
 - Editing a dated workout (`components/editor/`) saves by itself while typing (`lib/autosave.ts`) and
   asks before leaving when the last change couldn't be saved. The rules are the web editor's
   (`plan-draft.ts` in `packages/shared`).
+- A plan (`app/plans/[planId]/`) is one draft that its page and its workouts' pages share, saved the
+  same way as a whole (`lib/plans.ts`).
 - Notifications (`lib/inbox.ts`) are the web's inbox, read when the app opens or comes back on screen.
   They aren't pushed to a closed app.
 - Sign-in is email and password only for now. It uses Supabase; everything else goes through the API.

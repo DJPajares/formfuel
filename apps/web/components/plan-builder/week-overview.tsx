@@ -6,6 +6,7 @@ import {
   MUSCLE_GROUPS,
   type MuscleGroup,
   WEEKLY_SETS_BAND,
+  weeklySetsState,
 } from "@formfuel/shared";
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -36,11 +37,6 @@ interface WeekOverviewProps {
 /** Whole-plan totals can run past a week's scale, so their bars stretch to the largest one. */
 function scaleFor(sets: Record<MuscleGroup, number>, coversWeek: boolean): number {
   return coversWeek ? SCALE : Math.max(SCALE, ...MUSCLE_GROUPS.map((g) => sets[g]));
-}
-
-function stateOf(value: number): "low" | "good" | "high" {
-  if (value < WEEKLY_SETS_BAND.min) return "low";
-  return value > WEEKLY_SETS_BAND.max ? "high" : "good";
 }
 
 /**
@@ -78,7 +74,7 @@ export function WeekOverview({
         <ul className="flex flex-col gap-3">
           {MUSCLE_GROUPS.map((group) => {
             const value = sets[group];
-            const state = coversWeek ? stateOf(value) : null;
+            const state = coversWeek ? weeklySetsState(value) : null;
             return (
               <li key={group} className="grid grid-cols-[5.5rem_1fr_4.5rem] items-center gap-2.5">
                 <span className="text-sm font-semibold">{tGroup(group)}</span>

@@ -23,13 +23,23 @@ import { useToday } from "../../../lib/use-today";
 
 /** A client's training calendar for the coach who plans it, or their own in solo mode (PRD §8.3). */
 export default function CalendarScreen() {
-  const { clientId } = useLocalSearchParams<{ clientId: string }>();
-  return <ClientCalendar key={clientId} clientId={clientId} />;
+  const { clientId, planId } = useLocalSearchParams<{ clientId: string; planId?: string }>();
+  return <ClientCalendar key={clientId} clientId={clientId} planId={planId ?? null} />;
 }
 
-type Open = { sheet: "entry"; entry: ScheduledEntry } | { sheet: "session" } | { sheet: "plan" };
+type Open =
+  | { sheet: "entry"; entry: ScheduledEntry }
+  | { sheet: "session" }
+  | { sheet: "plan"; planId: string | null };
 
-function ClientCalendar({ clientId }: { clientId: string }) {
+function ClientCalendar({
+  clientId,
+  planId,
+}: {
+  clientId: string;
+  /** A plan to add, picked on its own page. */
+  planId: string | null;
+}) {
   const t = useTranslations("Calendar");
   const tClients = useTranslations("Clients");
   const tStates = useTranslations("States");
@@ -41,7 +51,7 @@ function ClientCalendar({ clientId }: { clientId: string }) {
   const [month, setMonth] = useState(monthOf(today).first);
   const calendar = useCalendar(clientId, month);
   const { data, failed } = calendar;
-  const [open, setOpen] = useState<Open | null>(null);
+  const [open, setOpen] = useState<Open | null>(planId === null ? null : { sheet: "plan", planId });
   const [notice, setNotice] = useState<Notice | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -144,9 +154,7 @@ function ClientCalendar({ clientId }: { clientId: string }) {
             )}
           </View>
           {data !== null && selected !== today && (
-            <View className="flex-row">
-              <Button variant="ghost" label={t("today")} onPress={() => show(today)} />
-            </View>
+            <Button fit variant="ghost" label={t("today")} onPress={() => show(today)} />
           )}
         </View>
         {data === null ? (
@@ -216,7 +224,7 @@ function ClientCalendar({ clientId }: { clientId: string }) {
                       <Button
                         variant="secondary"
                         label={t("addPlan")}
-                        onPress={() => openSheet({ sheet: "plan" })}
+                        onPress={() => openSheet({ sheet: "plan", planId: null })}
                       />
                     </View>
                   </>
@@ -266,6 +274,7 @@ function ClientCalendar({ clientId }: { clientId: string }) {
           clientId={clientId}
           start={selected > today ? selected : today}
           today={today}
+          initialPlanId={open.planId}
           onAdd={async (spread) => {
             const outcome = await calendar.add({ ...spread, calendarTitle });
             if (outcome === "ok") {
