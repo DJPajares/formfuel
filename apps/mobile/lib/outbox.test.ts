@@ -69,12 +69,13 @@ describe("outbox", () => {
     expect(outbox.pendingCount(ME)).toBe(1);
   });
 
-  it("counts a refused record instead of sending it forever", async () => {
+  it("marks a refused record instead of sending it forever", async () => {
     const outbox = createOutbox(memoryDb(new DatabaseSync(":memory:")));
     outbox.save(ME, [session("a")]);
     await outbox.flush(ME, async () => [{ id: "a", status: "forbidden" }]);
     expect(outbox.pendingCount(ME)).toBe(0);
-    expect(outbox.refusedCount(ME)).toBe(1);
+    expect(outbox.refused(ME, "a")).toBe(true);
+    expect(outbox.refused(ME, "b")).toBe(false);
   });
 
   it("never sends or overwrites another person's records", async () => {

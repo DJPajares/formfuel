@@ -16,3 +16,4 @@ const local: LocalDb = {
 
 export const outbox = createOutbox(local);
 export const workouts = createWorkouts(local, outbox);
+workouts.removeTests();

@@ -30,7 +30,7 @@ export function ResumeCard({ workout }: { workout: Workout }) {
           large
           icon={Play}
           label={t("resume")}
-          onPress={() => router.push(workoutPath(planDayId, scheduledWorkoutId))}
+          onPress={() => router.navigate(workoutPath(planDayId, scheduledWorkoutId))}
         />
       </View>
     </View>
@@ -80,7 +80,7 @@ export function NextUpCard({ overview, today }: { overview: DeviceOverview; toda
           large
           icon={Play}
           label={t("start")}
-          onPress={() => router.push(workoutPath(nextUp.dayId, overview.nextUpScheduledId))}
+          onPress={() => router.navigate(workoutPath(nextUp.dayId, overview.nextUpScheduledId))}
         />
       </View>
     </View>

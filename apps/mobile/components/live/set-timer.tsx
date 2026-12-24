@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { cancelRestAlert, setRestAlert } from "../../lib/rest-alert";
+import { useAlertState } from "../../lib/use-alert-state";
+import { useBuzz } from "../../lib/use-buzz";
 import { useNow } from "../../lib/use-now";
 import { Button } from "../button";
 import { Ring } from "./ring";
@@ -31,6 +33,7 @@ export function SetTimer({
   const [startsAt, setStartsAt] = useState<number | null>(null);
   const endsAt = startsAt === null ? 0 : startsAt + seconds * 1000;
   const now = useNow(endsAt);
+  useBuzz(endsAt > 0 && now >= endsAt, endsAt, useAlertState());
 
   const title = t("setOverTitle");
   useEffect(() => {

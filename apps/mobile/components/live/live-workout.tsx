@@ -20,7 +20,7 @@ import RotateCcw from "lucide-react-native/icons/rotate-ccw";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import X from "lucide-react-native/icons/x";
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Pressable, ScrollView, Text, View } from "react-native";
+import { AccessibilityInfo, BackHandler, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { workouts } from "../../lib/db";
@@ -109,8 +109,10 @@ export function LiveWorkout({
   const total = exercises.reduce((sum, exercise) => sum + exercise.sets.length, 0);
   const done = exercises.reduce((sum, exercise) => sum + exercise.doneCount, 0);
   const allDone = done === total;
+  // Also counts sets the plan has lost since they were logged, so they are never thrown away.
+  const logged = workout?.sets.length ?? 0;
   const sessionId = workout?.session.id ?? null;
-  const focus = Math.min(workout?.place.focus ?? 0, exercises.length - 1);
+  const focus = Math.max(0, Math.min(workout?.place.focus ?? 0, exercises.length - 1));
   const exercise = exercises[focus]!;
   const nextSet = nextSetOf(exercise);
   const activeSet =
@@ -118,7 +120,7 @@ export function LiveWorkout({
   const ctaSet = activeSet?.done === null ? activeSet : nextSet;
   const rest = workout?.place.rest ?? null;
 
-  const next = rest && upNextOf(exercises, rest.next, focus);
+  const next = rest && upNextOf(exercises, rest.next, focus, picked);
   const upNext = next && {
     exercise: next.exercise.name,
     set: words.taggedSet(next.exercise, next.set),
@@ -178,6 +180,12 @@ export function LiveWorkout({
           : null,
     });
     if (step.restSeconds === 0) cancelRestAlert();
+    AccessibilityInfo.announceForAccessibility(
+      [
+        t("setLogged", { name: words.taggedSet(exercise, set) }),
+        ...(step.restSeconds > 0 ? [t("restStarted", { seconds: step.restSeconds })] : []),
+      ].join(". "),
+    );
   };
 
   const change = (set: LiveSet, values: SetValues) => {
@@ -201,11 +209,11 @@ export function LiveWorkout({
 
   /** Opened by mistake, with nothing logged: the workout is removed, so it never counts. */
   const leave = () => {
-    if (sessionId && done === 0) discardWorkout(clientId, sessionId);
+    if (sessionId && logged === 0) discardWorkout(clientId, sessionId);
     onLeave();
   };
 
-  const close = () => (done > 0 && !ask ? setAsk("leave") : ask ? setAsk(null) : leave());
+  const close = () => (logged > 0 && !ask ? setAsk("leave") : ask ? setAsk(null) : leave());
   const latestClose = useRef(close);
   useEffect(() => {
     latestClose.current = close;
@@ -236,6 +244,7 @@ export function LiveWorkout({
         focus={workout ? focus : null}
         done={done}
         total={total}
+        refused={workout?.refused ?? false}
         onClose={close}
         onList={workout && !listOpen ? () => setListOpen(true) : null}
         onFinish={workout ? () => (allDone ? finish() : setAsk("finish")) : null}
@@ -376,7 +385,14 @@ export function LiveWorkout({
               <Button
                 large
                 label={t("nextExercise")}
-                onPress={() => openExercise(exercises.findIndex((ex) => nextSetOf(ex)))}
+                onPress={() =>
+                  openExercise(
+                    Math.max(
+                      0,
+                      exercises.findIndex((ex) => nextSetOf(ex)),
+                    ),
+                  )
+                }
               />
             )}
             <IconButton
@@ -433,7 +449,10 @@ function useScrollTo(focus: number, listOpen: boolean) {
           const below = y + rowHeight - (top + height);
           const above = y - top;
           const by = above < 0 ? above : Math.min(above, Math.max(0, below));
-          if (by !== 0) view.current?.scrollTo({ y: offset.current + by, animated: true });
+          if (by === 0) return;
+          void AccessibilityInfo.isReduceMotionEnabled().then((still) =>
+            view.current?.scrollTo({ y: offset.current + by, animated: !still }),
+          );
         }),
       ),
     );
@@ -455,6 +474,7 @@ function Header({
   focus,
   done,
   total,
+  refused,
   onClose,
   onList,
   onFinish,
@@ -465,6 +485,7 @@ function Header({
   focus: number | null;
   done: number;
   total: number;
+  refused: boolean;
   onClose: () => void;
   onList: (() => void) | null;
   onFinish: (() => void) | null;
@@ -487,7 +508,9 @@ function Header({
           <Text numberOfLines={2} className="text-sm text-muted-foreground">
             {[
               t("progress", { done, total }),
-              ...(focus === null ? [] : [t(waiting ? "savedHere" : "synced")]),
+              ...(focus === null
+                ? []
+                : [t(refused ? "refused" : waiting ? "savedHere" : "synced")]),
             ].join(" · ")}
           </Text>
         </View>

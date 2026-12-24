@@ -85,6 +85,8 @@ function Plan({
   const { account } = useAccount();
   const open = useOpenWorkout(account.id);
   const finished = useFinishedHere(account.id);
+  // Also without a plan: the coach may end it in the middle of a workout.
+  const resume = open && <ResumeCard workout={open} />;
 
   if (overview === undefined) {
     if (!failed) {
@@ -98,26 +100,35 @@ function Plan({
       );
     }
     return (
-      <Section title={t("loadFailedTitle")} body={t("loadFailedBody")}>
-        <View className="flex-row">
-          <Button label={tStates("retry")} disabled={retrying} onPress={retry} />
-        </View>
-      </Section>
+      <>
+        {resume}
+        <Section title={t("loadFailedTitle")} body={t("loadFailedBody")}>
+          <View className="flex-row">
+            <Button label={tStates("retry")} disabled={retrying} onPress={retry} />
+          </View>
+        </Section>
+      </>
     );
   }
   if (overview === null) {
     return (
-      <Section title={t("emptyTitle")} body={t(solo ? "emptyBodySolo" : "emptyBody")}>
-        {solo && <WebButton path="/coach/clients" label={tSolo("setUp")} />}
-      </Section>
+      <>
+        {resume}
+        <Section title={t("emptyTitle")} body={t(solo ? "emptyBodySolo" : "emptyBody")}>
+          {solo && <WebButton path="/coach/clients" label={tSolo("setUp")} />}
+        </Section>
+      </>
     );
   }
   // An empty calendar is a rest day, not an unfinished plan (PRD §8.3).
   if (!overview.calendar && overview.days.length === 0) {
     return (
-      <Section title={t("noDaysTitle")} body={t(solo ? "noDaysBodySolo" : "noDaysBody")}>
-        {solo && <WebButton path="/coach/plans" label={tSolo("openPlans")} />}
-      </Section>
+      <>
+        {resume}
+        <Section title={t("noDaysTitle")} body={t(solo ? "noDaysBodySolo" : "noDaysBody")}>
+          {solo && <WebButton path="/coach/plans" label={tSolo("openPlans")} />}
+        </Section>
+      </>
     );
   }
 
@@ -125,7 +136,7 @@ function Plan({
   return (
     <View className="gap-4 lg:flex-row lg:items-start">
       <View className="gap-4 lg:flex-1">
-        {open && <ResumeCard workout={open} />}
+        {resume}
         {(!open || open.session.planDayId !== seen.nextUp?.dayId) && (
           <NextUpCard overview={seen} today={today} />
         )}

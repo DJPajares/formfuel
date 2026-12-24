@@ -136,6 +136,19 @@ describe("workouts on the phone", () => {
     expect(workouts.get(ME, id)).toMatchObject({ session: { deletedAt: null }, sets: [{}] });
   });
 
+  it("removes only the trial's test workouts, once", async () => {
+    finishAt(100);
+    workouts.start(ME, { ...DAY, assignmentId: null, dayId: null } as never, START);
+    log();
+    workouts.finish(ME, open().session.id, DAY);
+    await sync();
+    workouts.removeTests();
+    expect((await sync()).map((record) => record.deletedAt !== null)).toEqual([true, true]);
+    expect(workouts.previousSets(ME, ["squat"])).toHaveLength(1);
+    workouts.removeTests();
+    expect(await sync()).toEqual([]);
+  });
+
   it("keeps each person's workouts apart", () => {
     workouts.start(ME, DAY, START);
     log();

@@ -45,6 +45,8 @@ export type Workout = {
   /** The sets done, in workout order. */
   sets: LoggedSetRecord[];
   place: Place;
+  /** The server didn't take some of it, so it isn't all in the account. */
+  refused: boolean;
 };
 
 type PlannedSet = WorkoutDayRecord["exercises"][number]["sets"][number];
@@ -111,7 +113,14 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
     )[0];
 
   const withSets = (clientId: string, session: WorkoutSessionRecord | undefined): Workout | null =>
-    session ? { session, sets: doneSets(clientId, session.id), place: placeOf(session.id) } : null;
+    session
+      ? {
+          session,
+          sets: doneSets(clientId, session.id),
+          place: placeOf(session.id),
+          refused: outbox.refused(clientId, session.id),
+        }
+      : null;
 
   /** The unfinished session, unless it was finished or removed meanwhile. */
   const unfinished = (clientId: string, sessionId: string) => {
@@ -131,7 +140,7 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
       clientId,
     ).filter((set) => exerciseIds.includes(set.exerciseId));
 
-  /** The records that delete an unfinished session and its sets. */
+  /** The records that delete a session and its sets. */
   const deleted = (clientId: string, session: WorkoutSessionRecord): OutboxRecord[] => {
     const at = after(session.updatedAt);
     return [
@@ -161,6 +170,23 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
     previousSets,
     setPlace,
     discard,
+
+    /**
+     * Removes the test workouts the trial app made on the person's account. Only those have
+     * neither a plan nor a day.
+     */
+    removeTests(): void {
+      const tests = db.all<{ clientId: string; body: string }>(
+        `SELECT clientId, body FROM records
+         WHERE json_extract(body, '$.kind') = 'workoutSession'
+         AND json_extract(body, '$.planDayId') IS NULL
+         AND json_extract(body, '$.assignmentId') IS NULL
+         AND json_extract(body, '$.deletedAt') IS NULL`,
+      );
+      for (const { clientId, body } of tests) {
+        outbox.save(clientId, deleted(clientId, JSON.parse(body) as WorkoutSessionRecord));
+      }
+    },
 
     /** Workouts finished here that the server hasn't counted yet. */
     finishedHere: (clientId: string): FinishedHere[] =>

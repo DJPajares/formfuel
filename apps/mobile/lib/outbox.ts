@@ -34,10 +34,11 @@ export function createOutbox(db: LocalDb) {
     refused INTEGER NOT NULL DEFAULT 0
   )`);
 
-  const count = (where: string, clientId: string) =>
+  const count = (where: string, clientId: string, ...params: string[]) =>
     db.all<{ n: number }>(
       `SELECT COUNT(*) AS n FROM records WHERE clientId = ? AND ${where}`,
       clientId,
+      ...params,
     )[0]?.n ?? 0;
 
   return {
@@ -65,7 +66,10 @@ export function createOutbox(db: LocalDb) {
     },
 
     pendingCount: (clientId: string) => count("pending = 1", clientId),
-    refusedCount: (clientId: string) => count("refused = 1", clientId),
+    /** Whether the server refused a workout or one of its sets. */
+    refused: (clientId: string, sessionId: string) =>
+      count("refused = 1 AND ? IN (id, json_extract(body, '$.sessionId'))", clientId, sessionId) >
+      0,
 
     /** Drops deleted records once the server has deleted them too. */
     dropDeleted(clientId: string): void {

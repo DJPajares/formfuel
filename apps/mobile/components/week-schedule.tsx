@@ -77,7 +77,7 @@ function Entry({ entry, today }: { entry: ScheduledEntry; today: string }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={start.spoken}
-          onPress={() => router.push(workoutPath(dayId, entry.id))}
+          onPress={() => router.navigate(workoutPath(dayId, entry.id))}
           className={`min-h-12 justify-center rounded-full px-4 active:opacity-80 ${
             now ? "bg-primary" : "bg-secondary"
           }`}

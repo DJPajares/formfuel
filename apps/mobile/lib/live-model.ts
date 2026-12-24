@@ -129,7 +129,8 @@ export function liveExercises({
       mode,
       tag: supersetRangeOf(day.exercises, index) ? (slots[index]?.tag ?? null) : null,
       sets,
-      doneCount: logged.size,
+      // Not every logged set: the plan may have lost some since they were done.
+      doneCount: sets.filter((set) => set.done).length,
     };
   });
 }
@@ -140,19 +141,22 @@ export const nextSetOf = (exercise: LiveExercise | undefined) =>
 
 /**
  * What comes after a rest: the exercise picked when it started, while it has sets left, otherwise
- * the shown exercise, otherwise the first one with sets left.
+ * the shown exercise, otherwise the first one with sets left. A set opened by hand goes before the
+ * exercise's next one, as on the Complete button.
  */
 export function upNextOf(
   exercises: readonly LiveExercise[],
   picked: number | null,
   focus: number,
+  openSet: string | null,
 ): { exercise: LiveExercise; set: LiveSet } | null {
   for (const exercise of [
     ...(picked === null ? [] : [exercises[picked]]),
     exercises[focus],
     ...exercises,
   ]) {
-    const set = nextSetOf(exercise);
+    const set =
+      exercise?.sets.find((one) => one.key === openSet && one.done === null) ?? nextSetOf(exercise);
     if (exercise && set) return { exercise, set };
   }
   return null;

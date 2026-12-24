@@ -48,6 +48,8 @@ function WorkoutDay({ dayId, scheduledId }: { dayId: string; scheduledId: string
     );
   }
   if (answer.kind === "missing") {
+    if (open?.session.planDayId === dayId)
+      return <OtherWorkout gone clientId={clientId} open={open} />;
     return (
       <Notice title={t("notFoundTitle")} body={t("notFoundBody")}>
         {toToday}
@@ -99,16 +101,28 @@ function Notice({ title, body, children }: { title: string; body: string; childr
   );
 }
 
-/** Another day's workout is still open: resume, finish or cancel it first. */
-function OtherWorkout({ clientId, open }: { clientId: string; open: Workout }) {
+/**
+ * Another day's workout is still open: resume, finish or cancel it first. One whose day left the
+ * plan can't be shown, only finished or cancelled.
+ */
+function OtherWorkout({
+  clientId,
+  open,
+  gone = false,
+}: {
+  clientId: string;
+  open: Workout;
+  gone?: boolean;
+}) {
   const t = useTranslations("Live");
   const router = useRouter();
   const [cancelling, setCancelling] = useState(false);
   const { id, planDayId, planDayTitle, scheduledWorkoutId } = open.session;
   const title = planDayTitle ?? t("untitled");
+  const heading = t(gone ? "goneTitle" : "otherTitle");
   if (cancelling) {
     return (
-      <Notice title={t("otherTitle")} body={t("cancelOtherConfirm", { title })}>
+      <Notice title={heading} body={t("cancelOtherConfirm", { title })}>
         <Button variant="outline" label={t("keepGoing")} onPress={() => setCancelling(false)} />
         <Button
           variant="danger"
@@ -119,8 +133,8 @@ function OtherWorkout({ clientId, open }: { clientId: string; open: Workout }) {
     );
   }
   return (
-    <Notice title={t("otherTitle")} body={t("otherBody", { title })}>
-      {planDayId && (
+    <Notice title={heading} body={t(gone ? "goneBody" : "otherBody", { title })}>
+      {planDayId && !gone && (
         <Button
           label={t("resumeOther")}
           onPress={() => router.replace(workoutPath(planDayId, scheduledWorkoutId))}

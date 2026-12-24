@@ -1,19 +1,17 @@
 import { REST_EXTEND_SECONDS, restSecondsLeft } from "@formfuel/shared";
 import Zap from "lucide-react-native/icons/zap";
 import { useEffect } from "react";
-import { Linking, Modal, Pressable, ScrollView, Text, Vibration, View } from "react-native";
+import { AccessibilityInfo, Linking, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { type AlertState, askForExactAlerts } from "../../lib/rest-alert";
+import { useBuzz } from "../../lib/use-buzz";
 import { useNow } from "../../lib/use-now";
 import type { RestTimer } from "../../lib/workouts";
 import { Button } from "../button";
 import { useColors } from "../colors";
 import { Ring } from "./ring";
 import { clock } from "./words";
-
-/** Vibrate only when the rest ends on screen, not when the app comes back long after. */
-const JUST_NOW_MS = 3_000;
 
 /** The set after the rest, in words. */
 export type UpNext = { exercise: string; set: string; reading: string };
@@ -38,12 +36,7 @@ export function RestBar({
   const left = restSecondsLeft(rest.endsAt, now);
 
   const over = left === 0;
-  useEffect(() => {
-    // The notification vibrates by itself when it is allowed.
-    if (over && alerts === "off" && Date.now() - rest.endsAt < JUST_NOW_MS) {
-      Vibration.vibrate([0, 300, 150, 300]);
-    }
-  }, [over, alerts, rest.endsAt]);
+  useBuzz(over, rest.endsAt, alerts);
 
   if (over) return <RestOver active={rest.active} upNext={upNext} onDone={onDone} />;
   return (
@@ -127,6 +120,13 @@ function RestOver({
   const t = useTranslations("Live");
   const insets = useSafeAreaInsets();
   const colors = useColors();
+  const spoken = [
+    t(active ? "restOverKickerActive" : "restOverKicker"),
+    ...(upNext ? [upNext.exercise, upNext.set, upNext.reading] : [t("allSetsDone")]),
+  ].join(". ");
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(spoken);
+  }, [spoken]);
   return (
     <Modal statusBarTranslucent navigationBarTranslucent onRequestClose={onDone}>
       <ScrollView
