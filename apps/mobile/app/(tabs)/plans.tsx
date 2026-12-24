@@ -17,8 +17,9 @@ import { createPlan, type PlanSummary, usePlans } from "../../lib/plans";
 /** From this many plans on, searching beats scrolling. */
 const SEARCH_FROM = 6;
 
+// Not `push`: a second tap would open it twice, each with its own draft.
 const openPlan = (planId: string) =>
-  router.push({ pathname: "/plans/[planId]", params: { planId } });
+  router.navigate({ pathname: "/plans/[planId]", params: { planId } });
 
 /** The coach's plans (PRD §6.1). Adding one to a calendar copies it, so each can be reused. */
 export default function PlansScreen() {
@@ -32,8 +33,8 @@ export default function PlansScreen() {
   // Also on coming back from a plan, which may have changed.
   useFocusEffect(
     useCallback(() => {
-      void renew();
-    }, [renew]),
+      void refresh();
+    }, [refresh]),
   );
 
   const needle = query.trim().toLowerCase();

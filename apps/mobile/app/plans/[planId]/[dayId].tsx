@@ -11,6 +11,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import Copy from "lucide-react-native/icons/copy";
 import Trash2 from "lucide-react-native/icons/trash-2";
+import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { IconButton } from "../../../components/button";
@@ -29,8 +30,10 @@ export default function PlanDayScreen() {
   const { planId, dayId } = useLocalSearchParams<{ planId: string; dayId: string }>();
   const { draft, library, state, version, change, save, say } = usePlanEditing();
   const unit = useUnit();
-  const index = draft.days.findIndex((day) => day.clientId === dayId);
-  const day = draft.days[index];
+  /** Deleted here: it still shows while the page closes. */
+  const [removed, setRemoved] = useState<{ day: PlanDayDraft; index: number } | null>(null);
+  const found = draft.days.findIndex((other) => other.clientId === dayId);
+  const { day, index } = removed ?? { day: draft.days[found], index: found };
 
   const leave = () =>
     router.canGoBack()
@@ -60,15 +63,16 @@ export default function PlanDayScreen() {
     leave();
   }
 
-  function remove(removed: PlanDayDraft) {
+  function remove(gone: PlanDayDraft) {
+    setRemoved({ day: gone, index });
     change((plan) => ({
       ...plan,
-      days: plan.days.filter((other) => other.clientId !== removed.clientId),
+      days: plan.days.filter((other) => other.clientId !== gone.clientId),
     }));
     say({
       text: t("deleted", { title }),
       undo: () => {
-        change((plan) => restoreDay(plan, removed, index));
+        change((plan) => restoreDay(plan, gone, index));
         say({ text: t("putBack", { title }) });
       },
     });
@@ -84,7 +88,10 @@ export default function PlanDayScreen() {
             {back}
             <View className="flex-1">
               <Text accessibilityRole="header" className="text-lg font-bold text-foreground">
-                {t("position", { position: index + 1, total: draft.days.length })}
+                {t("position", {
+                  position: index + 1,
+                  total: Math.max(index + 1, draft.days.length),
+                })}
               </Text>
               <SaveStatus state={state} />
             </View>

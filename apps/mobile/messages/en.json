@@ -1200,16 +1200,12 @@
     "workoutCount": "{count, plural, =0 {No workouts yet} one {1 workout} other {# workouts}}",
     "perWeek": "{count}× a week",
     "minutes": "about {minutes} min",
-    "notInUse": "Not in use",
     "usedBy": "For {names}",
     "you": "You",
     "unnamed": "Unnamed client",
     "search": "Search plans",
     "searchPlaceholder": "Search plans or workouts",
-    "noMatches": "No plans match “{query}”.",
-    "openHint": "Opens the plan",
-    "deleted": "{title} deleted.",
-    "untitled": "Untitled plan"
+    "noMatches": "No plans match “{query}”."
   },
   "Plan": {
     "heading": "Plan",
@@ -1263,6 +1259,7 @@
     "high": "{sets} · high",
     "sets": "{sets, plural, one {# set} other {# sets}}",
     "weekExplain": "Hard sets per muscle group each week. {min} to {max} is a common range for muscle growth. Warm-ups never count, and assisting muscles count half.",
-    "planExplain": "Hard sets per muscle group across the whole plan. Set times a week to check them against the {min} to {max} sets a week range."
+    "planExplain": "Hard sets per muscle group across the whole plan. Set times a week to check them against the {min} to {max} sets a week range.",
+    "deleted": "{title} deleted."
   }
 }

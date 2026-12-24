@@ -1,5 +1,5 @@
 import type { PlanDraft } from "@formfuel/shared";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Text, View } from "react-native";
@@ -29,7 +29,13 @@ function OpenPlan({ planId }: { planId: string }) {
   // Found out while saving.
   const [gone, setGone] = useState(false);
   const onGone = useCallback(() => setGone(true), []);
-  const { data } = answer;
+  const { data, refresh } = answer;
+  // Also on coming back to it: it may have changed elsewhere.
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
   if (!data || gone) {
     return (
       <Screen>

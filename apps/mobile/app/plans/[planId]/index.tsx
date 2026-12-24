@@ -6,7 +6,7 @@ import {
   type PlanDayDraft,
   uuidv7,
 } from "@formfuel/shared";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import ArrowDown from "lucide-react-native/icons/arrow-down";
 import ArrowUp from "lucide-react-native/icons/arrow-up";
 import Check from "lucide-react-native/icons/check";
@@ -15,7 +15,7 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Copy from "lucide-react-native/icons/copy";
 import ListOrdered from "lucide-react-native/icons/list-ordered";
 import Trash2 from "lucide-react-native/icons/trash-2";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button, IconButton } from "../../../components/button";
@@ -46,12 +46,27 @@ export default function PlanScreen() {
   const reordering = ordering && days.length > 1;
   const full = days.length >= PLAN_DAYS_MAX;
 
+  /** False once something else is opened, also while that is still sliding in. */
+  const here = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      here.current = true;
+      return () => {
+        here.current = false;
+      };
+    }, []),
+  );
+
   function openDay(dayId: string) {
+    if (!here.current) return;
+    here.current = false;
     say(null);
     router.push({ pathname: "/plans/[planId]/[dayId]", params: { planId, dayId } });
   }
 
   function addDay() {
+    // A second tap would add another.
+    if (!here.current) return;
     const day: PlanDayDraft = {
       clientId: uuidv7(),
       title: t("defaultTitle", { number: days.length + 1 }),
@@ -80,6 +95,8 @@ export default function PlanScreen() {
       if (!(await save())) return say({ text: t("needsSave") });
       const title = t("copyTitle", { title: draft.title.trim() }).slice(0, 120);
       const copyId = await copyPlan(account.id, planId, title);
+      // They went elsewhere meanwhile: the copy waits in the list.
+      if (!here.current) return;
       router.replace({ pathname: "/plans/[planId]", params: { planId: copyId } });
     } catch {
       say({ text: t("duplicateFailed") });
@@ -212,6 +229,7 @@ export default function PlanScreen() {
           title={draft.title.trim()}
           onDelete={async () => {
             await deletePlan(account.id, planId);
+            AccessibilityInfo.announceForAccessibility(t("deleted", { title: draft.title.trim() }));
             abandon(leave);
           }}
           onClose={() => setOpen(null)}
