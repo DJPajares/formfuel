@@ -11,7 +11,6 @@ import {
   setsCoverOneWeek,
   toLocalDateString,
   uuidv7,
-  weeklySetsByMuscleGroup,
   type ApiPlanDetail,
   duplicateDayDraft,
   type ExerciseOption,
@@ -20,6 +19,12 @@ import {
   type PlanExerciseDraft,
   toPlanDraft,
   toSavePayload,
+  DEFAULT_BLOCK_SETTINGS,
+  muscleSetsOf,
+  PLAN_DAYS_MAX,
+  restoreDay,
+  withTrainingWeekdays,
+  withWeeklyTarget,
   WORKOUT_LIMITS,
   newExerciseEntry,
   insertExercises,
@@ -42,7 +47,6 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isSolo, useMe } from "@/components/me-provider";
-import { DEFAULT_BLOCK_SETTINGS, fitBlockSettings } from "@/components/plan-builder/block-settings";
 import { WorkoutList, WorkoutTabs } from "@/components/plan-builder/workout-nav";
 import { SchedulePopover } from "@/components/plan-builder/schedule-popover";
 import { AssignSheet, type AssignCandidate } from "@/components/plans/assign-sheet";
@@ -100,8 +104,6 @@ const GHOST_INPUT =
   "-ml-2 border-transparent bg-transparent px-2 shadow-none hover:bg-surface-raised focus-visible:bg-surface-raised dark:bg-transparent dark:hover:bg-surface-raised";
 
 type SaveState = "saved" | "saving" | "needsTitle" | "error";
-
-const MAX_DAYS = 14;
 
 /** Focuses a field by id on the next frame, after it renders. */
 function focusField(id: string) {
@@ -433,7 +435,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
     : -1;
 
   function addDay() {
-    if (!draft || draft.days.length >= MAX_DAYS) return;
+    if (!draft || draft.days.length >= PLAN_DAYS_MAX) return;
     const newDay: PlanDayDraft = {
       clientId: uuidv7(),
       title: t("defaultDayTitle", { number: draft.days.length + 1 }),
@@ -445,7 +447,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   }
 
   function duplicateDay(index: number) {
-    if (!draft || draft.days.length >= MAX_DAYS) return;
+    if (!draft || draft.days.length >= PLAN_DAYS_MAX) return;
     const source = draft.days[index];
     if (!source) return;
     const copy = duplicateDayDraft(source, t("copyTitle", { title: source.title }).slice(0, 120));
@@ -488,12 +490,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
         label: t("undo"),
         // Put back only the removed day, so edits made since are kept.
         onClick: () => {
-          mutateDraft((prev) => {
-            if (prev.days.some((d) => d.clientId === removed.clientId)) return prev;
-            const nextDays = [...prev.days];
-            nextDays.splice(Math.min(index, nextDays.length), 0, removed);
-            return { ...prev, days: nextDays };
-          });
+          mutateDraft((prev) => restoreDay(prev, removed, index));
           setActiveDayId(removed.clientId);
         },
       },
@@ -536,17 +533,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const planTitleMissing = draft.title.trim().length === 0;
   const activeDayTitleMissing = activeDay !== null && activeDay.title.trim().length === 0;
 
-  const weekSets = weeklySetsByMuscleGroup(
-    draft.days.map((day) => ({
-      exercises: day.exercises.map((e) => ({
-        category: e.exercise.category,
-        primaryMuscles: e.exercise.primaryMuscles,
-        secondaryMuscles: e.exercise.secondaryMuscles,
-        sets: e.sets,
-      })),
-    })),
-    draft.weeklyTarget,
-  );
+  const weekSets = muscleSetsOf(draft);
   const sessions = draft.days.map((d) => ({
     id: d.clientId,
     title: d.title,
@@ -604,7 +591,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const navProps = {
     days: draft.days,
     activeId: activeDay?.clientId ?? null,
-    canAdd: draft.days.length < MAX_DAYS,
+    canAdd: draft.days.length < PLAN_DAYS_MAX,
     onSelect: setActiveDayId,
     onAdd: addDay,
     onMove: moveDay,
@@ -614,25 +601,8 @@ export function PlanBuilder({ planId }: { planId: string }) {
       weeklyTarget={draft.weeklyTarget}
       weekdays={block.suggestedWeekdays}
       dayCount={draft.days.length}
-      onTargetChange={(weeklyTarget) =>
-        mutateDraft((prev) => {
-          const fitted = fitBlockSettings(prev.block, weeklyTarget) ?? DEFAULT_BLOCK_SETTINGS;
-          // Picked days that no longer match the count go back to the default spread for it.
-          const keepDays =
-            weeklyTarget !== null && fitted.suggestedWeekdays.length === weeklyTarget;
-          return {
-            ...prev,
-            weeklyTarget,
-            block: keepDays ? fitted : { ...fitted, suggestedWeekdays: [] },
-          };
-        })
-      }
-      onWeekdaysChange={(suggestedWeekdays) =>
-        mutateDraft((prev) => ({
-          ...prev,
-          block: { ...(prev.block ?? DEFAULT_BLOCK_SETTINGS), suggestedWeekdays },
-        }))
-      }
+      onTargetChange={(target) => mutateDraft((prev) => withWeeklyTarget(prev, target))}
+      onWeekdaysChange={(days) => mutateDraft((prev) => withTrainingWeekdays(prev, days))}
     />
   );
 
@@ -947,7 +917,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       className={MENU_ITEM}
-                      disabled={draft.days.length >= MAX_DAYS}
+                      disabled={draft.days.length >= PLAN_DAYS_MAX}
                       onClick={() => duplicateDay(activeDayIndex)}
                     >
                       <Copy aria-hidden="true" />

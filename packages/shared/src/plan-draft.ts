@@ -10,9 +10,10 @@ import {
   type TrackingMode,
   trackingModeOf,
 } from "./muscles";
-import type { QuickAddInput } from "./plan-insights";
-import { createSetBatch, normalizeRepRange, type SetType } from "./plans";
-import type { PlanFrequency } from "./program";
+
+import { type MuscleGroup, type QuickAddInput, weeklySetsByMuscleGroup } from "./plan-insights";
+import { createSetBatch, MAX_WEEKLY_TARGET, normalizeRepRange, type SetType } from "./plans";
+import { type PlanFrequency, planTrainingWeekdays } from "./program";
 import type { IsoWeekday } from "./schedule";
 import {
   fitSection,
@@ -33,6 +34,9 @@ import {
   supersetRangeOf,
   type SupersetScheme,
 } from "./supersets";
+
+/** The most workouts a plan holds, as the API has it. */
+export const PLAN_DAYS_MAX = 14;
 
 /** The most a workout holds; `superset` is per superset made in the editor. */
 export const WORKOUT_LIMITS = { exercises: 40, sets: 50, cues: 20, superset: 4 } as const;
@@ -256,6 +260,76 @@ export function toSavePayload(draft: PlanDraft) {
     }),
     days: draft.days.map(toDaySavePayload),
   };
+}
+
+export const DEFAULT_BLOCK_SETTINGS: BlockSettingsDraft = {
+  frequency: "strict",
+  weeklyTargetMax: null,
+  suggestedWeekdays: [],
+};
+
+/**
+ * Keeps block settings valid for new days a week: flexible needs room above the lowest count, so
+ * it turns strict at 7 or with no days set, and its most days stays above the lowest.
+ */
+function fitBlockSettings(
+  block: BlockSettingsDraft,
+  weeklyTarget: number | null,
+): BlockSettingsDraft {
+  if (block.frequency !== "flexible") return block;
+  if (weeklyTarget === null || weeklyTarget >= MAX_WEEKLY_TARGET) {
+    return { ...block, frequency: "strict", weeklyTargetMax: null };
+  }
+  const max = block.weeklyTargetMax ?? weeklyTarget + 1;
+  return { ...block, weeklyTargetMax: max > weeklyTarget ? max : weeklyTarget + 1 };
+}
+
+/** Sets how often a plan is done. Picked days that no longer match go back to the default spread. */
+export function withWeeklyTarget(draft: PlanDraft, weeklyTarget: number | null): PlanDraft {
+  const block = fitBlockSettings(draft.block ?? DEFAULT_BLOCK_SETTINGS, weeklyTarget);
+  const keepDays = weeklyTarget !== null && block.suggestedWeekdays.length === weeklyTarget;
+  return {
+    ...draft,
+    weeklyTarget,
+    block: keepDays ? block : { ...block, suggestedWeekdays: [] },
+  };
+}
+
+export const withTrainingWeekdays = (
+  draft: PlanDraft,
+  suggestedWeekdays: IsoWeekday[],
+): PlanDraft => ({
+  ...draft,
+  block: { ...(draft.block ?? DEFAULT_BLOCK_SETTINGS), suggestedWeekdays },
+});
+
+/** The days a plan suggests when it goes onto a calendar: picked, or the default spread. */
+export const trainingWeekdaysOf = ({ block, weeklyTarget, days }: PlanDraft): IsoWeekday[] =>
+  planTrainingWeekdays({
+    suggestedWeekdays: block?.suggestedWeekdays ?? [],
+    weeklyTarget,
+    dayCount: Math.max(1, days.length),
+  });
+
+/** Hard sets per muscle group, by week or for the whole plan (see `setsCoverOneWeek`). */
+export const muscleSetsOf = ({ days, weeklyTarget }: PlanDraft): Record<MuscleGroup, number> =>
+  weeklySetsByMuscleGroup(
+    days.map((day) => ({
+      exercises: day.exercises.map(({ exercise, sets }) => ({
+        category: exercise.category,
+        primaryMuscles: exercise.primaryMuscles,
+        secondaryMuscles: exercise.secondaryMuscles,
+        sets,
+      })),
+    })),
+    weeklyTarget,
+  );
+
+/** Undoes a removed workout: only it comes back, so changes made since are kept. */
+export function restoreDay(draft: PlanDraft, removed: PlanDayDraft, index: number): PlanDraft {
+  if (draft.days.some((day) => day.clientId === removed.clientId)) return draft;
+  const { days } = draft;
+  return { ...draft, days: [...days.slice(0, index), removed, ...days.slice(index)] };
 }
 
 export function createExerciseDraft(exercise: ExerciseOption): PlanExerciseDraft {

@@ -25,6 +25,13 @@ import {
   trackingModeOfDraft,
   typedRepRange,
   withWarmup,
+  muscleSetsOf,
+  type PlanDayDraft,
+  type PlanDraft,
+  restoreDay,
+  trainingWeekdaysOf,
+  withTrainingWeekdays,
+  withWeeklyTarget,
 } from "./plan-draft";
 import { parseQuickAdd } from "./plan-insights";
 
@@ -177,5 +184,54 @@ describe("finding exercises", () => {
     expect(nameFromQuery("half-kneeling press")).toBe("Half-kneeling Press");
     expect(closeMatch("incline press (dumbbell)", library)?.name).toBe("Incline Press");
     expect(closeMatch("curl", library)).toBeNull();
+  });
+});
+
+const day = (title: string): PlanDayDraft => ({
+  clientId: title,
+  title,
+  description: "",
+  exercises: [lift("Press")],
+});
+
+describe("a plan", () => {
+  const plan: PlanDraft = {
+    id: "p",
+    title: "Plan",
+    description: "",
+    weeklyTarget: null,
+    updatedAt: "",
+    days: [day("A"), day("B")],
+  };
+
+  it("keeps the picked days only while they match how often it is done", () => {
+    expect(trainingWeekdaysOf(plan)).toHaveLength(2);
+    const picked = withTrainingWeekdays(withWeeklyTarget(plan, 2), [2, 5]);
+    expect(trainingWeekdaysOf(picked)).toEqual([2, 5]);
+    expect(trainingWeekdaysOf(withWeeklyTarget(picked, 3))).toHaveLength(3);
+    expect(withWeeklyTarget(picked, null).block?.suggestedWeekdays).toEqual([]);
+  });
+
+  it("keeps a flexible week valid", () => {
+    const flexible: PlanDraft = {
+      ...plan,
+      weeklyTarget: 3,
+      block: { frequency: "flexible", weeklyTargetMax: 4, suggestedWeekdays: [] },
+    };
+    expect(withWeeklyTarget(flexible, 5).block).toMatchObject({ weeklyTargetMax: 6 });
+    expect(withWeeklyTarget(flexible, 7).block).toMatchObject({ frequency: "strict" });
+  });
+
+  it("counts hard sets for the week it is done", () => {
+    const once = muscleSetsOf(plan).chest!;
+    expect(once).toBeGreaterThan(0);
+    expect(muscleSetsOf({ ...plan, weeklyTarget: 4 }).chest).toBe(once * 2);
+  });
+
+  it("puts a removed workout back once", () => {
+    const removed = { ...plan, days: [plan.days[1]!] };
+    const restored = restoreDay(removed, plan.days[0]!, 0);
+    expect(restored.days.map(({ title }) => title)).toEqual(["A", "B"]);
+    expect(restoreDay(restored, plan.days[0]!, 0)).toBe(restored);
   });
 });
