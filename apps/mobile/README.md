@@ -10,6 +10,8 @@ client's page. What it can't do yet, such as editing plans, opens in the web app
   are removed on sign-out.
 - Coach and client view switch on Profile. Only the client list is saved on the phone: a client's own
   records, such as pain flags and readiness, are asked for each time (`lib/clients.ts`).
+- Notifications (`lib/inbox.ts`) are the web's inbox, read when the app opens or comes back on screen.
+  They aren't pushed to a closed app.
 - Sign-in is email and password only for now. It uses Supabase; everything else goes through the API.
 - Sets are saved on the phone first (`lib/outbox.ts`), then sent to `POST /sync` (`lib/sync.ts`).
 - A live workout reads and writes only the phone's database (`lib/workouts.ts`), so it works offline.

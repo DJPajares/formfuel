@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { Button } from "../../components/button";
 import { useColors } from "../../components/colors";
 import { NextUpCard, ResumeCard } from "../../components/next-up-card";
+import { TabHeading } from "../../components/tab-heading";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { WebButton } from "../../components/web-button";
@@ -21,19 +22,19 @@ export default function TodayScreen() {
   const tStates = useTranslations("States");
   const format = useFormatter();
   const today = useToday();
-  const { me, overview } = useAccount();
+  const { me, overview, inbox } = useAccount();
   const [refreshing, setRefreshing] = useState(false);
   const firstName = me.data?.displayName.trim().split(/\s+/)[0];
 
   async function refresh() {
     setRefreshing(true);
-    await Promise.all([me.refresh(), overview.refresh()]);
+    await Promise.all([me.refresh(), overview.refresh(), inbox.refresh()]);
     setRefreshing(false);
   }
 
   return (
     <Screen inTabs refreshing={refreshing} onRefresh={() => void refresh()}>
-      <View className="gap-1">
+      <TabHeading>
         <Text className="text-sm font-medium text-muted-foreground">
           {format.dateTime(calendarDate(today), {
             weekday: "long",
@@ -45,7 +46,7 @@ export default function TodayScreen() {
         <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
           {firstName ? t("greeting", { name: firstName }) : t("greetingFallback")}
         </Text>
-      </View>
+      </TabHeading>
       {overview.failed && overview.data !== undefined && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
           {tStates("savedCopy")}

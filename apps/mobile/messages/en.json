@@ -857,5 +857,29 @@
     "acknowledgedStatus": "{count, plural, =0 {Acknowledged. No pain flags left to review.} one {Acknowledged. # left to review.} other {Acknowledged. # left to review.}}",
     "failed": "We couldn't save that. Check your connection and try again.",
     "acknowledgeLabel": "Acknowledge pain flag from {date}: {about}"
+  },
+  "Inbox": {
+    "title": "Notifications",
+    "empty": "You're all caught up.",
+    "someone": "Someone",
+    "workoutFinished": "{name} finished {title}",
+    "workoutFinishedUntitled": "{name} finished a workout",
+    "painFlag": "{name} flagged pain",
+    "note": "{name} left a note",
+    "inviteAccepted": "{name} accepted your invite",
+    "workoutsScheduled": "{name} added {count, plural, one {# workout} other {# workouts}} to your calendar",
+    "meta": "{view} · {time}",
+    "back": "Back",
+    "open": "Notifications{count, plural, =0 {} other {, # new}}",
+    "badgeMany": "9+",
+    "newLine": "New: {line}, {meta}",
+    "oldLine": "{line}, {meta}",
+    "emptyBody": "News from the last 14 days shows here.",
+    "loadFailedTitle": "Couldn't load notifications",
+    "loadFailedBody": "Check your connection and try again.",
+    "now": "Just now",
+    "minutes": "{count, plural, one {# minute ago} other {# minutes ago}}",
+    "hours": "{count, plural, one {# hour ago} other {# hours ago}}",
+    "days": "{count, plural, one {# day ago} other {# days ago}}"
   }
 }

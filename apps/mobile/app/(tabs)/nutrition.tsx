@@ -26,6 +26,7 @@ import { Favorites, SaveFavorite } from "../../components/nutrition/favorites";
 import { FoodList } from "../../components/nutrition/food-list";
 import { LogMeal } from "../../components/nutrition/log-meal";
 import { useFoodWords } from "../../components/nutrition/words";
+import { TabHeading } from "../../components/tab-heading";
 import { Screen } from "../../components/screen";
 import { Sheet } from "../../components/sheet";
 import { isSolo, useAccount } from "../../lib/account";
@@ -184,9 +185,11 @@ export default function NutritionScreen() {
           )
         }
       >
-        <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
-          {t("title")}
-        </Text>
+        <TabHeading>
+          <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
+            {t("title")}
+          </Text>
+        </TabHeading>
         {day.failed && (
           <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
             {day.loaded ? tStates("savedCopy") : t("loadFailedTitle")}
