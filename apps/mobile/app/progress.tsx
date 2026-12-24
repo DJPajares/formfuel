@@ -1,7 +1,7 @@
 import { weekOf } from "@formfuel/shared";
 import { router } from "expo-router";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button, IconButton } from "../components/button";
@@ -29,7 +29,11 @@ export default function ProgressScreen() {
   const history = useHistory(account.id);
   const waiting = useFinishedHere(account.id).length;
   const [refreshing, setRefreshing] = useState(false);
-  const { data, failed } = progress;
+  const { data, failed, refresh: refreshProgress } = progress;
+  // The weeks and streaks depend on the date.
+  useEffect(() => {
+    if (today) void refreshProgress();
+  }, [today, refreshProgress]);
   // "This week" of a copy saved in an earlier week is over.
   const thisWeek = data?.weeks.at(-1)?.weekStart === weekOf(today).start;
 
@@ -51,7 +55,7 @@ export default function ProgressScreen() {
           {t("pageTitle")}
         </Text>
       </View>
-      {data && failed && (
+      {((data && failed) || (history.workouts && history.failed)) && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
           {tStates("savedCopy")}
         </Text>
@@ -61,15 +65,18 @@ export default function ProgressScreen() {
       )}
       {!data ? (
         failed ? (
-          <Section title={t("loadFailedTitle")} body={t("loadFailedBody")}>
-            <View className="flex-row">
-              <Button
-                label={tStates("retry")}
-                disabled={refreshing}
-                onPress={() => void refresh()}
-              />
-            </View>
-          </Section>
+          <>
+            <Section title={t("loadFailedTitle")} body={t("loadFailedBody")}>
+              <View className="flex-row">
+                <Button
+                  label={tStates("retry")}
+                  disabled={refreshing}
+                  onPress={() => void refresh()}
+                />
+              </View>
+            </Section>
+            {history.workouts && <History history={history} unit={unit} />}
+          </>
         ) : (
           <ActivityIndicator
             accessibilityLabel={tStates("loading")}
@@ -81,14 +88,14 @@ export default function ProgressScreen() {
       ) : data.totalWorkouts === 0 ? (
         <Section title={t("emptyTitle")} body={t("emptyBody")}>
           <View className="flex-row">
-            <Button label={t("startTraining")} onPress={() => router.navigate("/")} />
+            <Button label={t("startTraining")} onPress={() => router.dismissTo("/")} />
           </View>
         </Section>
       ) : (
         <>
           <View className="gap-4 lg:flex-row lg:items-start">
             <View className="lg:flex-1">
-              <Consistency progress={data} />
+              <Consistency progress={data} current={thisWeek} />
             </View>
             {thisWeek && (
               <View className="lg:flex-1">

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { onReconnect } from "./reconnect";
 import { readSaved, type SavedName, writeSaved } from "./saved";
 import { currentSession, savedAccount } from "./supabase";
+import { onSyncTried } from "./sync";
 
 export type Answer<T> = {
   /** The newest answer on this phone, or undefined when there is none yet. */
@@ -21,6 +22,8 @@ export function useAnswer<T>(
   name: SavedName,
   clientId: string,
   load: (session: Session) => Promise<T>,
+  /** The answer counts workouts: ask again once the server has new ones. */
+  { withWorkouts = false } = {},
 ): Answer<T> {
   const [state, setState] = useState(() => ({
     data: readSaved<T>(name, clientId),
@@ -52,6 +55,13 @@ export function useAnswer<T>(
     void refresh();
     return onReconnect(() => void refresh());
   }, [refresh]);
+  useEffect(() => {
+    if (!withWorkouts) return;
+    return onSyncTried((sentWorkout) => {
+      // A request already on its way may have been answered before the workout arrived.
+      if (sentWorkout) void (inFlight.current ?? Promise.resolve()).then(refresh);
+    });
+  }, [withWorkouts, refresh]);
 
   return { ...state, refresh };
 }

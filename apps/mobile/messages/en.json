@@ -728,7 +728,8 @@
     "exerciseDetailBestE1rm": "Est. 1RM",
     "exerciseDetailBestReps": "Top reps",
     "emptyValue": "—",
-    "notCounted": "{count, plural, one {# workout is} other {# workouts are}} still waiting to sync, so not counted here yet."
+    "notCounted": "{count, plural, one {# workout is} other {# workouts are}} still waiting to sync, so not counted here yet.",
+    "consistencyUntil": "12 weeks up to {date}"
   },
   "ClientSessions": {
     "heading": "Workouts",
@@ -760,12 +761,12 @@
     "targetWithRir": "{target} · RIR {rir}",
     "prLine": "{line} {previous}",
     "readiness": "Before training: {parts}",
-    "notes": "Notes",
     "noteWholeWorkout": "Whole workout",
     "unknownExercise": "An exercise",
     "painFlag": "Pain flag",
     "acknowledged": "Acknowledged",
     "readinessEnergy": "energy {value} of 5 (5 is high)",
-    "readinessSoreness": "soreness {value} of 5 (5 is very sore)"
+    "readinessSoreness": "soreness {value} of 5 (5 is very sore)",
+    "readinessBoth": "{energy}, {soreness}"
   }
 }

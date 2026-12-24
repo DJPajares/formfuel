@@ -86,11 +86,12 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
     1,
     Math.round((Date.parse(workout.completedAt) - Date.parse(workout.startedAt)) / 60_000),
   );
-  const readiness = [
-    workout.readinessEnergy !== null && t("readinessEnergy", { value: workout.readinessEnergy }),
-    workout.readinessSoreness !== null &&
-      t("readinessSoreness", { value: workout.readinessSoreness }),
-  ].filter(Boolean);
+  const { readinessEnergy, readinessSoreness } = workout;
+  const energy = readinessEnergy !== null && t("readinessEnergy", { value: readinessEnergy });
+  const soreness =
+    readinessSoreness !== null && t("readinessSoreness", { value: readinessSoreness });
+  const readiness =
+    energy && soreness ? t("readinessBoth", { energy, soreness }) : energy || soreness;
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
     <View className="rounded-2xl border border-border bg-surface">
@@ -128,9 +129,9 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
       </Pressable>
       {open && (
         <View className="gap-4 px-4 pb-4">
-          {readiness.length > 0 && (
+          {readiness && (
             <Text className="text-sm text-muted-foreground">
-              {t("readiness", { parts: readiness.join(", ") })}
+              {t("readiness", { parts: readiness })}
             </Text>
           )}
           {notes.map((note) => (

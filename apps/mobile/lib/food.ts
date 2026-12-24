@@ -14,14 +14,13 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import { useFocusEffect } from "expo-router";
 import * as Network from "expo-network";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useAccount } from "./account";
 import { api, as } from "./api";
 import { meals, workouts } from "./db";
 import { onReconnect } from "./reconnect";
 import { readSaved, writeSaved } from "./saved";
 import { askServer, changed, save, useStored } from "./stored";
-import { onSyncTried } from "./sync";
 import { useAnswer } from "./use-answer";
 import { useHour } from "./use-today";
 
@@ -160,7 +159,9 @@ type Chosen = { localDate: string; dayType: DayType };
 
 /** Today's day type and target (PRD §12.1), and how much detail the coach asks for. */
 export function useNutritionDay(clientId: string, today: string) {
-  const { data, failed, refresh } = useAnswer("nutrition", clientId, loadTargets);
+  const { data, failed, refresh } = useAnswer("nutrition", clientId, loadTargets, {
+    withWorkouts: true,
+  });
   const { overview } = useAccount();
   // A workout started or cancelled meanwhile, a new target or a new date changes the answer.
   useFocusEffect(
@@ -168,7 +169,6 @@ export function useNutritionDay(clientId: string, today: string) {
       if (today) void refresh();
     }, [refresh, today]),
   );
-  useEffect(() => onSyncTried((sentWorkout) => void (sentWorkout && refresh())), [refresh]);
   const [chosen, setChosen] = useState(() => readSaved<Chosen | null>("dayType", clientId));
   const trained = useStored(`trained:${clientId}:${today}`, () =>
     workouts.trainedOn(clientId, today),

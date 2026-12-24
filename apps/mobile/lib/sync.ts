@@ -20,7 +20,10 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** Who is signed in while the app syncs by itself. Failed tries are repeated only for them. */
 let active: string | null = null;
 const listeners = new Set<SyncListener>();
-/** Whether the current run got a workout session through, not only sets. */
+/**
+ * Whether a workout session got through, not only sets. It stays true until everything has: the
+ * rest of its sets may follow in a later try.
+ */
 let sentWorkout = false;
 
 const sendAs =
@@ -61,10 +64,10 @@ export async function syncNow(clientId: string): Promise<boolean> {
   // `flush` reads the queue again before it ends, so a run already going picks up new writes.
   if (!inFlight) {
     clearTimeout(timer);
-    sentWorkout = false;
     const run = send(clientId).then((sent) => {
       inFlight = null;
       for (const listener of listeners) listener(sentWorkout);
+      if (sent) sentWorkout = false;
       return sent;
     });
     inFlight = { clientId, run };

@@ -9,32 +9,46 @@ import { useColors } from "../colors";
 import { Section } from "../section";
 
 /** Streaks and the last 12 weeks as bars. */
-export function Consistency({ progress }: { progress: ClientProgress }) {
+export function Consistency({
+  progress,
+  current,
+}: {
+  progress: ClientProgress;
+  /** False for a copy saved in an earlier week: it can't tell the current streak. */
+  current: boolean;
+}) {
   const t = useTranslations("Progress");
   const format = useFormatter();
   const colors = useColors();
   const { streak, weeks } = progress;
   const most = Math.max(1, ...weeks.map((week) => Math.max(week.completed, week.target ?? 0)));
+  const dayOf = (localDate: string) =>
+    format.dateTime(calendarDate(localDate), { month: "short", day: "numeric", timeZone: "UTC" });
   const weeksOf = (count: number) => (count > 0 ? t("weeksCount", { count }) : t("streakNone"));
   const check = <Check size={12} strokeWidth={3} color={colors.background} />;
   return (
-    <Section title={t("consistencyHeading")} body={t("consistencySubtitle")}>
+    <Section
+      title={t("consistencyHeading")}
+      body={
+        current
+          ? t("consistencySubtitle")
+          : t("consistencyUntil", { date: dayOf(weeks.at(-1)?.weekEnd ?? "") })
+      }
+    >
       <View className="flex-row gap-2">
-        <Stat
-          label={t("currentStreakLabel")}
-          value={weeksOf(streak.current)}
-          icon={<Flame size={16} color={colors.primary} />}
-        />
+        {current && (
+          <Stat
+            label={t("currentStreakLabel")}
+            value={weeksOf(streak.current)}
+            icon={<Flame size={16} color={colors.primary} />}
+          />
+        )}
         <Stat label={t("bestStreakLabel")} value={weeksOf(streak.best)} />
         <Stat label={t("totalWorkoutsLabel")} value={format.number(progress.totalWorkouts)} />
       </View>
       <View className="h-28 flex-row gap-1.5">
         {weeks.map((week) => {
-          const date = format.dateTime(calendarDate(week.weekStart), {
-            month: "short",
-            day: "numeric",
-            timeZone: "UTC",
-          });
+          const date = dayOf(week.weekStart);
           const { completed, target } = week;
           return (
             <View
