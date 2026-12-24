@@ -1,20 +1,32 @@
 appId: com.wndrhive.formfuel.trial
 ---
 - runFlow: { file: signin.yaml, env: { EMAIL: "alex@example.com" } }
-- waitForAnimationToEnd
-- takeScreenshot: b01-today
-- scrollUntilVisible: { element: "(Start|Resume) workout", optional: true }
-- tapOn: { text: "(Start|Resume) workout", optional: true }
+- extendedWaitUntil: { visible: "This week", timeout: 45000, optional: true }
+- extendedWaitUntil: { visible: "(Start|Resume)( workout)?", timeout: 45000, optional: true }
+- tapOn: { text: "(Start|Resume)( workout)?", optional: true }
+- extendedWaitUntil: { visible: "Close workout", timeout: 45000, optional: true }
 - waitForAnimationToEnd
 - takeScreenshot: b02-live
-- tapOn: { text: "Skip", optional: true }
-- waitForAnimationToEnd
-- takeScreenshot: b03-live
-- tapOn: { text: "(Done|Log set|Complete).*", optional: true }
-- waitForAnimationToEnd
+- scrollUntilVisible: { element: "Complete .*", timeout: 40000, optional: true }
+- extendedWaitUntil: { visible: "Complete .*", timeout: 45000, optional: true }
+- tapOn: { text: "Complete .*", optional: true }
+- extendedWaitUntil: { visible: "Skip rest", timeout: 45000, optional: true }
 - takeScreenshot: b04-rest
 - tapOn: { text: "Allow", optional: true }
-- takeScreenshot: b05-allowed
-- pressKey: Lock
-- pressKey: Lock
-- takeScreenshot: b06-locked
+- takeScreenshot: b05
+- extendedWaitUntil: { visible: "Add a note.*", timeout: 45000, optional: true }
+- tapOn: { text: "Add a note.*", optional: true }
+- extendedWaitUntil: { visible: "Save note", timeout: 45000, optional: true }
+- takeScreenshot: b06-note
+- extendedWaitUntil: { visible: "Close", timeout: 45000, optional: true }
+- tapOn: { text: "Close", optional: true }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: "Open session overview", timeout: 45000, optional: true }
+- tapOn: { text: "Open session overview", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: b07-overview
+- extendedWaitUntil: { visible: "Rest over|Go hard again", timeout: 200000, optional: true }
+- takeScreenshot: b08-rest-over
+- tapOn: { text: "Tap anywhere to continue", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: b09-after

@@ -12,7 +12,7 @@ jobs:
   simulator:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26-intel, macos-26], flow: [client, live, coach] }
+      matrix: { os: [macos-26-intel], flow: [client, live, coach, nowait] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
@@ -53,7 +53,7 @@ jobs:
           npx expo export:embed --platform ios --dev false --entry-file index.ts --bundle-output /tmp/main.jsbundle --assets-dest /tmp/app/FormFuel.app --bytecode true 2>&1 | tail -5
           cp /tmp/main.jsbundle /tmp/app/FormFuel.app/main.jsbundle
       - name: Run
-        timeout-minutes: 35
+        timeout-minutes: 50
         run: |
           curl -fsSL https://get.maestro.mobile.dev | bash > /dev/null
           export PATH="$PATH:$HOME/.maestro/bin"

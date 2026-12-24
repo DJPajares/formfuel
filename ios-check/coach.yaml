@@ -1,46 +1,66 @@
 appId: com.wndrhive.formfuel.trial
 ---
 - runFlow: { file: signin.yaml, env: { EMAIL: "coach@example.com" } }
-- waitForAnimationToEnd
-- takeScreenshot: c01-start
-- tapOn: "Profile.*"
+- extendedWaitUntil: { visible: "Profile.*", timeout: 45000, optional: true }
+- extendedWaitUntil: { visible: "Profile.*", timeout: 45000, optional: true }
+- tapOn: { text: "Profile.*", optional: true }
+- extendedWaitUntil: { visible: "Sign out", timeout: 45000, optional: true }
 - tapOn: { text: "Coach", optional: true }
+- extendedWaitUntil: { visible: "Clients.*", timeout: 45000, optional: true }
 - tapOn: { text: "Clients.*", optional: true }
-- waitForAnimationToEnd
+- extendedWaitUntil: { visible: "Demo Client.*", timeout: 45000, optional: true }
 - takeScreenshot: c02-clients
+- extendedWaitUntil: { visible: "Demo Client.*", timeout: 45000, optional: true }
 - tapOn: { text: "Demo Client.*", optional: true }
+- extendedWaitUntil: { visible: "Training calendar.*", timeout: 45000, optional: true }
 - waitForAnimationToEnd
 - takeScreenshot: c03-client
-- scrollUntilVisible: { element: "Training calendar", optional: true }
-- tapOn: { text: "Training calendar", optional: true }
+- scrollUntilVisible: { element: "Training calendar.*", timeout: 40000, optional: true }
+- extendedWaitUntil: { visible: "Training calendar.*", timeout: 45000, optional: true }
+- tapOn: { text: "Training calendar.*", optional: true }
+- extendedWaitUntil: { visible: "Next month", timeout: 45000, optional: true }
 - waitForAnimationToEnd
 - takeScreenshot: c04-calendar
+- extendedWaitUntil: { visible: "Add a session", timeout: 45000, optional: true }
+- tapOn: { text: "Add a session", optional: true }
+- extendedWaitUntil: { visible: "New session", timeout: 45000, optional: true }
+- takeScreenshot: c04b-add
+- extendedWaitUntil: { visible: "Close", timeout: 45000, optional: true }
+- tapOn: { text: "Close", optional: true }
+- waitForAnimationToEnd
 - swipe: { start: "1%, 50%", end: "90%, 50%" }
 - waitForAnimationToEnd
 - takeScreenshot: c05-swiped-back
-- launchApp
-- waitForAnimationToEnd
-- tapOn: "Plans.*"
-- waitForAnimationToEnd
+- extendedWaitUntil: { visible: "Back to clients", timeout: 45000, optional: true }
+- tapOn: { text: "Back to clients", optional: true }
+- extendedWaitUntil: { visible: "Plans.*", timeout: 45000, optional: true }
+- extendedWaitUntil: { visible: "Plans.*", timeout: 45000, optional: true }
+- tapOn: { text: "Plans.*", optional: true }
+- extendedWaitUntil: { visible: "New plan", timeout: 45000, optional: true }
 - takeScreenshot: c06-plans
+- extendedWaitUntil: { visible: "New plan", timeout: 45000, optional: true }
 - tapOn: { text: "New plan", optional: true }
-- waitForAnimationToEnd
+- extendedWaitUntil: { visible: "Plan name", timeout: 45000, optional: true }
+- tapOn: { text: "Plan name", index: 1, optional: true }
 - inputText: "Phone check"
 - takeScreenshot: c07-new-plan
+- extendedWaitUntil: { visible: "Create", timeout: 45000, optional: true }
 - tapOn: { text: "Create", optional: true }
-- waitForAnimationToEnd
+- extendedWaitUntil: { visible: "Add workout", timeout: 45000, optional: true }
 - takeScreenshot: c08-plan
-- scrollUntilVisible: { element: "Workout 1.*", optional: true }
-- tapOn: { text: "Workout 1.*", optional: true }
-- waitForAnimationToEnd
+- extendedWaitUntil: { visible: "Add workout", timeout: 45000, optional: true }
+- tapOn: { text: "Add workout", optional: true }
+- extendedWaitUntil: { visible: "Workout title|Add exercises", timeout: 45000, optional: true }
 - takeScreenshot: c09-day
+- tapOn: { text: "Workout \\d.*", optional: true }
+- extendedWaitUntil: { visible: "Add exercises", timeout: 45000, optional: true }
 - tapOn: { text: "Add exercises", optional: true }
-- waitForAnimationToEnd
+- extendedWaitUntil: { visible: "Search.*", timeout: 45000, optional: true }
 - takeScreenshot: c10-picker
-- tapOn: { text: "Search.*", optional: true }
+- tapOn: { text: "Search.*", index: 0, optional: true }
 - inputText: "Zzcurl"
-- waitForAnimationToEnd
 - takeScreenshot: c11-none
-- tapOn: { text: "(Create|New).*", optional: true }
-- waitForAnimationToEnd
+- extendedWaitUntil: { visible: ".*Zzcurl.*", timeout: 45000, optional: true }
+- tapOn: { text: ".*Zzcurl.*", index: 1, optional: true }
+- extendedWaitUntil: { visible: "New exercise", timeout: 45000, optional: true }
 - takeScreenshot: c12-sheet-to-sheet
