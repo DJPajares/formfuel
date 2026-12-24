@@ -1,18 +1,48 @@
 import { type DeviceOverview, isMuscle, nextScheduledAfter } from "@formfuel/shared";
+import { useRouter } from "expo-router";
 import Clock from "lucide-react-native/icons/clock";
+import Play from "lucide-react-native/icons/play";
 import { Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { calendarDate, workoutPath } from "../lib/dates";
+import { Button } from "./button";
+import type { Workout } from "../lib/workouts";
 import { useColors } from "./colors";
 import { WebButton } from "./web-button";
 
 const CARD = "gap-4 rounded-2xl border border-border bg-card p-5";
+
+/** The workout still open on this phone, to go on with it. */
+export function ResumeCard({ workout }: { workout: Workout }) {
+  const t = useTranslations("Live");
+  const tSchedule = useTranslations("Schedule");
+  const router = useRouter();
+  const { planDayId, planDayTitle, scheduledWorkoutId } = workout.session;
+  if (!planDayId) return null;
+  return (
+    <View className="gap-4 rounded-2xl border-2 border-primary/50 bg-card p-5">
+      <Badge label={tSchedule("status_inProgress")} />
+      <Text accessibilityRole="header" className="text-2xl font-bold text-card-foreground">
+        {planDayTitle ?? t("untitled")}
+      </Text>
+      <View className="flex-row">
+        <Button
+          large
+          icon={Play}
+          label={t("resume")}
+          onPress={() => router.navigate(workoutPath(planDayId, scheduledWorkoutId))}
+        />
+      </View>
+    </View>
+  );
+}
 
 /** Next up: today's workout with what it trains and how long it takes, or a rest day. */
 export function NextUpCard({ overview, today }: { overview: DeviceOverview; today: string }) {
   const t = useTranslations("Today");
   const tDay = useTranslations("PlanDay");
   const tSchedule = useTranslations("Schedule");
+  const router = useRouter();
   const colors = useColors();
   const { nextUp } = overview;
   if (!nextUp) return <RestDay overview={overview} today={today} />;
@@ -45,12 +75,14 @@ export function NextUpCard({ overview, today }: { overview: DeviceOverview; toda
           </Text>
         )}
       </View>
-      <WebButton
-        variant="primary"
-        path={workoutPath(nextUp.dayId, overview.nextUpScheduledId)}
-        label={t("startOnWeb")}
-      />
-      <Text className="text-sm text-muted-foreground">{t("onWeb")}</Text>
+      <View className="flex-row">
+        <Button
+          large
+          icon={Play}
+          label={t("start")}
+          onPress={() => router.navigate(workoutPath(nextUp.dayId, overview.nextUpScheduledId))}
+        />
+      </View>
     </View>
   );
 }

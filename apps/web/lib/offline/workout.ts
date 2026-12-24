@@ -8,9 +8,11 @@ import type {
   WorkoutDayRecord,
 } from "@formfuel/shared";
 import {
+  categoriesOf,
   newPersonalRecords,
   REST_EXTEND_SECONDS,
   uuidv7,
+  withCategories,
   workoutMilestone,
 } from "@formfuel/shared";
 import { db, enqueue, type LocalLoggedSet, type LocalWorkoutSession, type RestTimer } from "./db";
@@ -188,7 +190,7 @@ export async function swapExercise(
 export async function finishSession(
   session: LocalWorkoutSession,
   recordSets?: WorkoutDayRecord["recordSets"],
-  categoryByExerciseId?: ReadonlyMap<string, string>,
+  exercises: WorkoutDayRecord["exercises"] = [],
 ): Promise<boolean> {
   const logged = (await db.loggedSets.where({ sessionId: session.id }).toArray()).filter(
     (row) => row.clientId === session.clientId && row.deletedAt === null,
@@ -197,9 +199,7 @@ export async function finishSession(
     await discardSession(session, { deleteNotes: false });
     return false;
   }
-  const prs = recordSets
-    ? await sessionRecords(session, logged, recordSets, categoryByExerciseId)
-    : null;
+  const prs = recordSets ? await sessionRecords(session, logged, recordSets, exercises) : null;
   const milestone = await snapshotMilestone(session.clientId, session.id);
   const now = new Date().toISOString();
   await writeSession({ ...session, completedAt: now, updatedAt: now, prs, milestone });
@@ -232,19 +232,13 @@ async function sessionRecords(
   session: LocalWorkoutSession,
   logged: readonly LocalLoggedSet[],
   recordSets: WorkoutDayRecord["recordSets"],
-  categoryByExerciseId?: ReadonlyMap<string, string>,
+  exercises: WorkoutDayRecord["exercises"] = [],
 ): Promise<PersonalRecord[]> {
   // In workout order, so the summary lists exercises as they were done.
-  const sets = logged
-    .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
-    .map((set) => {
-      const category =
-        categoryByExerciseId?.get(set.exerciseId) ??
-        (set.swappedFromExerciseId
-          ? categoryByExerciseId?.get(set.swappedFromExerciseId)
-          : undefined);
-      return category ? { ...set, category } : set;
-    });
+  const sets = withCategories(
+    logged.toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position),
+    categoriesOf(exercises, logged),
+  );
   const exerciseIds = [...new Set(sets.map((set) => set.exerciseId))];
   const local = await localRecordSets(session.clientId, exerciseIds, session.id);
   const server = recordSets.map((set) => ({ ...set, setType: "working" as const }));

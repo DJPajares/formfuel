@@ -4,7 +4,7 @@ import { ActivityIndicator, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { Button } from "../../components/button";
 import { useColors } from "../../components/colors";
-import { NextUpCard } from "../../components/next-up-card";
+import { NextUpCard, ResumeCard } from "../../components/next-up-card";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { WebButton } from "../../components/web-button";
@@ -12,6 +12,7 @@ import { WeekCard } from "../../components/week-card";
 import { WeekSchedule } from "../../components/week-schedule";
 import { isSolo, useAccount } from "../../lib/account";
 import { calendarDate } from "../../lib/dates";
+import { useFinishedHere, useOpenWorkout } from "../../lib/live";
 import { useToday } from "../../lib/use-today";
 
 /** The client's next workout and this week's progress (PRD §8). */
@@ -81,6 +82,11 @@ function Plan({
   const tSolo = useTranslations("Solo");
   const tStates = useTranslations("States");
   const colors = useColors();
+  const { account } = useAccount();
+  const open = useOpenWorkout(account.id);
+  const finished = useFinishedHere(account.id);
+  // Also without a plan: the coach may end it in the middle of a workout.
+  const resume = open && <ResumeCard workout={open} />;
 
   if (overview === undefined) {
     if (!failed) {
@@ -94,35 +100,46 @@ function Plan({
       );
     }
     return (
-      <Section title={t("loadFailedTitle")} body={t("loadFailedBody")}>
-        <View className="flex-row">
-          <Button label={tStates("retry")} disabled={retrying} onPress={retry} />
-        </View>
-      </Section>
+      <>
+        {resume}
+        <Section title={t("loadFailedTitle")} body={t("loadFailedBody")}>
+          <View className="flex-row">
+            <Button label={tStates("retry")} disabled={retrying} onPress={retry} />
+          </View>
+        </Section>
+      </>
     );
   }
   if (overview === null) {
     return (
-      <Section title={t("emptyTitle")} body={t(solo ? "emptyBodySolo" : "emptyBody")}>
-        {solo && <WebButton path="/coach/clients" label={tSolo("setUp")} />}
-      </Section>
+      <>
+        {resume}
+        <Section title={t("emptyTitle")} body={t(solo ? "emptyBodySolo" : "emptyBody")}>
+          {solo && <WebButton path="/coach/clients" label={tSolo("setUp")} />}
+        </Section>
+      </>
     );
   }
   // An empty calendar is a rest day, not an unfinished plan (PRD §8.3).
   if (!overview.calendar && overview.days.length === 0) {
     return (
-      <Section title={t("noDaysTitle")} body={t(solo ? "noDaysBodySolo" : "noDaysBody")}>
-        {solo && <WebButton path="/coach/plans" label={tSolo("openPlans")} />}
-      </Section>
+      <>
+        {resume}
+        <Section title={t("noDaysTitle")} body={t(solo ? "noDaysBodySolo" : "noDaysBody")}>
+          {solo && <WebButton path="/coach/plans" label={tSolo("openPlans")} />}
+        </Section>
+      </>
     );
   }
 
-  // None finished here to add: only the test tools finish one, and Today refreshes once it syncs.
-  const seen = overviewOnDevice(overview, [], today);
+  const seen = overviewOnDevice(overview, finished, today);
   return (
     <View className="gap-4 lg:flex-row lg:items-start">
       <View className="gap-4 lg:flex-1">
-        <NextUpCard overview={seen} today={today} />
+        {resume}
+        {(!open || open.session.planDayId !== seen.nextUp?.dayId) && (
+          <NextUpCard overview={seen} today={today} />
+        )}
         <WeekCard overview={seen} today={today} />
       </View>
       {seen.calendar && (

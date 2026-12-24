@@ -11,8 +11,8 @@ import { currentSession } from "./supabase";
 const BASE_DELAY_MS = 2_000;
 const MAX_DELAY_MS = 5 * 60_000;
 
-/** Hears about each try, and whether it brought the account up to date with new changes. */
-type SyncListener = (delivered: boolean) => void;
+/** Hears about each try, and whether it sent a workout that was started, finished or removed. */
+type SyncListener = (sentWorkout: boolean) => void;
 
 let inFlight: { clientId: string; run: Promise<boolean> } | null = null;
 let failures = 0;
@@ -20,13 +20,17 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** Who is signed in while the app syncs by itself. Failed tries are repeated only for them. */
 let active: string | null = null;
 const listeners = new Set<SyncListener>();
+/** Whether the current run got a workout session through, not only sets. */
+let sentWorkout = false;
 
 const sendAs =
   (session: Session): Send =>
   async (records) => {
     const res = await api.sync.$post({ json: { records } }, as(session));
     if (!res.ok) throw new Error("sync_failed");
-    return (await res.json()).results;
+    const { results } = await res.json();
+    sentWorkout ||= records.some((record) => record.kind === "workoutSession");
+    return results;
   };
 
 async function send(clientId: string): Promise<boolean> {
@@ -57,10 +61,10 @@ export async function syncNow(clientId: string): Promise<boolean> {
   // `flush` reads the queue again before it ends, so a run already going picks up new writes.
   if (!inFlight) {
     clearTimeout(timer);
-    const waiting = outbox.pendingCount(clientId) > 0;
+    sentWorkout = false;
     const run = send(clientId).then((sent) => {
       inFlight = null;
-      for (const listener of listeners) listener(sent && waiting);
+      for (const listener of listeners) listener(sentWorkout);
       return sent;
     });
     inFlight = { clientId, run };

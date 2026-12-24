@@ -20,6 +20,8 @@ export type Send = (records: OutboxRecord[]) => Promise<{ id: string; status: Re
 
 const BATCH_SIZE = 100;
 
+export type Outbox = ReturnType<typeof createOutbox>;
+
 type Row = { id: string; body: string; rev: number };
 
 export function createOutbox(db: LocalDb) {
@@ -32,10 +34,11 @@ export function createOutbox(db: LocalDb) {
     refused INTEGER NOT NULL DEFAULT 0
   )`);
 
-  const count = (where: string, clientId: string) =>
+  const count = (where: string, clientId: string, ...params: string[]) =>
     db.all<{ n: number }>(
       `SELECT COUNT(*) AS n FROM records WHERE clientId = ? AND ${where}`,
       clientId,
+      ...params,
     )[0]?.n ?? 0;
 
   return {
@@ -63,12 +66,10 @@ export function createOutbox(db: LocalDb) {
     },
 
     pendingCount: (clientId: string) => count("pending = 1", clientId),
-    refusedCount: (clientId: string) => count("refused = 1", clientId),
-
-    /** Queues everything again, unchanged, as if the server's answers had been lost. */
-    queueAgain(clientId: string): void {
-      db.run("UPDATE records SET pending = 1, rev = rev + 1 WHERE clientId = ?", clientId);
-    },
+    /** Whether the server refused a workout or one of its sets. */
+    refused: (clientId: string, sessionId: string) =>
+      count("refused = 1 AND ? IN (id, json_extract(body, '$.sessionId'))", clientId, sessionId) >
+      0,
 
     /** Drops deleted records once the server has deleted them too. */
     dropDeleted(clientId: string): void {
@@ -86,8 +87,9 @@ export function createOutbox(db: LocalDb) {
     async flush(clientId: string, send: Send): Promise<void> {
       for (;;) {
         const rows = db.all<Row>(
+          // Workouts before their sets: ids made in the same millisecond come in any order.
           `SELECT id, body, rev FROM records WHERE clientId = ? AND pending = 1
-           ORDER BY id LIMIT ${BATCH_SIZE}`,
+           ORDER BY json_extract(body, '$.kind') = 'loggedSet', id LIMIT ${BATCH_SIZE}`,
           clientId,
         );
         if (rows.length === 0) return;

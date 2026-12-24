@@ -1,8 +1,7 @@
 # @formfuel/mobile
 
-The native app ([ADR 0004](../../docs/decisions/0004-native-app.md)). It has sign-in, Today and a
-Profile screen with the trial's test tools. What it can't do yet, such as running a workout, opens in
-the web app.
+The native app ([ADR 0004](../../docs/decisions/0004-native-app.md)). It has sign-in, Today, live
+workouts and a Profile screen. What it can't do yet, such as food logging, opens in the web app.
 
 - Screens are files in `app/` (Expo Router). Tabs sit at the bottom on phones and at the side from
   768 px.
@@ -10,9 +9,15 @@ the web app.
   are removed on sign-out.
 - Sign-in is email and password only for now. It uses Supabase; everything else goes through the API.
 - Sets are saved on the phone first (`lib/outbox.ts`), then sent to `POST /sync` (`lib/sync.ts`).
-- "Check my account" finishes a test workout of warm-up sets on the signed-in account, so it
-  counts as a finished workout, for the coach too, until "Remove test workout". Warm-ups never count
-  toward PRs or volume.
+- A live workout reads and writes only the phone's database (`lib/workouts.ts`), so it works offline.
+  Its place (exercise, swaps, rest end time) is saved too and never synced. The rules it shares with
+  the web app are in `packages/shared/src/live.ts`.
+- The rest alert is a local notification set for the rest's end (`lib/rest-alert.ts`). Android leaves
+  exact alarms off by default, so the rest bar offers the setting when alerts could come late.
+- Not in live workouts yet: notes, pain flags, the readiness check, gyms and exercise demos.
+- The phone's JavaScript engine (Hermes) lacks some built-ins that Node and browsers have, such as
+  `Array.prototype.toSorted` and `Intl.PluralRules`. `index.ts` adds those two. Check a newer built-in
+  against Hermes before using it, also in `packages/shared`.
 - To run it locally, copy `.env.example` to `.env`. Installable builds take their values from
   `eas.json`; all of them are public.
 

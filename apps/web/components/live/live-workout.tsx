@@ -9,19 +9,18 @@ import {
   statusAt,
   latestSetsByExercise,
   loadBasisOf,
-  nextFocus,
   prefillSetForSession,
-  restsAfterSet,
-  restSecondsAfterSet,
-  restSourceIndex,
   toDisplayLoad,
+  setNumbersOf,
   type SetValues,
+  stepAfterSet,
   supersetRangeOf,
   supersetRounds,
   supersetSlotsOf,
   type SwapOption,
   toLocalDateString,
   trackingModeOf,
+  valuesForMode,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
@@ -553,6 +552,7 @@ function Session({
     setCount: ex.sets.length,
     doneCount: ex.sets.filter((set) => doneRow(ex.position, set.position)).length,
     restSeconds: ex.restSeconds,
+    activeRest: ex.activeRest,
   }));
   const totalSets = focusExercises.reduce((sum, ex) => sum + ex.setCount, 0);
   const doneSets = focusExercises.reduce((sum, ex) => sum + ex.doneCount, 0);
@@ -708,17 +708,7 @@ function Session({
         completedInExercise,
         unit,
       );
-    if (exerciseMode === "duration") {
-      return {
-        reps: 0,
-        loadKg: 0,
-        durationSeconds: raw.durationSeconds ?? planned.targetDurationSeconds ?? 30,
-      };
-    }
-    if (exerciseMode === "reps") {
-      return { reps: raw.reps, loadKg: 0 };
-    }
-    return { reps: raw.reps, loadKg: raw.loadKg };
+    return valuesForMode(raw, exerciseMode, planned.targetDurationSeconds);
   };
 
   async function toggle(planned: (typeof exercise.sets)[number]) {
@@ -737,10 +727,8 @@ function Session({
     setSelectedSetKey(null);
     learnHere(exercise);
     // Move on: the next superset member, or the next exercise once this one is done.
-    const after = focusExercises.map((ex, index) =>
-      index === focus ? { ...ex, doneCount: ex.doneCount + 1 } : ex,
-    );
-    const next = nextFocus(after, focus);
+    const step = stepAfterSet(focusExercises, focus);
+    const next = step.focus;
     // The exercise to do after the rest, kept with the timer so the alarm names it even if the
     // user looks at another exercise meanwhile.
     const nextExercise = day.exercises[next]!;
@@ -752,30 +740,15 @@ function Session({
     const upNext = upcoming ? { exercisePosition: nextExercise.position } : null;
     // Rest after the set, or after the round in a superset (using the superset's round rest),
     // advancing focus and starting the timer in one write.
-    const rests = restsAfterSet(after, focus, next);
-    const restSeconds = restSecondsAfterSet(after, focus, next);
-    // An easy pace only between sets of the same exercise or superset: rest that leads into
-    // another exercise is a plain rest, so it never says "go hard again" before a squat.
-    const restGroup = day.exercises[focus]?.supersetGroup ?? null;
-    const sameBlock =
-      next === focus || (restGroup !== null && day.exercises[next]?.supersetGroup === restGroup);
-    const activeRest =
-      sameBlock && (day.exercises[restSourceIndex(after, focus)]?.activeRest ?? false);
     await startRest(
       session!.id,
-      restSeconds,
+      step.restSeconds,
       upNext,
       next !== focus ? next : undefined,
-      activeRest,
+      step.activeRest,
     );
     // Within a superset round: say there's no rest, and name the exercise to go into.
-    if (
-      !rests &&
-      next !== focus &&
-      supersetRange &&
-      next >= supersetRange.start &&
-      next <= supersetRange.end
-    ) {
+    if (step.straightInto) {
       const into = session!.swaps?.[nextExercise.position]?.name ?? nextExercise.name;
       setStraightInto({
         focus: next,
@@ -867,8 +840,7 @@ function Session({
     if (busy.current) return;
     busy.current = true;
     // Nothing logged: dropped, so there is nothing to sum up.
-    const categoryByExerciseId = new Map(day.exercises.map((ex) => [ex.exerciseId, ex.category]));
-    if (await finishSession(session!, day.recordSets, categoryByExerciseId)) {
+    if (await finishSession(session!, day.recordSets, day.exercises)) {
       clearLiveView(session!.id);
       onFinished(session!.id);
     } else {
@@ -932,10 +904,7 @@ function Session({
   };
 
   // Working and drop sets are numbered; warm-ups aren't.
-  const setNumbers = exercise.sets.reduce<(number | null)[]>((numbers, planned) => {
-    const counted = numbers.filter((n) => n !== null).length;
-    return [...numbers, planned.setType === "warmup" ? null : counted + 1];
-  }, []);
+  const setNumbers = setNumbersOf(exercise.sets);
   const setLabel = (planned: (typeof exercise.sets)[number], index: number) =>
     planned.setType === "warmup"
       ? t("warmup")

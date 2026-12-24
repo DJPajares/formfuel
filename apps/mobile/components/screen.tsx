@@ -7,11 +7,14 @@ import { useColors } from "./colors";
 /** A scrolling screen inside the phone's safe area, with a readable width on tablets. */
 export function Screen({
   children,
+  footer,
   inTabs = false,
   refreshing,
   onRefresh,
 }: {
   children: ReactNode;
+  /** Stays at the bottom, in thumb reach. */
+  footer?: ReactNode;
   /** The tab bar covers one edge of the safe area: the bottom, or the left when it is a rail. */
   inTabs?: boolean;
   refreshing?: boolean;
@@ -21,7 +24,7 @@ export function Screen({
   const colors = useColors();
   const { width } = useWindowDimensions();
   const rail = width >= RAIL_WIDTH;
-  const bottom = inTabs && !rail ? 0 : insets.bottom;
+  const bottom = (inTabs && !rail) || footer ? 0 : insets.bottom;
   return (
     <View
       className="flex-1 bg-background"
@@ -50,6 +53,17 @@ export function Screen({
       >
         {children}
       </ScrollView>
+      {footer && <Dock>{footer}</Dock>}
+    </View>
+  );
+}
+
+/** The bar under a scrolling screen that holds its main action. */
+export function Dock({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View className="border-t border-border bg-background" style={{ paddingBottom: insets.bottom }}>
+      <View className="w-full max-w-5xl gap-3 self-center px-4 py-3 md:px-8">{children}</View>
     </View>
   );
 }

@@ -1,9 +1,26 @@
+import type { LucideIcon } from "lucide-react-native";
 import { Pressable, Text } from "react-native";
+import { useColors } from "./colors";
+
+const VARIANTS = {
+  primary: { box: "bg-primary", text: "text-primary-foreground", icon: "primary-foreground" },
+  secondary: {
+    box: "bg-secondary",
+    text: "text-secondary-foreground",
+    icon: "secondary-foreground",
+  },
+  outline: { box: "border border-border bg-surface", text: "text-foreground", icon: "foreground" },
+  ghost: { box: "", text: "text-foreground", icon: "foreground" },
+  danger: { box: "border border-danger/50", text: "text-danger", icon: "danger" },
+} as const;
 
 type Props = {
   label: string;
   accessibilityLabel?: string;
-  variant?: "primary" | "secondary";
+  variant?: keyof typeof VARIANTS;
+  icon?: LucideIcon;
+  /** The main action in a workout: taller, for one thumb. */
+  large?: boolean;
   disabled?: boolean;
   onPress: () => void;
 };
@@ -12,10 +29,13 @@ export function Button({
   label,
   accessibilityLabel,
   variant = "primary",
+  icon: Icon,
+  large = false,
   disabled = false,
   onPress,
 }: Props) {
-  const primary = variant === "primary";
+  const colors = useColors();
+  const style = VARIANTS[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -23,17 +43,43 @@ export function Button({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`min-h-12 flex-1 items-center justify-center rounded-xl px-4 py-3 active:opacity-80 ${
-        primary ? "bg-primary" : "bg-secondary"
-      } ${disabled ? "opacity-50" : ""}`}
+      className={`flex-1 flex-row items-center justify-center gap-2 px-3 active:opacity-80 ${
+        large ? "min-h-14 rounded-2xl py-2" : "min-h-12 rounded-xl py-3"
+      } ${style.box} ${disabled ? "opacity-50" : ""}`}
     >
+      {Icon && <Icon size={20} color={colors[style.icon]} style={{ flexShrink: 0 }} />}
       <Text
-        className={`text-center text-base font-semibold ${
-          primary ? "text-primary-foreground" : "text-secondary-foreground"
-        }`}
+        className={`shrink text-center text-base ${large ? "font-bold" : "font-semibold"} ${style.text}`}
       >
         {label}
       </Text>
+    </Pressable>
+  );
+}
+
+/** A round or square button with only an icon. */
+export function IconButton({
+  label,
+  icon: Icon,
+  variant = "ghost",
+  large = false,
+  disabled = false,
+  onPress,
+}: Omit<Props, "accessibilityLabel" | "icon"> & { icon: LucideIcon }) {
+  const colors = useColors();
+  const style = VARIANTS[variant];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      className={`items-center justify-center active:opacity-80 ${
+        large ? "h-14 w-12 rounded-2xl" : "size-12 rounded-full"
+      } ${style.box} ${disabled ? "opacity-40" : ""}`}
+    >
+      <Icon size={22} color={colors[style.icon]} />
     </Pressable>
   );
 }
