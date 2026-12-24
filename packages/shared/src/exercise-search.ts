@@ -1,13 +1,13 @@
+/** Finding exercises by name, muscle, equipment and category. Pure functions. */
 import {
   type EquipmentFilter,
   type ExerciseCategory,
   EXERCISE_LIMITS,
   isMuscle,
   matchesEquipmentFilter,
-  MUSCLE_GROUP_OF,
-  type MuscleGroup,
-} from "@formfuel/shared";
-import type { ExerciseOption } from "@/lib/plan-types";
+} from "./muscles";
+import { MUSCLE_GROUP_OF, type MuscleGroup } from "./plan-insights";
+import type { ExerciseOption } from "./plan-draft";
 
 /** Translated labels the search matches against, besides the exercise name. */
 export interface SearchLabels {

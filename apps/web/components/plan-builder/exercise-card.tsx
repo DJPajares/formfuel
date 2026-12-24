@@ -6,6 +6,7 @@ import {
   isMuscle,
   type LoadUnit,
   type WorkoutSection,
+  type PlanExerciseDraft,
 } from "@formfuel/shared";
 import {
   ArrowDown,
@@ -22,7 +23,6 @@ import { useState } from "react";
 import { ExerciseDetails, useFormatRest } from "@/components/plan-builder/exercise-details";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { Button } from "@/components/ui/button";
-import type { PlanExerciseDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
 const DOT_STYLES = { warmup: "bg-set-warmup", working: "bg-set-working", drop: "bg-set-drop" };

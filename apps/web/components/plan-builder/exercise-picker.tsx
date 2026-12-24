@@ -18,6 +18,12 @@ import {
   type MuscleGroup,
   parseQuickAdd,
   type QuickAddInput,
+  type ExerciseOption,
+  nameFromQuery,
+  searchExercises,
+  WORKOUT_LIMITS,
+  DEFAULT_SUPERSET_SETUP,
+  type SupersetSetup,
 } from "@formfuel/shared";
 import { Plus, RotateCcw, Search } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -39,21 +45,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import {
-  DEFAULT_SUPERSET_SETUP,
-  SupersetRestField,
-  SupersetSchemeFields,
-  type SupersetSetup,
-} from "@/components/plan-builder/superset-scheme";
+import { SupersetRestField, SupersetSchemeFields } from "@/components/plan-builder/superset-scheme";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { nameFromQuery, searchExercises } from "@/lib/exercise-search";
-import type { ExerciseOption } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 import { MuscleZoom } from "@/components/muscle-zoom";
 
 const ALL = "all";
-/** The most exercises one superset made in the picker holds. */
-export const SUPERSET_MAX = 4;
 
 export type PickerMode = "single" | "superset";
 const EQUIPMENT_GROUP_KEYS = Object.keys(
@@ -160,9 +157,9 @@ function PickerBody({
   const superset = mode === "superset" && target === null && room >= 2;
   // A superset holds 2 to 4 here; adding to one fills it up to 4.
   const limit = superset
-    ? Math.min(room, SUPERSET_MAX)
+    ? Math.min(room, WORKOUT_LIMITS.superset)
     : target
-      ? Math.min(room, SUPERSET_MAX - target.count)
+      ? Math.min(room, WORKOUT_LIMITS.superset - target.count)
       : room;
 
   const parsed = useMemo(() => parseQuickAdd(text), [text]);
@@ -249,7 +246,8 @@ function PickerBody({
   function changeMode(next: PickerMode) {
     onModeChange(next);
     // A superset takes up to 4, in the order picked.
-    if (next === "superset") setPicked((current) => current.slice(0, Math.min(room, SUPERSET_MAX)));
+    if (next === "superset")
+      setPicked((current) => current.slice(0, Math.min(room, WORKOUT_LIMITS.superset)));
   }
 
   function clearFilters() {

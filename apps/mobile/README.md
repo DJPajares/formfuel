@@ -12,6 +12,9 @@ web app.
 - Coach and client view switch on Profile. Only the client list is saved on the phone: a client's own
   records, such as pain flags and readiness, are asked for each time (`lib/clients.ts`).
 - A client's calendar (`lib/calendar.ts`) needs a connection: a change shows once the server has it.
+- Editing a dated workout (`components/editor/`) saves by itself while typing (`lib/autosave.ts`) and
+  asks before leaving when the last change couldn't be saved. The rules are the web editor's
+  (`plan-draft.ts` in `packages/shared`).
 - Notifications (`lib/inbox.ts`) are the web's inbox, read when the app opens or comes back on screen.
   They aren't pushed to a closed app.
 - Sign-in is email and password only for now. It uses Supabase; everything else goes through the API.

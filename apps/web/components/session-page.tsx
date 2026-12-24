@@ -1,6 +1,16 @@
 "use client";
 
-import { DESCRIPTION_MAX, estimateDayMinutes, hardSetCount } from "@formfuel/shared";
+import {
+  DESCRIPTION_MAX,
+  estimateDayMinutes,
+  hardSetCount,
+  type ApiPlanDetail,
+  type ExerciseOption,
+  type PlanDayDraft,
+  type PlanExerciseDraft,
+  toDayDraft,
+  toDaySavePayload,
+} from "@formfuel/shared";
 import { RefreshCw } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,14 +23,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import {
-  type ApiPlanDetail,
-  type ExerciseOption,
-  type PlanDayDraft,
-  type PlanExerciseDraft,
-  toDayDraft,
-  toDaySavePayload,
-} from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
 /** Title fields edited in place: they look like text until hovered or focused. */

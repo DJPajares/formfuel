@@ -1,11 +1,15 @@
 "use client";
 
-import { type IsoWeekday, MAX_WEEKLY_TARGET, suggestedWeekdays } from "@formfuel/shared";
+import {
+  type IsoWeekday,
+  MAX_WEEKLY_TARGET,
+  suggestedWeekdays,
+  type BlockSettingsDraft,
+} from "@formfuel/shared";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { WeekdayPicker } from "@/components/weekday-picker";
-import type { BlockSettingsDraft } from "@/lib/plan-types";
 
 const PILL =
   "h-11 min-w-11 rounded-full px-3 text-sm font-semibold text-muted-foreground hover:text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground lg:h-8 lg:min-w-9";

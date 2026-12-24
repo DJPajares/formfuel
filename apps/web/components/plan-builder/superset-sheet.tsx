@@ -1,6 +1,10 @@
 "use client";
 
-import { sharedSupersetScheme, type SupersetScheme } from "@formfuel/shared";
+import {
+  sharedSupersetScheme,
+  type SupersetScheme,
+  type PlanExerciseDraft,
+} from "@formfuel/shared";
 import { Plus, Unlink } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
@@ -10,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import type { PlanExerciseDraft } from "@/lib/plan-types";
 import { MuscleZoom } from "@/components/muscle-zoom";
 
 interface SupersetSheetProps {

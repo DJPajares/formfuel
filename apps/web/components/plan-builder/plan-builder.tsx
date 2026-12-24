@@ -8,12 +8,21 @@ import {
   lightestMuscleGroup,
   MUSCLE_GROUP_OF,
   moveItem,
-  sectionForCategory,
-  sectionInsertIndex,
   setsCoverOneWeek,
   toLocalDateString,
   uuidv7,
   weeklySetsByMuscleGroup,
+  type ApiPlanDetail,
+  duplicateDayDraft,
+  type ExerciseOption,
+  type PlanDayDraft,
+  type PlanDraft,
+  type PlanExerciseDraft,
+  toPlanDraft,
+  toSavePayload,
+  WORKOUT_LIMITS,
+  newExerciseEntry,
+  insertExercises,
 } from "@formfuel/shared";
 import {
   ArrowDown,
@@ -37,13 +46,7 @@ import { DEFAULT_BLOCK_SETTINGS, fitBlockSettings } from "@/components/plan-buil
 import { WorkoutList, WorkoutTabs } from "@/components/plan-builder/workout-nav";
 import { SchedulePopover } from "@/components/plan-builder/schedule-popover";
 import { AssignSheet, type AssignCandidate } from "@/components/plans/assign-sheet";
-import {
-  MAX_EXERCISES,
-  newExerciseEntry,
-  SessionEditor,
-  UNDO_TOAST_MS,
-  withCategory,
-} from "@/components/plan-builder/session-editor";
+import { SessionEditor, UNDO_TOAST_MS } from "@/components/plan-builder/session-editor";
 import {
   type WeekSuggestion,
   WeekOverview,
@@ -71,19 +74,7 @@ import {
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import {
-  type ApiPlanDetail,
-  clearLocalDraft,
-  duplicateDayDraft,
-  type ExerciseOption,
-  type PlanDayDraft,
-  type PlanDraft,
-  type PlanExerciseDraft,
-  readLocalDraft,
-  toPlanDraft,
-  toSavePayload,
-  writeLocalDraft,
-} from "@/lib/plan-types";
+import { clearLocalDraft, readLocalDraft, writeLocalDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
 /** A day's estimated length in minutes (PRD §8.1). */
@@ -535,16 +526,10 @@ export function PlanBuilder({ planId }: { planId: string }) {
 
   /** The week panel's suggestion: adds the exercise to the open day. */
   function addSuggested(option: ExerciseOption) {
-    if (!activeDay || activeDay.exercises.length >= MAX_EXERCISES) return;
+    if (!activeDay || activeDay.exercises.length >= WORKOUT_LIMITS.exercises) return;
     const entry = newExerciseEntry(option);
     // Into its section, like the picker's adds, not after the cool-down.
-    updateDayExercises(activeDay.clientId, (list) => {
-      const at = sectionInsertIndex(
-        withCategory(list),
-        entry.section ?? sectionForCategory(entry.exercise.category),
-      );
-      return [...list.slice(0, at), entry, ...list.slice(at)];
-    });
+    updateDayExercises(activeDay.clientId, (list) => insertExercises(list, [entry]));
     toast(t("toastAdded", { name: option.name }));
   }
 

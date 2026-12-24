@@ -14,7 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { PlanSummary } from "@/lib/plan-types";
+import { type PlanSummary } from "@/lib/plan-types";
 
 export interface PlanCardProps {
   plan: PlanSummary;

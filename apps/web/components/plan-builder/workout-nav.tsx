@@ -1,12 +1,11 @@
 "use client";
 
-import { estimateDayMinutes } from "@formfuel/shared";
+import { estimateDayMinutes, type PlanDayDraft } from "@formfuel/shared";
 import { Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
-import type { PlanDayDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
 interface WorkoutNavProps {

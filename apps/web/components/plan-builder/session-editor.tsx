@@ -1,28 +1,39 @@
 "use client";
 
 import {
-  applySupersetScheme,
-  createSetBatch,
-  fitSection,
   freeSupersetGroup,
   isLinkedToNext,
   isMuscle,
   type LoadUnit,
   moveExerciseTo,
-  normalizeSupersetGroups,
   type QuickAddInput,
-  moveToSection,
-  sectionForCategory,
   sectionInsertIndex,
-  setSupersetLink,
-  sharedSupersetScheme,
-  stepExercise,
   supersetRangeOf,
-  type SupersetScheme,
   supersetSlotsOf,
-  uuidv7,
   type WorkoutSection,
   workoutSectionsOf,
+  createExerciseDraft,
+  type ExerciseOption,
+  type PlanExerciseDraft,
+  closeMatch,
+  WORKOUT_LIMITS,
+  changeSuperset,
+  insertExercises,
+  insertSuperset,
+  joinSuperset,
+  linkExercise,
+  moveExercise,
+  newExerciseEntry,
+  removeExercise,
+  replaceExercise,
+  restModeOf,
+  restoreExercise,
+  splitSuperset,
+  withCategory,
+  withScheme,
+  withSectionsKept,
+  DEFAULT_SUPERSET_SETUP,
+  type SupersetSetup,
 } from "@formfuel/shared";
 import { ArrowUpDown, Check, Plus, Settings2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -42,61 +53,20 @@ import {
   type EditorMode,
 } from "@/components/plan-builder/exercise-card";
 import { ExerciseDetails } from "@/components/plan-builder/exercise-details";
-import {
-  ExercisePicker,
-  type PickerMode,
-  SUPERSET_MAX,
-} from "@/components/plan-builder/exercise-picker";
+import { ExercisePicker, type PickerMode } from "@/components/plan-builder/exercise-picker";
 import { clearLastTimeCache } from "@/components/plan-builder/last-time";
 import { ExerciseThumb } from "@/components/plan-builder/exercise-thumb";
 import { QuickAdd } from "@/components/plan-builder/quick-add";
-import {
-  DEFAULT_SUPERSET_SETUP,
-  type SupersetSetup,
-} from "@/components/plan-builder/superset-scheme";
 import { SupersetSheet } from "@/components/plan-builder/superset-sheet";
 import { Button } from "@/components/ui/button";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SectionHeading, workoutGroups } from "@/components/workout-sections";
-import { closeMatch } from "@/lib/exercise-search";
-import { createExerciseDraft, type ExerciseOption, type PlanExerciseDraft } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 import { MuscleZoom } from "@/components/muscle-zoom";
 
 /** Undo toasts stay longer; hovering them, or Alt+T to reach them by keyboard, pauses them. */
 export const UNDO_TOAST_MS = 10_000;
-/** The most exercises one session holds. */
-export const MAX_EXERCISES = 40;
-
-/**
- * Moves or links with sections kept in order: the sections shown before are saved first (so a
- * move doesn't reshuffle exercises left on the automatic rule), then the moved exercise takes its
- * neighbours' section when its own no longer fits there.
- */
-function withSectionsKept(
-  list: PlanExerciseDraft[],
-  id: string | undefined,
-  edit: (list: PlanExerciseDraft[]) => PlanExerciseDraft[],
-): PlanExerciseDraft[] {
-  const shown = workoutSectionsOf(withCategory(list));
-  const next = edit(
-    list.map((ex, i) => (ex.section ? ex : { ...ex, section: shown[i] ?? "main" })),
-  );
-  const index = next.findIndex((ex) => ex.id === id);
-  if (index < 0) return next;
-  const fitted = fitSection(withCategory(next), index);
-  return next.map((ex, i) => {
-    const section = fitted[i]?.section ?? null;
-    return section === ex.section ? ex : { ...ex, section };
-  });
-}
-
-/** The drafts with their library category on top, as the section rules read it. */
-export function withCategory(list: readonly PlanExerciseDraft[]) {
-  return list.map((ex) => ({ ...ex, category: ex.exercise.category }));
-}
-
 /** Phone opens a sheet for an exercise; wider screens edit it in place. */
 const WIDE_QUERY = "(min-width: 768px)";
 
@@ -341,51 +311,6 @@ function MobileSetsSheet({
   );
 }
 
-/** A new exercise entry, with the sets typed in the add bar when there are any. */
-export function newExerciseEntry(
-  option: ExerciseOption,
-  scheme?: QuickAddInput,
-): PlanExerciseDraft {
-  const base = createExerciseDraft(option);
-  if (!scheme || (scheme.sets === null && scheme.rir === null)) return base;
-  const nextMode =
-    scheme.rir !== null
-      ? "reps_load"
-      : base.trackingMode === "duration"
-        ? "reps_load"
-        : base.trackingMode;
-  return {
-    ...base,
-    trackingMode: nextMode,
-    sets: createSetBatch(
-      {
-        setType: "working" as const,
-        repMin: scheme.repMin ?? 8,
-        repMax: scheme.repMax ?? 12,
-        targetLoadKg: null,
-        targetRir: nextMode === "reps_load" ? scheme.rir : null,
-        targetDurationSeconds: null,
-      },
-      scheme.sets ?? base.sets.length,
-      uuidv7,
-    ),
-  };
-}
-
-/** The member's sets reshaped to the superset's shared rounds and reps. */
-function withScheme(item: PlanExerciseDraft, scheme: SupersetScheme): PlanExerciseDraft {
-  const template = item.sets.at(-1) ?? {
-    setType: "working" as const,
-    repMin: scheme.repMin,
-    repMax: scheme.repMax,
-    targetLoadKg: null,
-    targetRir: null,
-    targetDurationSeconds: null,
-  };
-  const { id: _id, ...rest } = { id: "", ...template };
-  return { ...item, sets: applySupersetScheme(item.sets, scheme, rest, uuidv7) };
-}
-
 /**
  * The exercise editor for one session: its exercises and sets, supersets, and the add bar. The
  * plan builder and a client's calendar session both use it. `update` changes the exercises of
@@ -459,24 +384,12 @@ export function SessionEditor({
     update(sessionKey, updater);
 
   function addExercises(chosen: readonly ExerciseOption[], scheme?: QuickAddInput) {
-    const room = MAX_EXERCISES - exercises.length;
+    const room = WORKOUT_LIMITS.exercises - exercises.length;
     const entries = chosen.slice(0, Math.max(0, room)).map((o) => newExerciseEntry(o, scheme));
     const first = entries[0];
     if (!first) return;
-    // Each lands at the end of its section: a warm-up move with the warm-up, a stretch last.
     let added: PlanExerciseDraft[] = [];
-    change((list) => {
-      const next = [...list];
-      for (const entry of entries) {
-        const at = sectionInsertIndex(
-          withCategory(next),
-          entry.section ?? sectionForCategory(entry.exercise.category),
-        );
-        next.splice(at, 0, entry);
-      }
-      added = next;
-      return next;
-    });
+    change((list) => (added = insertExercises(list, entries)));
     unfoldSectionsOf(
       added,
       entries.map((entry) => entry.id),
@@ -491,29 +404,13 @@ export function SessionEditor({
 
   /** Adds a new superset in one step: its exercises in order, sharing rounds, reps and rest. */
   function addSuperset(chosen: readonly ExerciseOption[], setup: SupersetSetup) {
-    if (chosen.length < 2 || chosen.length > MAX_EXERCISES - exercises.length) return;
-    const scheme = { rounds: setup.rounds, repMin: setup.repMin, repMax: setup.repMax };
-    // Each keeps its own set types, loads and times; only rounds and reps are shared.
-    const entries = chosen.map((o) => withScheme(createExerciseDraft(o), scheme));
+    if (chosen.length < 2 || chosen.length > WORKOUT_LIMITS.exercises - exercises.length) return;
+    const entries = chosen.map(createExerciseDraft);
     const first = entries[0]!;
-    const section = first.section ?? sectionForCategory(first.exercise.category);
     let added: PlanExerciseDraft[] = [];
-    let letter = "";
-    change((list) => {
-      const group = freeSupersetGroup(list);
-      const members = entries.map((entry) => ({
-        ...entry,
-        section,
-        supersetGroup: group,
-        restSeconds: setup.restSeconds,
-      }));
-      const next = [...list];
-      next.splice(sectionInsertIndex(withCategory(next), section), 0, ...members);
-      added = normalizeSupersetGroups(next);
-      const at = added.findIndex((ex) => ex.id === first.id);
-      letter = supersetSlotsOf(added)[at]?.letter ?? "";
-      return added;
-    });
+    change((list) => (added = insertSuperset(list, entries, setup)));
+    const letter =
+      supersetSlotsOf(added)[added.findIndex((ex) => ex.id === first.id)]?.letter ?? "";
     unfoldSectionsOf(
       added,
       entries.map((entry) => entry.id),
@@ -533,31 +430,12 @@ export function SessionEditor({
     const range = supersetRangeOf(exercises, index);
     if (!range) return addExercises(chosen);
     const room = Math.min(
-      MAX_EXERCISES - exercises.length,
-      SUPERSET_MAX - (range.end - range.start + 1),
+      WORKOUT_LIMITS.exercises - exercises.length,
+      WORKOUT_LIMITS.superset - (range.end - range.start + 1),
     );
     const entries = chosen.slice(0, Math.max(0, room)).map((o) => newExerciseEntry(o));
     if (entries.length === 0) return;
-    change((list) => {
-      const at = list.findIndex((ex) => ex.id === firstId);
-      const r = supersetRangeOf(list, at);
-      if (!r) return list;
-      const members = list.slice(r.start, r.end + 1);
-      const shared = sharedSupersetScheme(members);
-      const last = members.at(-1)!;
-      const joined = entries.map((entry) => {
-        const item = {
-          ...entry,
-          section: last.section,
-          supersetGroup: last.supersetGroup,
-          restSeconds: last.restSeconds,
-        };
-        return shared ? withScheme(item, shared) : item;
-      });
-      const next = [...list];
-      next.splice(r.end + 1, 0, ...joined);
-      return normalizeSupersetGroups(next);
-    });
+    change((list) => joinSuperset(list, firstId, entries));
     if (wide) setOpenExerciseId(entries[0]!.id);
     toast(
       entries.length === 1
@@ -566,31 +444,8 @@ export function SessionEditor({
     );
   }
 
-  /** Changes every member of the superset that starts with `firstId`. */
-  function changeSuperset(firstId: string, edit: (item: PlanExerciseDraft) => PlanExerciseDraft) {
-    change((list) => {
-      const range = supersetRangeOf(
-        list,
-        list.findIndex((ex) => ex.id === firstId),
-      );
-      if (!range) return list;
-      return list.map((ex, i) => (i >= range.start && i <= range.end ? edit(ex) : ex));
-    });
-  }
-
-  function splitSuperset(firstId: string, letter: string) {
-    change((list) => {
-      const range = supersetRangeOf(
-        list,
-        list.findIndex((ex) => ex.id === firstId),
-      );
-      if (!range) return list;
-      return normalizeSupersetGroups(
-        list.map((ex, i) =>
-          i >= range.start && i <= range.end ? { ...ex, supersetGroup: null } : ex,
-        ),
-      );
-    });
+  function split(firstId: string, letter: string) {
+    change((list) => splitSuperset(list, firstId));
     setSupersetSheetOpen(false);
     // The superset's Edit button is gone: focus its first exercise.
     focusSoon(`[data-exercise-header="${firstId}"]`);
@@ -623,43 +478,21 @@ export function SessionEditor({
     });
   }
 
-  function updateExercise(exerciseId: string, next: PlanExerciseDraft) {
-    const index = exercises.findIndex((ex) => ex.id === exerciseId);
-    const previous = exercises[index];
-    // Compare with the section it shows in too: a superset shows one section for all members.
-    const shown = workoutSectionsOf(withCategory(exercises))[index];
-    if (previous && next.section && (next.section !== previous.section || next.section !== shown)) {
-      // A new section moves it (with its superset) to the end of that section.
-      const section = next.section;
-      let moved: PlanExerciseDraft[] = [];
-      change((list) => {
-        const at = list.findIndex((ex) => ex.id === exerciseId);
-        const updated = list.map((ex) => (ex.id === exerciseId ? next : ex));
-        if (at < 0) return (moved = updated);
-        // Read with categories, then keep the drafts themselves (with their new section).
-        const byId = new Map(updated.map((ex) => [ex.id, ex]));
-        moved = moveToSection(withCategory(updated), at, section).map(({ id, section: s }) => {
-          const ex = byId.get(id)!;
-          return s === ex.section ? ex : { ...ex, section: s };
-        });
-        return moved;
-      });
-      unfoldSectionsOf(moved, [exerciseId]);
-      return;
-    }
-    change((list) => list.map((ex) => (ex.id === exerciseId ? next : ex)));
+  function updateExercise(next: PlanExerciseDraft) {
+    const section = exercises.find((ex) => ex.id === next.id)?.section;
+    let changed: PlanExerciseDraft[] = [];
+    change((list) => (changed = replaceExercise(list, next)));
+    // A new section moved it: show where it went.
+    if (next.section !== section) unfoldSectionsOf(changed, [next.id]);
   }
 
   /** Move buttons: one step, never splitting a superset (see `stepExercise`). */
   function stepActiveExercise(index: number, direction: -1 | 1) {
     const item = exercises[index];
-    let next: PlanExerciseDraft[] = [];
-    // Compute from the latest list, so two quick presses both apply.
-    change((list) => {
-      next = withSectionsKept(list, item?.id, (l) => stepExercise(l, index, direction));
-      return next;
-    });
     if (!item) return;
+    let next: PlanExerciseDraft[] = [];
+    // Computed from the latest list, so two quick presses both apply.
+    change((list) => (next = moveExercise(list, item.id, direction)));
     unfoldSectionsOf(next, [item.id]);
     const position = next.findIndex((ex) => ex.id === item.id);
     const name = item.exercise.name;
@@ -681,24 +514,23 @@ export function SessionEditor({
     if (item) unfoldSectionsOf(next, [item.id]);
   }
 
-  function linkExercise(index: number, linked: boolean) {
-    const name = exercises[index]?.exercise.name ?? "";
+  function link(index: number, linked: boolean) {
+    const item = exercises[index];
+    if (!item) return;
+    const name = item.exercise.name;
     const next = exercises[index + 1]?.exercise.name ?? "";
-    // Linked exercises share one section.
-    change((list) =>
-      withSectionsKept(list, list[index]?.id, (l) => setSupersetLink(l, index, linked)),
-    );
+    change((list) => linkExercise(list, item.id, linked));
     setAnnouncement(
       linked ? t("announceLinked", { name, next }) : t("announceUnlinked", { name, next }),
     );
   }
 
-  function removeExercise(exerciseId: string) {
+  function remove(exerciseId: string) {
     const index = exercises.findIndex((ex) => ex.id === exerciseId);
     const removed = exercises[index];
     if (!removed) return;
     const neighbour = exercises[index + 1] ?? exercises[index - 1];
-    change((list) => normalizeSupersetGroups(list.filter((ex) => ex.id !== exerciseId)));
+    change((list) => removeExercise(list, exerciseId));
     if (mobileSetsExerciseId === exerciseId) setMobileSetsOpen(false);
     if (mode === "panel") setOpenExerciseId(neighbour?.id ?? null);
     // The remove button is gone: move focus to the next card, or the add bar.
@@ -712,13 +544,7 @@ export function SessionEditor({
       action: {
         label: t("undo"),
         // Put back only the removed exercise, so edits made since are kept.
-        onClick: () =>
-          change((list) => {
-            if (list.some((ex) => ex.id === removed.id)) return list;
-            const next = [...list];
-            next.splice(Math.min(index, next.length), 0, removed);
-            return normalizeSupersetGroups(next);
-          }),
+        onClick: () => change((list) => restoreExercise(list, exercises, exerciseId)),
       },
     });
   }
@@ -741,10 +567,6 @@ export function SessionEditor({
   const sectionAt = workoutSectionsOf(withCategory(exercises));
   const sectioned = groups.length > 1;
   const groupAt = groups.flatMap((g) => g.items.map(() => g));
-  const restModeAt = (index: number): "set" | "round" | "none" => {
-    if (supersetSlots[index] == null) return "set";
-    return isLinkedToNext(exercises, index) ? "none" : "round";
-  };
   const nextNameAt = (index: number) =>
     isLinkedToNext(exercises, index) ? (exercises[index + 1]?.exercise.name ?? null) : null;
   const actionsAt = (index: number): ExerciseActionProps | null => {
@@ -754,16 +576,16 @@ export function SessionEditor({
       index,
       total: exercises.length,
       unit,
-      restMode: restModeAt(index),
+      restMode: restModeOf(exercises, index),
       nextName: nextNameAt(index),
       section: sectionAt[index] ?? "main",
       linked: isLinkedToNext(exercises, index),
       followingName: exercises[index + 1]?.exercise.name ?? null,
       clientId,
-      onChange: (next) => updateExercise(item.id, next),
+      onChange: (next) => updateExercise(next),
       onMove: (direction) => stepActiveExercise(index, direction),
-      onLink: (linked) => linkExercise(index, linked),
-      onRemove: () => removeExercise(item.id),
+      onLink: (linked) => link(index, linked),
+      onRemove: () => remove(item.id),
     };
   };
   const mobileSetsIndex = exercises.findIndex((e) => e.id === mobileSetsExerciseId);
@@ -783,12 +605,12 @@ export function SessionEditor({
   const panelExercise = mode === "panel" ? (exercises[panelIndex] ?? null) : null;
   const panelActions = panelExercise ? actionsAt(panelIndex) : null;
   const mobileActions = actionsAt(mobileSetsIndex);
-  const full = exercises.length >= MAX_EXERCISES;
+  const full = exercises.length >= WORKOUT_LIMITS.exercises;
   /** Under a superset's last exercise: the superset's first id, when another one can join. */
   const addTargetAt = (index: number): string | null => {
     if (full || isReordering || isLinkedToNext(exercises, index)) return null;
     const range = supersetRangeOf(exercises, index);
-    if (!range || range.end - range.start + 1 >= SUPERSET_MAX) return null;
+    if (!range || range.end - range.start + 1 >= WORKOUT_LIMITS.superset) return null;
     return exercises[range.start]?.id ?? null;
   };
   const sheetIndex = exercises.findIndex((ex) => ex.id === supersetSheetId);
@@ -931,7 +753,7 @@ export function SessionEditor({
                           ? panelExercise?.id === item.id
                           : openExerciseId === item.id
                       }
-                      restMode={restModeAt(idx)}
+                      restMode={restModeOf(exercises, idx)}
                       nextName={nextNameAt(idx)}
                       section={sectionAt[idx] ?? "main"}
                       linked={linked}
@@ -940,10 +762,10 @@ export function SessionEditor({
                       reordering={isReordering}
                       dragging={draggingIndex === idx}
                       onToggle={() => toggleExercise(item.id)}
-                      onChange={(nextItem) => updateExercise(item.id, nextItem)}
+                      onChange={(nextItem) => updateExercise(nextItem)}
                       onMove={(direction) => stepActiveExercise(idx, direction)}
-                      onLink={(next) => linkExercise(idx, next)}
-                      onRemove={() => removeExercise(item.id)}
+                      onLink={(next) => link(idx, next)}
+                      onRemove={() => remove(item.id)}
                       onDragStart={(from) => {
                         dragExerciseIndex.current = from;
                         setDraggingIndex(from);
@@ -1004,11 +826,11 @@ export function SessionEditor({
           <QuickAdd
             exercises={options}
             disabled={full}
-            disabledHint={t("quickAddFull", { max: MAX_EXERCISES })}
+            disabledHint={t("quickAddFull", { max: WORKOUT_LIMITS.exercises })}
             onAdd={(exercise, scheme) => addExercises([exercise], scheme)}
             onCreate={(name, scheme) => setCreate({ name, scheme, key: Date.now() })}
             onBrowse={() => openPicker("single")}
-            room={MAX_EXERCISES - exercises.length}
+            room={WORKOUT_LIMITS.exercises - exercises.length}
             onSuperset={() => openPicker("superset")}
             onAddSuperset={(chosen, scheme) =>
               addSuperset(chosen, {
@@ -1051,7 +873,7 @@ export function SessionEditor({
         onOpenChange={setPickerOpen}
         options={options}
         recentIds={recentIds}
-        room={MAX_EXERCISES - exercises.length}
+        room={WORKOUT_LIMITS.exercises - exercises.length}
         unit={unit}
         clientId={clientId}
         sessionTitle={sessionTitle}
@@ -1081,12 +903,18 @@ export function SessionEditor({
         resetKey={supersetSheetKey}
         letter={sheetLetter}
         members={sheetMembers}
-        canAdd={!full && sheetMembers.length < SUPERSET_MAX}
+        canAdd={!full && sheetMembers.length < WORKOUT_LIMITS.superset}
         onScheme={(scheme) =>
-          supersetSheetId && changeSuperset(supersetSheetId, (ex) => withScheme(ex, scheme))
+          supersetSheetId &&
+          change((current) =>
+            changeSuperset(current, supersetSheetId, (ex) => withScheme(ex, scheme)),
+          )
         }
         onRest={(restSeconds) =>
-          supersetSheetId && changeSuperset(supersetSheetId, (ex) => ({ ...ex, restSeconds }))
+          supersetSheetId &&
+          change((current) =>
+            changeSuperset(current, supersetSheetId, (ex) => ({ ...ex, restSeconds })),
+          )
         }
         onEditMember={(exerciseId) => {
           setSupersetSheetOpen(false);
@@ -1098,7 +926,7 @@ export function SessionEditor({
           setSupersetSheetOpen(false);
           openPicker("single", supersetSheetId);
         }}
-        onSplit={() => supersetSheetId && splitSuperset(supersetSheetId, sheetLetter)}
+        onSplit={() => supersetSheetId && split(supersetSheetId, sheetLetter)}
       />
 
       {/* A custom exercise named in the add bar or the picker, then added to the session */}

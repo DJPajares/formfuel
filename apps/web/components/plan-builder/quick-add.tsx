@@ -8,6 +8,9 @@ import {
   parseQuickAdd,
   type QuickAddInput,
   splitSupersetQuery,
+  type ExerciseOption,
+  nameFromQuery,
+  searchExercises,
 } from "@formfuel/shared";
 import { Layers, LayoutGrid, Plus, Search } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -21,8 +24,6 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox";
 import { Button } from "@/components/ui/button";
-import { nameFromQuery, searchExercises } from "@/lib/exercise-search";
-import type { ExerciseOption } from "@/lib/plan-types";
 import { cn } from "@/lib/utils";
 
 const MAX_RESULTS = 6;

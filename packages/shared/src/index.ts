@@ -26,3 +26,5 @@ export * from "./food-logging";
 export * from "./food-catalog";
 export * from "./progress";
 export * from "./clients";
+export * from "./plan-draft";
+export * from "./exercise-search";
