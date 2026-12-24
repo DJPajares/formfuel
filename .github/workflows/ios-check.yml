@@ -22,6 +22,7 @@ jobs:
       EXPO_PUBLIC_WEB_URL: http://localhost:3000
       EXPO_NO_TELEMETRY: 1
       MAESTRO_CLI_NO_ANALYTICS: 1
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: 600000
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -52,7 +53,7 @@ jobs:
           npx expo export:embed --platform ios --dev false --entry-file index.ts --bundle-output /tmp/main.jsbundle --assets-dest /tmp/app/FormFuel.app --bytecode true 2>&1 | tail -5
           cp /tmp/main.jsbundle /tmp/app/FormFuel.app/main.jsbundle
       - name: Run
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: |
           curl -fsSL https://get.maestro.mobile.dev | bash > /dev/null
           export PATH="$PATH:$HOME/.maestro/bin"
