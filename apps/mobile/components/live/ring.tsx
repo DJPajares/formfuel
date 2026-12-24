@@ -3,7 +3,7 @@ import { View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { useColors } from "../colors";
 
-/** A timer's ring, emptying as `share` goes from 1 to 0. */
+/** A timer's ring, emptying clockwise from the top as `share` goes from 1 to 0. */
 export function Ring({
   share,
   size,
@@ -27,7 +27,7 @@ export function Ring({
               stroke={colors["energy-ink"]}
               strokeLinecap="round"
               strokeDasharray={length}
-              strokeDashoffset={length * (1 - Math.min(1, share))}
+              strokeDashoffset={length * (1 + Math.min(1, share))}
               transform="rotate(-90 24 24)"
             />
           )}

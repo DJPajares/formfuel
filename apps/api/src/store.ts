@@ -4757,12 +4757,14 @@ export function prismaWorkoutStore(
         clientId,
         updatedAt: record.updatedAt,
         // A finished workout is final: a device that still shows it open can't cancel or reopen it.
+        // Nor can it reopen one cancelled on another device; finishing it there still counts.
         updateIfOlder: () =>
           db.workoutSession.updateMany({
             where: {
               id: record.id,
               clientId,
               ...((data.completedAt === null || data.deletedAt !== null) && { completedAt: null }),
+              ...(data.completedAt === null && data.deletedAt === null && { deletedAt: null }),
               updatedAt: { lt: data.updatedAt },
             },
             data,

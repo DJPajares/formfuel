@@ -142,7 +142,8 @@ export function RestBar({
   }, [over]);
 
   const progress = rest.seconds > 0 ? Math.min(1, left / rest.seconds) : 0;
-  const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
+  // Past one full turn, so the ring empties clockwise from the top.
+  const dashOffset = RING_CIRCUMFERENCE * (1 + progress);
   const subtitle = nextSet
     ? t("upNext", { summary: nextSet.summary })
     : allDone

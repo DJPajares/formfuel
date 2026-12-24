@@ -2180,6 +2180,7 @@ export function memoryStore(
       if (existing && existing.clientId !== clientId) return "forbidden";
       if (existing?.record && !incomingWins(existing.record, record.updatedAt)) return "stale";
       if (existing?.completedAt && (!record.completedAt || record.deletedAt)) return "stale";
+      if (existing?.deletedAt && !record.completedAt && !record.deletedAt) return "stale";
       const assignment = assignments.find(
         (a) => a.id === record.assignmentId && a.clientId === clientId,
       );

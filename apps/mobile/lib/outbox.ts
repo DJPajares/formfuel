@@ -3,6 +3,7 @@ import type {
   FoodEntryRecord,
   LoggedSetRecord,
   NutritionCheckInRecord,
+  WorkoutNoteRecord,
   WorkoutSessionRecord,
 } from "@formfuel/shared";
 
@@ -19,6 +20,7 @@ export interface LocalDb {
 export type OutboxRecord =
   | ({ kind: "workoutSession" } & WorkoutSessionRecord)
   | ({ kind: "loggedSet" } & LoggedSetRecord)
+  | ({ kind: "note" } & WorkoutNoteRecord)
   | ({ kind: "foodEntry" } & FoodEntryRecord)
   | ({ kind: "favoriteMeal" } & FavoriteMealRecord)
   | ({ kind: "nutritionCheckIn" } & NutritionCheckInRecord);
@@ -105,10 +107,14 @@ export function createOutbox(db: LocalDb) {
     },
 
     pendingCount: (clientId: string) => count("pending = 1", clientId),
-    /** Whether the server refused a workout or one of its sets. */
+    /** Whether the server refused a workout, one of its sets or a note on it. */
     refused: (clientId: string, sessionId: string) =>
-      count("refused = 1 AND ? IN (id, json_extract(body, '$.sessionId'))", clientId, sessionId) >
-      0,
+      count(
+        `refused = 1 AND
+         ? IN (id, json_extract(body, '$.sessionId'), json_extract(body, '$.subjectId'))`,
+        clientId,
+        sessionId,
+      ) > 0,
 
     /** Drops deleted records once the server has deleted them too. */
     dropDeleted(clientId: string): void {
@@ -126,9 +132,9 @@ export function createOutbox(db: LocalDb) {
     async flush(clientId: string, send: Send): Promise<void> {
       for (;;) {
         const rows = db.all<Row>(
-          // Workouts before their sets: ids made in the same millisecond come in any order.
+          // Workouts before their sets and notes: ids made in the same millisecond come in any order.
           `SELECT id, body, rev FROM records WHERE clientId = ? AND pending = 1
-           ORDER BY json_extract(body, '$.kind') = 'loggedSet', id LIMIT ${BATCH_SIZE}`,
+           ORDER BY json_extract(body, '$.kind') IN ('loggedSet', 'note'), id LIMIT ${BATCH_SIZE}`,
           clientId,
         );
         if (rows.length === 0) return;

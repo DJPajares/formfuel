@@ -1,4 +1,4 @@
-import { type SetValues, toLocalDateString } from "@formfuel/shared";
+import { type SetValues, toLocalDateString, type WorkoutNoteRecord } from "@formfuel/shared";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { outbox, workouts } from "./db";
@@ -96,7 +96,8 @@ export async function discardEmpty(clientId: string, sessionId: string): Promise
   const asked = await pullWorkout(clientId);
   const workout = workouts.get(clientId, sessionId);
   if (!workout || workout.sets.length > 0 || (!asked && workout.place.takenOver)) return;
-  discardWorkout(clientId, sessionId);
+  workouts.discard(clientId, sessionId, { keepNotes: true });
+  save(clientId);
 }
 
 export function startWorkout(clientId: string, ...how: Tail<typeof workouts.start>): void {
@@ -118,6 +119,30 @@ export function updateSet(clientId: string, set: Workout["sets"][number], values
 
 export function undoSet(clientId: string, set: Workout["sets"][number]): void {
   workouts.undoSet(clientId, set);
+  save(clientId);
+}
+
+export function setReadiness(
+  clientId: string,
+  ...answer: Tail<typeof workouts.setReadiness>
+): void {
+  workouts.setReadiness(clientId, ...answer);
+  save(clientId);
+}
+
+export function addNote(clientId: string, ...note: Tail<typeof workouts.addNote>): void {
+  workouts.addNote(clientId, ...note);
+  save(clientId);
+}
+
+export function removeNote(clientId: string, note: WorkoutNoteRecord): WorkoutNoteRecord {
+  const removed = workouts.removeNote(clientId, note);
+  save(clientId);
+  return removed;
+}
+
+export function restoreNote(clientId: string, removed: WorkoutNoteRecord): void {
+  workouts.restoreNote(clientId, removed);
   save(clientId);
 }
 
