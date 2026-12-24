@@ -5,6 +5,7 @@ import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { api, as } from "./api";
 import { type Inbox, useInboxAnswer } from "./inbox";
 import { pullWorkout, useOpenWorkout } from "./live";
+import { forgetPush, keepPush, onPush } from "./push";
 import { onReconnect } from "./reconnect";
 import { cancelRestAlert } from "./rest-alert";
 import { readSaved, writeSaved } from "./saved";
@@ -70,6 +71,12 @@ export function AccountProvider({ account, children }: { account: Account; child
     setAsked({ path: next === "coach" ? (tab ?? "/clients") : "/" });
   }
   const inbox = useInboxAnswer(account.id);
+  const { refresh: refreshInbox } = inbox;
+  useEffect(() => onPush(() => void refreshInbox()), [refreshInbox]);
+  useEffect(() => {
+    keepPush(account.id);
+    return forgetPush;
+  }, [account.id]);
   useEffect(() => startSync(account.id), [account.id]);
   // A workout in progress may have started, or moved on, on another device.
   useEffect(() => {

@@ -893,6 +893,19 @@
     "failed": "We couldn't save that. Check your connection and try again.",
     "acknowledgeLabel": "Acknowledge pain flag from {date}: {about}"
   },
+  "Push": {
+    "channel": "Coaching updates",
+    "offTitle": "Get alerts when the app is closed",
+    "onTitle": "Alerts are on for this phone",
+    "bodyCoach": "Hear when a client finishes a workout, leaves a note or accepts your invite. A pain flag shows as a note.",
+    "bodyClient": "Hear when your coach adds workouts to your calendar.",
+    "bodyBoth": "Hear about your clients' workouts and notes, and when your coach adds workouts. A pain flag shows as a note.",
+    "blocked": "Notifications for FormFuel are off in this phone's settings.",
+    "openSettings": "Open settings",
+    "turnOn": "Turn on alerts",
+    "turnOff": "Turn off alerts",
+    "failed": "That didn't work. Check your connection and try again."
+  },
   "Inbox": {
     "title": "Notifications",
     "empty": "You're all caught up.",

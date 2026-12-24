@@ -1,15 +1,21 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { IntlProvider } from "use-intl";
 import { useColors } from "../components/colors";
 import { AccountProvider } from "../lib/account";
+import { clearTappedPush, finishForgetting, useTappedPush } from "../lib/push";
+import { onReconnect } from "../lib/reconnect";
 import { onAccountChange, savedAccount } from "../lib/supabase";
 import messages from "../messages/en.json";
 
 export default function RootLayout() {
   const [account, setAccount] = useState(savedAccount);
   useEffect(() => onAccountChange(setAccount), []);
+  useEffect(() => {
+    finishForgetting();
+    return onReconnect(finishForgetting);
+  }, []);
   const screens = <Screens signedIn={account !== null} />;
   return (
     <IntlProvider locale="en" messages={messages}>
@@ -17,12 +23,24 @@ export default function RootLayout() {
       {account ? (
         <AccountProvider key={account.id} account={account}>
           {screens}
+          <OpenTappedPush />
         </AccountProvider>
       ) : (
         screens
       )}
     </IntlProvider>
   );
+}
+
+/** A tapped alert opens the notifications, also when the tap started the app. */
+function OpenTappedPush() {
+  const tapped = useTappedPush();
+  useEffect(() => {
+    if (!tapped) return;
+    clearTappedPush();
+    router.navigate("/notifications");
+  }, [tapped]);
+  return null;
 }
 
 function Screens({ signedIn }: { signedIn: boolean }) {

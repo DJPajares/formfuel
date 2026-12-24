@@ -451,12 +451,34 @@ export function memoryStore(
     }
   };
   const inboxSeen = new Map<string, Date>();
+  const pushDevices = new Map<string, { userId: string; notifiedAt: Date }>();
   const store: Store = {
     async inboxSeenAt(userId) {
       return inboxSeen.get(userId) ?? null;
     },
     async markInboxSeen(userId, upTo) {
       inboxSeen.set(userId, upTo);
+    },
+    async listPushDevices(userId) {
+      return [...pushDevices]
+        .filter(([, device]) => device.userId === userId)
+        .map(([token, { notifiedAt }]) => ({ token, notifiedAt }));
+    },
+    async savePushDevice(userId, token, now) {
+      const known = pushDevices.get(token);
+      if (known?.userId !== userId) pushDevices.set(token, { userId, notifiedAt: now });
+    },
+    async removePushDevice(userId, token) {
+      if (pushDevices.get(token)?.userId === userId) pushDevices.delete(token);
+    },
+    async dropPushDevices(tokens) {
+      for (const token of tokens) pushDevices.delete(token);
+    },
+    async claimPush(userId, token, from, to) {
+      const device = pushDevices.get(token);
+      if (device?.userId !== userId || device.notifiedAt.getTime() !== from.getTime()) return false;
+      device.notifiedAt = to;
+      return true;
     },
     async inboxEvents(userId, since, limit) {
       const clientIds = links

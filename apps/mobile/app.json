@@ -20,6 +20,7 @@
     "android": {
       "package": "com.wndrhive.formfuel.trial",
       "allowBackup": false,
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#0B1120",
         "foregroundImage": "./assets/adaptive-icon.png"
@@ -33,12 +34,7 @@
           "sitemap": false
         }
       ],
-      [
-        "expo-notifications",
-        {
-          "enableRemoteNotifications": false
-        }
-      ],
+      "expo-notifications",
       "expo-sqlite"
     ],
     "extra": {

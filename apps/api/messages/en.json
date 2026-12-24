@@ -1,0 +1,11 @@
+{
+  "Push": {
+    "someone": "Someone",
+    "workoutFinished": "Finished {count, plural, one {a workout} other {# workouts}}",
+    "note": "Left {count, plural, one {a note} other {# notes}} for you",
+    "inviteAccepted": "Accepted your invite",
+    "workoutsScheduled": "Added workouts to your calendar",
+    "manyTitle": "New in FormFuel",
+    "many": "{count, plural, one {# update} other {# updates}} to look at"
+  }
+}
