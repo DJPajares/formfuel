@@ -3,8 +3,9 @@ import { router } from "expo-router";
 import MapPin from "lucide-react-native/icons/map-pin";
 import Plus from "lucide-react-native/icons/plus";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "./press";
 import { useAccount } from "../lib/account";
 import { type Availability, saveGymSets } from "../lib/availability";
 import { Button } from "./button";
@@ -110,7 +111,7 @@ export function AvailableAtLine({
   const Icon = text ? MapPin : Plus;
   return (
     <>
-      <Pressable
+      <Press
         accessibilityRole="button"
         accessibilityLabel={text ? t("editLabel", { name, text }) : t("addLabel", { name })}
         onPress={() => setOpen(true)}
@@ -118,7 +119,7 @@ export function AvailableAtLine({
       >
         <Icon size={16} color={colors[text ? "primary" : "muted-foreground"]} />
         <Text className="shrink text-sm text-muted-foreground">{text || t("add")}</Text>
-      </Pressable>
+      </Press>
       {open && (
         <Sheet
           title={t("editTitle", { name })}

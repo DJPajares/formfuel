@@ -133,7 +133,7 @@ export function ProgressView({
           </Section>
         )
       ) : (
-        <>
+        <View className="gap-4">
           <View className="gap-4 lg:flex-row lg:items-start">
             <View className="lg:flex-1">
               <Consistency progress={data} current={thisWeek} />
@@ -148,7 +148,7 @@ export function ProgressView({
             <PrWall exercises={data.exercises} unit={unit} />
           )}
           <History history={history} unit={unit} />
-        </>
+        </View>
       )}
     </Screen>
   );

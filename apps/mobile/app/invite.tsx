@@ -2,8 +2,9 @@ import { inviteTokenFrom } from "@formfuel/shared";
 import { router } from "expo-router";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../components/press";
 import { Button, IconButton } from "../components/button";
 import { Avatar } from "../components/clients/avatar";
 import { CoachDetails, useCoachWhere } from "../components/coach-details";
@@ -153,7 +154,7 @@ function Accept({
             { now: true, title: t("startNow", { coach }), body: t("startNowBody") },
             { now: false, title: t("startLater"), body: t("startLaterBody", { coach }) },
           ].map(({ now, title, body }) => (
-            <Pressable
+            <Press
               key={title}
               accessibilityRole="radio"
               accessibilityState={{ checked: trainNow === now }}
@@ -164,7 +165,7 @@ function Accept({
             >
               <Text className="text-base font-semibold text-foreground">{title}</Text>
               <Text className="text-sm text-muted-foreground">{body}</Text>
-            </Pressable>
+            </Press>
           ))}
         </View>
       )}

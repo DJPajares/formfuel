@@ -6,7 +6,6 @@ import { useCallback, useMemo, useState } from "react";
 import {
   AccessibilityInfo,
   FlatList,
-  Pressable,
   Text,
   TextInput,
   useWindowDimensions,
@@ -14,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
+import { Press } from "../../components/press";
 import { RAIL_WIDTH } from "../../components/breakpoints";
 import { Button, IconButton } from "../../components/button";
 import { LoadState } from "../../components/calendar/load-state";
@@ -31,6 +31,7 @@ import { Sheet, SheetBody } from "../../components/sheet";
 import { SpokenText } from "../../components/spoken-text";
 import { TabHeading } from "../../components/tab-heading";
 import { useLibrary } from "../../lib/exercises";
+import { useScrollbar } from "../../lib/use-scrollbar";
 
 type Open =
   | { sheet: "filters" }
@@ -44,6 +45,7 @@ export default function ExercisesScreen() {
   const words = useExerciseWords();
   const rail = useWindowDimensions().width >= RAIL_WIDTH;
   const insets = useSafeAreaInsets();
+  const bar = useScrollbar();
   const columns = rail ? 2 : 1;
   const library = useLibrary();
   const { data, refresh, renew } = library;
@@ -108,7 +110,7 @@ export default function ExercisesScreen() {
       </TabHeading>
       {!exercises && <LoadState answer={library} error={t("loadFailed")} />}
       {exercises && (
-        <>
+        <View className="gap-4">
           <View className="flex-row items-center gap-1">
             <TextInput
               accessibilityLabel={tEditor("search")}
@@ -146,7 +148,7 @@ export default function ExercisesScreen() {
           {scope === "own" && own.length === 0 && (
             <Text className="text-base text-muted-foreground">{t("ownEmpty")}</Text>
           )}
-        </>
+        </View>
       )}
     </View>
   );
@@ -155,6 +157,7 @@ export default function ExercisesScreen() {
     <>
       <Frame inTabs>
         <FlatList
+          {...bar}
           // The number of columns can't change in a list that is already shown.
           key={columns}
           className="flex-1"
@@ -255,7 +258,7 @@ function ExerciseCard({
   const words = useExerciseWords();
   return (
     <View className={half ? "w-1/2 p-1.5" : "pb-2.5"}>
-      <Pressable
+      <Press
         accessibilityRole="button"
         onPress={onPress}
         className="min-h-20 flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80"
@@ -276,7 +279,7 @@ function ExerciseCard({
         {exercise.isCustom && (
           <Text className="text-sm font-medium text-muted-foreground">{t("yours")}</Text>
         )}
-      </Pressable>
+      </Press>
     </View>
   );
 }

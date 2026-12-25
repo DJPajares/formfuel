@@ -1,7 +1,8 @@
 import { router } from "expo-router";
 import Heart from "lucide-react-native/icons/heart";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { Press } from "../press";
 import { hitTarget, type RosterClient } from "../../lib/clients";
 import { calendarDate } from "../../lib/dates";
 import { useColors } from "../colors";
@@ -25,7 +26,7 @@ export function ClientCard({
   const name = self ? t("you") : client.name || t("unnamed");
   const hit = current && hitTarget(client);
   return (
-    <Pressable
+    <Press
       accessibilityRole="link"
       onPress={() => router.navigate({ pathname: "/clients/[clientId]", params: { clientId } })}
       className={`flex-row items-center gap-3 rounded-2xl border bg-card p-4 active:opacity-80 md:w-[49%] ${
@@ -73,6 +74,7 @@ export function ClientCard({
       {current && (
         <View accessible={false} aria-hidden>
           <Ring
+            still
             share={target ? Math.min(1, completed / target) : completed > 0 ? 1 : 0}
             full={hit}
             label={
@@ -83,6 +85,6 @@ export function ClientCard({
           />
         </View>
       )}
-    </Pressable>
+    </Press>
   );
 }

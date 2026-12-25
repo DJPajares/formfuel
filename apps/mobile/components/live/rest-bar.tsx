@@ -8,10 +8,11 @@ import { type AlertState, askForExactAlerts } from "../../lib/rest-alert";
 import { prepareSounds } from "../../lib/sounds";
 import { useBuzz } from "../../lib/use-buzz";
 import { useNow } from "../../lib/use-now";
+import { useScrollbar } from "../../lib/use-scrollbar";
 import type { RestTimer } from "../../lib/workouts";
 import { Button } from "../button";
 import { useColors } from "../colors";
-import { Pulse } from "./motion";
+import { Enter, Pulse } from "../motion";
 import { Ring } from "./ring";
 import { clock } from "./words";
 
@@ -44,7 +45,7 @@ export function RestBar({
 
   if (over) return <RestOver active={rest.active} upNext={upNext} onDone={onDone} />;
   return (
-    <View className="gap-3 rounded-2xl border-2 border-energy/40 bg-surface p-3">
+    <Enter y={16} className="gap-3 rounded-2xl border-2 border-energy/40 bg-surface p-3">
       <Pulse
         scale={[1, 1]}
         opacity={[0.2, 0.9]}
@@ -91,7 +92,7 @@ export function RestBar({
         </View>
       </View>
       {(alerts === "late" || alerts === "off") && <AlertHelp alerts={alerts} />}
-    </View>
+    </Enter>
   );
 }
 
@@ -127,6 +128,7 @@ function RestOver({
 }) {
   const t = useTranslations("Live");
   const insets = useSafeAreaInsets();
+  const bar = useScrollbar();
   const colors = useColors();
   const spoken = [
     t(active ? "restOverKickerActive" : "restOverKicker"),
@@ -136,8 +138,14 @@ function RestOver({
     AccessibilityInfo.announceForAccessibility(spoken);
   }, [spoken]);
   return (
-    <Modal statusBarTranslucent navigationBarTranslucent onRequestClose={onDone}>
+    <Modal
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onDone}
+    >
       <ScrollView
+        {...bar}
         className="flex-1 bg-energy"
         contentContainerClassName="grow"
         contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom }}

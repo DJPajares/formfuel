@@ -16,12 +16,14 @@ import { Frame } from "../../components/screen";
 import { Section } from "../../components/section";
 import { useAccount } from "../../lib/account";
 import { type Availability, saveGymSets, useAvailabilityAnswer } from "../../lib/availability";
+import { useScrollbar } from "../../lib/use-scrollbar";
 
 /** Every exercise in the client's plans and history, with the gyms that have it (PRD §7). */
 export default function GymExercisesScreen() {
   const t = useTranslations("AvailableAt");
   const tGyms = useTranslations("Gyms");
   const insets = useSafeAreaInsets();
+  const bar = useScrollbar();
   const columns = useWindowDimensions().width >= RAIL_WIDTH ? 2 : 1;
   const answer = useAvailabilityAnswer();
   const { data } = answer;
@@ -56,7 +58,7 @@ export default function GymExercisesScreen() {
         />
       )}
       {ready && (
-        <>
+        <View className="gap-4">
           <View className="flex-row">
             <TextInput
               accessibilityLabel={t("searchPlaceholder")}
@@ -82,7 +84,7 @@ export default function GymExercisesScreen() {
               {t(scope === "unset" && !needle ? "allSet" : "noMatch")}
             </Text>
           )}
-        </>
+        </View>
       )}
     </View>
   );
@@ -90,6 +92,7 @@ export default function GymExercisesScreen() {
   return (
     <Frame>
       <FlatList
+        {...bar}
         // The number of columns can't change in a list that is already shown.
         key={columns}
         className="flex-1"

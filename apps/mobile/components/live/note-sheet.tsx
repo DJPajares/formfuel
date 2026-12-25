@@ -2,8 +2,9 @@ import { NOTE_LIMITS, type WorkoutNoteRecord } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { useState } from "react";
-import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import { addNote, removeNote, restoreNote } from "../../lib/live";
 import { Button } from "../button";
 import { useColors } from "../colors";
@@ -115,7 +116,7 @@ export function NoteSheet({
           onChangeText={(text) => onDraft({ body: text, pain })}
           className={`${INPUT} max-h-40 min-h-24 py-3`}
         />
-        <Pressable
+        <Press
           accessibilityRole="checkbox"
           accessibilityState={{ checked: pain }}
           onPress={() => onDraft({ body: draft.body, pain: !pain })}
@@ -130,7 +131,7 @@ export function NoteSheet({
             {t("notePain")}
           </Text>
           {pain && <Check size={20} color={colors.danger} />}
-        </Pressable>
+        </Press>
       </SheetBody>
       <View className="flex-row">
         <Button

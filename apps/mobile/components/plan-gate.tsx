@@ -95,9 +95,9 @@ export function PlanGate({
     );
   }
   return (
-    <>
+    <View className="gap-4">
       {stale}
       {children(overview)}
-    </>
+    </View>
   );
 }

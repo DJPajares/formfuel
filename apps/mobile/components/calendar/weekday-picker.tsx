@@ -1,6 +1,7 @@
 import { addDays, type IsoWeekday } from "@formfuel/shared";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useFormatter } from "use-intl";
+import { Press } from "../press";
 import { calendarDate } from "../../lib/dates";
 
 /** A Monday, to name the weekdays in the phone's language. */
@@ -30,7 +31,7 @@ export function WeekdayPicker({
         {WEEKDAYS.map((weekday) => {
           const on = value.includes(weekday);
           return (
-            <Pressable
+            <Press
               key={weekday}
               accessibilityRole="checkbox"
               accessibilityLabel={name(weekday, "long")}
@@ -49,7 +50,7 @@ export function WeekdayPicker({
               >
                 {name(weekday, "narrow")}
               </Text>
-            </Pressable>
+            </Press>
           );
         })}
       </View>

@@ -6,8 +6,9 @@ import Ellipsis from "lucide-react-native/icons/ellipsis";
 import Plus from "lucide-react-native/icons/plus";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useCallback, useState } from "react";
-import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../../components/press";
 import { Button, IconButton } from "../../components/button";
 import { PickRow } from "../../components/calendar/pick-row";
 import { CalendarSheet } from "../../components/plans/calendar-sheet";
@@ -283,7 +284,7 @@ function PlanCard({
   return (
     <View className="rounded-2xl border border-border bg-card md:w-[49%]">
       <View className="flex-row items-start">
-        <Pressable
+        <Press
           accessibilityRole="link"
           onPress={onPress}
           className="flex-1 gap-1 py-4 pl-4 active:opacity-80"
@@ -295,7 +296,7 @@ function PlanCard({
               {days.map((day) => day.title).join(", ")}
             </Text>
           )}
-        </Pressable>
+        </Press>
         <View className="p-1">
           <IconButton icon={Ellipsis} label={t("more", { title })} onPress={onMore} />
         </View>

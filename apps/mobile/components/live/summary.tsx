@@ -19,6 +19,7 @@ import { workouts } from "../../lib/db";
 import type { Workout } from "../../lib/workouts";
 import { Button } from "../button";
 import { useColors } from "../colors";
+import { Count, Enter, PopIn } from "../motion";
 import { Screen } from "../screen";
 import { EMPTY_NOTE, NoteSheet } from "./note-sheet";
 import { useWords } from "./words";
@@ -89,9 +90,11 @@ export function Summary({
         }
       >
         <View className="gap-2">
-          <View className="size-12 items-center justify-center rounded-full border border-success/50">
-            <Check size={24} strokeWidth={2.75} color={colors.success} />
-          </View>
+          <PopIn>
+            <View className="size-12 items-center justify-center rounded-full border border-success/50">
+              <Check size={24} strokeWidth={2.75} color={colors.success} />
+            </View>
+          </PopIn>
           {place.milestone && (
             <View className="flex-row items-center gap-1.5 self-start rounded-full bg-pr/15 px-3 py-1">
               <Sparkles size={16} color={colors.pr} />
@@ -106,9 +109,17 @@ export function Summary({
           <Text className="text-base text-muted-foreground">{day.title}</Text>
         </View>
 
-        <View className="items-center gap-1.5 rounded-2xl border-2 border-primary/40 bg-surface p-5">
+        <Enter
+          delay={80}
+          className="items-center gap-1.5 rounded-2xl border-2 border-primary/40 bg-surface p-5"
+        >
           <Text className="text-sm font-semibold text-primary">{t("summaryVolumeLabel")}</Text>
-          <Text className="text-4xl font-bold text-foreground">{words.volume(volumeKg)}</Text>
+          <Count
+            start={0}
+            value={volumeKg}
+            format={words.volume}
+            className="text-4xl font-bold text-foreground"
+          />
           {comparison && comparison.previousVolumeKg > 0 && (
             <Text
               className={`text-center text-sm font-semibold ${
@@ -136,9 +147,9 @@ export function Summary({
               })}
             </Text>
           )}
-        </View>
+        </Enter>
 
-        <View className="flex-row gap-3">
+        <Enter delay={160} className="flex-row gap-3">
           <Stat
             label={t("summaryDuration")}
             value={
@@ -155,7 +166,7 @@ export function Summary({
             label={t("summaryPrsStat")}
             value={place.prs ? words.number(records.length) : t("summaryPrsUnavailable")}
           />
-        </View>
+        </Enter>
 
         {/* For the coach: anything the sets don't say (PRD §15). */}
         <View className="flex-row">
@@ -167,7 +178,7 @@ export function Summary({
           />
         </View>
 
-        <View className="gap-3">
+        <Enter delay={240} className="gap-3">
           <View className="flex-row items-center gap-2">
             <Trophy size={20} color={colors.pr} />
             <Text accessibilityRole="header" className="text-lg font-semibold text-foreground">
@@ -191,7 +202,7 @@ export function Summary({
                 ))}
             </View>
           ))}
-        </View>
+        </Enter>
       </Screen>
       {noteOpen && (
         <NoteSheet

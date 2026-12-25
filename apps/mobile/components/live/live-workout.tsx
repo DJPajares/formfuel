@@ -30,6 +30,8 @@ import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } 
 import { AccessibilityInfo, BackHandler, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
+import { Enter, Fill } from "../motion";
+import { Press } from "../press";
 import { type Availability, gymOf, saveGymSets, useAvailability } from "../../lib/availability";
 import { workouts } from "../../lib/db";
 import {
@@ -57,6 +59,7 @@ import {
 import { allowAlerts, cancelRestAlert, setRestAlert } from "../../lib/rest-alert";
 import { useWaitingToSync } from "../../lib/stored";
 import { useAlertState } from "../../lib/use-alert-state";
+import { useScrollbar } from "../../lib/use-scrollbar";
 import type { Workout } from "../../lib/workouts";
 import { AvailableAtLine, useGymWords } from "../available-at";
 import { Button, IconButton } from "../button";
@@ -106,6 +109,7 @@ export function LiveWorkout({
   const tSection = useTranslations("WorkoutSections");
   const words = useWords(unit);
   const insets = useSafeAreaInsets();
+  const bar = useScrollbar();
   const alerts = useAlertState();
   const [listOpen, setListOpen] = useState(workout === null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -194,6 +198,11 @@ export function LiveWorkout({
     // Set again once the phone allows alerts, or exact ones, in the middle of a rest.
     if (endsAt && alerts) setRestAlert({ endsAt, title: alertTitle, body: alertBody });
   }, [endsAt, alertTitle, alertBody, alerts]);
+
+  // The side the next exercise comes in from.
+  const [came, setCame] = useState({ focus, turn: 0 });
+  if (came.focus !== focus) setCame({ focus, turn: focus > came.focus ? 1 : -1 });
+  const { turn } = came;
 
   const openExercise = (index: number) => {
     setPicked(null);
@@ -339,6 +348,7 @@ export function LiveWorkout({
 
       <View ref={scroller.frame} collapsable={false} className="flex-1">
         <ScrollView
+          {...bar}
           ref={scroller.view}
           onScroll={scroller.onScroll}
           scrollEventThrottle={32}
@@ -379,7 +389,7 @@ export function LiveWorkout({
                   setPicked(set?.key ?? null);
                 }}
               />
-              <View className="gap-4 md:flex-row md:gap-6">
+              <Enter key={focus} x={turn * 24} y={0} className="gap-4 md:flex-row md:gap-6">
                 <View className="gap-3 md:flex-2">
                   <ExerciseJump exercises={exercises} focus={focus} onJump={openExercise} />
                   <ExerciseCard exercise={exercise} />
@@ -459,7 +469,7 @@ export function LiveWorkout({
                     />
                   </View>
                 </View>
-              </View>
+              </Enter>
             </>
           )}
         </ScrollView>
@@ -711,13 +721,13 @@ function Header({
         </View>
         {onFinish && (
           <View className="flex-row">
-            <Pressable
+            <Press
               accessibilityRole="button"
               onPress={onFinish}
               className="min-h-12 justify-center rounded-full border border-border px-4 active:opacity-80"
             >
               <Text className="text-base font-semibold text-foreground">{t("finishShort")}</Text>
-            </Pressable>
+            </Press>
           </View>
         )}
       </View>
@@ -729,9 +739,9 @@ function Header({
               index === focus ? "bg-primary/30" : "bg-surface-raised"
             }`}
           >
-            <View
-              className={`h-full rounded-full ${doneCount === sets.length ? "bg-success" : "bg-primary"}`}
-              style={{ width: `${(doneCount / Math.max(1, sets.length)) * 100}%` }}
+            <Fill
+              share={doneCount / Math.max(1, sets.length)}
+              className={doneCount === sets.length ? "bg-success" : "bg-primary"}
             />
           </View>
         ))}

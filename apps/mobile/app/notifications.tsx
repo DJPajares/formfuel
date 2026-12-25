@@ -6,8 +6,9 @@ import MessageSquare from "lucide-react-native/icons/message-square";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import UserPlus from "lucide-react-native/icons/user-plus";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../components/press";
 import { Button, IconButton } from "../components/button";
 import { useColors } from "../components/colors";
 import { Screen } from "../components/screen";
@@ -89,7 +90,9 @@ export default function NotificationsScreen() {
       ) : data.items.length === 0 ? (
         <Section title={t("empty")} body={t("emptyBody")} />
       ) : (
-        <Lines items={data.items} seenBefore={seenBefore} />
+        <View className="gap-4">
+          <Lines items={data.items} seenBefore={seenBefore} />
+        </View>
       )}
     </Screen>
   );
@@ -126,7 +129,7 @@ function Lines({ items, seenBefore }: { items: readonly InboxItem[]; seenBefore:
           ? t("meta", { view: tProfile(view === "coach" ? "coachView" : "clientView"), time })
           : time;
         return (
-          <Pressable
+          <Press
             key={item.id}
             accessibilityRole="link"
             accessibilityLabel={t(unread ? "newLine" : "oldLine", { line, meta })}
@@ -150,7 +153,7 @@ function Lines({ items, seenBefore }: { items: readonly InboxItem[]; seenBefore:
               <Text className="text-sm text-muted-foreground">{meta}</Text>
             </View>
             {unread && <View className="size-2.5 rounded-full bg-primary" />}
-          </Pressable>
+          </Press>
         );
       })}
     </View>

@@ -16,8 +16,9 @@ import Copy from "lucide-react-native/icons/copy";
 import ListOrdered from "lucide-react-native/icons/list-ordered";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useCallback, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../../../components/press";
 import { Button, IconButton } from "../../../components/button";
 import { useColors } from "../../../components/colors";
 import { SaveStatus, SaveWarning } from "../../../components/editor/save-status";
@@ -291,9 +292,9 @@ function DayRow({
     );
   }
   return (
-    <Pressable accessibilityRole="link" onPress={onPress} className={`${box} active:opacity-80`}>
+    <Press accessibilityRole="link" onPress={onPress} className={`${box} active:opacity-80`}>
       {text}
       <ChevronRight size={20} color={colors["muted-foreground"]} />
-    </Pressable>
+    </Press>
   );
 }

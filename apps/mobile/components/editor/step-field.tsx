@@ -2,8 +2,9 @@ import type { LucideIcon } from "lucide-react-native";
 import Minus from "lucide-react-native/icons/minus";
 import Plus from "lucide-react-native/icons/plus";
 import { useState } from "react";
-import { type KeyboardTypeOptions, Pressable, Text, TextInput, View } from "react-native";
+import { type KeyboardTypeOptions, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import { useColors } from "../colors";
 
 /** A value to type, between a − and a + for one thumb. */
@@ -77,7 +78,7 @@ function Step({
 }) {
   const colors = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !on }}
@@ -86,6 +87,6 @@ function Step({
       className={`size-12 items-center justify-center active:opacity-80 ${on ? "" : "opacity-40"}`}
     >
       <Icon size={20} color={colors.foreground} />
-    </Pressable>
+    </Press>
   );
 }

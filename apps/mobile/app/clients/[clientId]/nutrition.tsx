@@ -52,7 +52,9 @@ export default function ClientNutritionScreen() {
         </View>
       </View>
       {data ? (
-        <Editor key={clientId} clientId={clientId} self={self} today={today} loaded={data} />
+        <View className="gap-4">
+          <Editor key={clientId} clientId={clientId} self={self} today={today} loaded={data} />
+        </View>
       ) : data === null ? (
         <Text className="text-base text-muted-foreground">{tClients("notFound")}</Text>
       ) : failed ? (

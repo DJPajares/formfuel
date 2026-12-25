@@ -33,8 +33,9 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import ListOrdered from "lucide-react-native/icons/list-ordered";
 import Plus from "lucide-react-native/icons/plus";
 import { type ReactNode, useState } from "react";
-import { AccessibilityInfo, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import type { Library } from "../../lib/exercises";
 import { Button, IconButton } from "../button";
 import { useColors } from "../colors";
@@ -450,9 +451,9 @@ function ExerciseRow({
     );
   }
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} className={`${box} active:opacity-80`}>
+    <Press accessibilityRole="button" onPress={onPress} className={`${box} active:opacity-80`}>
       {text}
       <ChevronRight size={20} color={colors["muted-foreground"]} />
-    </Pressable>
+    </Press>
   );
 }

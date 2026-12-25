@@ -6,8 +6,9 @@ import {
 import Plus from "lucide-react-native/icons/plus";
 import X from "lucide-react-native/icons/x";
 import { type ReactNode, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "./press";
 import type { CoachProfile } from "../lib/coaches";
 import { Button, IconButton } from "./button";
 import { Choices } from "./choices";
@@ -184,7 +185,7 @@ function SpecialtiesEditor({ profile, save, onClose }: EditorProps) {
       {list.length > 0 && (
         <View className="flex-row flex-wrap gap-2">
           {list.map((item) => (
-            <Pressable
+            <Press
               key={item}
               accessibilityRole="button"
               accessibilityLabel={t("remove", { item })}
@@ -193,7 +194,7 @@ function SpecialtiesEditor({ profile, save, onClose }: EditorProps) {
             >
               <Text className="shrink text-base font-medium text-primary">{item}</Text>
               <X size={18} color={colors.primary} style={{ flexShrink: 0 }} />
-            </Pressable>
+            </Press>
           ))}
         </View>
       )}
@@ -219,7 +220,7 @@ function SpecialtiesEditor({ profile, save, onClose }: EditorProps) {
               <Text className="text-sm text-muted-foreground">{t("ideas")}</Text>
               <View className="flex-row flex-wrap gap-2">
                 {ideas.map((idea) => (
-                  <Pressable
+                  <Press
                     key={idea}
                     accessibilityRole="button"
                     onPress={() => add(idea)}
@@ -227,7 +228,7 @@ function SpecialtiesEditor({ profile, save, onClose }: EditorProps) {
                   >
                     <Plus size={16} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
                     <Text className="shrink text-base text-foreground">{idea}</Text>
-                  </Pressable>
+                  </Press>
                 ))}
               </View>
             </View>

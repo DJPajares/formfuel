@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react-native";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Press } from "./press";
 import { useColors } from "./colors";
 
 /** A row of options, one of which is on. */
@@ -20,7 +21,7 @@ export function Choices<T extends string | number>({
       {options.map(({ value: option, label: name, accessibilityLabel, icon: Icon }) => {
         const on = option === value;
         return (
-          <Pressable
+          <Press
             key={option}
             accessibilityRole="radio"
             accessibilityLabel={accessibilityLabel ?? name}
@@ -38,7 +39,7 @@ export function Choices<T extends string | number>({
             >
               {name}
             </Text>
-          </Pressable>
+          </Press>
         );
       })}
     </View>

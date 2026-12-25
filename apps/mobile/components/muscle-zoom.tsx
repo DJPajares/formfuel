@@ -1,8 +1,9 @@
 import { isMuscle } from "@formfuel/shared";
 import Maximize2 from "lucide-react-native/icons/maximize-2";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "./press";
 import { useColors } from "./colors";
 import { MuscleFigure, MuscleTag } from "./muscle-figure";
 import { Sheet, SheetBody } from "./sheet";
@@ -27,7 +28,7 @@ export function MuscleZoom({
   if (![...primary, ...secondary].some(isMuscle)) return null;
   return (
     <>
-      <Pressable
+      <Press
         accessibilityRole="button"
         accessibilityLabel={t("openFor", { name })}
         onPress={() => setOpen(true)}
@@ -37,7 +38,7 @@ export function MuscleZoom({
         <View className="absolute right-0.5 top-0.5 size-5 items-center justify-center rounded-full border border-border bg-background">
           <Maximize2 size={11} color={colors.foreground} />
         </View>
-      </Pressable>
+      </Press>
       {open && (
         <ZoomSheet
           name={name}

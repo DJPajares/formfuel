@@ -8,8 +8,9 @@ import {
 } from "@formfuel/shared";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { Press } from "../press";
 import { calendarDate } from "../../lib/dates";
 import { IconButton } from "../button";
 import { SpokenText } from "../spoken-text";
@@ -114,7 +115,7 @@ export function MonthGrid({
             const disabled = min !== undefined && date < min;
             const outside = date.slice(0, 7) !== month.slice(0, 7);
             return (
-              <Pressable
+              <Press
                 key={date}
                 accessibilityRole="button"
                 accessibilityLabel={label(date, onDate)}
@@ -156,7 +157,7 @@ export function MonthGrid({
                     />
                   ))}
                 </View>
-              </Pressable>
+              </Press>
             );
           })}
         </View>

@@ -4,8 +4,10 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Plus from "lucide-react-native/icons/plus";
 import Trophy from "lucide-react-native/icons/trophy";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { Count } from "./motion";
+import { Press } from "./press";
 import { useAccount } from "../lib/account";
 import { addFood, type NutritionDay, useEntries } from "../lib/food";
 import type { ClientProgress } from "../lib/progress";
@@ -43,7 +45,7 @@ export function FuelCard({
 
   return (
     <View className="gap-3 rounded-2xl border border-border bg-card p-5">
-      <Pressable
+      <Press
         accessibilityRole="link"
         accessibilityHint={t("viewNutrition")}
         onPress={() => router.navigate("/nutrition")}
@@ -56,9 +58,11 @@ export function FuelCard({
         {level !== "portions" && (
           <>
             <View className="flex-row flex-wrap items-baseline gap-x-1.5">
-              <Text className="text-2xl font-bold text-card-foreground">
-                {words.kcal(eaten.kcal)}
-              </Text>
+              <Count
+                value={eaten.kcal}
+                format={words.kcal}
+                className="text-2xl font-bold text-card-foreground"
+              />
               {target && (
                 <Text className="text-base text-muted-foreground">
                   {t("fuelOfTarget", { target: words.kcal(target.kcal) })}
@@ -83,7 +87,7 @@ export function FuelCard({
         <Text className="text-base text-muted-foreground">
           {entries.length > 0 ? words.macros(eaten) : t("fuelEmpty")}
         </Text>
-      </Pressable>
+      </Press>
       <View className="flex-row">
         <Button
           variant="secondary"
@@ -137,7 +141,7 @@ export function RecordCard({
       ? more > 0 && t("latestPrDeltaReps", { delta: more })
       : toDisplayLoad(more, unit) > 0 && t("latestPrDelta", { delta: words.load(more) });
   return (
-    <Pressable
+    <Press
       accessibilityRole="link"
       accessibilityHint={t("viewProgress")}
       onPress={() => router.navigate("/progress")}
@@ -167,6 +171,6 @@ export function RecordCard({
         </Text>
       </View>
       <ChevronRight size={18} color={colors["muted-foreground"]} />
-    </Pressable>
+    </Press>
   );
 }

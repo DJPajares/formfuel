@@ -16,6 +16,7 @@ import {
 import Plus from "lucide-react-native/icons/plus";
 import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Fill } from "../motion";
 import { Button } from "../button";
 import { Section } from "../section";
 import { usePlanEditing } from "./plan-context";
@@ -45,10 +46,7 @@ export function MuscleOverview() {
           <View key={group} accessible className="flex-row items-center gap-3">
             <Text className="w-24 text-base text-card-foreground">{tGroup(group)}</Text>
             <View className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface-raised">
-              <View
-                className={`h-full rounded-full ${low ? "bg-warning" : "bg-primary"}`}
-                style={{ width: `${Math.min(100, (sets[group] / scale) * 100)}%` }}
-              />
+              <Fill share={sets[group] / scale} className={low ? "bg-warning" : "bg-primary"} />
             </View>
             <Text
               className={`w-20 text-right text-sm ${low ? "text-warning" : "text-muted-foreground"}`}

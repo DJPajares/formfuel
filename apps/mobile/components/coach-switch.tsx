@@ -3,8 +3,9 @@ import ChevronDown from "lucide-react-native/icons/chevron-down";
 import Plus from "lucide-react-native/icons/plus";
 import { router } from "expo-router";
 import { useState } from "react";
-import { AccessibilityInfo, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "./press";
 import { useAccount } from "../lib/account";
 import { trainWith, useCoaches } from "../lib/coaches";
 import { useOpenWorkout } from "../lib/live";
@@ -82,7 +83,7 @@ export function CoachSwitch() {
 
   return (
     <>
-      <Pressable
+      <Press
         accessibilityRole="button"
         accessibilityLabel={t("trigger", { name: current.name })}
         onPress={start}
@@ -96,7 +97,7 @@ export function CoachSwitch() {
           </Text>
         </View>
         <ChevronDown size={20} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
-      </Pressable>
+      </Press>
       {notice && <NoticeBar notice={notice} onDismiss={() => setNotice(null)} />}
       {open &&
         (pending ? (
@@ -138,7 +139,7 @@ export function CoachSwitch() {
                 const active = option.id === current.id;
                 const blocked = inProgress && !active;
                 return (
-                  <Pressable
+                  <Press
                     key={option.id}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active, disabled: blocked }}
@@ -158,7 +159,7 @@ export function CoachSwitch() {
                       </Text>
                     </View>
                     {active && <Check size={20} color={colors.primary} style={{ flexShrink: 0 }} />}
-                  </Pressable>
+                  </Press>
                 );
               })}
             </SheetBody>

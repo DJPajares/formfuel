@@ -16,8 +16,9 @@ import Layers from "lucide-react-native/icons/layers";
 import Plus from "lucide-react-native/icons/plus";
 import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import { type Availability, sortByGym, useClientAvailability } from "../../lib/availability";
 import type { Library } from "../../lib/exercises";
 import { AvailableAtText } from "../available-at";
@@ -26,7 +27,7 @@ import { Choices } from "../choices";
 import { useColors } from "../colors";
 import { INPUT } from "../field";
 import { MuscleThumb } from "../muscle-figure";
-import { Sheet } from "../sheet";
+import { Sheet, SheetBody, SheetList } from "../sheet";
 import { ExerciseFilterFields, Filter, NO_FILTERS } from "./exercise-filters";
 import { RestChoice } from "./exercise-sheet";
 import { SchemeFields } from "./scheme-fields";
@@ -215,11 +216,7 @@ export function ExercisePicker({
       </View>
       {filtering ? (
         <>
-          <ScrollView
-            className="flex-1"
-            contentContainerClassName="gap-3"
-            keyboardShouldPersistTaps="handled"
-          >
+          <SheetBody fill>
             {availability && availability.gyms.length > 0 && (
               <Filter
                 title={t("gym")}
@@ -230,7 +227,7 @@ export function ExercisePicker({
               />
             )}
             <ExerciseFilterFields value={by} onChange={setBy} />
-          </ScrollView>
+          </SheetBody>
           <View className="flex-row gap-3">
             <Button
               variant="outline"
@@ -246,11 +243,9 @@ export function ExercisePicker({
         </>
       ) : (
         <>
-          <FlatList
-            className="flex-1"
+          <SheetList
             data={rows}
             keyExtractor={(row) => row.key}
-            keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             initialNumToRender={12}
             extraData={[picked, availability, gym]}
@@ -320,7 +315,7 @@ function SupersetRow({ names, onPress }: { names: string; onPress: () => void })
   const t = useTranslations("Editor");
   const colors = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       onPress={onPress}
       className="mt-2 min-h-14 flex-row items-center gap-3 rounded-xl border border-primary/60 bg-primary/10 px-4 py-3 active:opacity-80"
@@ -332,7 +327,7 @@ function SupersetRow({ names, onPress }: { names: string; onPress: () => void })
         </Text>
         <Text className="text-sm text-muted-foreground">{t("typedSupersetHint")}</Text>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -340,7 +335,7 @@ function CreateRow({ name, onPress }: { name: string; onPress: () => void }) {
   const t = useTranslations("Editor");
   const colors = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       onPress={onPress}
       className="mt-2 min-h-14 flex-row items-center gap-3 rounded-xl border border-dashed border-border px-4 py-2 active:opacity-80"
@@ -349,7 +344,7 @@ function CreateRow({ name, onPress }: { name: string; onPress: () => void }) {
       <Text className="flex-1 text-base font-semibold text-primary">
         {name ? t("create", { name }) : t("createNew")}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -379,7 +374,7 @@ function ExerciseRow({
   const on = order >= 0;
   const off = disabled && !on;
   return (
-    <Pressable
+    <Press
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on, disabled: off }}
       disabled={off}
@@ -418,6 +413,6 @@ function ExerciseRow({
       {exercise.isCustom && (
         <Text className="text-sm font-medium text-muted-foreground">{t("yours")}</Text>
       )}
-    </Pressable>
+    </Press>
   );
 }

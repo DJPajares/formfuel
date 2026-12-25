@@ -15,8 +15,11 @@ import Minus from "lucide-react-native/icons/minus";
 import Plus from "lucide-react-native/icons/plus";
 import RotateCcw from "lucide-react-native/icons/rotate-ccw";
 import TrendingUp from "lucide-react-native/icons/trending-up";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
+import { Enter, PopIn } from "../motion";
+import { Press } from "../press";
 import type { LiveExercise, LiveSet } from "../../lib/live-model";
 import { Button, IconButton } from "../button";
 import { useColors } from "../colors";
@@ -57,10 +60,26 @@ export function SetCard({
   /** Logs it as done, once its timer is up. */
   onLog: () => void;
 }) {
-  return active ? <OpenSet {...set} /> : <SetLine {...set} onSelect={onSelect} />;
+  // Its tick only pops when the set was open a moment ago, not on each visit to the exercise.
+  const [opened, setOpened] = useState(active);
+  if (active && !opened) setOpened(true);
+  return active ? (
+    <Enter y={12}>
+      <OpenSet {...set} />
+    </Enter>
+  ) : (
+    <SetLine {...set} justDone={opened} onSelect={onSelect} />
+  );
 }
 
-function SetLine({ exercise, set, unit, note, onSelect }: Props & { onSelect: () => void }) {
+function SetLine({
+  exercise,
+  set,
+  unit,
+  note,
+  justDone,
+  onSelect,
+}: Props & { justDone: boolean; onSelect: () => void }) {
   const t = useTranslations("Live");
   const colors = useColors();
   const words = useWords(unit);
@@ -68,17 +87,24 @@ function SetLine({ exercise, set, unit, note, onSelect }: Props & { onSelect: ()
   const name = words.setName(set);
   const reading = words.reading(exercise.mode, set.values);
   const up = done && isUpFromLast(exercise.mode, planned.setType, set.values, set.previous);
+  const check = (
+    <View className="size-7 items-center justify-center rounded-full border border-success/50">
+      <Check size={16} strokeWidth={2.75} color={colors.success} />
+    </View>
+  );
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={t(done ? "editSet" : "upcomingSet", { name, reading })}
       onPress={onSelect}
       className="min-h-14 flex-row items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3 active:opacity-80"
     >
       {done ? (
-        <View className="size-7 items-center justify-center rounded-full border border-success/50">
-          <Check size={16} strokeWidth={2.75} color={colors.success} />
-        </View>
+        justDone ? (
+          <PopIn>{check}</PopIn>
+        ) : (
+          check
+        )
       ) : (
         <View className="size-7 items-center justify-center">
           <View className={`size-2.5 rounded-full ${DOT[planned.setType]}`} />
@@ -98,7 +124,7 @@ function SetLine({ exercise, set, unit, note, onSelect }: Props & { onSelect: ()
       >
         {reading}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 

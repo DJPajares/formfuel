@@ -8,8 +8,9 @@ import Heart from "lucide-react-native/icons/heart";
 import Trophy from "lucide-react-native/icons/trophy";
 import Zap from "lucide-react-native/icons/zap";
 import { type ReactNode, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { Press } from "../../../components/press";
 import { Button, IconButton } from "../../../components/button";
 import { WeekStrip } from "../../../components/clients/client-week";
 import {
@@ -100,7 +101,9 @@ export default function ClientWeekScreen() {
         />
       </View>
       {data ? (
-        <Week key={week} digest={data} self={self} acknowledge={acknowledge} />
+        <View className="gap-4">
+          <Week key={week} digest={data} self={self} acknowledge={acknowledge} />
+        </View>
       ) : data === null ? (
         <Text className="text-base text-muted-foreground">{tClients("notFound")}</Text>
       ) : failed ? (
@@ -268,7 +271,7 @@ function Tile({
 }) {
   const colors = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       onPress={onPress}
       className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-80 md:grow md:basis-[45%]"
@@ -281,6 +284,6 @@ function Tile({
         {children}
       </View>
       <ChevronRight size={20} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
-    </Pressable>
+    </Press>
   );
 }

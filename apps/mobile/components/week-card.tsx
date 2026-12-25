@@ -1,9 +1,11 @@
 import { addDays, type DeviceOverview, weeklyPace, weekOf } from "@formfuel/shared";
 import { useRouter } from "expo-router";
 import Flame from "lucide-react-native/icons/flame";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { useFormatter, useTranslations } from "use-intl";
+import { useCount } from "./motion";
+import { Press } from "./press";
 import { calendarDate } from "../lib/dates";
 import { useColors } from "./colors";
 
@@ -44,7 +46,7 @@ export function WeekCard({
   }
 
   return (
-    <Pressable
+    <Press
       accessibilityRole="link"
       accessibilityHint={t("viewPlan")}
       onPress={() => router.navigate("/plan")}
@@ -84,7 +86,7 @@ export function WeekCard({
             : t("ringFraction", { done: completed, target })
         }
       />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -121,8 +123,19 @@ function Days({ trained, today }: { trained: readonly string[]; today: string })
   );
 }
 
-/** Done of target, as a ring. */
-export function Ring({ share, full, label }: { share: number; full: boolean; label: string }) {
+/** Done of target, as a ring that fills when it appears, unless it is `still`: one of many. */
+export function Ring({
+  share,
+  full,
+  label,
+  still = false,
+}: {
+  share: number;
+  full: boolean;
+  label: string;
+  still?: boolean;
+}) {
+  const shown = useCount(share, still ? share : 0);
   const colors = useColors();
   const ring = { cx: 32, cy: 32, r: RADIUS, fill: "none", strokeWidth: 6 };
   return (
@@ -136,7 +149,7 @@ export function Ring({ share, full, label }: { share: number; full: boolean; lab
               stroke={full ? colors.success : colors.primary}
               strokeLinecap="round"
               strokeDasharray={LENGTH}
-              strokeDashoffset={LENGTH * (1 - share)}
+              strokeDashoffset={LENGTH * (1 - shown)}
               transform="rotate(-90 32 32)"
             />
           )}

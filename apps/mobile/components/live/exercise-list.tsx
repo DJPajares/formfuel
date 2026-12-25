@@ -6,8 +6,9 @@ import {
 } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import BookOpen from "lucide-react-native/icons/book-open";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import type { Availability } from "../../lib/availability";
 import type { LiveExercise } from "../../lib/live-model";
 import { AvailableAtText } from "../available-at";
@@ -156,7 +157,7 @@ function Row({
         current ? "border-primary/60 bg-primary/10" : "border-border bg-surface"
       }`}
     >
-      <Pressable
+      <Press
         accessibilityRole="button"
         onPress={onPress}
         className="min-h-16 flex-1 flex-row items-center gap-3 py-3 pl-4 active:opacity-80"
@@ -185,7 +186,7 @@ function Row({
           </View>
           <AvailableAtText availability={availability} exerciseId={exercise.id} />
         </View>
-      </Pressable>
+      </Press>
       <IconButton
         icon={BookOpen}
         label={tGuide("open", { name: exercise.name })}

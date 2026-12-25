@@ -83,7 +83,7 @@ export default function ClientsScreen() {
           />
         )
       ) : (
-        <>
+        <View className="gap-4">
           {others.length > 0 && (
             <Chips
               label={t("filterLabel")}
@@ -115,7 +115,7 @@ export default function ClientsScreen() {
               onPress={() => setInviting(true)}
             />
           </View>
-        </>
+        </View>
       )}
       {inviting && <InviteSheet onClose={() => setInviting(false)} />}
     </Screen>

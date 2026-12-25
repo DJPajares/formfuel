@@ -1,7 +1,8 @@
 import { type GymRecord, isMuscle, statusAt, type SwapOption } from "@formfuel/shared";
 import { useState } from "react";
-import { Pressable, Switch, Text, View } from "react-native";
+import { Switch, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import { type Availability, sortByGym } from "../../lib/availability";
 import type { LiveExercise } from "../../lib/live-model";
 import { AvailableAtText } from "../available-at";
@@ -79,7 +80,7 @@ export function SwapSheet({
           const picked = option.id === swap?.id;
           const status = statusOf(option.id);
           return (
-            <Pressable
+            <Press
               key={option.id}
               accessibilityRole="button"
               accessibilityState={{ selected: picked }}
@@ -104,7 +105,7 @@ export function SwapSheet({
                   <AvailableAtText availability={availability} exerciseId={option.id} />
                 )}
               </View>
-            </Pressable>
+            </Press>
           );
         })}
       </SheetBody>
