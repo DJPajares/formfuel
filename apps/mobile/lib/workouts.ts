@@ -47,6 +47,8 @@ export type Place = {
   takenOver?: boolean;
   /** The readiness check was skipped (PRD §16). */
   pulseSkipped?: boolean;
+  /** The gym picked for this workout, null for somewhere else. Not there: not picked. */
+  gymId?: string | null;
 };
 
 export type Workout = {

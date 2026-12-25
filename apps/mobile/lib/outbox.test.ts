@@ -83,7 +83,7 @@ describe("outbox", () => {
     outbox.save("someone-else", [session("a")]);
     outbox.save(ME, [session("a", { deletedAt: "2026-12-23T00:00:00.000Z" })]);
     await outbox.flush(ME, () => Promise.reject(new Error("nothing to send")));
-    expect(outbox.list("someone-else")[0]?.deletedAt).toBeNull();
+    expect(outbox.list("someone-else")).toMatchObject([{ deletedAt: null }]);
     expect(outbox.list(ME)).toEqual([]);
   });
 

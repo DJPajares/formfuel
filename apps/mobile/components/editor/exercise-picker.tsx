@@ -14,7 +14,9 @@ import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { type Availability, useClientAvailability } from "../../lib/availability";
 import type { Library } from "../../lib/exercises";
+import { AvailableAtText } from "../available-at";
 import { Button, IconButton } from "../button";
 import { Choices } from "../choices";
 import { useColors } from "../colors";
@@ -37,6 +39,7 @@ type Row =
 /** Finds exercises and adds several at once, one by one or as a superset (PRD §6.1). */
 export function ExercisePicker({
   library: { exercises, recentIds },
+  clientId,
   room,
   initialMode,
   joining,
@@ -46,6 +49,8 @@ export function ExercisePicker({
   onClose,
 }: {
   library: Library;
+  /** Whose workout it is, to show which of their gyms have an exercise. */
+  clientId: string | null;
   /** How many more exercises the workout can hold. */
   room: number;
   initialMode: PickMode;
@@ -59,6 +64,7 @@ export function ExercisePicker({
   const t = useTranslations("Editor");
   const words = useExerciseWords();
   const plan = usePlanWords();
+  const availability = useClientAvailability(clientId);
   const [text, setText] = useState("");
   const [mode, setMode] = useState(initialMode);
   const [by, setBy] = useState(NO_FILTERS);
@@ -203,7 +209,7 @@ export function ExercisePicker({
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             initialNumToRender={12}
-            extraData={picked}
+            extraData={[picked, availability]}
             renderItem={({ item: row }) =>
               row.kind === "heading" ? (
                 <Text
@@ -221,6 +227,7 @@ export function ExercisePicker({
                 <ExerciseRow
                   exercise={row.exercise}
                   about={words.about(row.exercise)}
+                  availability={availability}
                   order={picked.findIndex(({ id }) => id === row.exercise.id)}
                   numbered={superset}
                   disabled={full}
@@ -278,6 +285,7 @@ function CreateRow({ name, onPress }: { name: string; onPress: () => void }) {
 function ExerciseRow({
   exercise,
   about,
+  availability,
   order,
   numbered,
   disabled,
@@ -285,6 +293,7 @@ function ExerciseRow({
 }: {
   exercise: ExerciseOption;
   about: string;
+  availability: Availability | undefined;
   /** Its place among the ones picked, -1 when it isn't. */
   order: number;
   numbered: boolean;
@@ -323,6 +332,7 @@ function ExerciseRow({
         <Text numberOfLines={1} className="text-sm text-muted-foreground">
           {about}
         </Text>
+        <AvailableAtText availability={availability} exerciseId={exercise.id} />
       </View>
       {exercise.isCustom && (
         <Text className="text-sm font-medium text-muted-foreground">{t("yours")}</Text>
