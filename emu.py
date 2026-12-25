@@ -23,25 +23,11 @@ def state():
     return f"sheet={s} main={m} first={r[:1]}"
 def swipe(x1,y1,x2,y2,ms): adb(f"input swipe {x1} {y1} {x2} {y2} {ms}")
 W,H=map(int,re.findall(r"(\d+)x(\d+)",adb("wm size").decode())[-1]); print(W,H,adb("wm density"))
-time.sleep(4); shot("start"); print(state())
-D=int(H*.35)
-def case(kind,name,where,dist,ms,pre=None,mid=False):
-    if "Sheet" in state().split("main")[0]: adb("input keyevent 4"); time.sleep(1)
-    tap("open "+kind)
-    ns=nodes(); p=find(where,ns)
-    if not p: print("RESULT",kind,name,"no target",state()); return
-    if pre: swipe(W//2,int(H*.8),W//2,int(H*.5),400); time.sleep(1.5)
-    y=p[1]; 
-    if mid:
-        t=threading.Thread(target=swipe,args=(p[0],y,p[0],y+dist,3000)); t.start(); time.sleep(2); shot(f"{kind}-{name}".replace(" ","-")); t.join()
-    else: swipe(p[0],y,p[0],min(H-60,y+dist),ms)
-    time.sleep(1.3); print("RESULT",kind,name,state(),flush=True)
 
-
-case("short","title","Sheet",D,300); case("short","row","Row 0",D,300); case("short","small","Sheet",90,500)
-for k in ("long","list"):
-    for ms in (100,300,700): case(k,f"title {ms}","Sheet",D,ms)
-    case(k,"row (stays)","Row 1",D,700)
-    case(k,"title after scrolling","Sheet",D,300,pre=True)
-    case(k,"list up","Row 6",-D,400)
-tap("Row 12"); adb("input keyevent 4"); time.sleep(1.5); print("RESULT back, one tap",state())
+time.sleep(4); print("RESULT",state())
+tap("Coach view"); shot("coach-open"); print("RESULT nodes",[(n,b) for n,b in nodes() if n][:20])
+tap("Client, Your"); shot("client"); print("RESULT",state())
+swipe(W//2,1500,W//2,1420,400); time.sleep(1.5)
+tap("Client view"); shot("scrolled-open")
+adb(f"input tap {W//2} 1800"); time.sleep(1); print("RESULT outside",[n for n,_ in nodes() if n][:8])
+tap("Client view"); adb("input keyevent 4"); time.sleep(1); print("RESULT back",[n for n,_ in nodes() if n][:8])

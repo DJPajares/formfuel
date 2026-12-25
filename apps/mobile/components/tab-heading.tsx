@@ -4,15 +4,17 @@ import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { Press } from "./press";
+import { ViewSwitch } from "./view-switch";
 import { useAccount } from "../lib/account";
 import { useColors } from "./colors";
 
-/** The top of a tab, with the notifications beside it. */
+/** The top of a tab, with the notifications and the other view beside it. */
 export function TabHeading({ children }: { children: ReactNode }) {
   const t = useTranslations("Inbox");
   const format = useFormatter();
   const colors = useColors();
-  const { unread } = useAccount().inbox;
+  const { canSwitch, inbox } = useAccount();
+  const { unread } = inbox;
   return (
     <View className="flex-row items-start gap-2">
       <View className="flex-1 gap-1">{children}</View>
@@ -31,6 +33,7 @@ export function TabHeading({ children }: { children: ReactNode }) {
           </View>
         )}
       </Press>
+      {canSwitch && <ViewSwitch />}
     </View>
   );
 }

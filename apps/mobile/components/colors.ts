@@ -10,6 +10,8 @@ const NAMES = [
   "primary",
   "primary-foreground",
   "secondary-foreground",
+  "coach",
+  "coach-foreground",
   "success",
   "warning",
   "danger",
