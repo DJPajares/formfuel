@@ -7,7 +7,6 @@ import { isSolo, useAccount, useOpenView } from "../lib/account";
 import { useOpenWorkout } from "../lib/live";
 import { Button } from "./button";
 import { useColors } from "./colors";
-import { Enter } from "./motion";
 import { ResumeCard } from "./next-up-card";
 import { Section } from "./section";
 import { SoloSetUp } from "./solo-section";
@@ -96,9 +95,9 @@ export function PlanGate({
     );
   }
   return (
-    <Enter className="gap-4">
+    <View className="gap-4">
       {stale}
       {children(overview)}
-    </Enter>
+    </View>
   );
 }

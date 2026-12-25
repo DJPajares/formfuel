@@ -1,0 +1,34 @@
+name: Emulator check
+on: { push: { branches: ["claude/emulator-check-*"] } }
+permissions: { contents: read }
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env: { EXPO_NO_TELEMETRY: 1, EXPO_PUBLIC_API_URL: "http://localhost:5990", EXPO_PUBLIC_SUPABASE_URL: "http://localhost:5990", EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test, EXPO_PUBLIC_WEB_URL: "http://localhost:3000" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - run: pnpm install --frozen-lockfile
+      - run: cd apps/mobile && CI=1 npx expo prebuild -p android --no-install
+      - run: cd apps/mobile/android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 -q --console=plain 2>&1 | tail -60
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          which convert || (sudo apt-get update -q && sudo apt-get install -yq imagemagick) > /dev/null
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          script: |
+            adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+            adb shell monkey -p com.wndrhive.formfuel.trial -c android.intent.category.LAUNCHER 1
+            sleep 8
+            python3 emu.py

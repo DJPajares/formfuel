@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useScrollbar } from "../lib/use-scrollbar";
 import { RAIL_WIDTH } from "./breakpoints";
 import { useColors } from "./colors";
 
@@ -77,10 +78,12 @@ export function Screen({
   const colors = useColors();
   const { width } = useWindowDimensions();
   const rail = width >= RAIL_WIDTH;
+  const bar = useScrollbar();
   const bottom = (inTabs && !rail) || footer ? 0 : insets.bottom;
   return (
     <Frame inTabs={inTabs}>
       <ScrollView
+        {...bar}
         {...scroller?.props}
         className="flex-1"
         contentContainerClassName="w-full max-w-5xl gap-4 self-center px-4 pt-4 md:px-8"

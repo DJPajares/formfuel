@@ -1,10 +1,14 @@
 import X from "lucide-react-native/icons/x";
-import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useLayoutEffect, useState } from "react";
 import {
   Animated,
   Easing,
+  FlatList,
+  type FlatListProps,
   KeyboardAvoidingView,
   Modal,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   PanResponder,
   Pressable,
   ScrollView,
@@ -15,6 +19,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useResolveClassNames } from "uniwind";
 import { useReducedMotion } from "../lib/use-reduced-motion";
+import { useScrollbar } from "../lib/use-scrollbar";
 import { RAIL_WIDTH } from "./breakpoints";
 import { IconButton } from "./button";
 
@@ -29,11 +34,14 @@ type Around = {
   low: boolean;
 };
 
-/** Slides a sheet in, out, and along with a finger on its top. */
+/** Slides a sheet in, out, and along with a finger that pulls it down. */
 function createSlide(start: number) {
   const y = new Animated.Value(start);
   let around: Around = { onClose: () => undefined, still: true, low: true };
   let tall = 0;
+  /** How far the sheet's list is scrolled: only from its top does a pull move the sheet. */
+  let offset = 0;
+  let fromTop = false;
   let closing = false;
   let back: ReturnType<typeof setTimeout> | undefined;
 
@@ -68,6 +76,22 @@ function createSlide(start: number) {
       around = next;
     },
     gone: () => clearTimeout(back),
+    list: {
+      onOpen: () => {
+        offset = 0;
+      },
+      onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+        offset = nativeEvent.contentOffset.y;
+      },
+      onBegin: () => {
+        fromTop = offset <= 0;
+      },
+      // Android gives a quick flick to the list before the sheet hears of it.
+      onEnd: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const flicked = Math.abs(nativeEvent.velocity?.y ?? 0) > FLICK;
+        if (around.low && fromTop && offset <= 0 && flicked) close();
+      },
+    },
     onHeight(next: number) {
       const first = tall === 0;
       tall = next;
@@ -77,7 +101,7 @@ function createSlide(start: number) {
     },
     pan: PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) =>
-        !closing && dy > 6 && dy > Math.abs(dx),
+        around.low && !closing && offset <= 0 && dy > 5 && dy > Math.abs(dx),
       onPanResponderMove: (_event, { dy }) => y.setValue(Math.max(0, dy)),
       onPanResponderRelease: (_event, { dy, vy }) =>
         dy > tall * CLOSE_SHARE || (vy > FLICK && dy > 0) ? close() : toPlace(),
@@ -98,7 +122,33 @@ function useSlide(onClose: () => void) {
   return { ...slide, low, height };
 }
 
-/** A sheet from the bottom on phones, where pulling its top down closes it, and in the middle on tablets. */
+const SheetScroll = createContext<ReturnType<typeof createSlide>["list"] | null>(null);
+
+/** For a list in a sheet, so that pulling it down from its top moves the sheet. */
+function useSheetScroll() {
+  const list = use(SheetScroll);
+  const bar = useScrollbar();
+  // Another list may have been here, scrolled down.
+  useEffect(() => list?.onOpen(), [list]);
+  return {
+    ...bar,
+    scrollEventThrottle: 16,
+    onScroll: list?.onScroll,
+    onScrollBeginDrag: () => {
+      bar.onScrollBeginDrag();
+      list?.onBegin();
+    },
+    onScrollEndDrag: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      bar.onScrollEndDrag();
+      list?.onEnd(event);
+    },
+  };
+}
+
+/** Takes a touch that no button wants. Else the Modal does, and the sheet is never asked to move. */
+const hold = () => true;
+
+/** A sheet from the bottom on phones, where pulling it down closes it, and in the middle on tablets. */
 export function Sheet({
   title,
   description,
@@ -117,7 +167,7 @@ export function Sheet({
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  const { y, low, height, close, pan, onHeight } = useSlide(onClose);
+  const { y, low, height, close, pan, onHeight, list } = useSlide(onClose);
   /** The screen behind gets lighter as the sheet goes down. */
   const dim = y.interpolate({
     inputRange: [0, height * 0.6],
@@ -125,7 +175,7 @@ export function Sheet({
     extrapolate: "clamp",
   });
   const box = useResolveClassNames(
-    `${tall ? "h-[92%]" : "max-h-[92%]"} w-full max-w-xl gap-3 rounded-t-3xl bg-surface p-4 md:rounded-3xl`,
+    `${tall ? "h-[92%]" : "max-h-[92%]"} w-full max-w-xl rounded-t-3xl bg-surface p-4 md:rounded-3xl`,
   );
   return (
     <Modal
@@ -157,26 +207,32 @@ export function Sheet({
             className="absolute inset-0"
           />
           <Animated.View
+            {...pan}
             onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
             style={[box, { paddingBottom: insets.bottom + 16, transform: [{ translateY: y }] }]}
           >
-            <View {...(low && pan)} className="-mx-4 -mt-4 flex-row items-start gap-2 px-4 pt-4">
+            <View
+              onStartShouldSetResponder={hold}
+              className={`gap-3 ${tall ? "flex-1" : "shrink"}`}
+            >
               {low && (
-                <View className="absolute inset-x-0 top-1.5 items-center">
+                <View className="absolute inset-x-0 -top-2.5 items-center">
                   <View className="h-1 w-10 rounded-full bg-muted-foreground/40" />
                 </View>
               )}
-              <View className="flex-1 gap-1">
-                <Text accessibilityRole="header" className="text-xl font-bold text-foreground">
-                  {title}
-                </Text>
-                {description && (
-                  <Text className="text-sm text-muted-foreground">{description}</Text>
-                )}
+              <View className="flex-row items-start gap-2">
+                <View className="flex-1 gap-1">
+                  <Text accessibilityRole="header" className="text-xl font-bold text-foreground">
+                    {title}
+                  </Text>
+                  {description && (
+                    <Text className="text-sm text-muted-foreground">{description}</Text>
+                  )}
+                </View>
+                <IconButton icon={X} label={closeLabel} onPress={close} />
               </View>
-              <IconButton icon={X} label={closeLabel} onPress={close} />
+              <SheetScroll value={list}>{children}</SheetScroll>
             </View>
-            {children}
           </Animated.View>
         </View>
       </KeyboardAvoidingView>
@@ -185,14 +241,27 @@ export function Sheet({
 }
 
 /** The part of a sheet that scrolls when it is too tall. */
-export function SheetBody({ children }: { children: ReactNode }) {
+export function SheetBody({ fill = false, children }: { fill?: boolean; children: ReactNode }) {
   return (
     <ScrollView
-      className="shrink grow-0"
+      {...useSheetScroll()}
+      className={fill ? "flex-1" : "shrink grow-0"}
       contentContainerClassName="gap-3"
       keyboardShouldPersistTaps="handled"
     >
       {children}
     </ScrollView>
+  );
+}
+
+/** The same for a long list, in a tall sheet. */
+export function SheetList<T>(props: FlatListProps<T>) {
+  return (
+    <FlatList
+      {...props}
+      {...useSheetScroll()}
+      className="flex-1"
+      keyboardShouldPersistTaps="handled"
+    />
   );
 }
