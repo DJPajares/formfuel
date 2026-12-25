@@ -6,6 +6,7 @@ import MapPin from "lucide-react-native/icons/map-pin";
 import Pencil from "lucide-react-native/icons/pencil";
 import Settings from "lucide-react-native/icons/settings";
 import TrendingUp from "lucide-react-native/icons/trending-up";
+import UserPlus from "lucide-react-native/icons/user-plus";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
@@ -39,6 +40,7 @@ export default function ProfileScreen() {
     { value: "coach", label: t("coachView") },
   ];
   const tSettings = useTranslations("Settings");
+  const tInvite = useTranslations("AcceptInvite");
   const tCoach = useTranslations("CoachProfile");
   const tCard = useTranslations("ProfileCard");
   const [naming, setNaming] = useState(false);
@@ -84,6 +86,12 @@ export default function ProfileScreen() {
       {view === "client" && (
         <>
           <CoachSection />
+          <LinkCard
+            icon={UserPlus}
+            title={tInvite("profileTitle")}
+            body={tInvite("profileBody")}
+            onPress={() => router.navigate("/invite")}
+          />
           <LinkCard
             icon={TrendingUp}
             title={tProgress("gatewayTitle")}

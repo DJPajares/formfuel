@@ -43,6 +43,7 @@ function Screens({ signedIn }: { signedIn: boolean }) {
         <Stack.Screen name="calendar" />
         <Stack.Screen name="gyms/index" />
         <Stack.Screen name="gyms/exercises" />
+        <Stack.Screen name="invite" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="coach-profile" />
         <Stack.Screen name="notifications" />
@@ -57,6 +58,8 @@ function Screens({ signedIn }: { signedIn: boolean }) {
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />
+        <Stack.Screen name="sign-up" />
+        <Stack.Screen name="forgot-password" />
       </Stack.Protected>
     </Stack>
   );

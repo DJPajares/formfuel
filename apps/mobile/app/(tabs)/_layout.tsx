@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { RAIL_WIDTH, SIDEBAR_WIDTH } from "../../components/breakpoints";
 import { useColors } from "../../components/colors";
+import { Welcome } from "../../components/welcome";
 import { useAccount } from "../../lib/account";
 
 type IconProps = { color: ColorValue; size: number };
@@ -26,11 +27,12 @@ const ProfileIcon = ({ color, size }: IconProps) => <UserRound color={color} siz
 export default function TabsLayout() {
   const t = useTranslations("Nav");
   const colors = useColors();
-  const { view } = useAccount();
+  const { view, newHere } = useAccount();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const beside = width >= RAIL_WIDTH;
   const wide = width >= SIDEBAR_WIDTH;
+  if (newHere) return <Welcome />;
   return (
     <Tabs
       screenOptions={{

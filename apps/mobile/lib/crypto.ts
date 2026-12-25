@@ -1,7 +1,17 @@
-import { getRandomValues } from "expo-crypto";
+import { CryptoDigestAlgorithm, digest, getRandomValues } from "expo-crypto";
 
-// React Native has no Web Crypto, which `uuidv7` in packages/shared reads from `globalThis`.
+// React Native has no Web Crypto. `uuidv7` in packages/shared reads random values from
+// `globalThis`, and Supabase hashes the proof key of a Google sign-in with SHA-256.
 const target = globalThis as { crypto?: { getRandomValues?: unknown } };
 if (!target.crypto?.getRandomValues) {
-  Object.defineProperty(globalThis, "crypto", { value: { getRandomValues }, configurable: true });
+  const subtle = {
+    digest: (algorithm: string, data: BufferSource) => {
+      if (algorithm !== "SHA-256") throw new Error("unsupported_digest");
+      return digest(CryptoDigestAlgorithm.SHA256, data);
+    },
+  };
+  Object.defineProperty(globalThis, "crypto", {
+    value: { getRandomValues, subtle },
+    configurable: true,
+  });
 }

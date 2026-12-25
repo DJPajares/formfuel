@@ -1,4 +1,9 @@
-import { createClient, isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
+import {
+  createClient,
+  isAuthError,
+  isAuthRetryableFetchError,
+  type Session,
+} from "@supabase/supabase-js";
 // oxlint-disable-next-line import/no-unassigned-import -- adds the localStorage used below
 import "expo-sqlite/localStorage/install";
 import { AppState } from "react-native";
@@ -20,6 +25,8 @@ export const supabase = createClient(
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,
+      // Google sends back a one-time code that only this phone can use.
+      flowType: "pkce",
     },
   },
 );
@@ -30,14 +37,79 @@ AppState.addEventListener("change", (state) => {
   else void supabase.auth.stopAutoRefresh();
 });
 
-export type SignInResult = "signedIn" | "offline" | "rateLimited" | "invalidCredentials" | "failed";
+/** What can go wrong with any of these. "failed" covers the rest. */
+export type AuthProblem = "offline" | "rateLimited" | "failed";
+
+export function authProblem(error: unknown): AuthProblem {
+  if (isAuthRetryableFetchError(error)) return "offline";
+  return isAuthError(error) && error.status === 429 ? "rateLimited" : "failed";
+}
+const codeOf = (error: unknown) => (isAuthError(error) ? error.code : undefined);
+
+/** Runs a request to Supabase Auth, and gives its error back whether it returned or threw it. */
+async function attempt<T extends { error: unknown }>(request: () => Promise<T>) {
+  try {
+    return await request();
+  } catch (error) {
+    return { error: error ?? new Error("auth_failed"), data: null };
+  }
+}
+
+export type SignInResult = "signedIn" | "invalidCredentials" | "emailNotConfirmed" | AuthProblem;
 
 export async function signIn(email: string, password: string): Promise<SignInResult> {
-  const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  const { error } = await attempt(() => supabase.auth.signInWithPassword({ email, password }));
   if (!error) return "signedIn";
-  if (isAuthRetryableFetchError(error)) return "offline";
-  if (error.status === 429) return "rateLimited";
-  return error.code === "invalid_credentials" ? "invalidCredentials" : "failed";
+  if (codeOf(error) === "invalid_credentials") return "invalidCredentials";
+  return codeOf(error) === "email_not_confirmed" ? "emailNotConfirmed" : authProblem(error);
+}
+
+export type SignUpResult = "signedIn" | "codeSent" | "weakPassword" | AuthProblem;
+
+export async function signUp(name: string, email: string, password: string): Promise<SignUpResult> {
+  const { data, error } = await attempt(() =>
+    supabase.auth.signUp({
+      email,
+      password,
+      // The API takes this as the starting display name, as it does Google's.
+      options: { data: { full_name: name } },
+    }),
+  );
+  if (!error) return data?.session ? "signedIn" : "codeSent";
+  return codeOf(error) === "weak_password" ? "weakPassword" : authProblem(error);
+}
+
+/** Why a one-time code is emailed: to confirm a new account, or to reset a password. */
+export type CodeFor = "signup" | "recovery";
+
+/** Emails a one-time code. Null when it is on its way. */
+export async function sendCode(reason: CodeFor, email: string): Promise<AuthProblem | null> {
+  const { error } = await attempt<{ error: unknown }>(() =>
+    reason === "signup"
+      ? supabase.auth.resend({ type: "signup", email })
+      : supabase.auth.resetPasswordForEmail(email),
+  );
+  return error ? authProblem(error) : null;
+}
+
+/** Checks an emailed code. For a new account that signs in; for a password, `setNewPassword` does. */
+export async function verifyCode(
+  reason: CodeFor,
+  email: string,
+  token: string,
+): Promise<AuthProblem | null> {
+  const { error } = await attempt(() => supabase.auth.verifyOtp({ email, token, type: reason }));
+  return error ? authProblem(error) : null;
+}
+
+export type PasswordProblem = "weakPassword" | "samePassword" | AuthProblem;
+
+/** Sets a new password after `verifyCode`, and signs in. */
+export async function setNewPassword(password: string): Promise<PasswordProblem | null> {
+  const { error } = await attempt(() => supabase.auth.updateUser({ password }));
+  if (!error) return null;
+  if (codeOf(error) === "weak_password") return "weakPassword";
+  return codeOf(error) === "same_password" ? "samePassword" : authProblem(error);
 }
 
 /** Who the phone is signed in as. */
@@ -55,6 +127,8 @@ export function savedAccount(): Account | null {
 /** Calls back when the person signs in, signs out, or the server ends their session. */
 export function onAccountChange(callback: (account: Account | null) => void): () => void {
   const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    // A reset code was right, but the new password comes first. Saving it calls again.
+    if (event === "PASSWORD_RECOVERY") return;
     if (session) {
       const account = { id: session.user.id, email: session.user.email ?? "" };
       localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));

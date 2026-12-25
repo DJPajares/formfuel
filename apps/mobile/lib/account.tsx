@@ -42,7 +42,9 @@ type SignedIn = {
   view: View;
   /** They have both views and can switch. */
   canSwitch: boolean;
-  openView: (view: View, tab?: "/plans") => void;
+  /** They neither coach nor train with a plan yet, so there is no view to show. */
+  newHere: boolean;
+  openView: (view: View, at?: "/plans" | "own") => void;
   inbox: Inbox;
 };
 
@@ -60,14 +62,23 @@ export function AccountProvider({ account, children }: { account: Account; child
   const view = isCoach && (chosen === "coach" || !trains) ? "coach" : "client";
   // The other view's tabs exist only once the switch has rendered. Kept here, because the screen
   // that asked may be gone by then.
-  const [asked, setAsked] = useState<{ path: "/" | "/clients" | "/plans" } | null>(null);
+  const [asked, setAsked] = useState<{ path: "/" | "/clients" | "/plans"; own: boolean } | null>(
+    null,
+  );
   useEffect(() => {
-    if (asked) router.dismissTo(asked.path);
-  }, [asked]);
-  function openView(next: View, tab?: "/plans") {
+    if (!asked) return;
+    router.dismissTo(asked.path);
+    if (asked.own) {
+      router.push({ pathname: "/clients/[clientId]", params: { clientId: account.id } });
+    }
+  }, [asked, account.id]);
+  function openView(next: View, at?: "/plans" | "own") {
     writeSaved("view", account.id, next);
     setChosen(next);
-    setAsked({ path: next === "coach" ? (tab ?? "/clients") : "/" });
+    setAsked({
+      path: next === "client" ? "/" : at === "/plans" ? at : "/clients",
+      own: at === "own",
+    });
   }
   const inbox = useInboxAnswer(account.id);
   useEffect(() => startSync(account.id), [account.id]);
@@ -80,7 +91,16 @@ export function AccountProvider({ account, children }: { account: Account; child
   useEffect(() => cancelRestAlert, []);
   return (
     <AccountContext
-      value={{ account, me, overview, view, canSwitch: isCoach && trains, openView, inbox }}
+      value={{
+        account,
+        me,
+        overview,
+        view,
+        canSwitch: isCoach && trains,
+        newHere: !isCoach && !trains,
+        openView,
+        inbox,
+      }}
     >
       {children}
     </AccountContext>
@@ -93,7 +113,7 @@ export function useAccount(): SignedIn {
   return signedIn;
 }
 
-/** Opens a view's first tab, or its plans, switching to that view when the person has it. */
+/** Opens a view's first tab, its plans, or their own page among the clients, switching to that view when the person has it. */
 export const useOpenView = () => useAccount().openView;
 
 /** The person plans their own training (solo mode, PRD §19). */

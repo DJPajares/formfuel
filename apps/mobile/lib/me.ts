@@ -12,7 +12,10 @@ import { useAnswer } from "./use-answer";
 
 // The signed-in person's own account: their name, units and solo mode, their counts, and deleting it.
 
-type MeChange = Partial<Pick<Me, "displayName" | "unitPreference" | "selfCoached">>;
+type MeChange = Partial<Pick<Me, "displayName" | "unitPreference" | "selfCoached">> & {
+  /** Coaching can be started here, not stopped. */
+  isCoach?: true;
+};
 
 /** Changes the account, which needs a connection. The function says whether it was saved. */
 export function useChangeMe(): (change: MeChange) => Promise<boolean> {
