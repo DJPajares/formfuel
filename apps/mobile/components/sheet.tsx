@@ -21,6 +21,7 @@ import { useReducedMotion } from "../lib/use-reduced-motion";
 import { useScrollbar } from "../lib/use-scrollbar";
 import { RAIL_WIDTH } from "./breakpoints";
 import { IconButton } from "./button";
+import { BackRow } from "./page-title";
 
 /** Pulled down by this share of its height, or flicked, a sheet closes. */
 const CLOSE_SHARE = 0.25;
@@ -126,20 +127,32 @@ const SheetScroll = createContext<ReturnType<typeof createSlide>["list"] | null>
 /** Takes a touch that no button wants. Else the Modal does, and the sheet is never asked to move. */
 const hold = () => true;
 
-/** A sheet from the bottom on phones, where pulling its top down closes it, and in the middle on tablets. */
+/**
+ * A sheet from the bottom on phones, where pulling its top down closes it. On tablets it is in the
+ * middle, or along the right side.
+ */
 export function Sheet({
   title,
   description,
+  kicker,
+  back,
   closeLabel,
   tall = false,
+  side = false,
   onClose,
   children,
 }: {
   title: string;
   description?: string;
+  /** A line above the title. */
+  kicker?: string;
+  /** For a page inside the sheet: a way back in place of the title, and what Android's Back does. */
+  back?: { label: string; onPress: () => void } | null;
   closeLabel: string;
   /** Always as high as it can be, for a list that changes length as it is searched. */
   tall?: boolean;
+  /** Along the right side on tablets, for a list and its details side by side. */
+  side?: boolean;
   onClose: () => void;
   /** A `SheetBody`, then its actions, which stay in thumb reach. */
   children: ReactNode;
@@ -152,8 +165,11 @@ export function Sheet({
     outputRange: [1, 0],
     extrapolate: "clamp",
   });
+  const beside = side && !low;
   const box = useResolveClassNames(
-    `${tall ? "h-[92%]" : "max-h-[92%]"} w-full max-w-xl rounded-t-3xl bg-surface p-4 md:rounded-3xl`,
+    beside
+      ? "h-full w-full max-w-3xl border-l border-border bg-surface-raised p-4 lg:max-w-4xl"
+      : `${tall ? "h-[92%]" : "max-h-[92%]"} w-full max-w-xl rounded-t-3xl bg-surface-raised p-4 md:rounded-3xl`,
   );
   return (
     <Modal
@@ -161,11 +177,13 @@ export function Sheet({
       statusBarTranslucent
       navigationBarTranslucent
       animationType="fade"
-      onRequestClose={close}
+      onRequestClose={back ? back.onPress : close}
     >
       {/* Edge to edge, Android doesn't make room for the keyboard by itself. */}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-        <View className="flex-1 items-center justify-end md:justify-center">
+        <View
+          className={`flex-1 ${beside ? "items-end" : "items-center justify-end md:justify-center"}`}
+        >
           <Animated.View
             pointerEvents="none"
             style={{
@@ -188,11 +206,16 @@ export function Sheet({
             {...pan}
             onTouchStartCapture={onTouch}
             onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
-            style={[box, { paddingBottom: insets.bottom + 16, transform: [{ translateY: y }] }]}
+            style={[
+              box,
+              { paddingBottom: insets.bottom + 16 },
+              beside && { paddingTop: insets.top + 16, paddingRight: insets.right + 16 },
+              { transform: [beside ? { translateX: y } : { translateY: y }] },
+            ]}
           >
             <View
               onStartShouldSetResponder={hold}
-              className={`gap-3 ${tall ? "flex-1" : "shrink"}`}
+              className={`gap-3 ${tall || beside ? "flex-1" : "shrink"}`}
             >
               {low && (
                 <View className="absolute inset-x-0 -top-2.5 items-center">
@@ -201,11 +224,25 @@ export function Sheet({
               )}
               <View className="flex-row items-start gap-2">
                 <View className="flex-1 gap-1">
-                  <Text accessibilityRole="header" className="text-xl font-bold text-foreground">
-                    {title}
-                  </Text>
-                  {description && (
-                    <Text className="text-sm text-muted-foreground">{description}</Text>
+                  {back ? (
+                    <BackRow label={back.label} onPress={back.onPress} />
+                  ) : (
+                    <>
+                      {kicker && (
+                        <Text className="text-sm font-semibold tracking-wider text-primary uppercase">
+                          {kicker}
+                        </Text>
+                      )}
+                      <Text
+                        accessibilityRole="header"
+                        className={`text-foreground ${kicker ? "text-xl font-bold" : "text-lg font-semibold"}`}
+                      >
+                        {title}
+                      </Text>
+                      {description && (
+                        <Text className="text-sm text-muted-foreground">{description}</Text>
+                      )}
+                    </>
                   )}
                 </View>
                 <IconButton icon={X} label={closeLabel} onPress={close} />
@@ -232,6 +269,11 @@ export function SheetBody({ fill = false, children }: { fill?: boolean; children
       {children}
     </ScrollView>
   );
+}
+
+/** What a sheet's list leads to, under a line: what is picked, and the button for it. */
+export function SheetFooter({ children }: { children: ReactNode }) {
+  return <View className="-mx-4 gap-3 border-t border-border px-4 pt-3">{children}</View>;
 }
 
 /** The same for a long list, in a tall sheet. */

@@ -40,6 +40,23 @@ export function BackLink({
   );
 }
 
+/** Back from a page inside another one, such as an exercise in a list of them. */
+export function BackRow({ label, onPress }: { label: string; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <Press
+      accessibilityRole="button"
+      onPress={onPress}
+      className="min-h-12 flex-row items-center gap-1 self-start active:opacity-80"
+    >
+      <ChevronLeft size={20} color={colors.foreground} style={{ flexShrink: 0 }} />
+      <Text numberOfLines={1} className="shrink text-base font-medium text-foreground">
+        {label}
+      </Text>
+    </Press>
+  );
+}
+
 /** The top of a page: its title, with an optional line under it and an action beside it. */
 export function PageTitle({
   title,

@@ -1,4 +1,5 @@
 import Check from "lucide-react-native/icons/check";
+import CloudAlert from "lucide-react-native/icons/cloud-alert";
 import LoaderCircle from "lucide-react-native/icons/loader-circle";
 import { View } from "react-native";
 import { Text } from "../text";
@@ -7,16 +8,23 @@ import { useWaitingToSync } from "../../lib/stored";
 import { useColors } from "../colors";
 
 /** Whether everything logged has reached the account. */
-export function SyncLine({ clientId }: { clientId: string }) {
+export function SyncLine({
+  clientId,
+  refused = false,
+}: {
+  clientId: string;
+  /** The account turned some of it down. */
+  refused?: boolean;
+}) {
   const t = useTranslations("Live");
   const colors = useColors();
   const waiting = useWaitingToSync(clientId);
-  const Icon = waiting ? LoaderCircle : Check;
+  const Icon = refused ? CloudAlert : waiting ? LoaderCircle : Check;
   return (
     <View className="flex-row items-center gap-1.5">
       <Icon size={14} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
       <Text className="shrink text-sm text-muted-foreground">
-        {t(waiting ? "savedHere" : "synced")}
+        {t(refused ? "refused" : waiting ? "savedHere" : "synced")}
       </Text>
     </View>
   );

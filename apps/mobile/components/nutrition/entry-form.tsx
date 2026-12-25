@@ -93,6 +93,9 @@ export function EntryForm({
           />
         </View>
       </SheetBody>
+      <View className="flex-row">
+        <Button large label={t(entry ? "save" : "add")} onPress={submit} />
+      </View>
       {onSaveFavorite && onDelete && (
         <View className="flex-row gap-2">
           <Button
@@ -104,9 +107,6 @@ export function EntryForm({
           <Button variant="danger" icon={Trash2} label={t("delete")} onPress={onDelete} />
         </View>
       )}
-      <View className="flex-row">
-        <Button large label={t(entry ? "save" : "add")} onPress={submit} />
-      </View>
     </>
   );
 }

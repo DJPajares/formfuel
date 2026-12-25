@@ -94,7 +94,7 @@ export function NoteSheet({
           </View>
         )}
         {removed && (
-          <View className="flex-row items-center gap-2 rounded-xl bg-surface-raised py-1 pl-4 pr-1">
+          <View className="flex-row items-center gap-2 rounded-xl bg-surface py-1 pl-4 pr-1">
             <Text className="flex-1 text-base text-foreground">{t("noteRemoved")}</Text>
             <Button
               fit

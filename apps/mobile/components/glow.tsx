@@ -1,6 +1,6 @@
 import { type ReactNode, useId, useState } from "react";
 import { View } from "react-native";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 import { type Color, useColors } from "./colors";
 
 export type Tone = "steady" | "celebrate" | "care";
@@ -55,6 +55,25 @@ export function Hero({
 /** One light behind a person's avatar. */
 export function ProfileGlow() {
   return <Glow lights={[{ x: 1, y: 0, reach: 0.4, color: "primary", opacity: 0.2 }]} />;
+}
+
+/** The brand's color from the top, fading out downwards. */
+export function TopFade({ opacity, className }: { opacity: number; className: string }) {
+  const colors = useColors();
+  const id = useId();
+  return (
+    <View accessible={false} pointerEvents="none" className={className}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset={0} stopColor={colors.primary} stopOpacity={opacity} />
+            <Stop offset={1} stopColor={colors.primary} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
 }
 
 function Glow({

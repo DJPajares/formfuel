@@ -149,7 +149,7 @@ export function EntrySheet({
               onPress={() => void run(onRemove, t("removeFailed"))}
             />
             <Button
-              variant="secondary"
+              variant="outline"
               icon={CalendarDays}
               label={t("move")}
               disabled={busy}
