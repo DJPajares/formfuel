@@ -9,6 +9,7 @@ import Constants from "expo-constants";
 import { useNetworkState } from "expo-network";
 import { useVideoPlayer, VideoView } from "expo-video";
 import EyeOff from "lucide-react-native/icons/eye-off";
+import CirclePlay from "lucide-react-native/icons/circle-play";
 import Play from "lucide-react-native/icons/play";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Linking, Platform, View } from "react-native";
@@ -52,8 +53,8 @@ export function DemoTag({ exercise }: { exercise: Omit<Demonstrated, "name"> }) 
   if (!hasDemo(exercise)) return null;
   return (
     <View className="flex-row items-center gap-1">
-      <Play size={14} color={colors.foreground} />
-      <Text className="text-sm font-medium text-foreground">{t("tag")}</Text>
+      <CirclePlay size={14} color={colors.primary} />
+      <Text className="text-sm text-primary">{t("tag")}</Text>
     </View>
   );
 }
@@ -76,18 +77,20 @@ export function ExerciseDemo({ exercise }: { exercise: Demonstrated }) {
 
 export function PlayDemo({
   name,
-  fit = false,
+  filled = false,
   onPress,
 }: {
   name: string;
-  fit?: boolean;
+  /** The main button, as wide as its label. */
+  filled?: boolean;
   onPress: () => void;
 }) {
   const t = useTranslations("ExerciseDemo");
   return (
     <Button
-      fit={fit}
-      variant="outline"
+      fit={filled}
+      variant={filled ? "primary" : "outline"}
+      solid
       icon={Play}
       label={t("play")}
       accessibilityLabel={t("playFor", { name })}

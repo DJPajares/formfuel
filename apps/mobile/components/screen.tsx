@@ -124,10 +124,23 @@ export function Frame({ children }: { children: ReactNode }) {
 }
 
 /** The bar under a scrolling screen that holds its main action. */
-export function Dock({ bottom, children }: { bottom: number; children: ReactNode }) {
+export function Dock({
+  bottom,
+  narrow = false,
+  children,
+}: {
+  bottom: number;
+  /** As wide as a live workout, not as a page. */
+  narrow?: boolean;
+  children: ReactNode;
+}) {
   return (
     <View className="border-t border-border bg-background" style={{ paddingBottom: bottom }}>
-      <View className="w-full max-w-[1280px] gap-3 self-center px-4 py-3 md:px-6 lg:px-10">
+      <View
+        className={`w-full gap-3 self-center px-4 py-3 md:px-6 ${
+          narrow ? "max-w-[1200px]" : "max-w-[1280px] lg:px-10"
+        }`}
+      >
         {children}
       </View>
     </View>

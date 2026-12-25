@@ -210,7 +210,7 @@ export function ReadinessSheet({ digest, onClose }: Props) {
   const average = (title: string, now: number | null, last: number | null) => {
     const delta = change(now, last);
     return (
-      <View accessible className="flex-1 gap-1 rounded-xl bg-surface-raised p-3">
+      <View accessible className="flex-1 gap-1 rounded-xl bg-surface p-3">
         <Text className="text-sm text-muted-foreground">{title}</Text>
         <Text className="text-xl font-bold text-foreground">
           {now === null

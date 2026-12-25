@@ -6,11 +6,14 @@ import { useColors } from "./colors";
 
 /** A row of options, one of which is on. */
 export function Choices<T extends string | number>({
+  strong = false,
   label,
   options,
   value,
   onChange,
 }: {
+  /** Plain to see before one is picked. */
+  strong?: boolean;
   label: string;
   options: readonly { value: T; label: string; accessibilityLabel?: string; icon?: LucideIcon }[];
   value: T | null;
@@ -29,13 +32,13 @@ export function Choices<T extends string | number>({
             accessibilityState={{ checked: on }}
             onPress={() => onChange(option)}
             className={`min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-2 py-2 active:opacity-80 ${
-              on ? "border-primary bg-primary/15" : "border-border"
+              on ? "border-primary bg-primary/15" : strong ? "border-input" : "border-border"
             }`}
           >
             {Icon && <Icon size={18} color={on ? colors.primary : colors["muted-foreground"]} />}
             <Text
               className={`shrink text-center text-base font-semibold ${
-                on ? "text-foreground" : "text-muted-foreground"
+                on || strong ? "text-foreground" : "text-muted-foreground"
               }`}
             >
               {name}
@@ -47,13 +50,15 @@ export function Choices<T extends string | number>({
   );
 }
 
-/** A setting with a few options in one rounded bar. */
+/** A few options in one rounded bar: a setting, or the `tabs` of a sheet. */
 export function Segments<T extends string>({
+  tabs = false,
   label,
   options,
   value,
   onChange,
 }: {
+  tabs?: boolean;
   label: string;
   options: readonly { value: T; label: string }[];
   value: T;
@@ -63,7 +68,9 @@ export function Segments<T extends string>({
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
-      className="flex-row gap-1 rounded-full border border-border bg-background p-1"
+      className={`flex-row gap-1 ${
+        tabs ? "" : "rounded-full border border-border bg-background p-1"
+      }`}
     >
       {options.map(({ value: option, label: name }) => {
         const on = option === value;
@@ -74,14 +81,16 @@ export function Segments<T extends string>({
             accessibilityLabel={name}
             accessibilityState={{ checked: on }}
             onPress={() => onChange(option)}
-            className={`min-h-11 flex-1 items-center justify-center rounded-full px-2 active:opacity-80 ${
-              on ? "bg-primary" : ""
+            className={`flex-1 items-center justify-center active:opacity-80 ${
+              tabs
+                ? `min-h-12 rounded-lg px-1 ${on ? "bg-background" : ""}`
+                : `min-h-11 rounded-full px-2 ${on ? "bg-primary" : ""}`
             }`}
           >
             <Text
               numberOfLines={1}
-              className={`text-base font-semibold ${
-                on ? "text-primary-foreground" : "text-muted-foreground"
+              className={`${tabs ? "text-sm font-medium" : "text-base font-semibold"} ${
+                !on ? "text-muted-foreground" : tabs ? "text-foreground" : "text-primary-foreground"
               }`}
             >
               {name}

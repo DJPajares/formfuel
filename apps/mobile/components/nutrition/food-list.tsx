@@ -182,16 +182,17 @@ export function MealRow({
       onPress={onPress}
       className={`min-h-14 flex-row items-center gap-3 px-4 py-2.5 active:opacity-80 ${
         grouped
-          ? grouped === "next"
-            ? "border-t border-border"
-            : ""
+          ? `${grouped === "next" ? "border-t border-border" : ""} ${selected ? "bg-primary/15" : ""}`
           : `flex-1 rounded-2xl border ${
               selected ? "border-primary bg-primary/15" : "border-border bg-surface"
             }`
       }`}
     >
       <View className="flex-1">
-        <Text numberOfLines={2} className="text-base font-semibold text-foreground">
+        <Text
+          numberOfLines={2}
+          className={`text-base text-foreground ${selected === undefined ? "font-semibold" : "font-medium"}`}
+        >
           {name}
         </Text>
         <Text className="text-sm text-muted-foreground">{detail}</Text>

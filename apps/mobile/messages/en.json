@@ -397,7 +397,16 @@
     "overviewSectionProgress": "{done}/{total}",
     "overviewSectionProgressSr": "{done} of {total} {total, plural, one {exercise} other {exercises}} done",
     "restOverMeta": "{set} · {rir}",
-    "summaryMilestoneBadge": "{count, plural, =1 {First workout} other {Workout '#'#}}"
+    "summaryMilestoneBadge": "{count, plural, =1 {First workout} other {Workout '#'#}}",
+    "previous": "Previous",
+    "next": "Next",
+    "pulseBody": "Optional. Two taps for your coach, or skip it.",
+    "cuePreview": "Cue",
+    "overview": "Overview",
+    "overviewTitle": "Session overview",
+    "overviewGoToExercise": "Go to exercise",
+    "overviewBackToSets": "Back to sets",
+    "overviewHint": "Tap any exercise to view its cues and demo, or jump straight to it."
   },
   "WorkoutSections": {
     "warmup": "Warm-up",
@@ -545,7 +554,9 @@
       "oneHalf": "1½",
       "two": "2"
     },
-    "kcalAndProtein": "{kcal} · {protein} protein"
+    "kcalAndProtein": "{kcal} · {protein} protein",
+    "logFoodKcal": "Log {name}, {kcal}",
+    "numbersDescription": "Only calories are needed. Leave the rest blank if you don't know."
   },
   "FoodCatalog": {
     "category_meals": "Meals",
@@ -1509,7 +1520,6 @@
     "exerciseRow": "{index}. {name}",
     "previewFailed": "Couldn't load the exercises. Check your connection and try again.",
     "setsShort": "{count} × {reps}",
-    "newToYou": "New to you",
     "warmupSets": "{count, plural, one {# warm-up} other {# warm-ups}}",
     "workingSets": "{count} × {reps} working",
     "dropSets": "{count, plural, one {# drop} other {# drops}}",
@@ -1653,8 +1663,10 @@
     "previous": "Previous exercise",
     "next": "Next: {name}",
     "done": "Back to the workout",
-    "open": "How to do {name}",
-    "close": "Close"
+    "newBadge": "New",
+    "back": "Back to {title}",
+    "mainMuscles": "Main: {muscles}",
+    "alsoMuscles": "Also: {muscles}"
   },
   "ExerciseDemo": {
     "play": "Play demo",

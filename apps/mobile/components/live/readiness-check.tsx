@@ -2,6 +2,7 @@ import { READINESS_SCALE } from "@formfuel/shared";
 import { View } from "react-native";
 import { Text } from "../text";
 import { useTranslations } from "use-intl";
+import { useBeside } from "../breakpoints";
 import { Button } from "../button";
 import { Choices } from "../choices";
 
@@ -21,6 +22,7 @@ export function ReadinessCheck({
   onSkip: () => void;
 }) {
   const t = useTranslations("Live");
+  const beside = useBeside();
   const rows = [
     {
       field: "readinessEnergy",
@@ -38,9 +40,13 @@ export function ReadinessCheck({
   return (
     <View className="gap-3 rounded-2xl border border-border bg-surface p-3.5">
       <View className="flex-row items-center gap-2">
-        <Text accessibilityRole="header" className="flex-1 text-base font-semibold text-foreground">
-          {t("pulseTitle")}
-        </Text>
+        <View className="flex-1 gap-1">
+          <Text accessibilityRole="header" className="text-base font-semibold text-foreground">
+            {t("pulseTitle")}
+          </Text>
+          {/* On a phone the card stays short, so the first set is close. */}
+          {beside && <Text className="text-sm text-muted-foreground">{t("pulseBody")}</Text>}
+        </View>
         <Button fit variant="ghost" label={t("pulseSkip")} onPress={onSkip} />
       </View>
       <View className="gap-3 md:flex-row md:gap-6">
@@ -51,6 +57,7 @@ export function ReadinessCheck({
               <Text className="text-sm text-muted-foreground">{hint}</Text>
             </View>
             <Choices
+              strong
               label={`${label}, ${hint}`}
               options={READINESS_SCALE.map((score) => ({
                 value: score,

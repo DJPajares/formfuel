@@ -24,10 +24,17 @@ def state():
 def swipe(x1,y1,x2,y2,ms): adb(f"input swipe {x1} {y1} {x2} {y2} {ms}")
 W,H=map(int,re.findall(r"(\d+)x(\d+)",adb("wm size").decode())[-1]); print(W,H,adb("wm density"))
 
-time.sleep(6); shot("page"); print("RESULT",[(n,b) for n,b in nodes() if n][:40])
-tap("Rename"); time.sleep(1); shot("rename"); adb("input text X"); time.sleep(1); print("RESULT typed",[n for n,_ in nodes() if "Upper" in n]); adb("input keyevent 4"); time.sleep(1)
-tap("More options"); shot("more"); tap("Duplicate"); print("RESULT",[n for n,_ in nodes() if n.startswith("hit=")])
-tap("More options"); adb("input keyevent 4"); time.sleep(1); print("RESULT back",find("Duplicate"))
-ns=nodes(); p=[(n,b) for n,b in ns if "Demo Coach" in n]; print("RESULT avatar",p); n,b=p[0]
-adb(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(1.5); shot("menu"); print("RESULT menu",[(n,b) for n,b in nodes() if n][:20])
-tap("Client"); time.sleep(1); shot("client"); print("RESULT client",[n for n,_ in nodes() if n][:12])
+time.sleep(5)
+back=lambda:(adb("input keyevent 4"),time.sleep(1.2))
+has=lambda t:bool(find(t))
+tap("Open preview"); shot("preview")
+ns=nodes(); p=[(n,b) for n,b in ns if "Back Squat" in n]; print("RESULT squat",p[:3]); n,b=p[0]; adb(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(1.5); shot("guide"); print("RESULT guide",has("Back to Pull"))
+back(); print("RESULT back to list",has("Superset A")or has("A1"),has("Start workout")); back(); print("RESULT closed",has("Open live"))
+tap("Open live"); shot("overview"); tap("Start workout"); time.sleep(3); shot("live"); print("RESULT live",[n for n,_ in nodes() if n][:25])
+back() if has("Allow") else None
+swipe(W//2,int(H*.7),W//2,int(H*.25),400); time.sleep(1); shot("sets")
+tap("Complete A1"); time.sleep(1.5); shot("logged"); print("RESULT logged",[n for n,_ in nodes() if n][:25])
+tap("All exercises") if has("All exercises") else None
+back(); shot("leave")
+adb("am force-stop com.wndrhive.formfuel.trial"); adb("monkey -p com.wndrhive.formfuel.trial -c android.intent.category.LAUNCHER 1"); time.sleep(7)
+tap("Open food"); shot("food"); tap("Fried rice"); shot("picked"); tap("Hand portions"); shot("hands")

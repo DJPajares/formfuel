@@ -1,6 +1,7 @@
 import {
   EMPTY_GYM_SETS,
   groupWorkoutSections,
+  isMuscle,
   type GymSets,
   latestSetsByExercise,
   learnAvailable,
@@ -8,6 +9,7 @@ import {
   markNotAvailable,
   type SetValues,
   statusAt,
+  supersetRangeOf,
   stepAfterSet,
   swapsIn,
   type SwapOption,
@@ -16,6 +18,7 @@ import {
 } from "@formfuel/shared";
 import { useKeepAwake } from "expo-keep-awake";
 import ArrowLeftRight from "lucide-react-native/icons/arrow-left-right";
+import ArrowRight from "lucide-react-native/icons/arrow-right";
 import Check from "lucide-react-native/icons/check";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
@@ -26,7 +29,15 @@ import RotateCcw from "lucide-react-native/icons/rotate-ccw";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import X from "lucide-react-native/icons/x";
-import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentRef,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AccessibilityInfo, BackHandler, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -58,24 +69,26 @@ import {
   upNextOf,
 } from "../../lib/live-model";
 import { allowAlerts, cancelRestAlert, setRestAlert } from "../../lib/rest-alert";
-import { useWaitingToSync } from "../../lib/stored";
 import { useAlertState } from "../../lib/use-alert-state";
 import { useScrollbar } from "../../lib/use-scrollbar";
 import type { Workout } from "../../lib/workouts";
 import { AvailableAtLine, useGymWords } from "../available-at";
+import { useBeside } from "../breakpoints";
 import { Button, IconButton } from "../button";
+import { Pill } from "../pill";
+import { SyncLine } from "../nutrition/sync-line";
 import { useColors } from "../colors";
 import { hasDemo, InlineDemo, PlayDemo } from "../exercise-demo";
-import { ExerciseGuide } from "../exercise-guide";
-import { MuscleTags } from "../muscle-figure";
+import { TopFade } from "../glow";
+import { MuscleFigure } from "../muscle-figure";
 import { MuscleZoom } from "../muscle-zoom";
 import { Dock } from "../screen";
 import { ExerciseJump } from "./exercise-jump";
-import { ExerciseList, minutesOf } from "./exercise-list";
 import { EMPTY_NOTE, type NoteDraft, NoteSheet } from "./note-sheet";
 import { ReadinessCheck } from "./readiness-check";
 import { RestBar } from "./rest-bar";
-import { EnteringSection } from "./section-info";
+import { EnteringSection, minutesOf } from "./section-info";
+import { SessionOverview } from "./session-overview";
 import { SetCard } from "./set-card";
 import { SupersetCard } from "./superset-card";
 import { SwapSheet } from "./swap-sheet";
@@ -111,6 +124,7 @@ export function LiveWorkout({
   const words = useWords(unit);
   const insets = useSafeAreaInsets();
   const bar = useScrollbar();
+  const beside = useBeside();
   const alerts = useAlertState();
   const [listOpen, setListOpen] = useState(workout === null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -129,7 +143,8 @@ export function LiveWorkout({
   /** The superset member to go into without rest, until the next tap. */
   const [straightInto, setStraightInto] = useState<number | null>(null);
   const lastLogged = useRef(0);
-  const [guide, setGuide] = useState<number | null>(null);
+  /** The exercise open in the overview's guide. */
+  const [selected, setSelected] = useState<number | null>(null);
   const availability = useAvailability();
   const { gym, needsPick } = gymOf(availability?.gyms ?? [], workout?.place.gymId);
   /** The exercise a set just marked as available here, and what was known before. */
@@ -209,6 +224,7 @@ export function LiveWorkout({
     setPicked(null);
     setStraightInto(null);
     setListOpen(false);
+    setSelected(null);
     setLearned(null);
     if (sessionId) {
       setPlace(sessionId, { focus: index });
@@ -310,18 +326,23 @@ export function LiveWorkout({
   };
 
   const close = () => (logged > 0 && !ask ? setAsk("leave") : ask ? setAsk(null) : leave());
-  const latestClose = useRef(close);
+  /** The phone's Back: from the guide to the list first. */
+  const goBack = () =>
+    listOpen && selected !== null && !beside && !ask ? setSelected(null) : close();
+  const latestBack = useRef(goBack);
   useEffect(() => {
-    latestClose.current = close;
+    latestBack.current = goBack;
   });
   useEffect(() => {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      latestClose.current();
+      latestBack.current();
       return true;
     });
     return () => back.remove();
   }, []);
 
+  /** The guide shows another exercise than the one being done. */
+  const elsewhere = selected !== null && selected !== focus;
   const [scroller, showSet] = useScrollTo(focus, listOpen);
   const activeKey = activeSet?.key;
   useEffect(() => {
@@ -334,6 +355,7 @@ export function LiveWorkout({
       className="flex-1 bg-background"
       style={{ paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}
     >
+      <TopFade opacity={0.1} className="absolute inset-x-0 top-0 h-56" />
       <Header
         clientId={clientId}
         title={day.title}
@@ -353,7 +375,7 @@ export function LiveWorkout({
           ref={scroller.view}
           onScroll={scroller.onScroll}
           scrollEventThrottle={32}
-          contentContainerClassName="w-full max-w-5xl gap-4 self-center p-4 md:px-8"
+          contentContainerClassName="w-full max-w-[1200px] gap-4 self-center p-4 md:px-6"
         >
           {asksReadiness && sessionId && (
             <ReadinessCheck
@@ -364,13 +386,17 @@ export function LiveWorkout({
             />
           )}
           {listOpen ? (
-            <ExerciseList
+            <SessionOverview
               description={day.description}
               exercises={exercises}
-              focus={workout ? focus : null}
+              previousSets={previousSets}
+              started={workout !== null}
+              focus={focus}
+              selected={selected}
               availability={availability}
-              onOpen={openExercise}
-              onGuide={setGuide}
+              onSelect={setSelected}
+              onTop={scroller.toTop}
+              onGo={openExercise}
             />
           ) : (
             <>
@@ -391,30 +417,31 @@ export function LiveWorkout({
                 }}
               />
               <Enter key={focus} x={turn * 24} y={0} className="gap-4 md:flex-row md:gap-6">
-                <View className="gap-3 md:flex-2">
+                <View className="gap-3 rounded-2xl border border-border bg-surface p-3.5 md:flex-2 md:rounded-none md:border-0 md:bg-transparent md:p-0">
                   <ExerciseJump exercises={exercises} focus={focus} onJump={openExercise} />
-                  <ExerciseCard exercise={exercise} />
-                  {availability && sessionId && (
-                    <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-                      {availability.gyms.length > 0 && (
-                        <TrainingAt
-                          gyms={availability.gyms}
-                          gym={gym}
-                          needsPick={needsPick}
-                          onPick={(gymId) => {
-                            setLearned(null);
-                            setPlace(sessionId, { gymId });
-                          }}
+                  <ExerciseCard exercise={exercise}>
+                    {availability && sessionId && (
+                      <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+                        {availability.gyms.length > 0 && (
+                          <TrainingAt
+                            gyms={availability.gyms}
+                            gym={gym}
+                            needsPick={needsPick}
+                            onPick={(gymId) => {
+                              setLearned(null);
+                              setPlace(sessionId, { gymId });
+                            }}
+                          />
+                        )}
+                        <AvailableAtLine
+                          live
+                          availability={availability}
+                          exerciseId={exercise.id}
+                          name={exercise.name}
                         />
-                      )}
-                      <AvailableAtLine
-                        live
-                        availability={availability}
-                        exerciseId={exercise.id}
-                        name={exercise.name}
-                      />
-                    </View>
-                  )}
+                      </View>
+                    )}
+                  </ExerciseCard>
                   {gym && learned?.exerciseId === exercise.id && (
                     <Learned gym={gym.name} onUndo={unlearn} />
                   )}
@@ -453,12 +480,14 @@ export function LiveWorkout({
                   <View className="flex-row gap-2">
                     <Button
                       variant="outline"
+                      fit={beside}
                       icon={ArrowLeftRight}
                       label={t(exercise.swap ? "swapAgain" : "swap")}
                       accessibilityLabel={t("swapButtonLabel", { name: exercise.name })}
                       onPress={() => setSwapOpen(true)}
                     />
                     <Button
+                      fit={beside}
                       variant={pain ? "danger" : "outline"}
                       icon={pain ? TriangleAlert : MessageSquarePlus}
                       label={t("noteButton", { count: notes.length })}
@@ -476,7 +505,7 @@ export function LiveWorkout({
         </ScrollView>
       </View>
 
-      <Dock bottom={insets.bottom}>
+      <Dock narrow bottom={insets.bottom}>
         {rest && sessionId && !ask && (
           <RestBar
             rest={rest}
@@ -517,30 +546,62 @@ export function LiveWorkout({
               if (sessionId) discardWorkout(clientId, sessionId);
             }}
           />
-        ) : allDone && workout ? (
-          <View className="flex-row">
-            <Button large icon={Check} label={t("finish")} onPress={finish} />
-          </View>
         ) : listOpen ? (
-          <View className="flex-row">
-            <Button
-              large
-              icon={Play}
-              label={t(done > 0 ? "overviewContinue" : "overviewStart")}
-              onPress={() => openExercise(focus)}
-            />
+          <View className="flex-row gap-2">
+            {allDone && workout ? (
+              <>
+                <Button
+                  large
+                  fit
+                  variant="outline"
+                  label={t(elsewhere ? "overviewGoToExercise" : "overviewBackToSets")}
+                  onPress={() => openExercise(selected ?? focus)}
+                />
+                <Button large icon={Check} label={t("finish")} onPress={finish} />
+              </>
+            ) : selected !== null && !beside ? (
+              <Button
+                large
+                iconAfter={elsewhere || done === 0 ? ArrowRight : undefined}
+                label={t(elsewhere || done === 0 ? "overviewGoToExercise" : "overviewBackToSets")}
+                onPress={() => openExercise(selected)}
+              />
+            ) : (
+              <Button
+                large
+                solid
+                icon={Play}
+                label={t(done > 0 ? "overviewContinue" : "overviewStart")}
+                onPress={() => openExercise(focus)}
+              />
+            )}
           </View>
         ) : (
           <View className="flex-row items-center gap-2">
-            <IconButton
-              large
-              variant="outline"
-              icon={ChevronLeft}
-              label={t("previousExercise")}
-              disabled={focus === 0}
-              onPress={() => openExercise(focus - 1)}
-            />
-            {ctaSet ? (
+            {beside ? (
+              <Button
+                large
+                fit
+                variant="outline"
+                icon={ChevronLeft}
+                label={t("previous")}
+                accessibilityLabel={t("previousExercise")}
+                disabled={focus === 0}
+                onPress={() => openExercise(focus - 1)}
+              />
+            ) : (
+              <IconButton
+                large
+                variant="outline"
+                icon={ChevronLeft}
+                label={t("previousExercise")}
+                disabled={focus === 0}
+                onPress={() => openExercise(focus - 1)}
+              />
+            )}
+            {allDone ? (
+              <Button large icon={Check} label={t("finish")} onPress={finish} />
+            ) : ctaSet ? (
               <Button
                 large
                 icon={Check}
@@ -562,14 +623,27 @@ export function LiveWorkout({
                 onPress={() => openExercise(nextOpen)}
               />
             )}
-            <IconButton
-              large
-              variant="outline"
-              icon={ChevronRight}
-              label={t("nextExercise")}
-              disabled={focus === exercises.length - 1}
-              onPress={() => openExercise(focus + 1)}
-            />
+            {beside ? (
+              <Button
+                large
+                fit
+                variant="outline"
+                iconAfter={ChevronRight}
+                label={t("next")}
+                accessibilityLabel={t("nextExercise")}
+                disabled={focus === exercises.length - 1}
+                onPress={() => openExercise(focus + 1)}
+              />
+            ) : (
+              <IconButton
+                large
+                variant="outline"
+                icon={ChevronRight}
+                label={t("nextExercise")}
+                disabled={focus === exercises.length - 1}
+                onPress={() => openExercise(focus + 1)}
+              />
+            )}
           </View>
         )}
       </Dock>
@@ -580,27 +654,6 @@ export function LiveWorkout({
           gym={gym}
           onPick={swap}
           onClose={() => setSwapOpen(false)}
-        />
-      )}
-      {guide !== null && (
-        <ExerciseGuide
-          live
-          // What is done today, with the exercises swapped in.
-          exercises={exercises.map(({ planned, ...now }) => ({
-            ...planned,
-            exerciseId: now.id,
-            name: now.name,
-            primaryMuscles: [...now.primaryMuscles],
-            secondaryMuscles: [...now.secondaryMuscles],
-            cues: [...now.cues],
-            videoUrl: now.videoUrl,
-            animationClip: now.animationClip,
-          }))}
-          index={guide}
-          previousSets={previousSets}
-          availability={availability}
-          onIndex={setGuide}
-          onClose={() => setGuide(null)}
         />
       )}
       {noteOpen === noteKey && sessionId && (
@@ -639,6 +692,7 @@ function useScrollTo(focus: number, listOpen: boolean) {
   const [refs] = useState(() => ({
     view,
     frame,
+    toTop: () => view.current?.scrollTo({ y: 0, animated: false }),
     onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => {
       offset.current = event.nativeEvent.contentOffset.y;
     },
@@ -696,76 +750,167 @@ function Header({
   onList: (() => void) | null;
   onFinish: (() => void) | null;
 }) {
+  const colors = useColors();
   const t = useTranslations("Live");
-  const waiting = useWaitingToSync(clientId);
+  const tSection = useTranslations("WorkoutSections");
+  const planned = exercises.map((exercise) => exercise.planned);
+  const groups = groupWorkoutSections(planned);
+  const sectioned = groups.length > 1;
+  const current = focus === null ? null : groups.filter(({ start }) => start <= focus).at(-1);
   return (
-    <View className="border-b border-border px-2 pb-3 md:px-6">
-      <View className="min-h-14 flex-row items-center gap-1">
-        <IconButton icon={X} label={t("close")} onPress={onClose} />
-        {onList && <IconButton icon={LayoutList} label={t("overviewOpen")} onPress={onList} />}
-        <View className="flex-1 px-1">
-          <Text
-            accessibilityRole="header"
-            numberOfLines={1}
-            className="text-base font-bold text-foreground"
-          >
-            {title}
-          </Text>
-          <Text numberOfLines={2} className="text-sm text-muted-foreground">
-            {[
-              t("progress", { done, total }),
-              ...(focus === null
-                ? []
-                : [t(refused ? "refused" : waiting ? "savedHere" : "synced")]),
-            ].join(" · ")}
-          </Text>
-        </View>
-        {onFinish && (
-          <View className="flex-row">
-            <Press
-              accessibilityRole="button"
-              onPress={onFinish}
-              className="min-h-12 justify-center rounded-full border border-border px-4 active:opacity-80"
+    <View className="border-b border-border bg-background/90">
+      <View className="w-full max-w-[1200px] gap-2 self-center px-3 py-2 md:px-6">
+        <View className="flex-row items-center gap-1">
+          {/* The sides are as wide as each other, so the title stays in the middle. */}
+          <View className="min-w-25 flex-1 flex-row items-center gap-1 sm:min-w-44">
+            <IconButton icon={X} label={t("close")} onPress={onClose} />
+            {onList && (
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={t("overviewOpen")}
+                onPress={onList}
+                className="h-12 min-w-12 flex-row items-center justify-center gap-1.5 rounded-full px-3 active:opacity-80"
+              >
+                <LayoutList size={20} color={colors.foreground} style={{ flexShrink: 0 }} />
+                <Text className="hidden text-sm font-semibold text-foreground sm:flex">
+                  {t("overview")}
+                </Text>
+              </Press>
+            )}
+          </View>
+          <View className="shrink items-center">
+            <Text
+              accessibilityRole="header"
+              numberOfLines={1}
+              className="text-sm font-semibold tracking-wide text-primary uppercase"
             >
-              <Text className="text-base font-semibold text-foreground">{t("finishShort")}</Text>
-            </Press>
+              {title}
+            </Text>
+            <SyncLine clientId={clientId} refused={refused} />
           </View>
-        )}
-      </View>
-      <View className="flex-row gap-1.5 px-2 pt-1">
-        {exercises.map(({ index, doneCount, sets }) => (
-          <View
-            key={index}
-            className={`h-1.5 flex-1 overflow-hidden rounded-full ${
-              index === focus ? "bg-primary/30" : "bg-surface-raised"
-            }`}
-          >
-            <Fill
-              share={doneCount / Math.max(1, sets.length)}
-              className={doneCount === sets.length ? "bg-success" : "bg-primary"}
-            />
+          <View className="min-w-25 flex-1 flex-row justify-end sm:min-w-44">
+            {onFinish && (
+              <Button
+                fit
+                round
+                variant={done === total ? "primary" : "outline"}
+                label={t("finishShort")}
+                onPress={onFinish}
+              />
+            )}
           </View>
-        ))}
+        </View>
+        <View
+          accessible
+          accessibilityLabel={t("progress", { done, total })}
+          className={`flex-row ${sectioned ? "gap-3" : "gap-1.5"}`}
+        >
+          {groups.map((group) => (
+            <View
+              key={group.start}
+              className="gap-1"
+              style={{ flexGrow: Math.max(group.items.length, 2), flexBasis: 0 }}
+            >
+              <View className="h-2 flex-row items-center gap-1.5">
+                {runsOf(planned, group.start, group.items.length).map(({ from, to }) => (
+                  <Segment
+                    key={from}
+                    exercises={exercises.slice(from, to + 1)}
+                    current={focus !== null && focus >= from && focus <= to}
+                  />
+                ))}
+              </View>
+              {sectioned && (
+                <Text
+                  numberOfLines={1}
+                  className={`text-xs ${
+                    group === current ? "font-semibold text-foreground" : "text-muted-foreground"
+                  }`}
+                >
+                  {tSection(group.section)}
+                </Text>
+              )}
+            </View>
+          ))}
+        </View>
       </View>
     </View>
   );
 }
 
-function ExerciseCard({ exercise }: { exercise: LiveExercise }) {
-  const t = useTranslations("Live");
-  const { swap, planned, name, index } = exercise;
+/** The exercises of a section, with those of a superset together. */
+function runsOf(planned: readonly LiveExercise["planned"][], start: number, count: number) {
+  const runs: { from: number; to: number }[] = [];
+  for (let from = start; from < start + count;) {
+    const to = Math.min(supersetRangeOf(planned, from)?.end ?? from, start + count - 1);
+    runs.push({ from, to });
+    from = to + 1;
+  }
+  return runs;
+}
+
+/** How far along an exercise or a superset is. */
+function Segment({ exercises, current }: { exercises: readonly LiveExercise[]; current: boolean }) {
+  const total = exercises.reduce((sum, { sets }) => sum + sets.length, 0);
+  const done = exercises.reduce((sum, { doneCount }) => sum + doneCount, 0);
   return (
-    <View className="gap-2.5">
-      <View className="flex-row items-start gap-3 md:flex-col">
-        <MuscleZoom
-          key={exercise.id}
-          name={name}
-          primary={exercise.primaryMuscles}
-          secondary={exercise.secondaryMuscles}
-          className="h-[72px] w-24 md:aspect-[4/3] md:h-auto md:w-full"
-        />
-        <View className="flex-1 gap-2 md:flex-none">
-          <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
+    <View
+      className={`overflow-hidden rounded-full bg-surface-raised ${
+        current ? "h-2 border border-primary/50" : "h-1.5"
+      }`}
+      style={{ flexGrow: exercises.length, flexBasis: 0 }}
+    >
+      <Fill
+        share={done / Math.max(1, total)}
+        className={done === total ? "bg-success" : "bg-primary"}
+      />
+    </View>
+  );
+}
+
+/** What to do: a compact card on a phone, a column with the figure large beside the sets on tablets. */
+function ExerciseCard({ exercise, children }: { exercise: LiveExercise; children: ReactNode }) {
+  const t = useTranslations("Live");
+  const tDemo = useTranslations("ExerciseDemo");
+  const tMuscle = useTranslations("Muscles");
+  const colors = useColors();
+  const beside = useBeside();
+  const { id, swap, planned, name, cues, primaryMuscles, secondaryMuscles } = exercise;
+  /** The exercise whose demo plays: another one starts closed. */
+  const [playing, setPlaying] = useState<string | null>(null);
+  const demo = hasDemo(exercise);
+  const open = playing === id;
+  const zoom = { name, primary: primaryMuscles, secondary: secondaryMuscles };
+  return (
+    <>
+      <View className="flex-row items-center gap-3">
+        {!beside &&
+          (demo ? (
+            <Press
+              accessibilityRole="button"
+              accessibilityLabel={tDemo(open ? "hideFor" : "playFor", { name })}
+              onPress={() => setPlaying(open ? null : id)}
+              className="active:opacity-80"
+            >
+              <View className="h-14 w-[75px] overflow-hidden rounded-xl border border-border bg-background">
+                <MuscleFigure primary={primaryMuscles} secondary={secondaryMuscles} />
+              </View>
+              <View className="absolute -right-1.5 -bottom-1.5 size-7 items-center justify-center rounded-full border-3 border-surface bg-primary">
+                <Play
+                  size={12}
+                  color={colors["primary-foreground"]}
+                  fill={colors["primary-foreground"]}
+                />
+              </View>
+            </Press>
+          ) : (
+            <MuscleZoom key={id} {...zoom} className="h-14 w-[75px]" />
+          ))}
+        <View className="flex-1 gap-1.5">
+          <Text
+            accessibilityRole="header"
+            className="text-xl font-bold text-foreground md:text-2xl"
+          >
             {name}
           </Text>
           {swap && (
@@ -773,12 +918,58 @@ function ExerciseCard({ exercise }: { exercise: LiveExercise }) {
               {t("swappedFrom", { name: planned.name })}
             </Text>
           )}
-          <MuscleTags tags={exercise.primaryMuscles} />
+          {primaryMuscles.length > 0 && (
+            <View className="flex-row flex-wrap gap-1.5">
+              {primaryMuscles.slice(0, 2).map((tag) => (
+                <Pill key={tag} small label={isMuscle(tag) ? tMuscle(tag) : tag} />
+              ))}
+            </View>
+          )}
+          {children}
         </View>
       </View>
-      {/* By place too: another set of the same exercise starts closed. */}
-      <HowTo key={`${index}:${exercise.id}`} exercise={exercise} />
-    </View>
+      {open && <InlineDemo exercise={exercise} onClose={() => setPlaying(null)} />}
+      {beside ? (
+        <>
+          {!open && (
+            <View>
+              <MuscleZoom
+                key={id}
+                {...zoom}
+                large
+                className="aspect-[4/3] w-full border border-border bg-surface p-2"
+              />
+              {demo && (
+                <View className="absolute right-3 bottom-3">
+                  <PlayDemo filled name={name} onPress={() => setPlaying(id)} />
+                </View>
+              )}
+            </View>
+          )}
+          {cues.length > 0 && (
+            <View
+              accessibilityLabel={t("cues")}
+              className="gap-2 rounded-2xl border border-border bg-surface p-3.5"
+            >
+              {cues.map((cue, i) => (
+                <View key={`${i}:${cue}`} accessible className="flex-row gap-2">
+                  <Text className="text-sm font-semibold text-primary">{i + 1}</Text>
+                  <Text className="flex-1 text-sm text-muted-foreground">{cue}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </>
+      ) : (
+        // By place too: another set of the same exercise starts closed.
+        <HowTo
+          key={`${exercise.index}:${id}`}
+          name={name}
+          cues={cues}
+          onPlay={demo && !open ? () => setPlaying(id) : null}
+        />
+      )}
+    </>
   );
 }
 
@@ -830,81 +1021,56 @@ function NotHere({
   );
 }
 
-/** One tap from the demo, beside the cues while both are closed (PRD §7). */
-function HowTo({ exercise }: { exercise: LiveExercise }) {
-  const { name, cues } = exercise;
-  const [cuesOpen, setCuesOpen] = useState(false);
-  const [playing, setPlaying] = useState(false);
-  const demo = hasDemo(exercise);
-  if (!demo && cues.length === 0) return null;
-  return (
-    <>
-      {playing && <InlineDemo exercise={exercise} onClose={() => setPlaying(false)} />}
-      <View className={cuesOpen ? "gap-2" : "flex-row gap-2"}>
-        {demo && !playing && (
-          <View className="flex-row">
-            <PlayDemo fit name={name} onPress={() => setPlaying(true)} />
-          </View>
-        )}
-        {cues.length > 0 && (
-          <Cues
-            cues={cues}
-            open={cuesOpen}
-            fill={!cuesOpen}
-            short={demo && !playing}
-            onOpen={setCuesOpen}
-          />
-        )}
-      </View>
-    </>
-  );
-}
-
-/** The first cue, and the rest on a tap. */
-function Cues({
+/** One tap from the demo, beside the first cue while they are closed (PRD §7). */
+function HowTo({
+  name,
   cues,
-  open,
-  fill,
-  short,
-  onOpen,
+  onPlay,
 }: {
+  name: string;
   cues: readonly string[];
-  open: boolean;
-  /** Takes what is left of a row. */
-  fill: boolean;
-  /** One line until it is opened. */
-  short: boolean;
-  onOpen: (open: boolean) => void;
+  /** Null without a demo, or while it plays. */
+  onPlay: (() => void) | null;
 }) {
   const t = useTranslations("Live");
   const colors = useColors();
-  const more = cues.length > 1 || short;
+  const [open, setOpen] = useState(false);
+  if (!onPlay && cues.length === 0) return null;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${t("cues")}: ${(open ? cues : cues.slice(0, 1)).join(". ")}`}
-      accessibilityState={{ expanded: open }}
-      disabled={!more}
-      onPress={() => onOpen(!open)}
-      className={`${fill ? "flex-1" : ""} min-h-12 flex-row items-center gap-2 rounded-xl bg-surface-raised/60 px-3.5 py-2.5`}
-    >
-      <View className="flex-1 gap-1.5">
-        {(open ? cues : cues.slice(0, 1)).map((cue) => (
-          <Text
-            key={cue}
-            numberOfLines={short && !open ? 1 : undefined}
-            className="text-base text-foreground"
-          >
-            {cue}
-          </Text>
-        ))}
-      </View>
-      {more && (
-        <View style={{ transform: [{ rotate: open ? "-90deg" : "90deg" }] }}>
-          <ChevronRight size={20} color={colors["muted-foreground"]} />
+    <View className={open ? "gap-2" : "flex-row gap-2"}>
+      {onPlay && (
+        <View className="flex-row">
+          <PlayDemo filled name={name} onPress={onPlay} />
         </View>
       )}
-    </Pressable>
+      {cues.length > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${t("cues")}: ${(open ? cues : cues.slice(0, 1)).join(". ")}`}
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen(!open)}
+          className={`${open ? "" : "flex-1"} min-h-12 flex-row items-center gap-2 rounded-xl bg-surface-raised/70 px-3 py-2.5`}
+        >
+          <Text className={`text-sm font-semibold text-primary ${open ? "self-start" : ""}`}>
+            {t("cuePreview")}
+          </Text>
+          <View className="flex-1 gap-1.5">
+            {(open ? cues : cues.slice(0, 1)).map((cue) => (
+              <Text
+                key={cue}
+                numberOfLines={open ? undefined : 1}
+                className="text-sm text-muted-foreground"
+              >
+                {cue}
+              </Text>
+            ))}
+          </View>
+          <View style={{ transform: [{ rotate: open ? "-90deg" : "90deg" }] }}>
+            <ChevronRight size={20} color={colors["muted-foreground"]} />
+          </View>
+        </Pressable>
+      )}
+    </View>
   );
 }
 

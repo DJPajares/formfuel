@@ -14,12 +14,15 @@ export function MuscleZoom({
   name,
   primary,
   secondary = [],
+  large = false,
   className,
 }: {
   /** The exercise or workout the muscles belong to. */
   name: string;
   primary: readonly string[];
   secondary?: readonly string[];
+  /** With the fibres, where it is big enough to see them. */
+  large?: boolean;
   /** Its size, about 4:3. */
   className: string;
 }) {
@@ -35,9 +38,13 @@ export function MuscleZoom({
         onPress={() => setOpen(true)}
         className={`shrink-0 overflow-hidden rounded-xl active:opacity-80 ${className}`}
       >
-        <MuscleFigure primary={primary} secondary={secondary} />
-        <View className="absolute right-0.5 top-0.5 size-5 items-center justify-center rounded-full border border-border bg-background">
-          <Maximize2 size={11} color={colors.foreground} />
+        <MuscleFigure large={large} primary={primary} secondary={secondary} />
+        <View
+          className={`absolute items-center justify-center rounded-full border border-border bg-background ${
+            large ? "top-2 right-2 size-9" : "top-0.5 right-0.5 size-5"
+          }`}
+        >
+          <Maximize2 size={large ? 16 : 11} color={colors.foreground} />
         </View>
       </Press>
       {open && (

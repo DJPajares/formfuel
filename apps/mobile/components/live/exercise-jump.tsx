@@ -124,7 +124,7 @@ function Row({
       ].join(", ")}
       onPress={onPress}
       className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-2.5 py-2 active:opacity-80 ${
-        current ? "bg-surface-raised" : ""
+        current ? "bg-surface" : ""
       }`}
     >
       <Text

@@ -52,7 +52,7 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
         onClose={onClose}
       >
         <SheetBody>
-          <View className="items-center gap-1 rounded-2xl bg-surface-raised p-4">
+          <View className="items-center gap-1 rounded-2xl bg-surface p-4">
             <Text className="text-sm text-muted-foreground">{t("codeLabel")}</Text>
             <Text selectable className="text-2xl font-bold tracking-widest text-foreground">
               {code}
