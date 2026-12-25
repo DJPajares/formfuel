@@ -105,7 +105,13 @@ function Client({ clientId }: { clientId: string }) {
             </View>
           )}
           {data.week.weekStart === weekOf(today).start && (
-            <ClientWeek client={data} today={today} />
+            <ClientWeek
+              client={data}
+              today={today}
+              onOpen={() =>
+                router.navigate({ pathname: "/clients/[clientId]/week", params: { clientId } })
+              }
+            />
           )}
           <View className="gap-4 md:flex-row">
             <PageLink

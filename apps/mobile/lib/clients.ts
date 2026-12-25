@@ -127,6 +127,28 @@ const loadClient = async (session: Session, clientId: string, date: string) => {
 export type ClientPage = NonNullable<Awaited<ReturnType<typeof loadClient>>>;
 export type PainFlag = ClientPage["flags"][number];
 
+/** Marks pain flags as seen by the coach (PRD §15). It throws when that can't be saved. */
+function useAcknowledge(clientId: string, refresh: () => Promise<void>) {
+  const { account } = useAccount();
+  /** Acknowledged here: an answer already on its way may still have them. */
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+
+  async function acknowledge(noteId: string) {
+    const session = await currentSession();
+    if (session?.user.id !== account.id) throw new Error("no_session");
+    const res = await api.clients[":clientId"].notes[":noteId"].acknowledge.$post(
+      { param: { clientId, noteId } },
+      as(session),
+    );
+    // Coaching ended: the page finds out and shows nothing of theirs.
+    if (res.status === 403) await refresh();
+    // 404: the client removed it meanwhile, so it isn't open either.
+    if (!res.ok && res.status !== 404) throw new Error("acknowledge_failed");
+    setSeen((prev) => new Set([...prev, noteId]));
+  }
+  return { seen, acknowledge };
+}
+
 export function useClient(clientId: string) {
   const { account } = useAccount();
   const today = useToday();
@@ -142,26 +164,52 @@ export function useClient(clientId: string) {
       void refresh();
     }, [refresh]),
   );
-  /** Acknowledged here: an answer already on its way may still have them. */
-  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
-
-  /** Marks a pain flag as seen by the coach (PRD §15). Throws when it can't be saved. */
-  async function acknowledge(noteId: string) {
-    const session = await currentSession();
-    if (session?.user.id !== account.id) throw new Error("no_session");
-    const res = await api.clients[":clientId"].notes[":noteId"].acknowledge.$post(
-      { param: { clientId, noteId } },
-      as(session),
-    );
-    // Coaching ended: the page finds out and shows nothing of theirs.
-    if (res.status === 403) await answer.refresh();
-    // 404: the client removed it meanwhile, so it isn't open either.
-    if (!res.ok && res.status !== 404) throw new Error("acknowledge_failed");
-    setSeen((prev) => new Set([...prev, noteId]));
-  }
+  const { seen, acknowledge } = useAcknowledge(clientId, answer.refresh);
   return {
     ...answer,
     flags: (answer.data?.flags ?? []).filter((flag) => !seen.has(flag.id)),
+    acknowledge,
+  };
+}
+
+/** One week of a client, and its pain flags still to review. Null: not this coach's client anymore. */
+const loadWeek = async (session: Session, clientId: string, week: string, date: string) => {
+  const param = { clientId };
+  const [digest, flagged] = await Promise.all([
+    api.clients[":clientId"].digest.$get({ param, query: { week, date } }, as(session)),
+    clientId === session.user.id
+      ? null
+      : api.clients[":clientId"]["pain-flags"].$get({ param }, as(session)),
+  ]);
+  if (digest.status === 403 || flagged?.status === 403) return null;
+  if (!digest.ok || flagged?.ok === false) throw new Error("week_failed");
+  const found = await digest.json();
+  const flags = flagged ? (await flagged.json()).flags : [];
+  return {
+    ...found,
+    flags: flags.filter(
+      ({ localDate }) => localDate >= found.weekStart && localDate <= found.weekEnd,
+    ),
+  };
+};
+export type ClientDigest = NonNullable<Awaited<ReturnType<typeof loadWeek>>>;
+
+export function useClientWeek(clientId: string, week: string) {
+  const { account } = useAccount();
+  const today = useToday();
+  const load = useCallback(
+    (session: Session) => loadWeek(session, clientId, week, today),
+    [clientId, week, today],
+  );
+  const { data, ...answer } = useAnswer(null, account.id, load);
+  const { seen, acknowledge } = useAcknowledge(clientId, answer.refresh);
+  return {
+    ...answer,
+    // Another week's answer stays until this one's arrives.
+    data:
+      data?.weekStart === week
+        ? { ...data, flags: data.flags.filter((flag) => !seen.has(flag.id)) }
+        : data && undefined,
     acknowledge,
   };
 }

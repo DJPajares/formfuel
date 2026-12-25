@@ -5,6 +5,7 @@ import { Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import type { ClientPage } from "../../lib/clients";
 import { calendarDate } from "../../lib/dates";
+import { Button } from "../button";
 import { useColors } from "../colors";
 import { Stat } from "../progress/consistency";
 import { Section } from "../section";
@@ -18,16 +19,60 @@ const MARK: Record<DayMark, string> = {
   none: "bg-surface-raised",
 };
 
-/** This week at a glance: done against the target or schedule, each day, and how they feel. */
-export function ClientWeek({ client, today }: { client: ClientPage; today: string }) {
+/** Each day of a week with its mark. */
+export function WeekStrip({ marks }: { marks: readonly { date: string; mark: DayMark }[] }) {
   const t = useTranslations("ClientHub");
   const tSchedule = useTranslations("Schedule");
   const format = useFormatter();
   const colors = useColors();
+  const day = (localDate: string, weekday: "narrow" | "long") =>
+    format.dateTime(calendarDate(localDate), { weekday, timeZone: "UTC" });
+  return (
+    <View className="max-w-md flex-row justify-between">
+      {marks.map(({ date, mark }) => (
+        <View
+          key={date}
+          accessible
+          accessibilityLabel={
+            mark === "none"
+              ? t("dayNone", { day: day(date, "long") })
+              : t("dayMark", {
+                  day: day(date, "long"),
+                  status: tSchedule(mark === "planned" ? "status_upcoming" : `status_${mark}`),
+                })
+          }
+          className="items-center gap-1"
+        >
+          <Text className="text-sm font-semibold text-muted-foreground">{day(date, "narrow")}</Text>
+          <View className={`size-9 items-center justify-center rounded-full ${MARK[mark]}`}>
+            {mark === "done" && (
+              <Check size={18} strokeWidth={3} color={colors["primary-foreground"]} />
+            )}
+            {mark === "missed" && <X size={18} strokeWidth={3} color={colors.warning} />}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** This week at a glance: done against the target or schedule, each day, and how they feel. */
+export function ClientWeek({
+  client,
+  today,
+  onOpen,
+}: {
+  client: ClientPage;
+  today: string;
+  /** Opens the whole week. */
+  onOpen: () => void;
+}) {
+  const t = useTranslations("ClientHub");
+  const format = useFormatter();
   const { week, plan } = client;
   const { completed, target, missed, readiness } = week;
-  const day = (localDate: string, weekday: "narrow" | "long" | "short") =>
-    format.dateTime(calendarDate(localDate), { weekday, timeZone: "UTC" });
+  const day = (localDate: string) =>
+    format.dateTime(calendarDate(localDate), { weekday: "short", timeZone: "UTC" });
   const average = (value: number | null) =>
     value === null
       ? t("none")
@@ -57,41 +102,13 @@ export function ClientWeek({ client, today }: { client: ClientPage; today: strin
           />
         </View>
       </View>
-      <View className="max-w-md flex-row justify-between">
-        {marks.map(({ date, mark }) => (
-          <View
-            key={date}
-            accessible
-            accessibilityLabel={
-              mark === "none"
-                ? t("dayNone", { day: day(date, "long") })
-                : t("dayMark", {
-                    day: day(date, "long"),
-                    status: tSchedule(mark === "planned" ? "status_upcoming" : `status_${mark}`),
-                  })
-            }
-            className="items-center gap-1"
-          >
-            <Text className="text-sm font-semibold text-muted-foreground">
-              {day(date, "narrow")}
-            </Text>
-            <View className={`size-9 items-center justify-center rounded-full ${MARK[mark]}`}>
-              {mark === "done" && (
-                <Check size={18} strokeWidth={3} color={colors["primary-foreground"]} />
-              )}
-              {mark === "missed" && <X size={18} strokeWidth={3} color={colors.warning} />}
-            </View>
-          </View>
-        ))}
-      </View>
+      <WeekStrip marks={marks} />
       {missed.length > 0 && (
         <Text className="text-sm font-medium text-warning">
           {t("missedLine", {
             // Hermes has no Intl.ListFormat.
             workouts: missed
-              .map(({ title, localDate }) =>
-                t("missedWorkout", { title, day: day(localDate, "short") }),
-              )
+              .map(({ title, localDate }) => t("missedWorkout", { title, day: day(localDate) }))
               .join(", "),
           })}
         </Text>
@@ -103,6 +120,9 @@ export function ClientWeek({ client, today }: { client: ClientPage; today: strin
       <View className="flex-row gap-2">
         <Stat label={t("weekPrs")} value={format.number(week.prs.length)} />
         <Stat label={t("weekFood")} value={t("foodShort", { days: week.foodLogDays })} />
+      </View>
+      <View className="flex-row">
+        <Button variant="secondary" label={t("weekLink")} onPress={onOpen} />
       </View>
     </Section>
   );
