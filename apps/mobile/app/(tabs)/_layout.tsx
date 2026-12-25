@@ -50,7 +50,8 @@ export default function TabsLayout() {
         },
         tabBarLabelStyle: wide ? undefined : { fontSize: 14, lineHeight: 20 },
         ...(wide && { tabBarActiveBackgroundColor: colors["surface-raised"] }),
-        tabBarActiveTintColor: colors.primary,
+        // The coach view has its own color, as on the web.
+        tabBarActiveTintColor: view === "coach" ? colors.coach : colors.primary,
         tabBarInactiveTintColor: colors["muted-foreground"],
       }}
     >

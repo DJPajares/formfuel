@@ -13,33 +13,20 @@ import { useFormatter, useTranslations } from "use-intl";
 import { Press } from "../../components/press";
 import { AppUpdate } from "../../components/app-update";
 import { IconButton } from "../../components/button";
-import { Choices } from "../../components/choices";
 import { Avatar } from "../../components/clients/avatar";
 import { CoachSection } from "../../components/coach-section";
 import { useColors } from "../../components/colors";
 import { DisplayNameSheet } from "../../components/display-name";
 import { TabHeading } from "../../components/tab-heading";
 import { Screen } from "../../components/screen";
-import { Section } from "../../components/section";
-import {
-  isSolo,
-  type Me,
-  useAccount,
-  useOpenView,
-  type View as AccountView,
-} from "../../lib/account";
+import { isSolo, type Me, useAccount, type View as AccountView } from "../../lib/account";
 import { useMyStats } from "../../lib/me";
 
 export default function ProfileScreen() {
   const t = useTranslations("Profile");
   const tProgress = useTranslations("Progress");
   const tGyms = useTranslations("Gyms");
-  const { account, me, view, canSwitch } = useAccount();
-  const openView = useOpenView();
-  const views: { value: AccountView; label: string }[] = [
-    { value: "client", label: t("clientView") },
-    { value: "coach", label: t("coachView") },
-  ];
+  const { account, me, view } = useAccount();
   const tSettings = useTranslations("Settings");
   const tInvite = useTranslations("AcceptInvite");
   const tCoach = useTranslations("CoachProfile");
@@ -69,21 +56,6 @@ export default function ProfileScreen() {
         <Numbers view={view} />
       </View>
       {naming && <DisplayNameSheet onClose={() => setNaming(false)} />}
-      {canSwitch && (
-        <Section
-          title={t("viewTitle")}
-          body={t(view === "coach" ? "viewBodyCoach" : "viewBodyClient")}
-        >
-          <Choices
-            label={t("viewTitle")}
-            options={views}
-            value={view}
-            onChange={(next) => {
-              if (next !== view) openView(next);
-            }}
-          />
-        </Section>
-      )}
       {view === "client" && (
         <>
           <CoachSection />

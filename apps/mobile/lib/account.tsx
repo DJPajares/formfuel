@@ -45,8 +45,17 @@ type SignedIn = {
   /** They neither coach nor train with a plan yet, so there is no view to show. */
   newHere: boolean;
   openView: (view: View, at?: "/plans" | "own") => void;
+  /** Switches from a tab to the other view, at the tab they left there. */
+  switchView: (view: View, from: string) => void;
   inbox: Inbox;
 };
+
+/** The tabs of each view that are worth coming back to. The first is its home. */
+const TABS = {
+  client: ["/", "/plan", "/nutrition"],
+  coach: ["/clients", "/plans", "/exercises"],
+} as const;
+type Tab = (typeof TABS)[View][number];
 
 const AccountContext = createContext<SignedIn | null>(null);
 
@@ -62,9 +71,8 @@ export function AccountProvider({ account, children }: { account: Account; child
   const view = isCoach && (chosen === "coach" || !trains) ? "coach" : "client";
   // The other view's tabs exist only once the switch has rendered. Kept here, because the screen
   // that asked may be gone by then.
-  const [asked, setAsked] = useState<{ path: "/" | "/clients" | "/plans"; own: boolean } | null>(
-    null,
-  );
+  const [asked, setAsked] = useState<{ path: Tab; own: boolean } | null>(null);
+  const [left, setLeft] = useState<{ [V in View]?: Tab }>({});
   useEffect(() => {
     if (!asked) return;
     router.dismissTo(asked.path);
@@ -72,13 +80,18 @@ export function AccountProvider({ account, children }: { account: Account; child
       router.push({ pathname: "/clients/[clientId]", params: { clientId: account.id } });
     }
   }, [asked, account.id]);
-  function openView(next: View, at?: "/plans" | "own") {
+  function open(next: View, path: Tab, own = false) {
     writeSaved("view", account.id, next);
     setChosen(next);
-    setAsked({
-      path: next === "client" ? "/" : at === "/plans" ? at : "/clients",
-      own: at === "own",
-    });
+    setAsked({ path, own });
+  }
+  function openView(next: View, at?: "/plans" | "own") {
+    open(next, next === "coach" && at === "/plans" ? at : TABS[next][0], at === "own");
+  }
+  function switchView(next: View, from: string) {
+    const tab = TABS[view].find((path) => path === from);
+    if (tab) setLeft({ ...left, [view]: tab });
+    open(next, left[next] ?? TABS[next][0]);
   }
   const inbox = useInboxAnswer(account.id);
   useEffect(() => startSync(account.id), [account.id]);
@@ -99,6 +112,7 @@ export function AccountProvider({ account, children }: { account: Account; child
         canSwitch: isCoach && trains,
         newHere: !isCoach && !trains,
         openView,
+        switchView,
         inbox,
       }}
     >
