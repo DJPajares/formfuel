@@ -21,8 +21,9 @@ import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useState } from "react";
-import { type KeyboardTypeOptions, Platform, Pressable, Text, View } from "react-native";
+import { type KeyboardTypeOptions, Platform, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import { IconButton } from "../button";
 import { Choices } from "../choices";
 import { useColors } from "../colors";
@@ -81,7 +82,7 @@ export function SetCard({
         {mode === "duration" ? (
           <Text className="text-base font-bold text-foreground">{title}</Text>
         ) : (
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel={t("setTypeLabel", {
               number,
@@ -95,7 +96,7 @@ export function SetCard({
             <View className={`size-2.5 rounded-full ${DOT[set.setType]}`} />
             <Text className="text-base text-muted-foreground">{t(`setType_${set.setType}`)}</Text>
             <Chevron size={18} color={colors["muted-foreground"]} />
-          </Pressable>
+          </Press>
         )}
         <IconButton icon={Trash2} label={t("removeSet", { number })} onPress={onRemove} />
       </View>

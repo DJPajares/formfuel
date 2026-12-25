@@ -7,8 +7,10 @@ import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import TrendingUp from "lucide-react-native/icons/trending-up";
 import { type ReactNode, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { Enter } from "../../../components/motion";
+import { Press } from "../../../components/press";
 import { Button, IconButton } from "../../../components/button";
 import { Avatar } from "../../../components/clients/avatar";
 import { ClientWeek } from "../../../components/clients/client-week";
@@ -96,7 +98,7 @@ function Client({ clientId }: { clientId: string }) {
       {data === null ? (
         <Text className="text-base text-muted-foreground">{tClients("notFound")}</Text>
       ) : data ? (
-        <>
+        <Enter className="gap-4">
           {flags.length > 0 && <PainFlags flags={flags} acknowledge={acknowledge} />}
           {fresh && !self && flags.length === 0 && data.week.missed.length === 0 && (
             <View className="flex-row items-center gap-2 rounded-2xl border border-success/30 bg-success/10 p-4">
@@ -140,7 +142,7 @@ function Client({ clientId }: { clientId: string }) {
               <Button variant="danger" label={tClients("end")} onPress={() => setEnding(true)} />
             </View>
           )}
-        </>
+        </Enter>
       ) : failed ? (
         <Section title={t("loadFailedTitle")} body={t("loadFailedBody")}>
           <View className="flex-row">
@@ -175,7 +177,7 @@ function PageLink({
 }) {
   const colors = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="link"
       onPress={onPress}
       className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-80 md:flex-1"
@@ -186,7 +188,7 @@ function PageLink({
         <Text className="text-sm text-muted-foreground">{body}</Text>
       </View>
       <ChevronRight size={20} color={colors["muted-foreground"]} />
-    </Pressable>
+    </Press>
   );
 }
 

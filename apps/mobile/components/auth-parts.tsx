@@ -1,8 +1,9 @@
 import Eye from "lucide-react-native/icons/eye";
 import EyeOff from "lucide-react-native/icons/eye-off";
 import { type ComponentProps, type ReactNode, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "./press";
 import { type GoogleResult, signInWithGoogle } from "../lib/google";
 import { Button, IconButton } from "./button";
 import { Field, FieldError, INPUT, INVALID_INPUT } from "./field";
@@ -144,13 +145,13 @@ export function AuthLink({
   return (
     <View className="flex-row flex-wrap items-center justify-center gap-1">
       {before && <Text className="text-base text-muted-foreground">{before}</Text>}
-      <Pressable
+      <Press
         accessibilityRole="link"
         onPress={onPress}
         className="min-h-12 justify-center px-1 active:opacity-80"
       >
         <Text className="text-base font-semibold text-foreground underline">{label}</Text>
-      </Pressable>
+      </Press>
     </View>
   );
 }

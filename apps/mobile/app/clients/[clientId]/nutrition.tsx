@@ -3,6 +3,7 @@ import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Enter } from "../../../components/motion";
 import { Button, IconButton } from "../../../components/button";
 import { FoodWeek } from "../../../components/clients/food-week";
 import { LevelPicker } from "../../../components/clients/level-picker";
@@ -52,7 +53,9 @@ export default function ClientNutritionScreen() {
         </View>
       </View>
       {data ? (
-        <Editor key={clientId} clientId={clientId} self={self} today={today} loaded={data} />
+        <Enter className="gap-4">
+          <Editor key={clientId} clientId={clientId} self={self} today={today} loaded={data} />
+        </Enter>
       ) : data === null ? (
         <Text className="text-base text-muted-foreground">{tClients("notFound")}</Text>
       ) : failed ? (

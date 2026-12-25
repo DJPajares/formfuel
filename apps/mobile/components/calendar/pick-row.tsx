@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react-native";
-import { Pressable, Text } from "react-native";
+import { Text } from "react-native";
+import { Press } from "../press";
 import { useColors } from "../colors";
 
 /** One thing to pick from a list, with a short detail at its end. */
@@ -23,7 +24,7 @@ export function PickRow({
 }) {
   const colors = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, expanded }}
@@ -36,6 +37,6 @@ export function PickRow({
       {Icon && <Icon size={18} color={colors["muted-foreground"]} />}
       <Text className="flex-1 text-base font-semibold text-foreground">{title}</Text>
       {detail && <Text className="shrink-0 text-sm text-muted-foreground">{detail}</Text>}
-    </Pressable>
+    </Press>
   );
 }

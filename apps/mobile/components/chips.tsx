@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Press } from "./press";
 
 type Option<T> = { value: T; label: string; accessibilityLabel?: string };
 
@@ -15,7 +16,7 @@ function Chip({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <Press
       accessibilityRole={multi ? "checkbox" : "radio"}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ checked: on }}
@@ -29,7 +30,7 @@ function Chip({
       >
         {label}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 

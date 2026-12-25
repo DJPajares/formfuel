@@ -8,8 +8,9 @@ import Settings from "lucide-react-native/icons/settings";
 import TrendingUp from "lucide-react-native/icons/trending-up";
 import UserPlus from "lucide-react-native/icons/user-plus";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { Press } from "../../components/press";
 import { AppUpdate } from "../../components/app-update";
 import { IconButton } from "../../components/button";
 import { Choices } from "../../components/choices";
@@ -189,7 +190,7 @@ function LinkCard({
 }) {
   const colors = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="link"
       onPress={onPress}
       className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-80"
@@ -200,6 +201,6 @@ function LinkCard({
         <Text className="text-sm text-muted-foreground">{body}</Text>
       </View>
       <ChevronRight size={20} color={colors["muted-foreground"]} />
-    </Pressable>
+    </Press>
   );
 }

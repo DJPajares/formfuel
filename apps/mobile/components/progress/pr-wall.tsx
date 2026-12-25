@@ -2,9 +2,10 @@ import { headlineOf, type LoadUnit, trendOf } from "@formfuel/shared";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Trophy from "lucide-react-native/icons/trophy";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import Svg, { Polyline } from "react-native-svg";
 import { useFormatter, useTranslations } from "use-intl";
+import { Press } from "../press";
 import { calendarDate } from "../../lib/dates";
 import type { ExerciseProgress } from "../../lib/progress";
 import { useColors } from "../colors";
@@ -50,7 +51,7 @@ export function PrWall({
           }[headline];
           const trend = trendOf(exercise);
           return (
-            <Pressable
+            <Press
               key={exercise.exerciseId}
               accessibilityRole="button"
               onPress={() => setOpen(exercise)}
@@ -80,7 +81,7 @@ export function PrWall({
               </View>
               {trend.length > 1 && <Sparkline values={trend} />}
               <ChevronRight size={18} color={colors["muted-foreground"]} />
-            </Pressable>
+            </Press>
           );
         })}
       </View>

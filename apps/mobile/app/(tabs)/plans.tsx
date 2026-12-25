@@ -6,8 +6,10 @@ import Ellipsis from "lucide-react-native/icons/ellipsis";
 import Plus from "lucide-react-native/icons/plus";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useCallback, useState } from "react";
-import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Enter } from "../../components/motion";
+import { Press } from "../../components/press";
 import { Button, IconButton } from "../../components/button";
 import { PickRow } from "../../components/calendar/pick-row";
 import { CalendarSheet } from "../../components/plans/calendar-sheet";
@@ -170,7 +172,10 @@ export default function PlansScreen() {
             {t("noMatches", { query: query.trim() })}
           </Text>
         )}
-        <View className="gap-3 md:flex-row md:flex-wrap md:justify-between">
+        <Enter
+          key={plans ? "loaded" : "loading"}
+          className="gap-3 md:flex-row md:flex-wrap md:justify-between"
+        >
           {shown.map((plan) => (
             <PlanCard
               key={plan.id}
@@ -181,7 +186,7 @@ export default function PlansScreen() {
               onMore={() => setOpen({ sheet: "actions", plan })}
             />
           ))}
-        </View>
+        </Enter>
       </Screen>
       {open?.sheet === "new" && (
         <NewPlanSheet
@@ -283,7 +288,7 @@ function PlanCard({
   return (
     <View className="rounded-2xl border border-border bg-card md:w-[49%]">
       <View className="flex-row items-start">
-        <Pressable
+        <Press
           accessibilityRole="link"
           onPress={onPress}
           className="flex-1 gap-1 py-4 pl-4 active:opacity-80"
@@ -295,7 +300,7 @@ function PlanCard({
               {days.map((day) => day.title).join(", ")}
             </Text>
           )}
-        </Pressable>
+        </Press>
         <View className="p-1">
           <IconButton icon={Ellipsis} label={t("more", { title })} onPress={onMore} />
         </View>

@@ -6,7 +6,6 @@ import { useCallback, useMemo, useState } from "react";
 import {
   AccessibilityInfo,
   FlatList,
-  Pressable,
   Text,
   TextInput,
   useWindowDimensions,
@@ -14,6 +13,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
+import { Enter } from "../../components/motion";
+import { Press } from "../../components/press";
 import { RAIL_WIDTH } from "../../components/breakpoints";
 import { Button, IconButton } from "../../components/button";
 import { LoadState } from "../../components/calendar/load-state";
@@ -108,7 +109,7 @@ export default function ExercisesScreen() {
       </TabHeading>
       {!exercises && <LoadState answer={library} error={t("loadFailed")} />}
       {exercises && (
-        <>
+        <Enter className="gap-4">
           <View className="flex-row items-center gap-1">
             <TextInput
               accessibilityLabel={tEditor("search")}
@@ -146,7 +147,7 @@ export default function ExercisesScreen() {
           {scope === "own" && own.length === 0 && (
             <Text className="text-base text-muted-foreground">{t("ownEmpty")}</Text>
           )}
-        </>
+        </Enter>
       )}
     </View>
   );
@@ -255,7 +256,7 @@ function ExerciseCard({
   const words = useExerciseWords();
   return (
     <View className={half ? "w-1/2 p-1.5" : "pb-2.5"}>
-      <Pressable
+      <Press
         accessibilityRole="button"
         onPress={onPress}
         className="min-h-20 flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80"
@@ -276,7 +277,7 @@ function ExerciseCard({
         {exercise.isCustom && (
           <Text className="text-sm font-medium text-muted-foreground">{t("yours")}</Text>
         )}
-      </Pressable>
+      </Press>
     </View>
   );
 }

@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react-native";
-import { Pressable, Text } from "react-native";
+import { Text } from "react-native";
+import { Press } from "./press";
 import { useColors } from "./colors";
 
 const VARIANTS = {
@@ -43,7 +44,7 @@ export function Button({
   const colors = useColors();
   const style = VARIANTS[variant];
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
@@ -61,7 +62,7 @@ export function Button({
       >
         {label}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -77,7 +78,7 @@ export function IconButton({
   const colors = useColors();
   const style = VARIANTS[variant];
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
@@ -88,6 +89,6 @@ export function IconButton({
       } ${style.box} ${disabled ? "opacity-40" : ""}`}
     >
       <Icon size={22} color={colors[style.icon]} />
-    </Pressable>
+    </Press>
   );
 }

@@ -2,6 +2,7 @@ import UserPlus from "lucide-react-native/icons/user-plus";
 import { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Enter } from "../../components/motion";
 import { Button } from "../../components/button";
 import { Chips } from "../../components/chips";
 import { ClientCard } from "../../components/clients/client-card";
@@ -83,7 +84,7 @@ export default function ClientsScreen() {
           />
         )
       ) : (
-        <>
+        <Enter className="gap-4">
           {others.length > 0 && (
             <Chips
               label={t("filterLabel")}
@@ -115,7 +116,7 @@ export default function ClientsScreen() {
               onPress={() => setInviting(true)}
             />
           </View>
-        </>
+        </Enter>
       )}
       {inviting && <InviteSheet onClose={() => setInviting(false)} />}
     </Screen>

@@ -8,6 +8,7 @@ import {
 } from "@formfuel/shared";
 import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Count, Fill } from "../motion";
 import { Section } from "../section";
 import { useFoodWords } from "./words";
 
@@ -65,9 +66,12 @@ export function DaySummary({
         <Text accessibilityRole="header" className="text-sm font-semibold text-muted-foreground">
           {heading}
         </Text>
-        <Text className="text-3xl font-bold text-card-foreground">
-          {left ? leftText(left.kcal, words.kcal) : words.kcal(eaten.kcal)}
-        </Text>
+        <Count
+          key={left ? "left" : "eaten"}
+          value={left ? left.kcal : eaten.kcal}
+          format={(kcal) => (left ? leftText(kcal, words.kcal) : words.kcal(kcal))}
+          className="text-3xl font-bold text-card-foreground"
+        />
         {target ? (
           <>
             <Bar large eaten={eaten.kcal} target={target.kcal} />
@@ -137,10 +141,7 @@ export function Bar({ eaten, target, large }: { eaten: number; target: number; l
       accessible={false}
       className={`overflow-hidden rounded-full bg-surface-raised ${large ? "h-3" : "h-2"}`}
     >
-      <View
-        className={`h-full rounded-full ${eaten > target ? "bg-warning" : "bg-primary"}`}
-        style={{ width: `${share * 100}%` }}
-      />
+      <Fill share={share} className={eaten > target ? "bg-warning" : "bg-primary"} />
     </View>
   );
 }

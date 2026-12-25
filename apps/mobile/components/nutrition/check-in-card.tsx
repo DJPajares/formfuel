@@ -1,7 +1,8 @@
 import { CHECK_IN_RESULTS } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
-import { Pressable, Text } from "react-native";
+import { Text } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import { answerCheckIn, useCheckIn } from "../../lib/food";
 import { Choices } from "../choices";
 import { useColors } from "../colors";
@@ -28,7 +29,7 @@ export function CheckInCard({ clientId, today }: { clientId: string; today: stri
           answerCheckIn(clientId, today, { result: result === checkIn?.result ? null : result })
         }
       />
-      <Pressable
+      <Press
         accessibilityRole="checkbox"
         accessibilityState={{ checked: protein }}
         onPress={() => answerCheckIn(clientId, today, { proteinHit: protein ? null : true })}
@@ -42,7 +43,7 @@ export function CheckInCard({ clientId, today }: { clientId: string; today: stri
         >
           {t("checkInProtein")}
         </Text>
-      </Pressable>
+      </Press>
       {checkIn && <SyncLine clientId={clientId} />}
     </Section>
   );

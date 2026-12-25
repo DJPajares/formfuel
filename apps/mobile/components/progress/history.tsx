@@ -10,8 +10,9 @@ import ChevronUp from "lucide-react-native/icons/chevron-up";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import Trophy from "lucide-react-native/icons/trophy";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { Press } from "../press";
 import { calendarDate } from "../../lib/dates";
 import { type PastWorkout, useHistory } from "../../lib/progress";
 import { Button } from "../button";
@@ -95,7 +96,7 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
     <View className="rounded-2xl border border-border bg-surface">
-      <Pressable
+      <Press
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
@@ -126,7 +127,7 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
           )}
         </View>
         <Chevron size={20} color={colors["muted-foreground"]} />
-      </Pressable>
+      </Press>
       {open && (
         <View className="gap-4 px-4 pb-4">
           {readiness && (

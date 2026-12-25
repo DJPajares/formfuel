@@ -1,8 +1,9 @@
 import { router } from "expo-router";
 import Bell from "lucide-react-native/icons/bell";
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { Press } from "./press";
 import { useAccount } from "../lib/account";
 import { useColors } from "./colors";
 
@@ -15,7 +16,7 @@ export function TabHeading({ children }: { children: ReactNode }) {
   return (
     <View className="flex-row items-start gap-2">
       <View className="flex-1 gap-1">{children}</View>
-      <Pressable
+      <Press
         accessibilityRole="link"
         accessibilityLabel={t("open", { count: unread })}
         onPress={() => router.navigate("/notifications")}
@@ -29,7 +30,7 @@ export function TabHeading({ children }: { children: ReactNode }) {
             </Text>
           </View>
         )}
-      </Pressable>
+      </Press>
     </View>
   );
 }

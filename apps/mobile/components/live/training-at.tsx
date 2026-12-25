@@ -3,8 +3,9 @@ import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import MapPin from "lucide-react-native/icons/map-pin";
 import { useState } from "react";
-import { Pressable, Text } from "react-native";
+import { Text } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import { useColors } from "../colors";
 import { Sheet, SheetBody } from "../sheet";
 
@@ -28,7 +29,7 @@ export function TrainingAt({
   const tone = colors[needsPick ? "primary-foreground" : "primary"];
   return (
     <>
-      <Pressable
+      <Press
         accessibilityRole="button"
         accessibilityLabel={needsPick ? label : t("trainingAtLabel", { gym: label })}
         onPress={() => setOpen(true)}
@@ -46,14 +47,14 @@ export function TrainingAt({
           {label}
         </Text>
         <ChevronDown size={16} color={tone} />
-      </Pressable>
+      </Press>
       {open && (
         <Sheet title={t("trainingAt")} closeLabel={t("close")} onClose={() => setOpen(false)}>
           <SheetBody>
             {[...gyms, { id: null, name: t("elsewhere") }].map((option) => {
               const on = !needsPick && option.id === (gym?.id ?? null);
               return (
-                <Pressable
+                <Press
                   key={option.id}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
@@ -69,7 +70,7 @@ export function TrainingAt({
                     {option.name}
                   </Text>
                   {on && <Check size={20} color={colors.primary} />}
-                </Pressable>
+                </Press>
               );
             })}
           </SheetBody>

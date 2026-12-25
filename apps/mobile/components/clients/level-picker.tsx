@@ -1,7 +1,8 @@
 import { NUTRITION_LEVELS, type NutritionLevel } from "@formfuel/shared";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import { useAccount } from "../../lib/account";
 import { saveLevel } from "../../lib/client-nutrition";
 import { FieldError } from "../field";
@@ -44,7 +45,7 @@ export function LevelPicker({
         {NUTRITION_LEVELS.map((option) => {
           const on = option === level;
           return (
-            <Pressable
+            <Press
               key={option}
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
@@ -57,7 +58,7 @@ export function LevelPicker({
                 {t(`level_${option}`)}
               </Text>
               <Text className="text-sm text-muted-foreground">{t(`levelDesc_${option}`)}</Text>
-            </Pressable>
+            </Press>
           );
         })}
       </View>

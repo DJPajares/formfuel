@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FlatList, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
+import { Enter } from "../../components/motion";
 import { GymChips, useGymWords } from "../../components/available-at";
 import { RAIL_WIDTH } from "../../components/breakpoints";
 import { IconButton } from "../../components/button";
@@ -56,7 +57,7 @@ export default function GymExercisesScreen() {
         />
       )}
       {ready && (
-        <>
+        <Enter className="gap-4">
           <View className="flex-row">
             <TextInput
               accessibilityLabel={t("searchPlaceholder")}
@@ -82,7 +83,7 @@ export default function GymExercisesScreen() {
               {t(scope === "unset" && !needle ? "allSet" : "noMatch")}
             </Text>
           )}
-        </>
+        </Enter>
       )}
     </View>
   );

@@ -14,8 +14,9 @@ import BookOpen from "lucide-react-native/icons/book-open";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Play from "lucide-react-native/icons/play";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "./press";
 import { useAccount } from "../lib/account";
 import { type Availability, useAvailability } from "../lib/availability";
 import { workoutPath } from "../lib/dates";
@@ -262,7 +263,7 @@ function SectionToggle({
   const colors = useColors();
   const Icon = open ? ChevronUp : ChevronDown;
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       onPress={onPress}
@@ -275,7 +276,7 @@ function SectionToggle({
         </Text>
       </View>
       <Icon size={20} color={colors["muted-foreground"]} />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -297,7 +298,7 @@ function Row({
   const t = useTranslations("PlanPage");
   const colors = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       onPress={onPress}
       className="min-h-20 flex-row items-center gap-3 rounded-xl border border-border p-2.5 active:opacity-80"
@@ -315,6 +316,6 @@ function Row({
         <AvailableAtText availability={availability} exerciseId={exercise.exerciseId} />
       </View>
       <ChevronRight size={20} color={colors["muted-foreground"]} />
-    </Pressable>
+    </Press>
   );
 }

@@ -9,8 +9,9 @@ import Copy from "lucide-react-native/icons/copy";
 import Plus from "lucide-react-native/icons/plus";
 import Star from "lucide-react-native/icons/star";
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import { Button } from "../button";
 import { useColors } from "../colors";
 import { SyncLine } from "./sync-line";
@@ -158,7 +159,7 @@ export function MealRow({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={selected === undefined ? undefined : { selected }}
@@ -174,6 +175,6 @@ export function MealRow({
         <Text className="text-sm text-muted-foreground">{detail}</Text>
       </View>
       {end}
-    </Pressable>
+    </Press>
   );
 }

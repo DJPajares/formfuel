@@ -6,8 +6,9 @@ import {
   toDisplayLoad,
 } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import type { LiveExercise, LiveSet } from "../../lib/live-model";
 import { useColors } from "../colors";
 import { clock, useWords } from "./words";
@@ -162,7 +163,7 @@ function Member({
   const t = useTranslations("Live");
   const colors = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityState={{ selected: shown }}
       onPress={onPress}
@@ -212,7 +213,7 @@ function Member({
         )}
       </View>
       {state === "done" && <Check size={20} color={colors.success} style={{ flexShrink: 0 }} />}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -245,7 +246,7 @@ function Cell({
         : t("supersetCellValue", { load: words.number(toDisplayLoad(loadKg, unit)), reps });
   const status = set.done ? value : next ? t("supersetUpNow") : t("supersetNotYetLabel");
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={t("supersetCellLabel", {
         round: round + 1,
@@ -269,6 +270,6 @@ function Cell({
       >
         {set.done || next ? status : t("supersetNotYet")}
       </Text>
-    </Pressable>
+    </Press>
   );
 }

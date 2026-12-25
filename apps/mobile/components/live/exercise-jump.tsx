@@ -2,8 +2,9 @@ import { groupWorkoutSections } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import type { LiveExercise } from "../../lib/live-model";
 import { useColors } from "../colors";
 import { Sheet, SheetBody } from "../sheet";
@@ -44,7 +45,7 @@ export function ExerciseJump({
   return (
     <>
       <View className="flex-row">
-        <Pressable
+        <Press
           accessibilityRole="button"
           accessibilityLabel={`${label}${t("jumpOpen")}`}
           onPress={() => setOpen(true)}
@@ -56,7 +57,7 @@ export function ExerciseJump({
             {label}
           </Text>
           <ChevronDown size={18} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
-        </Pressable>
+        </Press>
       </View>
       {open && (
         <Sheet title={t("jumpTitle")} closeLabel={t("jumpClose")} onClose={() => setOpen(false)}>
@@ -112,7 +113,7 @@ function Row({
   const mark = tag ?? String(number);
   const progress = t("overviewSetsProgress", { done: doneCount, total: sets.length });
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityState={{ selected: current }}
       accessibilityLabel={[
@@ -144,6 +145,6 @@ function Row({
       ) : (
         <Text className="text-sm text-muted-foreground">{progress}</Text>
       )}
-    </Pressable>
+    </Press>
   );
 }

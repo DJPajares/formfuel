@@ -18,7 +18,7 @@ import { useNow } from "../../lib/use-now";
 import { Button, IconButton } from "../button";
 import { type Color, useColors } from "../colors";
 import { SpokenText } from "../spoken-text";
-import { PopIn } from "./motion";
+import { PopIn } from "../motion";
 import { Ring } from "./ring";
 import { clock } from "./words";
 

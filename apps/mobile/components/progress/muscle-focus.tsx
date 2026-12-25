@@ -1,6 +1,7 @@
 import { isMuscle } from "@formfuel/shared";
 import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Fill } from "../motion";
 import type { ClientProgress } from "../../lib/progress";
 import { MuscleFigure } from "../muscle-figure";
 import { Section } from "../section";
@@ -35,10 +36,7 @@ export function MuscleFocus({ muscles }: { muscles: ClientProgress["muscleSetsTh
                   </Text>
                 </View>
                 <View className="h-2 overflow-hidden rounded-full bg-surface-raised">
-                  <View
-                    className="h-full rounded-full bg-primary"
-                    style={{ width: `${Math.max(12, (sets / most) * 100)}%` }}
-                  />
+                  <Fill share={Math.max(0.12, sets / most)} className="bg-primary" />
                 </View>
               </View>
             ))}

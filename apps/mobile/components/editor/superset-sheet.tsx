@@ -11,8 +11,9 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Plus from "lucide-react-native/icons/plus";
 import Unlink from "lucide-react-native/icons/unlink";
 import { useState } from "react";
-import { Pressable, Switch, Text, View } from "react-native";
+import { Switch, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "../press";
 import { Button } from "../button";
 import { useColors } from "../colors";
 import { MuscleThumb } from "../muscle-figure";
@@ -66,7 +67,7 @@ export function SupersetSheet({
     >
       <SheetBody>
         {members.map((item, index) => (
-          <Pressable
+          <Press
             key={item.id}
             accessibilityRole="button"
             onPress={() => onEdit(item.id)}
@@ -80,7 +81,7 @@ export function SupersetSheet({
               {item.exercise.name}
             </Text>
             <ChevronRight size={20} color={colors["muted-foreground"]} />
-          </Pressable>
+          </Press>
         ))}
         {room > 0 && members.length < WORKOUT_LIMITS.superset && (
           <View className="flex-row">

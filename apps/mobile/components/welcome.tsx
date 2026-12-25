@@ -1,7 +1,8 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Alert, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Press } from "./press";
 import { useAccount } from "../lib/account";
 import { useChangeMe } from "../lib/me";
 import { signOut } from "../lib/supabase";
@@ -48,7 +49,7 @@ export function Welcome() {
       </View>
       <View className="gap-3 lg:flex-row">
         {roles.map(([role, start]) => (
-          <Pressable
+          <Press
             key={role}
             accessibilityRole="button"
             accessibilityState={{ disabled: saving }}
@@ -60,7 +61,7 @@ export function Welcome() {
           >
             <Text className="text-lg font-semibold text-card-foreground">{t(role)}</Text>
             <Text className="text-base text-muted-foreground">{t(`${role}Hint`)}</Text>
-          </Pressable>
+          </Press>
         ))}
       </View>
       {step === "failed" && <FieldError>{t("saveFailed")}</FieldError>}

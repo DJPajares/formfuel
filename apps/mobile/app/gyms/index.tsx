@@ -6,8 +6,10 @@ import Ellipsis from "lucide-react-native/icons/ellipsis";
 import MapPin from "lucide-react-native/icons/map-pin";
 import Plus from "lucide-react-native/icons/plus";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Enter } from "../../components/motion";
+import { Press } from "../../components/press";
 import { Button, IconButton } from "../../components/button";
 import { LoadState } from "../../components/calendar/load-state";
 import { useColors } from "../../components/colors";
@@ -55,7 +57,9 @@ export default function GymsScreen() {
       </View>
       <Text className="text-base text-muted-foreground">{t("description")}</Text>
       {data ? (
-        <Gyms availability={data} onOpen={setOpen} />
+        <Enter className="gap-4">
+          <Gyms availability={data} onOpen={setOpen} />
+        </Enter>
       ) : (
         <LoadState answer={answer} error={tAvailable("loadFailed")} />
       )}
@@ -117,7 +121,7 @@ function Gyms({
           />
         </View>
       )}
-      <Pressable
+      <Press
         accessibilityRole="link"
         onPress={() => router.navigate("/gyms/exercises")}
         className="min-h-16 flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-80"
@@ -133,7 +137,7 @@ function Gyms({
           </Text>
         </View>
         <ChevronRight size={20} color={colors["muted-foreground"]} />
-      </Pressable>
+      </Press>
     </>
   );
 }

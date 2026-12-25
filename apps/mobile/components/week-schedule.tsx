@@ -1,8 +1,9 @@
 import { type DeviceOverview, entryStatus, type ScheduledEntry } from "@formfuel/shared";
 import { useRouter } from "expo-router";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { Press } from "./press";
 import { calendarDate, workoutPath } from "../lib/dates";
 import { Button } from "./button";
 import { STATUS_COLOR } from "./schedule-status";
@@ -80,7 +81,7 @@ function Entry({ entry, today }: { entry: ScheduledEntry; today: string }) {
         </Text>
       </View>
       {start && dayId && (
-        <Pressable
+        <Press
           accessibilityRole="button"
           accessibilityLabel={start.spoken}
           onPress={() => router.navigate(workoutPath(dayId, entry.id))}
@@ -95,7 +96,7 @@ function Entry({ entry, today }: { entry: ScheduledEntry; today: string }) {
           >
             {start.label}
           </Text>
-        </Pressable>
+        </Press>
       )}
     </View>
   );
