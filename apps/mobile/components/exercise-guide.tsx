@@ -18,6 +18,7 @@ import { useUnit } from "../lib/exercises";
 import type { Availability } from "../lib/availability";
 import { AvailableAtLine } from "./available-at";
 import { Button, IconButton } from "./button";
+import { ExerciseDemo } from "./exercise-demo";
 import { clock, useWords } from "./live/words";
 import { MuscleFigure } from "./muscle-figure";
 import { MuscleLists } from "./muscle-zoom";
@@ -63,6 +64,7 @@ export function ExerciseGuide({
     >
       {/* Starts at the top for each exercise. */}
       <SheetBody key={index}>
+        <ExerciseDemo exercise={exercise} />
         <View className="aspect-[290/268] w-full max-w-xs self-center overflow-hidden rounded-2xl border border-border bg-background">
           <MuscleFigure
             large

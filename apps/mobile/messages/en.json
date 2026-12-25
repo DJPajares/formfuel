@@ -1443,8 +1443,8 @@
   },
   "WorkoutGuide": {
     "newCount": "{count, plural, one {# exercise is new to you.} other {# exercises are new to you.}}",
-    "newHint": "Learn them before the day: see the muscles and read the steps.",
-    "learnHint": "Tap an exercise to see the muscles it works and the steps.",
+    "newHint": "Learn them before the day: see the muscles, watch a demo and read the steps.",
+    "learnHint": "Tap an exercise to see the muscles it works, a demo and the steps.",
     "learn": "Learn this workout",
     "position": "Exercise {index} of {total}",
     "howTo": "How to do it",
@@ -1463,5 +1463,19 @@
     "done": "Back to the workout",
     "open": "How to do {name}",
     "close": "Close"
+  },
+  "ExerciseDemo": {
+    "play": "Play demo",
+    "playFor": "Play {name} demo",
+    "hide": "Hide demo",
+    "hideFor": "Hide {name} demo",
+    "source": "Demo type",
+    "animation": "Animation",
+    "video": "Video",
+    "playerTitle": "{name} demo video",
+    "animationTitle": "{name} animation",
+    "offline": "The demo needs a connection. Try again when you're back online.",
+    "failed": "This demo couldn't be loaded. Try again later.",
+    "tag": "Demo"
   }
 }

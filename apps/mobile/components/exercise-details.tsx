@@ -8,6 +8,7 @@ import { useAccount } from "../lib/account";
 import { deleteExercise } from "../lib/exercises";
 import { Button } from "./button";
 import { useExerciseWords } from "./editor/words";
+import { ExerciseDemo } from "./exercise-demo";
 import { FieldError } from "./field";
 import { MuscleFigure } from "./muscle-figure";
 import { MuscleLists } from "./muscle-zoom";
@@ -61,6 +62,7 @@ export function ExerciseDetails({
       }}
     >
       <SheetBody>
+        <ExerciseDemo exercise={exercise} />
         <View className="aspect-[290/268] w-full max-w-xs self-center overflow-hidden rounded-2xl border border-border bg-background">
           <MuscleFigure large primary={primaryMuscles} secondary={secondaryMuscles} />
         </View>

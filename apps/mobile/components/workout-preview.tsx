@@ -23,6 +23,7 @@ import { useWorkoutDay } from "../lib/workout-days";
 import { AvailableAtText } from "./available-at";
 import { Button } from "./button";
 import { useColors } from "./colors";
+import { DemoTag } from "./exercise-demo";
 import { ExerciseGuide } from "./exercise-guide";
 import { FieldError } from "./field";
 import { clock } from "./live/words";
@@ -305,7 +306,10 @@ function Row({
       <View className="flex-1 gap-0.5">
         <Text className="text-base font-semibold text-foreground">{title}</Text>
         <Text className="text-sm text-muted-foreground">{detail}</Text>
-        {isNew && <Text className="text-sm font-semibold text-primary">{t("newToYou")}</Text>}
+        <View className="flex-row flex-wrap items-center gap-x-3">
+          {isNew && <Text className="text-sm font-semibold text-primary">{t("newToYou")}</Text>}
+          <DemoTag exercise={exercise} />
+        </View>
         <AvailableAtText availability={availability} exerciseId={exercise.exerciseId} />
       </View>
       <ChevronRight size={20} color={colors["muted-foreground"]} />

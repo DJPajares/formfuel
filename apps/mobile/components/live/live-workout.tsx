@@ -61,6 +61,7 @@ import type { Workout } from "../../lib/workouts";
 import { AvailableAtLine, useGymWords } from "../available-at";
 import { Button, IconButton } from "../button";
 import { useColors } from "../colors";
+import { hasDemo, InlineDemo, PlayDemo } from "../exercise-demo";
 import { ExerciseGuide } from "../exercise-guide";
 import { MuscleTags } from "../muscle-figure";
 import { MuscleZoom } from "../muscle-zoom";
@@ -548,6 +549,8 @@ export function LiveWorkout({
             primaryMuscles: [...now.primaryMuscles],
             secondaryMuscles: [...now.secondaryMuscles],
             cues: [...now.cues],
+            videoUrl: now.videoUrl,
+            animationClip: now.animationClip,
           }))}
           index={guide}
           previousSets={previousSets}
@@ -734,7 +737,8 @@ function ExerciseCard({ exercise, count }: { exercise: LiveExercise; count: numb
           <MuscleTags tags={exercise.primaryMuscles} />
         </View>
       </View>
-      {exercise.cues.length > 0 && <Cues key={exercise.id} cues={exercise.cues} />}
+      {/* By place too: another set of the same exercise starts closed. */}
+      <HowTo key={`${index}:${exercise.id}`} exercise={exercise} />
     </View>
   );
 }
@@ -787,24 +791,71 @@ function NotHere({
   );
 }
 
+/** One tap from the demo, beside the cues while both are closed (PRD §7). */
+function HowTo({ exercise }: { exercise: LiveExercise }) {
+  const { name, cues } = exercise;
+  const [cuesOpen, setCuesOpen] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const demo = hasDemo(exercise);
+  if (!demo && cues.length === 0) return null;
+  return (
+    <>
+      {playing && <InlineDemo exercise={exercise} onClose={() => setPlaying(false)} />}
+      <View className={cuesOpen ? "gap-2" : "flex-row gap-2"}>
+        {demo && !playing && (
+          <View className="flex-row">
+            <PlayDemo fit name={name} onPress={() => setPlaying(true)} />
+          </View>
+        )}
+        {cues.length > 0 && (
+          <Cues
+            cues={cues}
+            open={cuesOpen}
+            fill={!cuesOpen}
+            short={demo && !playing}
+            onOpen={setCuesOpen}
+          />
+        )}
+      </View>
+    </>
+  );
+}
+
 /** The first cue, and the rest on a tap. */
-function Cues({ cues }: { cues: readonly string[] }) {
+function Cues({
+  cues,
+  open,
+  fill,
+  short,
+  onOpen,
+}: {
+  cues: readonly string[];
+  open: boolean;
+  /** Takes what is left of a row. */
+  fill: boolean;
+  /** One line until it is opened. */
+  short: boolean;
+  onOpen: (open: boolean) => void;
+}) {
   const t = useTranslations("Live");
   const colors = useColors();
-  const [open, setOpen] = useState(false);
-  const more = cues.length > 1;
+  const more = cues.length > 1 || short;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${t("cues")}: ${(open ? cues : cues.slice(0, 1)).join(". ")}`}
       accessibilityState={{ expanded: open }}
       disabled={!more}
-      onPress={() => setOpen(!open)}
-      className="min-h-12 flex-row items-center gap-2 rounded-xl bg-surface-raised/60 px-3.5 py-2.5"
+      onPress={() => onOpen(!open)}
+      className={`${fill ? "flex-1" : ""} min-h-12 flex-row items-center gap-2 rounded-xl bg-surface-raised/60 px-3.5 py-2.5`}
     >
       <View className="flex-1 gap-1.5">
         {(open ? cues : cues.slice(0, 1)).map((cue) => (
-          <Text key={cue} className="text-base text-foreground">
+          <Text
+            key={cue}
+            numberOfLines={short && !open ? 1 : undefined}
+            className="text-base text-foreground"
+          >
             {cue}
           </Text>
         ))}

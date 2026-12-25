@@ -49,7 +49,7 @@ export function AvailableAtText({
       accessibilityLabel={t("srLabel", { gyms: text })}
       className="flex-row items-center gap-1.5"
     >
-      <MapPin size={14} color={colors.primary} />
+      <MapPin size={14} color={colors.primary} style={{ flexShrink: 0 }} />
       <Text numberOfLines={2} className="shrink text-sm text-muted-foreground">
         {text}
       </Text>

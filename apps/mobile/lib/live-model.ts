@@ -46,6 +46,8 @@ export type LiveExercise = {
   /** Not known for an exercise swapped in. */
   secondaryMuscles: readonly string[];
   cues: readonly string[];
+  videoUrl: string | null;
+  animationClip: string | null;
   loadBasis: LoadBasis;
   mode: TrackingMode;
   /** "A1", "A2"… in a superset, otherwise null. */
@@ -130,6 +132,8 @@ export function liveExercises({
       primaryMuscles: swap?.primaryMuscles ?? planned.primaryMuscles,
       secondaryMuscles: swap ? [] : planned.secondaryMuscles,
       cues: swap?.defaultCues ?? planned.cues,
+      videoUrl: (swap ?? planned).videoUrl,
+      animationClip: (swap ?? planned).animationClip,
       loadBasis: loadBasisOf(swap ? swap.equipment : planned.equipment),
       mode,
       tag: supersetRangeOf(day.exercises, index) ? (slots[index]?.tag ?? null) : null,

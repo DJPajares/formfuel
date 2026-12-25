@@ -37,6 +37,7 @@ import { AvailableAtText } from "../available-at";
 import { Button, IconButton } from "../button";
 import { Chips } from "../chips";
 import { useColors } from "../colors";
+import { ExerciseDemo } from "../exercise-demo";
 import { INPUT } from "../field";
 import { Sheet, SheetBody } from "../sheet";
 import { CueFields } from "./cue-fields";
@@ -97,6 +98,7 @@ export function ExerciseSheet({
       onClose={onClose}
     >
       <SheetBody>
+        <ExerciseDemo exercise={item.exercise} />
         {clientId && (
           <>
             <LastTimeNote clientId={clientId} exerciseId={item.exerciseId} unit={props.unit} />
