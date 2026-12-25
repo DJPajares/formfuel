@@ -1,9 +1,8 @@
 import X from "lucide-react-native/icons/x";
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Pressable, ScrollView, Text, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "./button";
-import { FullModal } from "./full-modal";
 
 /** A sheet from the bottom on phones, in the middle on tablets. */
 export function Sheet({
@@ -25,7 +24,13 @@ export function Sheet({
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <FullModal transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
       {/* Edge to edge, Android doesn't make room for the keyboard by itself. */}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View className="flex-1 items-center justify-end bg-black/60 md:justify-center">
@@ -54,7 +59,7 @@ export function Sheet({
           </View>
         </View>
       </KeyboardAvoidingView>
-    </FullModal>
+    </Modal>
   );
 }
 

@@ -34,10 +34,8 @@ client, opens in the web app.
 - The phone's JavaScript engine (Hermes) lacks some built-ins that Node and browsers have, such as
   `Array.prototype.toSorted` and `Intl.PluralRules`. `index.ts` adds those two. Check a newer built-in
   against Hermes before using it, also in `packages/shared`.
-- iPhones differ from Android in a few ways. A pop-up doesn't open while another one is closing, so use
-  `components/full-modal.tsx` (sheets already do), never React Native's `Modal` directly. A screen
-  reader has to be told about changed text, so use `components/spoken-text.tsx`. The saved sign-in
-  survives deleting the app.
+- On iPhones, a screen reader has to be told about changed text, so use `components/spoken-text.tsx`.
+  The saved sign-in survives deleting the app.
 - To run it locally, copy `.env.example` to `.env`. Installable builds take their values from
   `eas.json`; all of them are public.
 
