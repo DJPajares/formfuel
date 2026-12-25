@@ -1,52 +1,64 @@
-import { type ExerciseOption, searchExercises } from "@formfuel/shared";
-import { useFocusEffect } from "expo-router";
-import Plus from "lucide-react-native/icons/plus";
-import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
-import { useCallback, useMemo, useState } from "react";
 import {
-  AccessibilityInfo,
-  FlatList,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+  EQUIPMENT,
+  EQUIPMENT_FILTER_GROUPS,
+  type EquipmentFilterGroup,
+  EXERCISE_CATEGORIES,
+  type ExerciseOption,
+  isEquipmentFilterGroup,
+  MUSCLE_GROUPS,
+  searchExercises,
+} from "@formfuel/shared";
+import { useFocusEffect } from "expo-router";
+import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import Library from "lucide-react-native/icons/library";
+import Plus from "lucide-react-native/icons/plus";
+import RotateCcw from "lucide-react-native/icons/rotate-ccw";
+import { useCallback, useMemo, useState } from "react";
+import { AccessibilityInfo, FlatList, useWindowDimensions, View } from "react-native";
+import { Text } from "../../components/text";
 import { useTranslations } from "use-intl";
 import { Press } from "../../components/press";
-import { RAIL_WIDTH } from "../../components/breakpoints";
-import { Button, IconButton } from "../../components/button";
+import { RAIL_WIDTH, SIDEBAR_WIDTH } from "../../components/breakpoints";
+import { Button } from "../../components/button";
+import { ChipRow } from "../../components/chip-row";
+import { useColors } from "../../components/colors";
+import { EmptyState } from "../../components/empty-state";
+import { Hero } from "../../components/glow";
+import { Pill } from "../../components/pill";
+import { Popover } from "../../components/popover";
+import { SearchField } from "../../components/search-field";
 import { LoadState } from "../../components/calendar/load-state";
-import { Choices } from "../../components/choices";
-import { ExerciseFilterFields, NO_FILTERS } from "../../components/editor/exercise-filters";
+import { NO_FILTERS } from "../../components/editor/exercise-filters";
 import { ExerciseForm } from "../../components/editor/exercise-form";
 import { useExerciseWords } from "../../components/editor/words";
 import { DemoTag } from "../../components/exercise-demo";
 import { ExerciseDetails } from "../../components/exercise-details";
-import { INPUT } from "../../components/field";
 import { MuscleFigure } from "../../components/muscle-figure";
 import { NoticeBar } from "../../components/notice-bar";
-import { Dock, Frame } from "../../components/screen";
-import { Sheet, SheetBody } from "../../components/sheet";
+import { Dock, Frame, PAGE } from "../../components/screen";
 import { SpokenText } from "../../components/spoken-text";
-import { TabHeading } from "../../components/tab-heading";
 import { useLibrary } from "../../lib/exercises";
+import { usePageInsets } from "../../lib/page-insets";
 import { useScrollbar } from "../../lib/use-scrollbar";
 
 type Open =
-  | { sheet: "filters" }
   | { sheet: "details"; exercise: ExerciseOption }
   | { sheet: "form"; exercise: ExerciseOption | null };
+
+type Filters = typeof NO_FILTERS;
 
 /** Every exercise the coach can plan, and their own to add and change (PRD §7.1). */
 export default function ExercisesScreen() {
   const t = useTranslations("Exercises");
   const tEditor = useTranslations("Editor");
   const words = useExerciseWords();
-  const rail = useWindowDimensions().width >= RAIL_WIDTH;
-  const insets = useSafeAreaInsets();
+  const tGroup = useTranslations("MuscleGroups");
+  const { width } = useWindowDimensions();
+  const beside = width >= RAIL_WIDTH;
+  const insets = usePageInsets();
   const bar = useScrollbar();
-  const columns = rail ? 2 : 1;
+  const columns = width >= SIDEBAR_WIDTH ? 3 : beside ? 2 : 1;
   const library = useLibrary();
   const { data, refresh, renew } = library;
   const exercises = data?.exercises;
@@ -64,7 +76,7 @@ export default function ExercisesScreen() {
   );
 
   const own = exercises?.filter((exercise) => exercise.isCustom) ?? [];
-  const filters = Object.values(by).filter(Boolean).length;
+  const filtered = query.trim() !== "" || Object.values(by).some(Boolean);
   const shown = useMemo(
     () =>
       searchExercises(
@@ -97,56 +109,112 @@ export default function ExercisesScreen() {
   }
 
   const top = (
-    <View className="gap-3 pb-3">
-      <TabHeading>
-        <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
-          {t("title")}
-        </Text>
-        {exercises && (
-          <Text className="text-base text-muted-foreground">
-            {t("summary", { total: exercises.length, own: own.length })}
+    <View className="gap-5 pb-3">
+      <Hero className="gap-4 md:flex-row md:items-center md:p-6">
+        <View className="gap-1 md:flex-1">
+          <Text className="text-sm font-semibold tracking-wider text-primary uppercase">
+            {t("heroEyebrow")}
           </Text>
-        )}
-      </TabHeading>
+          <Text
+            accessibilityRole="header"
+            className="text-2xl font-bold tracking-tight text-card-foreground"
+          >
+            {t("title")}
+          </Text>
+          {exercises && (
+            <Text className="text-base text-muted-foreground md:text-sm">
+              {t("heroSummary", {
+                total: exercises.length,
+                custom: own.length,
+                library: exercises.length - own.length,
+              })}
+            </Text>
+          )}
+        </View>
+        <View className="flex-row">
+          <Button
+            small
+            round
+            fit={beside}
+            icon={Plus}
+            label={t("newExercise")}
+            disabled={!exercises}
+            onPress={() => {
+              setNotice(null);
+              setOpen({ sheet: "form", exercise: null });
+            }}
+          />
+        </View>
+      </Hero>
       {!exercises && <LoadState answer={library} error={t("loadFailed")} />}
       {exercises && (
-        <View className="gap-4">
-          <View className="flex-row items-center gap-1">
-            <TextInput
-              accessibilityLabel={tEditor("search")}
-              placeholder={t("searchPlaceholder")}
-              value={query}
-              autoCorrect={false}
-              returnKeyType="search"
-              onChangeText={setQuery}
-              className={`${INPUT} min-w-0 flex-1`}
-            />
-            <IconButton
-              icon={SlidersHorizontal}
-              variant={filters > 0 ? "secondary" : "ghost"}
-              label={tEditor("filters", { count: filters })}
-              onPress={() => setOpen({ sheet: "filters" })}
-            />
+        <View className="gap-3">
+          <View className="gap-2.5 lg:flex-row lg:items-center">
+            <View className="flex-row lg:flex-1">
+              <SearchField
+                round
+                label={tEditor("search")}
+                placeholder={t("searchPlaceholder")}
+                value={query}
+                onChange={setQuery}
+              />
+            </View>
+            <View className="gap-2.5 md:flex-row md:items-center">
+              <ChipRow
+                label={t("scope")}
+                options={[
+                  { value: "all", label: t("scopeAll", { count: exercises.length }) },
+                  { value: "own", label: t("scopeCustom", { count: own.length }) },
+                ]}
+                value={scope}
+                onChange={setScope}
+              />
+              <EquipmentMenu
+                value={by.equipment}
+                onChange={(equipment) => setBy({ ...by, equipment })}
+              />
+            </View>
           </View>
-          <Choices
-            label={t("scope")}
+          <ChipRow<Filters["category"]>
+            label={t("categoryFilterLabel")}
             options={[
-              { value: "all", label: t("scopeAll") },
-              { value: "own", label: t("scopeOwn", { count: own.length }) },
+              { value: null, label: t("allCategories") },
+              ...EXERCISE_CATEGORIES.map((id) => ({ value: id, label: words.category(id) })),
             ]}
-            value={scope}
-            onChange={setScope}
+            value={by.category}
+            onChange={(category) => setBy({ ...by, category })}
           />
-          {(query.trim() !== "" || filters > 0) && (
-            <View className="min-h-12 flex-row items-center justify-between gap-2">
+          <ChipRow<Filters["group"]>
+            soft
+            label={t("muscleFilterLabel")}
+            options={[
+              { value: null, label: t("allMuscles") },
+              ...MUSCLE_GROUPS.map((id) => ({ value: id, label: tGroup(id) })),
+            ]}
+            value={by.group}
+            onChange={(group) => setBy({ ...by, group })}
+          />
+          {filtered && (
+            <View className="min-h-11 flex-row items-center justify-between gap-2">
               <SpokenText className="shrink text-sm text-muted-foreground">
                 {tEditor("matches", { count: shown.length })}
               </SpokenText>
-              <Button fit variant="ghost" label={tEditor("clearFilters")} onPress={clear} />
+              <Button
+                small
+                fit
+                variant="ghost"
+                icon={RotateCcw}
+                label={t("resetFilters")}
+                onPress={clear}
+              />
             </View>
           )}
-          {scope === "own" && own.length === 0 && (
+          {scope === "own" && own.length === 0 ? (
             <Text className="text-base text-muted-foreground">{t("ownEmpty")}</Text>
+          ) : (
+            shown.length === 0 && (
+              <EmptyState icon={Library} title={t("emptyTitle")} body={t("emptyBody")} />
+            )
           )}
         </View>
       )}
@@ -155,13 +223,13 @@ export default function ExercisesScreen() {
 
   return (
     <>
-      <Frame inTabs>
+      <Frame>
         <FlatList
           {...bar}
           // The number of columns can't change in a list that is already shown.
           key={columns}
           className="flex-1"
-          contentContainerClassName="w-full max-w-5xl self-center px-4 pt-4 pb-8 md:px-8"
+          contentContainerClassName={`${PAGE} pb-8`}
           data={shown}
           keyExtractor={(exercise) => exercise.id}
           numColumns={columns}
@@ -177,7 +245,7 @@ export default function ExercisesScreen() {
           renderItem={({ item }) => (
             <ExerciseCard
               exercise={item}
-              half={columns > 1}
+              columns={columns}
               onPress={() => {
                 setNotice(null);
                 setOpen({ sheet: "details", exercise: item });
@@ -185,43 +253,12 @@ export default function ExercisesScreen() {
             />
           )}
         />
-        {exercises && (
-          <Dock bottom={rail ? insets.bottom : 0}>
-            {notice && <NoticeBar notice={{ text: notice }} onDismiss={() => setNotice(null)} />}
-            <View className="flex-row">
-              <Button
-                large
-                icon={Plus}
-                label={t("new")}
-                onPress={() => {
-                  setNotice(null);
-                  setOpen({ sheet: "form", exercise: null });
-                }}
-              />
-            </View>
+        {notice && (
+          <Dock bottom={insets.bottom}>
+            <NoticeBar notice={{ text: notice }} onDismiss={() => setNotice(null)} />
           </Dock>
         )}
       </Frame>
-      {open?.sheet === "filters" && (
-        <Sheet
-          title={tEditor("filters", { count: 0 })}
-          closeLabel={t("close")}
-          onClose={() => setOpen(null)}
-        >
-          <SheetBody>
-            <ExerciseFilterFields value={by} onChange={setBy} />
-          </SheetBody>
-          <View className="flex-row gap-3">
-            <Button
-              variant="outline"
-              label={tEditor("clearFilters")}
-              disabled={filters === 0}
-              onPress={() => setBy(NO_FILTERS)}
-            />
-            <Button label={t("showCount", { count: shown.length })} onPress={() => setOpen(null)} />
-          </View>
-        </Sheet>
-      )}
       {open?.sheet === "details" && (
         <ExerciseDetails
           exercise={open.exercise}
@@ -244,41 +281,114 @@ export default function ExercisesScreen() {
   );
 }
 
+const EQUIPMENT_GROUPS = Object.keys(EQUIPMENT_FILTER_GROUPS) as EquipmentFilterGroup[];
+
+/** Which equipment to show, from a list that opens under it. */
+function EquipmentMenu({
+  value,
+  onChange,
+}: {
+  value: Filters["equipment"];
+  onChange: (value: Filters["equipment"]) => void;
+}) {
+  const t = useTranslations("Exercises");
+  const tGroup = useTranslations("EquipmentGroups");
+  const words = useExerciseWords();
+  const colors = useColors();
+  const nameOf = (id: Filters["equipment"]) =>
+    id === null ? t("allEquipment") : isEquipmentFilterGroup(id) ? tGroup(id) : words.equipment(id);
+  return (
+    <Popover
+      width={280}
+      renderButton={(show, open) => (
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={`${t("equipmentFilter")}: ${nameOf(value)}`}
+          accessibilityState={{ expanded: open }}
+          onPress={show}
+          className="h-11 flex-row items-center justify-between gap-2 rounded-full border border-input bg-surface px-4 active:opacity-80 md:w-48"
+        >
+          <Text numberOfLines={1} className="shrink text-sm text-foreground">
+            {nameOf(value)}
+          </Text>
+          <ChevronDown size={16} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
+        </Press>
+      )}
+    >
+      {(close) => (
+        <View className="p-1.5">
+          {[null, ...EQUIPMENT_GROUPS, ...EQUIPMENT].map((id) => (
+            <Press
+              key={id ?? ""}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: id === value }}
+              onPress={() => {
+                close();
+                onChange(id);
+              }}
+              className="min-h-12 flex-row items-center justify-between gap-3 rounded-xl px-3 active:bg-surface-raised"
+            >
+              <Text className="shrink text-base text-foreground">{nameOf(id)}</Text>
+              {id === value && <Check size={16} color={colors.primary} />}
+            </Press>
+          ))}
+        </View>
+      )}
+    </Popover>
+  );
+}
+
 function ExerciseCard({
   exercise,
-  half,
+  columns,
   onPress,
 }: {
   exercise: ExerciseOption;
-  /** One of two in a row. */
-  half: boolean;
+  /** How many are in a row. */
+  columns: number;
   onPress: () => void;
 }) {
   const t = useTranslations("Exercises");
   const words = useExerciseWords();
   return (
-    <View className={half ? "w-1/2 p-1.5" : "pb-2.5"}>
+    <View
+      className={columns > 1 ? "p-1.5" : "pb-2.5"}
+      style={{ width: `${Math.floor(10_000 / columns) / 100}%` }}
+    >
       <Press
         accessibilityRole="button"
         onPress={onPress}
-        className="min-h-20 flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80"
+        className="grow flex-row items-start gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80 md:gap-4 md:p-4"
       >
-        <View className="h-15 w-20 overflow-hidden rounded-xl bg-background">
+        <View className="h-16 w-21 overflow-hidden rounded-xl bg-background">
           <MuscleFigure primary={exercise.primaryMuscles} secondary={exercise.secondaryMuscles} />
         </View>
-        <View className="flex-1 gap-0.5">
-          <Text className="text-base font-semibold text-card-foreground">{exercise.name}</Text>
-          <Text className="text-sm text-muted-foreground">
-            {[words.category(exercise.category), words.equipment(exercise.equipment)].join(" · ")}
-          </Text>
-          <Text numberOfLines={1} className="text-sm text-primary">
-            {words.muscles(exercise.primaryMuscles)}
-          </Text>
-          <DemoTag exercise={exercise} />
+        <View className="flex-1 gap-1.5">
+          <View className="flex-row items-start justify-between gap-2">
+            <Text className="shrink text-base font-semibold tracking-tight text-card-foreground">
+              {exercise.name}
+            </Text>
+            {exercise.isCustom && <Pill small label={t("yours")} />}
+          </View>
+          <View className="flex-row flex-wrap items-center gap-x-2">
+            <Text className="text-sm text-muted-foreground">
+              {t("cardMeta", {
+                category: words.category(exercise.category),
+                equipment: words.equipment(exercise.equipment),
+                cues: exercise.defaultCues.length,
+              })}
+            </Text>
+            <DemoTag exercise={exercise} />
+          </View>
+          <View className="flex-row flex-wrap gap-1.5">
+            {exercise.primaryMuscles.map((id) => (
+              <Pill key={id} small label={words.muscle(id)} />
+            ))}
+            {exercise.secondaryMuscles.slice(0, 1).map((id) => (
+              <Pill key={id} small tone="quiet" label={words.muscle(id)} />
+            ))}
+          </View>
         </View>
-        {exercise.isCustom && (
-          <Text className="text-sm font-medium text-muted-foreground">{t("yours")}</Text>
-        )}
       </Press>
     </View>
   );

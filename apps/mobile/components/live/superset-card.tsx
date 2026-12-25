@@ -6,7 +6,8 @@ import {
   toDisplayLoad,
 } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import type { LiveExercise, LiveSet } from "../../lib/live-model";

@@ -8,14 +8,15 @@ import {
 import Plus from "lucide-react-native/icons/plus";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
 import { addPick, type MealPick, removePick } from "../../lib/client-nutrition";
 import { Button, IconButton } from "../button";
 import { Field, FieldError } from "../field";
 import { useFoodWords } from "../nutrition/words";
-import { Section } from "../section";
+import { Part } from "../section";
 import { Sheet, SheetBody } from "../sheet";
 
 /** Meals the client sees on their Nutrition screen as one-tap adds (PRD §12.3). */
@@ -46,7 +47,7 @@ export function MealPicks({
   }
 
   return (
-    <Section title={t("picksHeading")} body={t(self ? "picksHintSelf" : "picksHint")}>
+    <Part title={t("picksHeading")} body={t(self ? "picksHintSelf" : "picksHint")}>
       {picks.length === 0 && (
         <Text className="text-base text-muted-foreground">{t("picksEmpty")}</Text>
       )}
@@ -69,6 +70,8 @@ export function MealPicks({
       {removeFailed && <FieldError>{t("removePickFailed")}</FieldError>}
       <View className="flex-row">
         <Button
+          fit
+          small
           variant="outline"
           icon={Plus}
           label={t("addPick")}
@@ -85,7 +88,7 @@ export function MealPicks({
           onClose={() => setAdding(false)}
         />
       )}
-    </Section>
+    </Part>
   );
 }
 

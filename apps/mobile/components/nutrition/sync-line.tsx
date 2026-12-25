@@ -1,12 +1,23 @@
-import { Text } from "react-native";
+import Check from "lucide-react-native/icons/check";
+import LoaderCircle from "lucide-react-native/icons/loader-circle";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { useWaitingToSync } from "../../lib/stored";
+import { useColors } from "../colors";
 
 /** Whether everything logged has reached the account. */
 export function SyncLine({ clientId }: { clientId: string }) {
   const t = useTranslations("Live");
+  const colors = useColors();
   const waiting = useWaitingToSync(clientId);
+  const Icon = waiting ? LoaderCircle : Check;
   return (
-    <Text className="text-sm text-muted-foreground">{t(waiting ? "savedHere" : "synced")}</Text>
+    <View className="flex-row items-center gap-1.5">
+      <Icon size={14} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
+      <Text className="shrink text-sm text-muted-foreground">
+        {t(waiting ? "savedHere" : "synced")}
+      </Text>
+    </View>
   );
 }

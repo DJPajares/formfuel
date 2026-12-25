@@ -3,7 +3,8 @@ import { router } from "expo-router";
 import MapPin from "lucide-react-native/icons/map-pin";
 import Plus from "lucide-react-native/icons/plus";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./text";
 import { useTranslations } from "use-intl";
 import { Press } from "./press";
 import { useAccount } from "../lib/account";
@@ -144,7 +145,7 @@ export function AvailableAtLine({
                 label={t(gyms.length === 0 ? "addGyms" : "manageGyms")}
                 onPress={() => {
                   setOpen(false);
-                  router.navigate("/gyms");
+                  router.navigate("/settings");
                 }}
               />
             )}

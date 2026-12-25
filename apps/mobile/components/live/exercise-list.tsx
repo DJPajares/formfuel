@@ -6,7 +6,8 @@ import {
 } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import BookOpen from "lucide-react-native/icons/book-open";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import type { Availability } from "../../lib/availability";

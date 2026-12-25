@@ -3,7 +3,7 @@ import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import MapPin from "lucide-react-native/icons/map-pin";
 import { useState } from "react";
-import { Text } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import { useColors } from "../colors";

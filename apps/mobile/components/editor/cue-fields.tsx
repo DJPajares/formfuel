@@ -1,5 +1,6 @@
 import X from "lucide-react-native/icons/x";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { TextInput } from "../text";
 import { useTranslations } from "use-intl";
 import { Button, IconButton } from "../button";
 import { INPUT } from "../field";

@@ -13,7 +13,8 @@ import {
   parseExerciseVideo,
 } from "@formfuel/shared";
 import { type ReactNode, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
 import { createExercise, updateExercise } from "../../lib/exercises";

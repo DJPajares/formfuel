@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Animated, Easing, type StyleProp, Text, type ViewStyle } from "react-native";
+import { Animated, Easing, type StyleProp, type ViewStyle } from "react-native";
+import { Text } from "./text";
 import { useResolveClassNames } from "uniwind";
 import { useReducedMotion } from "../lib/use-reduced-motion";
 

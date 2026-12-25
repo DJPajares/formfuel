@@ -1,6 +1,7 @@
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { useState } from "react";
-import { AccessibilityInfo, Text, View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
+import { Text } from "../text";
 import { useFormatter, useTranslations } from "use-intl";
 import type { PainFlag } from "../../lib/clients";
 import { calendarDate } from "../../lib/dates";

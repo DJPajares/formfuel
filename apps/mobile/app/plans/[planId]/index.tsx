@@ -1,51 +1,67 @@
 import {
-  DESCRIPTION_MAX,
+  duplicateDayDraft,
   estimateDayMinutes,
+  hardSetCount,
   moveItem,
   PLAN_DAYS_MAX,
   type PlanDayDraft,
+  restoreDay,
   uuidv7,
 } from "@formfuel/shared";
 import { router, useFocusEffect } from "expo-router";
 import ArrowDown from "lucide-react-native/icons/arrow-down";
+import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import ArrowUp from "lucide-react-native/icons/arrow-up";
-import Check from "lucide-react-native/icons/check";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
+import CalendarPlus from "lucide-react-native/icons/calendar-plus";
 import Copy from "lucide-react-native/icons/copy";
-import ListOrdered from "lucide-react-native/icons/list-ordered";
+import Plus from "lucide-react-native/icons/plus";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useCallback, useRef, useState } from "react";
-import { AccessibilityInfo, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
+import { Text } from "../../../components/text";
 import { useTranslations } from "use-intl";
-import { Press } from "../../../components/press";
+import { SIDEBAR_WIDTH } from "../../../components/breakpoints";
 import { Button, IconButton } from "../../../components/button";
-import { useColors } from "../../../components/colors";
 import { SaveStatus, SaveWarning } from "../../../components/editor/save-status";
-import { INPUT, INVALID_INPUT } from "../../../components/field";
+import { TitleFields } from "../../../components/editor/title-fields";
+import { WorkoutEditor } from "../../../components/editor/workout-editor";
+import { MoreMenu } from "../../../components/more-menu";
 import { NoticeBar } from "../../../components/notice-bar";
 import { CalendarSheet } from "../../../components/plans/calendar-sheet";
 import { DeleteSheet } from "../../../components/plans/delete-sheet";
-import { MuscleOverview } from "../../../components/plans/muscle-overview";
+import { MuscleOverview, MuscleStrip } from "../../../components/plans/muscle-overview";
 import { usePlanEditing } from "../../../components/plans/plan-context";
 import { ScheduleCard } from "../../../components/plans/schedule-card";
+import { WorkoutList, WorkoutTabs } from "../../../components/plans/workout-nav";
 import { Screen } from "../../../components/screen";
+import { Section } from "../../../components/section";
 import { useAccount } from "../../../lib/account";
+import { useUnit } from "../../../lib/exercises";
 import { copyPlan, deletePlan } from "../../../lib/plans";
 
 const leave = () => (router.canGoBack() ? router.back() : router.replace("/plans"));
 
-/** A plan's own page: what it is for, how often it is done, and its workouts in order. */
+/**
+ * One plan (PRD §6.1): what it is for, how often it is done, and its workouts, one of them open.
+ * They are tabs above it on phones and tablets, and a list beside it on wider screens.
+ */
 export default function PlanScreen() {
   const t = useTranslations("Plan");
+  const tWorkout = useTranslations("PlanWorkout");
   const { account } = useAccount();
-  const { draft, state, change, save, abandon, notice, say } = usePlanEditing();
+  const { draft, library, state, version, change, save, abandon, notice, say } = usePlanEditing();
+  const unit = useUnit();
+  const wide = useWindowDimensions().width >= SIDEBAR_WIDTH;
   const [open, setOpen] = useState<"calendar" | "delete" | null>(null);
-  const [ordering, setOrdering] = useState(false);
   const [copying, setCopying] = useState(false);
+  const [dayId, setDayId] = useState<string | null>(null);
   const { id: planId, days } = draft;
-  const reordering = ordering && days.length > 1;
-  const full = days.length >= PLAN_DAYS_MAX;
+  const index = Math.max(
+    0,
+    days.findIndex(({ clientId }) => clientId === dayId),
+  );
+  const day = days[index];
+  const canAdd = days.length < PLAN_DAYS_MAX;
 
   /** False once something else is opened, also while that is still sliding in. */
   const here = useRef(false);
@@ -58,35 +74,23 @@ export default function PlanScreen() {
     }, []),
   );
 
-  function openDay(dayId: string) {
-    if (!here.current) return;
-    here.current = false;
+  function select(id: string) {
     say(null);
-    router.push({ pathname: "/plans/[planId]/[dayId]", params: { planId, dayId } });
+    setDayId(id);
   }
 
   function addDay() {
-    // A second tap would add another.
-    if (!here.current) return;
-    const day: PlanDayDraft = {
+    const added: PlanDayDraft = {
       clientId: uuidv7(),
       title: t("defaultTitle", { number: days.length + 1 }),
       description: "",
       exercises: [],
     };
-    change((plan) => ({ ...plan, days: [...plan.days, day] }));
-    // It is empty: its exercises come next.
-    openDay(day.clientId);
-  }
-
-  function move(index: number, direction: -1 | 1) {
-    change((plan) => ({ ...plan, days: moveItem(plan.days, index, index + direction) }));
-    AccessibilityInfo.announceForAccessibility(
-      t("moved", {
-        name: days[index]!.title || t("untitledDay"),
-        position: index + direction + 1,
-      }),
+    // A quick second tap can't go past the most a plan holds.
+    change((plan) =>
+      plan.days.length < PLAN_DAYS_MAX ? { ...plan, days: [...plan.days, added] } : plan,
     );
+    select(added.clientId);
   }
 
   async function duplicate() {
@@ -106,121 +110,217 @@ export default function PlanScreen() {
     }
   }
 
+  function changeDay(id: string, updater: (day: PlanDayDraft) => PlanDayDraft) {
+    change((plan) => ({
+      ...plan,
+      days: plan.days.map((other) => (other.clientId === id ? updater(other) : other)),
+    }));
+  }
+
+  const nameOf = (one: PlanDayDraft) => one.title.trim() || t("untitledDay");
+
+  function moveDay(from: number, direction: -1 | 1) {
+    const moved = days[from]!;
+    // It stays the open one.
+    setDayId(moved.clientId);
+    change((plan) => ({ ...plan, days: moveItem(plan.days, from, from + direction) }));
+    AccessibilityInfo.announceForAccessibility(
+      t("moved", { name: nameOf(moved), position: from + direction + 1 }),
+    );
+  }
+
+  function duplicateDay(source: PlanDayDraft) {
+    const copy = duplicateDayDraft(source, t("copyTitle", { title: nameOf(source) }).slice(0, 120));
+    change((plan) => restoreDay(plan, copy, index + 1));
+    setDayId(copy.clientId);
+    say({ text: tWorkout("copied", { title: copy.title }) });
+  }
+
+  function removeDay(gone: PlanDayDraft) {
+    setDayId((days[index + 1] ?? days[index - 1])?.clientId ?? null);
+    change((plan) => ({
+      ...plan,
+      days: plan.days.filter(({ clientId }) => clientId !== gone.clientId),
+    }));
+    const title = nameOf(gone);
+    say({
+      text: tWorkout("deleted", { title }),
+      undo: () => {
+        change((plan) => restoreDay(plan, gone, index));
+        setDayId(gone.clientId);
+        say({ text: tWorkout("putBack", { title }) });
+      },
+    });
+  }
+
+  const actions = (
+    <View className="flex-row items-center gap-2">
+      <Button
+        small
+        fit
+        icon={CalendarPlus}
+        label={t("addToCalendar")}
+        disabled={!day}
+        onPress={() => {
+          say(null);
+          setOpen("calendar");
+        }}
+      />
+      <MoreMenu
+        outlined
+        label={t("planMenu")}
+        items={[
+          {
+            icon: Copy,
+            label: t(copying ? "duplicating" : "duplicate"),
+            disabled: copying,
+            onPress: () => void duplicate(),
+          },
+          {
+            icon: Trash2,
+            label: t("delete"),
+            danger: true,
+            onPress: () => setOpen("delete"),
+          },
+        ]}
+      />
+    </View>
+  );
+  const top = (
+    <View className="gap-3">
+      <View className="md:flex-row md:items-start md:gap-3">
+        <View className="-ml-3 flex-row md:ml-0">
+          <IconButton icon={ArrowLeft} label={t("back")} onPress={leave} />
+        </View>
+        <View className="md:flex-1">
+          <TitleFields
+            large
+            title={draft.title}
+            description={draft.description}
+            words={{
+              title: t("titleLabel"),
+              description: t("descriptionLabel"),
+              rename: t("renamePlan"),
+              describe: t("addPlanDescription"),
+            }}
+            between={<SaveStatus state={state} />}
+            onTitle={(title) => change((plan) => ({ ...plan, title }))}
+            onDescription={(description) => change((plan) => ({ ...plan, description }))}
+          />
+        </View>
+        {wide && actions}
+      </View>
+      {!wide && actions}
+    </View>
+  );
+  const warning = (
+    <>
+      <SaveWarning state={state} onRetry={() => void save()} />
+      {notice && <NoticeBar notice={notice} onDismiss={() => say(null)} />}
+    </>
+  );
+  const nav = { days, activeId: day?.clientId ?? "", canAdd, onSelect: select, onAdd: addDay };
+  const schedule = <ScheduleCard draft={draft} change={change} />;
+
   return (
     <>
-      <Screen
-        footer={
-          <>
-            <SaveWarning state={state} onRetry={() => void save()} />
-            {notice && <NoticeBar notice={notice} onDismiss={() => say(null)} />}
-            <View className="flex-row gap-3">
-              <Button
-                large
-                variant={days.length > 0 ? "outline" : "primary"}
-                label={t("addWorkout")}
-                disabled={full}
-                onPress={addDay}
-              />
-              {days.length > 0 && (
-                <Button
-                  large
-                  label={t("addToCalendar")}
-                  onPress={() => {
-                    say(null);
-                    setOpen("calendar");
+      {day ? (
+        <WorkoutEditor
+          key={version}
+          top={
+            wide ? (
+              top
+            ) : (
+              <>
+                {top}
+                <View className="gap-3">
+                  <WorkoutTabs {...nav} />
+                  {schedule}
+                  <MuscleStrip dayId={day.clientId} />
+                </View>
+              </>
+            )
+          }
+          aside={
+            wide && (
+              <>
+                <WorkoutList {...nav} />
+                {schedule}
+                <MuscleOverview dayId={day.clientId} />
+              </>
+            )
+          }
+          header={
+            <View className="flex-row items-start gap-1">
+              <View className="flex-1">
+                <TitleFields
+                  // Another workout's description starts closed.
+                  key={day.clientId}
+                  title={day.title}
+                  description={day.description}
+                  words={{
+                    title: tWorkout("titleLabel"),
+                    description: tWorkout("descriptionLabel"),
+                    rename: t("renameWorkout", { title: nameOf(day) }),
+                    describe: t("addWorkoutNote"),
                   }}
+                  between={<DayStats day={day} />}
+                  onTitle={(title) => changeDay(day.clientId, (last) => ({ ...last, title }))}
+                  onDescription={(description) =>
+                    changeDay(day.clientId, (last) => ({ ...last, description }))
+                  }
                 />
-              )}
-            </View>
-          </>
-        }
-      >
-        <View className="flex-row items-center gap-2">
-          <IconButton icon={ChevronLeft} label={t("back")} onPress={leave} />
-          <Text accessibilityRole="header" className="flex-1 text-lg font-bold text-foreground">
-            {t("heading")}
-          </Text>
-          <SaveStatus state={state} />
-        </View>
-        <View className="gap-2">
-          <TextInput
-            accessibilityLabel={t("titleLabel")}
-            placeholder={t("titleLabel")}
-            value={draft.title}
-            maxLength={120}
-            returnKeyType="done"
-            onChangeText={(title) => change((plan) => ({ ...plan, title }))}
-            className={`${draft.title.trim() ? INPUT : INVALID_INPUT} py-3 text-xl font-bold`}
-          />
-          <TextInput
-            accessibilityLabel={t("descriptionLabel")}
-            placeholder={t("descriptionLabel")}
-            value={draft.description}
-            maxLength={DESCRIPTION_MAX}
-            multiline
-            onChangeText={(description) => change((plan) => ({ ...plan, description }))}
-            className={`${INPUT} py-3`}
-          />
-        </View>
-        <View className="gap-2">
-          <View className="min-h-12 flex-row items-center justify-between">
-            <Text accessibilityRole="header" className="text-lg font-semibold text-foreground">
-              {t("workouts")}
-            </Text>
-            {days.length > 1 && (
-              <Button
-                fit
-                variant={reordering ? "secondary" : "ghost"}
-                icon={reordering ? Check : ListOrdered}
-                label={t(reordering ? "reorderDone" : "reorder")}
-                onPress={() => setOrdering(!reordering)}
+              </View>
+              <MoreMenu
+                label={t("workoutMenu", { title: nameOf(day) })}
+                items={[
+                  {
+                    icon: Copy,
+                    label: t("duplicateWorkout"),
+                    disabled: !canAdd,
+                    onPress: () => duplicateDay(day),
+                  },
+                  {
+                    icon: ArrowUp,
+                    label: t("moveWorkoutEarlier"),
+                    disabled: index === 0,
+                    onPress: () => moveDay(index, -1),
+                  },
+                  {
+                    icon: ArrowDown,
+                    label: t("moveWorkoutLater"),
+                    disabled: index === days.length - 1,
+                    onPress: () => moveDay(index, 1),
+                  },
+                  {
+                    icon: Trash2,
+                    label: t("deleteWorkout"),
+                    danger: true,
+                    onPress: () => removeDay(day),
+                  },
+                ]}
               />
-            )}
-          </View>
-          {days.length === 0 && (
-            <Text className="text-base text-muted-foreground">{t("emptyBody")}</Text>
-          )}
-          {days.map((day, index) => (
-            <DayRow
-              key={day.clientId}
-              day={day}
-              number={index + 1}
-              moving={
-                reordering
-                  ? {
-                      first: index === 0,
-                      last: index === days.length - 1,
-                      go: (direction) => move(index, direction),
-                    }
-                  : null
-              }
-              onPress={() => openDay(day.clientId)}
-            />
-          ))}
-          {full && (
-            <Text className="text-sm text-muted-foreground">
-              {t("full", { max: PLAN_DAYS_MAX })}
-            </Text>
-          )}
-        </View>
-        <ScheduleCard draft={draft} change={change} />
-        {days.some((day) => day.exercises.length > 0) && <MuscleOverview />}
-        <View className="flex-row gap-3">
-          <Button
-            variant="danger"
-            icon={Trash2}
-            label={t("delete")}
-            onPress={() => setOpen("delete")}
-          />
-          <Button
-            variant="outline"
-            icon={Copy}
-            label={t(copying ? "duplicating" : "duplicate")}
-            disabled={copying}
-            onPress={() => void duplicate()}
-          />
-        </View>
-      </Screen>
+            </View>
+          }
+          warning={warning}
+          exercises={day.exercises}
+          library={library}
+          unit={unit}
+          clientId={null}
+          update={(updater) =>
+            changeDay(day.clientId, (last) => ({ ...last, exercises: updater(last.exercises) }))
+          }
+        />
+      ) : (
+        <Screen footer={(notice || (state !== "saved" && state !== "saving")) && warning}>
+          {top}
+          <Section title={t("emptyDayTitle")} body={t("emptyDayBody")}>
+            <View className="flex-row">
+              <Button fit icon={Plus} label={t("addFirstDay")} onPress={addDay} />
+            </View>
+          </Section>
+        </Screen>
+      )}
       {open === "calendar" && (
         <CalendarSheet planId={planId} save={save} onClose={() => setOpen(null)} />
       )}
@@ -239,62 +339,15 @@ export default function PlanScreen() {
   );
 }
 
-function DayRow({
-  day,
-  number,
-  moving,
-  onPress,
-}: {
-  day: PlanDayDraft;
-  number: number;
-  /** Set while reordering: buttons that move it, instead of opening it. */
-  moving: { first: boolean; last: boolean; go: (direction: -1 | 1) => void } | null;
-  onPress: () => void;
-}) {
-  const t = useTranslations("Plan");
-  const colors = useColors();
-  const name = day.title.trim() || t("untitledDay");
-  const count = day.exercises.length;
-  const text = (
-    <>
-      <View className="size-9 items-center justify-center rounded-full bg-surface-raised">
-        <Text className="text-sm font-bold text-foreground">{number}</Text>
-      </View>
-      <View className="flex-1">
-        <Text className="text-base font-semibold text-foreground">{name}</Text>
-        <Text className="text-sm text-muted-foreground">
-          {count === 0
-            ? t("dayEmpty")
-            : t("dayMeta", { count, minutes: estimateDayMinutes(day.exercises) })}
-        </Text>
-      </View>
-    </>
-  );
-  const box =
-    "min-h-16 flex-row items-center gap-3 rounded-2xl border border-border bg-surface px-3 py-3";
-  if (moving) {
-    return (
-      <View className={box}>
-        {text}
-        <IconButton
-          icon={ArrowUp}
-          label={t("moveUp", { name })}
-          disabled={moving.first}
-          onPress={() => moving.go(-1)}
-        />
-        <IconButton
-          icon={ArrowDown}
-          label={t("moveDown", { name })}
-          disabled={moving.last}
-          onPress={() => moving.go(1)}
-        />
-      </View>
-    );
-  }
+function DayStats({ day: { exercises } }: { day: PlanDayDraft }) {
+  const t = useTranslations("Editor");
   return (
-    <Press accessibilityRole="link" onPress={onPress} className={`${box} active:opacity-80`}>
-      {text}
-      <ChevronRight size={20} color={colors["muted-foreground"]} />
-    </Press>
+    <Text className="text-sm text-muted-foreground">
+      {t("stats", {
+        exercises: exercises.length,
+        sets: hardSetCount(exercises),
+        minutes: estimateDayMinutes(exercises),
+      })}
+    </Text>
   );
 }

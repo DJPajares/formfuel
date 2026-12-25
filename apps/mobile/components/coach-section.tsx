@@ -2,7 +2,8 @@ import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./text";
 import { useFormatter, useTranslations } from "use-intl";
 import { useAccount } from "../lib/account";
 import { type Coach, hasCoachDetails, leaveCoach, useCoaches } from "../lib/coaches";
@@ -11,6 +12,8 @@ import { LoadState } from "./calendar/load-state";
 import { Avatar } from "./clients/avatar";
 import { CoachDetails, useCoachWhere } from "./coach-details";
 import { FieldError } from "./field";
+import { GroupLabel, TextLink } from "./page-title";
+import { Pill } from "./pill";
 import { Sheet } from "./sheet";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -28,9 +31,7 @@ export function CoachSection() {
     data && (data.coaches.length > 1 || data.trainingWith !== data.coaches[0]?.coachId);
   return (
     <View className="gap-3">
-      <Text accessibilityRole="header" className="text-lg font-semibold text-foreground">
-        {t("title", { count: data?.coaches.length ?? 1 })}
-      </Text>
+      <GroupLabel>{t("title", { count: data?.coaches.length ?? 1 })}</GroupLabel>
       {data ? (
         data.coaches.map((coach) => (
           <CoachCard
@@ -76,12 +77,10 @@ function CoachCard({
   return (
     <View className="gap-3 rounded-2xl border border-border bg-card p-4">
       <View className="flex-row items-center gap-3">
-        <Avatar name={name} large />
+        <Avatar name={name} coach large />
         <View className="flex-1 gap-0.5">
           <Text className="text-lg font-semibold text-card-foreground">{shown}</Text>
-          {trainingNow && (
-            <Text className="text-sm font-semibold text-primary">{t("trainingNow")}</Text>
-          )}
+          {trainingNow && <Pill small label={t("trainingNow")} />}
           {profile?.headline && (
             <Text className="text-base text-card-foreground">{profile.headline}</Text>
           )}
@@ -99,10 +98,8 @@ function CoachCard({
       </View>
       {hasCoachDetails(profile) && (
         <>
-          <View className="flex-row">
-            <Button
-              fit
-              variant="ghost"
+          <View className="-mx-4 flex-row border-t border-border px-1 pt-3">
+            <TextLink
               icon={open ? ChevronUp : ChevronDown}
               label={t(open ? "hideProfile" : "showProfile")}
               onPress={() => setOpen(!open)}

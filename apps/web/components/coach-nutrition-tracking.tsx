@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { formatEnergy } from "@/lib/format";
+import { utcDate } from "@/components/weekly-digest-data";
 import { cn } from "@/lib/utils";
 
 interface TrackingData {
@@ -410,8 +411,7 @@ function LastWeek({ clientId }: { clientId: string }) {
       </div>
       <ol className="grid grid-cols-7 gap-1.5">
         {days.map((day) => {
-          const [y, m, d] = day.localDate.split("-").map(Number);
-          const date = new Date(y!, m! - 1, d!);
+          const date = utcDate(day.localDate);
           const result = day.checkIn?.result ?? null;
           const has = day.kcal !== null || result !== null;
           return (
@@ -423,7 +423,7 @@ function LastWeek({ clientId }: { clientId: string }) {
               )}
             >
               <span className="text-muted-foreground text-sm">
-                {format.dateTime(date, { weekday: "short" })}
+                {format.dateTime(date, { weekday: "short", timeZone: "UTC" })}
               </span>
               <span
                 className={cn(

@@ -1,4 +1,4 @@
-import { initialsOf } from "@formfuel/shared";
+import { avatarColorOf, initialsOf } from "@formfuel/shared";
 import { UserRound } from "lucide-react";
 import { cn } from "cn";
 
@@ -10,12 +10,6 @@ const TONES = [
   "bg-pr/20 text-pr",
   "bg-primary/15 text-primary",
 ] as const;
-
-function toneFor(id: string): string {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return TONES[hash % TONES.length] ?? TONES[0];
-}
 
 /** A person's monogram: the coach (in solo mode) gets the brand fill and a ring. */
 export function PlanAvatar({
@@ -37,7 +31,7 @@ export function PlanAvatar({
         "border-card flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold",
         isSelf
           ? "bg-primary text-primary-foreground ring-primary ring-offset-card ring-2 ring-offset-1"
-          : toneFor(id),
+          : TONES[avatarColorOf(id, TONES.length)],
         className,
       )}
     >

@@ -1,6 +1,7 @@
 import { toDisplayLoad } from "@formfuel/shared";
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useFormatter, useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
 import type { ClientDigest } from "../../lib/clients";

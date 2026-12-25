@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Uniwind } from "uniwind";
 
 // Dark, light, or whichever the phone uses (PRD §4.1). Kept per phone, also after signing out.
@@ -18,14 +18,21 @@ export function applyTheme(): void {
   Uniwind.setTheme(theme === "auto" ? "system" : theme);
 }
 
+/** Settings and the account menu both show it. */
+const watchers = new Set<() => void>();
+function watch(onChange: () => void) {
+  watchers.add(onChange);
+  return () => {
+    watchers.delete(onChange);
+  };
+}
+
+function setTheme(next: Theme) {
+  localStorage.setItem(KEY, next);
+  applyTheme();
+  for (const changed of watchers) changed();
+}
+
 export function useTheme(): [Theme, (theme: Theme) => void] {
-  const [theme, setTheme] = useState(savedTheme);
-  return [
-    theme,
-    (next) => {
-      localStorage.setItem(KEY, next);
-      setTheme(next);
-      applyTheme();
-    },
-  ];
+  return [useSyncExternalStore(watch, savedTheme), setTheme];
 }

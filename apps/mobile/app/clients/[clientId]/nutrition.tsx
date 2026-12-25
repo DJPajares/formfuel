@@ -1,14 +1,15 @@
-import { router, useLocalSearchParams } from "expo-router";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
+import { Text } from "../../../components/text";
 import { useTranslations } from "use-intl";
-import { Button, IconButton } from "../../../components/button";
+import { Button } from "../../../components/button";
 import { FoodWeek } from "../../../components/clients/food-week";
 import { LevelPicker } from "../../../components/clients/level-picker";
 import { MealPicks } from "../../../components/clients/meal-picks";
 import { TargetForm } from "../../../components/clients/target-form";
 import { useColors } from "../../../components/colors";
+import { ClientTitle } from "../../../components/clients/client-title";
 import { Screen } from "../../../components/screen";
 import { Section } from "../../../components/section";
 import { useAccount } from "../../../lib/account";
@@ -32,27 +33,9 @@ export default function ClientNutritionScreen() {
     : savedClient(account.id, clientId)?.name || tClients("unnamed");
   return (
     <Screen>
-      <View className="flex-row items-center gap-2">
-        <IconButton
-          icon={ChevronLeft}
-          label={tClients("backTo", { name })}
-          onPress={() =>
-            router.canGoBack()
-              ? router.back()
-              : router.replace({ pathname: "/clients/[clientId]", params: { clientId } })
-          }
-        />
-        <View className="flex-1">
-          <Text numberOfLines={1} className="text-sm font-medium text-muted-foreground">
-            {name}
-          </Text>
-          <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
-            {t("title")}
-          </Text>
-        </View>
-      </View>
+      <ClientTitle clientId={clientId} name={name} title={t("title")} />
       {data ? (
-        <View className="gap-4">
+        <View className="gap-8">
           <Editor key={clientId} clientId={clientId} self={self} today={today} loaded={data} />
         </View>
       ) : data === null ? (
@@ -91,12 +74,12 @@ function Editor({
   const [picks, setPicks] = useState(loaded.picks);
   return (
     <>
-      <TargetForm clientId={clientId} today={today} loaded={loaded} />
       <LevelPicker clientId={clientId} self={self} level={level} onChange={setLevel} />
       {level !== "check_in" && (
         <MealPicks clientId={clientId} self={self} picks={picks} onChange={setPicks} />
       )}
       <FoodWeek clientId={clientId} today={today} />
+      <TargetForm clientId={clientId} today={today} loaded={loaded} />
     </>
   );
 }

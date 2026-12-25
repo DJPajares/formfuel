@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./text";
 import { useTranslations } from "use-intl";
 import type { CoachProfile } from "../lib/coaches";
 
@@ -51,11 +52,17 @@ export function CoachFacts({ profile }: { profile: CoachProfile }) {
   ].filter((fact): fact is [string, string] => Boolean(fact[1]));
   if (facts.length === 0) return null;
   return (
-    <View className="gap-4">
-      {facts.map(([label, value]) => (
-        <View key={label} accessible className="gap-0.5 rounded-xl bg-surface-raised p-3">
-          <Text className="text-sm text-muted-foreground">{label}</Text>
-          <Text className="text-base font-medium text-foreground">{value}</Text>
+    <View>
+      {facts.map(([label, value], i) => (
+        <View
+          key={label}
+          accessible
+          className={`min-h-11 flex-row items-center justify-between gap-4 py-2.5 ${
+            i > 0 ? "border-t border-border" : ""
+          }`}
+        >
+          <Text className="text-base text-muted-foreground md:text-sm">{label}</Text>
+          <Text className="flex-1 text-right text-base text-foreground md:text-sm">{value}</Text>
         </View>
       ))}
     </View>

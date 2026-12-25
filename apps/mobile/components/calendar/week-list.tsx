@@ -2,35 +2,65 @@ import { addDays, type ScheduledEntry, weekOf } from "@formfuel/shared";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Plus from "lucide-react-native/icons/plus";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useFormatter, useTranslations } from "use-intl";
 import { calendarDate } from "../../lib/dates";
-import { Button, IconButton } from "../button";
-import { Choices } from "../choices";
+import { IconButton } from "../button";
+import { useColors } from "../colors";
+import { Press } from "../press";
 import { SpokenText } from "../spoken-text";
 import { EntryRow } from "./entry-row";
 import { useShortDate } from "./words";
 
 export type CalendarView = "month" | "week";
 
+/** A month or a week, with the way back to today when another day is shown. */
 export function ViewChoice({
   value,
   onChange,
+  onToday,
 }: {
   value: CalendarView;
   onChange: (view: CalendarView) => void;
+  /** Left out when today is shown. */
+  onToday?: () => void;
 }) {
   const t = useTranslations("Schedule");
+  const tCalendar = useTranslations("Calendar");
   return (
-    <Choices
-      label={t("viewLabel")}
-      options={[
-        { value: "month", label: t("viewMonth") },
-        { value: "week", label: t("viewWeek") },
-      ]}
-      value={value}
-      onChange={onChange}
-    />
+    <View className="flex-row items-center justify-between gap-2">
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={t("viewLabel")}
+        className="flex-row gap-1.5"
+      >
+        {(["month", "week"] as const).map((view) => (
+          <Press
+            key={view}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: view === value }}
+            onPress={() => onChange(view)}
+            className={`h-11 justify-center rounded-lg border border-input px-4 active:opacity-80 ${
+              view === value ? "bg-surface-raised" : ""
+            }`}
+          >
+            <Text className="text-sm font-medium text-foreground">
+              {t(view === "month" ? "viewMonth" : "viewWeek")}
+            </Text>
+          </Press>
+        ))}
+      </View>
+      {onToday && (
+        <Press
+          accessibilityRole="button"
+          onPress={onToday}
+          className="h-11 justify-center px-3 active:opacity-80"
+        >
+          <Text className="text-sm font-semibold text-primary">{tCalendar("today")}</Text>
+        </Press>
+      )}
+    </View>
   );
 }
 
@@ -40,7 +70,6 @@ export function WeekList({
   onSelect,
   today,
   entries,
-  empty,
   onOpen,
   onAdd,
 }: {
@@ -49,8 +78,6 @@ export function WeekList({
   onSelect: (date: string) => void;
   today: string;
   entries: readonly ScheduledEntry[];
-  /** What a day with nothing on it says. */
-  empty: (date: string) => string;
   onOpen: (entry: ScheduledEntry) => void;
   /** Adds a session on a day from today on; left out when the calendar is only to look at. */
   onAdd?: (date: string) => void;
@@ -58,6 +85,7 @@ export function WeekList({
   const t = useTranslations("Schedule");
   const tCalendar = useTranslations("Calendar");
   const format = useFormatter();
+  const colors = useColors();
   const shortDate = useShortDate();
   // The phone's JavaScript has no formatRange.
   const dayMonth = (date: string) =>
@@ -81,45 +109,59 @@ export function WeekList({
           onPress={() => onSelect(addDays(selected, 7))}
         />
       </View>
-      {days.map((date) => {
-        const onDay = entries.filter((entry) => entry.localDate === date);
-        return (
-          <View
-            key={date}
-            className={`gap-2 rounded-2xl border bg-card p-3 ${date === today ? "border-primary/60" : "border-border"}`}
-          >
-            <View className="min-h-12 flex-row items-center gap-2">
-              <View className="flex-1">
-                <Text
-                  accessibilityRole="header"
-                  className={`text-base font-semibold ${date === today ? "text-primary" : "text-card-foreground"}`}
-                >
-                  {date === today
-                    ? tCalendar("todayHeading", { date: shortDate(date) })
-                    : shortDate(date)}
-                </Text>
-                {onDay.length === 0 && (
-                  <Text className="text-sm text-muted-foreground">{empty(date)}</Text>
+      <View className="gap-1.5 md:flex-row">
+        {days.map((date) => {
+          const onDay = entries.filter((entry) => entry.localDate === date);
+          const isToday = date === today;
+          return (
+            <View
+              key={date}
+              className={`min-h-12 flex-row items-start gap-2 rounded-xl border bg-card p-2 md:min-h-72 md:flex-1 md:flex-col ${
+                isToday ? "border-primary/60" : "border-border"
+              }`}
+            >
+              <Text
+                accessibilityRole="header"
+                accessibilityLabel={
+                  isToday ? tCalendar("todayHeading", { date: shortDate(date) }) : undefined
+                }
+                className={`w-24 pt-2 text-sm font-semibold md:w-auto md:pt-0 ${
+                  isToday ? "text-primary" : "text-muted-foreground"
+                }`}
+              >
+                {shortDate(date)}
+              </Text>
+              <View className="flex-1 gap-1 md:w-full">
+                {onDay.map((entry) => (
+                  <EntryRow
+                    key={entry.id}
+                    entry={entry}
+                    today={today}
+                    onPress={() => onOpen(entry)}
+                  />
+                ))}
+                {/* Past days are history: sessions go on today or later. */}
+                {onAdd && date >= today && (
+                  <Press
+                    accessibilityRole="button"
+                    accessibilityLabel={t("addOn", { date: shortDate(date) })}
+                    onPress={() => onAdd(date)}
+                    className="h-11 flex-row items-center gap-1.5 self-start rounded-lg px-2 active:opacity-80"
+                  >
+                    <Plus size={16} color={colors["muted-foreground"]} />
+                    <Text className="text-sm font-medium text-muted-foreground">{t("add")}</Text>
+                  </Press>
+                )}
+                {!onAdd && onDay.length === 0 && (
+                  <Text className="pt-2 text-sm text-muted-foreground md:pt-0">
+                    {t(date < today ? "nothingShort" : "restShort")}
+                  </Text>
                 )}
               </View>
-              {/* Past days are history: sessions go on today or later. */}
-              {onAdd && date >= today && (
-                <Button
-                  fit
-                  variant="ghost"
-                  icon={Plus}
-                  label={t("add")}
-                  accessibilityLabel={t("addOn", { date: shortDate(date) })}
-                  onPress={() => onAdd(date)}
-                />
-              )}
             </View>
-            {onDay.map((entry) => (
-              <EntryRow key={entry.id} entry={entry} today={today} onPress={() => onOpen(entry)} />
-            ))}
-          </View>
-        );
-      })}
+          );
+        })}
+      </View>
     </View>
   );
 }

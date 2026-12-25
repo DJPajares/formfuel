@@ -1,14 +1,18 @@
 import { weekOf } from "@formfuel/shared";
 import { router } from "expo-router";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import Dumbbell from "lucide-react-native/icons/dumbbell";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
-import { Button, IconButton } from "../button";
+import { Button } from "../button";
+import { ClientTitle } from "../clients/client-title";
 import { useColors } from "../colors";
 import { Consistency } from "./consistency";
+import { EmptyState } from "../empty-state";
 import { History } from "./history";
 import { MuscleFocus } from "./muscle-focus";
+import { BackLink, PageTitle } from "../page-title";
 import { PrWall } from "./pr-wall";
 import { Screen } from "../screen";
 import { Section } from "../section";
@@ -57,31 +61,18 @@ export function ProgressView({
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
-      <View className="flex-row items-center gap-1">
-        <IconButton
-          icon={ChevronLeft}
-          label={
-            inCoachView
-              ? tClients("backTo", { name: client?.name ?? tClients("you") })
-              : t("backToProfile")
-          }
-          onPress={() =>
-            router.canGoBack()
-              ? router.back()
-              : router.replace(inCoachView ? "/clients" : "/profile")
-          }
+      {inCoachView ? (
+        <ClientTitle
+          clientId={whose.clientId}
+          name={client?.name ?? tClients("you")}
+          title={t("pageTitle")}
         />
-        <View className="flex-1">
-          {client && (
-            <Text numberOfLines={1} className="text-sm font-medium text-muted-foreground">
-              {client.name}
-            </Text>
-          )}
-          <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
-            {t("pageTitle")}
-          </Text>
-        </View>
-      </View>
+      ) : (
+        <>
+          <BackLink label={t("backToProfile")} to="/profile" />
+          <PageTitle title={t("pageTitle")} description={t("pageDescription")} />
+        </>
+      )}
       {!gone && ((data && failed) || (history.workouts && history.failed)) && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
           {tStates(client ? "earlierCopy" : "savedCopy")}
@@ -119,18 +110,19 @@ export function ProgressView({
         )
       ) : data.totalWorkouts === 0 ? (
         client ? (
-          <Section
+          <EmptyState
+            icon={Dumbbell}
             title={t("emptyTitleClient")}
             body={t("emptyBodyClient", { name: client.name })}
           />
         ) : (
-          <Section title={t("emptyTitle")} body={t("emptyBody")}>
+          <EmptyState icon={Dumbbell} title={t("emptyTitle")} body={t("emptyBody")}>
             {!fromClients && (
               <View className="flex-row">
-                <Button label={t("startTraining")} onPress={() => router.dismissTo("/")} />
+                <Button fit label={t("startTraining")} onPress={() => router.dismissTo("/")} />
               </View>
             )}
-          </Section>
+          </EmptyState>
         )
       ) : (
         <View className="gap-4">

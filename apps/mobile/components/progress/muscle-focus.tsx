@@ -1,5 +1,6 @@
 import { isMuscle } from "@formfuel/shared";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Fill } from "../motion";
 import type { ClientProgress } from "../../lib/progress";

@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react-native";
-import { Text } from "react-native";
+import { Text } from "../text";
 import { Press } from "../press";
 import { useColors } from "../colors";
 

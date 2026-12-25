@@ -1,11 +1,13 @@
 import { addDays, type FoodEntryRecord, sumMacros, toDisplayLoad, weekOf } from "@formfuel/shared";
 import { useRouter } from "expo-router";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
+import ArrowRight from "lucide-react-native/icons/arrow-right";
+import Flame from "lucide-react-native/icons/flame";
 import Plus from "lucide-react-native/icons/plus";
 import Trophy from "lucide-react-native/icons/trophy";
 import { useState } from "react";
-import { Text, View } from "react-native";
-import { useFormatter, useTranslations } from "use-intl";
+import { View } from "react-native";
+import { Text } from "./text";
+import { useTranslations } from "use-intl";
 import { Count } from "./motion";
 import { Press } from "./press";
 import { useAccount } from "../lib/account";
@@ -19,6 +21,7 @@ import { Bar } from "./nutrition/day-summary";
 import { FoodSheet } from "./nutrition/food-sheet";
 import { LogMeal } from "./nutrition/log-meal";
 import { useFoodWords } from "./nutrition/words";
+import { Pill } from "./pill";
 
 /** What was eaten today and logging a meal, or the day's check-in at that level (PRD §12). */
 export function FuelCard({
@@ -32,7 +35,6 @@ export function FuelCard({
 }) {
   const t = useTranslations("Today");
   const tFood = useTranslations("Nutrition");
-  const format = useFormatter();
   const colors = useColors();
   const router = useRouter();
   const { account } = useAccount();
@@ -43,59 +45,77 @@ export function FuelCard({
   const [logging, setLogging] = useState(false);
   if (level === "check_in") return <CheckInCard clientId={account.id} today={today} />;
 
+  const over = target !== null && eaten.kcal > target.kcal;
+  const grams = (value: number) => ({ grams: words.grams(value) });
   return (
-    <View className="gap-3 rounded-2xl border border-border bg-card p-5">
-      <Press
-        accessibilityRole="link"
-        accessibilityHint={t("viewNutrition")}
-        onPress={() => router.navigate("/nutrition")}
-        className="gap-2 active:opacity-80"
-      >
-        <View className="flex-row items-center justify-between">
-          <Text className="text-sm font-semibold text-muted-foreground">{t("fuelHeading")}</Text>
-          <ChevronRight size={18} color={colors["muted-foreground"]} />
-        </View>
-        {level !== "portions" && (
-          <>
-            <View className="flex-row flex-wrap items-baseline gap-x-1.5">
-              <Count
-                value={eaten.kcal}
-                format={words.kcal}
-                className="text-2xl font-bold text-card-foreground"
-              />
-              {target && (
-                <Text className="text-base text-muted-foreground">
-                  {t("fuelOfTarget", { target: words.kcal(target.kcal) })}
-                </Text>
-              )}
-              {target && target.kcal > 0 && (
-                <Text
-                  className={`ml-auto text-base font-semibold ${
-                    eaten.kcal > target.kcal ? "text-warning" : "text-foreground"
-                  }`}
-                >
-                  {format.number(eaten.kcal / target.kcal, {
-                    style: "percent",
-                    maximumFractionDigits: 0,
-                  })}
-                </Text>
-              )}
-            </View>
-            {target && <Bar eaten={eaten.kcal} target={target.kcal} />}
-          </>
-        )}
-        <Text className="text-base text-muted-foreground">
-          {entries.length > 0 ? words.macros(eaten) : t("fuelEmpty")}
-        </Text>
-      </Press>
-      <View className="flex-row">
+    <View className="grow justify-between gap-3 rounded-2xl border border-border bg-card p-5">
+      <View className="flex-row items-center justify-between gap-2">
+        <Press
+          accessibilityRole="link"
+          accessibilityHint={t("viewNutrition")}
+          onPress={() => router.navigate("/nutrition")}
+          className="min-h-11 shrink flex-row items-center gap-2 active:opacity-80"
+        >
+          <View className="size-7 items-center justify-center rounded-lg bg-success/15">
+            <Flame size={16} color={colors.success} />
+          </View>
+          <Text className="shrink text-sm font-semibold tracking-wider text-muted-foreground uppercase">
+            {t("fuelHeading")}
+          </Text>
+        </Press>
         <Button
-          variant="secondary"
+          small
+          round
+          fit
+          variant="soft"
           icon={Plus}
-          label={tFood("logMeal")}
+          label={t("quickAdd")}
           onPress={() => setLogging(true)}
         />
       </View>
+      {level !== "portions" && (
+        <View className="gap-2">
+          <View className="flex-row items-baseline justify-between gap-2">
+            <View className="shrink flex-row flex-wrap items-baseline gap-1.5">
+              <Count
+                value={eaten.kcal}
+                format={words.kcal}
+                className="text-xl font-bold text-card-foreground"
+              />
+              {target && (
+                <Text className="text-sm font-medium text-muted-foreground">
+                  {t("fuelOfTarget", { target: words.kcal(target.kcal) })}
+                </Text>
+              )}
+            </View>
+            {target ? (
+              target.kcal > 0 && (
+                <Text className={`text-sm font-semibold ${over ? "text-warning" : "text-success"}`}>
+                  {t("fuelPercent", { percent: Math.round((eaten.kcal / target.kcal) * 100) })}
+                </Text>
+              )
+            ) : (
+              <Text className="text-sm text-muted-foreground">{t("fuelNoTarget")}</Text>
+            )}
+          </View>
+          {target && <Bar eaten={eaten.kcal} target={target.kcal} />}
+        </View>
+      )}
+      {entries.length === 0 ? (
+        <Text className="text-sm text-muted-foreground">{t("fuelEmpty")}</Text>
+      ) : level === "portions" ? (
+        <Text className="text-sm text-muted-foreground">{words.macros(eaten)}</Text>
+      ) : (
+        <View className="flex-row flex-wrap gap-2">
+          <Macro main label={t("macroP", grams(eaten.proteinG))} />
+          {level === "full" && (
+            <>
+              <Macro label={t("macroC", grams(eaten.carbsG))} />
+              <Macro label={t("macroF", grams(eaten.fatG))} />
+            </>
+          )}
+        </View>
+      )}
       {logging && (
         <FoodSheet
           title={tFood("logMealTitle")}
@@ -115,6 +135,19 @@ export function FuelCard({
   );
 }
 
+function Macro({ label, main = false }: { label: string; main?: boolean }) {
+  return (
+    <View className="rounded-full bg-surface-raised px-2.5 py-0.5">
+      <Text
+        style={{ fontVariant: ["tabular-nums"] }}
+        className={`text-sm ${main ? "font-medium text-foreground" : "text-muted-foreground"}`}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+}
+
 const RECENT_DAYS = 30;
 
 /** The newest personal record, for a month (PRD §11). */
@@ -126,6 +159,7 @@ export function RecordCard({
   today: string;
 }) {
   const t = useTranslations("Today");
+  const tDigest = useTranslations("Digest");
   const colors = useColors();
   const router = useRouter();
   const unit = useAccount().me.data?.unitPreference ?? "kg";
@@ -151,26 +185,25 @@ export function RecordCard({
         <Trophy size={20} color={colors.pr} />
       </View>
       <View className="flex-1 gap-0.5">
-        <Text className="text-sm font-semibold text-pr">
+        <Text className="text-sm font-semibold tracking-wider text-pr uppercase">
           {t(record.localDate >= weekOf(today).start ? "latestPrBadge" : "latestPrRecentBadge")}
         </Text>
-        <Text className="text-base font-semibold text-card-foreground">{record.exerciseName}</Text>
-        <Text className="text-base text-muted-foreground">
-          {[
-            kind === "load"
-              ? words.load(value)
-              : kind === "e1rm"
-                ? t("latestPrE1rm", { load: words.load(value) })
-                : loadKg > 0
-                  ? t("latestPrSet", { load: words.load(loadKg), reps })
-                  : t("latestPrReps", { reps }),
-            gain,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </Text>
+        <View className="flex-row flex-wrap items-center gap-2">
+          <Text className="text-base font-semibold text-card-foreground">
+            {t("latestPrLine", {
+              exercise: record.exerciseName,
+              value:
+                kind !== "reps"
+                  ? words.load(value)
+                  : loadKg > 0
+                    ? tDigest("prDetailSet", { load: words.load(loadKg), reps })
+                    : tDigest("prDetailBodyweight", { reps }),
+            })}
+          </Text>
+          {gain && <Pill small tone="success" label={gain} />}
+        </View>
       </View>
-      <ChevronRight size={18} color={colors["muted-foreground"]} />
+      <ArrowRight size={16} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
     </Press>
   );
 }

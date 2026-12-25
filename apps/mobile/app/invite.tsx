@@ -1,14 +1,14 @@
 import { inviteTokenFrom } from "@formfuel/shared";
-import { router } from "expo-router";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../components/text";
 import { useTranslations } from "use-intl";
 import { Press } from "../components/press";
-import { Button, IconButton } from "../components/button";
+import { Button } from "../components/button";
 import { Avatar } from "../components/clients/avatar";
 import { CoachDetails, useCoachWhere } from "../components/coach-details";
 import { Field, FieldError } from "../components/field";
+import { BackLink, PageTitle } from "../components/page-title";
 import { Screen } from "../components/screen";
 import { Section } from "../components/section";
 import { useAccount } from "../lib/account";
@@ -22,16 +22,8 @@ export default function InviteScreen() {
   const [unavailable, setUnavailable] = useState(false);
   return (
     <Screen>
-      <View className="flex-row items-center gap-2">
-        <IconButton
-          icon={ChevronLeft}
-          label={t("back")}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-        />
-        <Text accessibilityRole="header" className="flex-1 text-2xl font-bold text-foreground">
-          {t("title")}
-        </Text>
-      </View>
+      <BackLink label={t("back")} to="/" />
+      <PageTitle title={t("title")} />
       {invitation ? (
         <Accept
           invitation={invitation}

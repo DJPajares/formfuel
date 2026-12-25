@@ -1,15 +1,18 @@
 import { type LoadUnit, toDisplayLoad } from "@formfuel/shared";
-import { router } from "expo-router";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
-import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import Mail from "lucide-react-native/icons/mail";
+import { type ReactNode, useEffect, useState } from "react";
+import { View } from "react-native";
+import { Text } from "../components/text";
 import { useTranslations } from "use-intl";
-import { Button, IconButton } from "../components/button";
-import { Choices } from "../components/choices";
+import { useBeside } from "../components/breakpoints";
+import { Button } from "../components/button";
+import { Segments } from "../components/choices";
+import { useColors } from "../components/colors";
 import { DeleteAccountSheet } from "../components/delete-account";
 import { FieldError } from "../components/field";
+import { GymsSection } from "../components/gyms-section";
+import { GroupLabel, PageTitle } from "../components/page-title";
 import { Screen } from "../components/screen";
-import { Section } from "../components/section";
 import { SoloSection } from "../components/solo-section";
 import { SpokenText } from "../components/spoken-text";
 import { useAccount } from "../lib/account";
@@ -27,20 +30,13 @@ export default function SettingsScreen() {
   const { view } = useAccount();
   return (
     <Screen>
-      <View className="flex-row items-center gap-2">
-        <IconButton
-          icon={ChevronLeft}
-          label={t("back")}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/profile"))}
-        />
-        <Text accessibilityRole="header" className="flex-1 text-2xl font-bold text-foreground">
-          {t("title")}
-        </Text>
+      <PageTitle title={t("title")} />
+      <View className="max-w-2xl gap-6">
+        {view === "coach" ? <SoloSection /> : <GymsSection />}
+        <UnitsSection />
+        <ThemeSection />
+        <AccountSection />
       </View>
-      {view === "coach" && <SoloSection />}
-      <UnitsSection />
-      <ThemeSection />
-      <AccountSection />
     </Screen>
   );
 }
@@ -64,8 +60,8 @@ function UnitsSection() {
   }
 
   return (
-    <Section title={t("title")}>
-      <Choices
+    <Group title={t("title")}>
+      <Segments
         label={t("title")}
         options={UNITS.map((value) => ({ value, label: t(value) }))}
         value={unit}
@@ -76,7 +72,7 @@ function UnitsSection() {
       </SpokenText>
       <Text className="text-sm text-muted-foreground">{t("hint")}</Text>
       {failed && <FieldError>{t("saveFailed")}</FieldError>}
-    </Section>
+    </Group>
   );
 }
 
@@ -84,21 +80,23 @@ function ThemeSection() {
   const t = useTranslations("ThemeSection");
   const [theme, setTheme] = useTheme();
   return (
-    <Section title={t("title")}>
-      <Choices
+    <Group title={t("title")}>
+      <Segments
         label={t("title")}
         options={THEMES.map((value) => ({ value, label: t(value) }))}
         value={theme}
         onChange={setTheme}
       />
       <Text className="text-sm text-muted-foreground">{t("hint")}</Text>
-    </Section>
+    </Group>
   );
 }
 
 function AccountSection() {
   const t = useTranslations("Account");
   const tDelete = useTranslations("DeleteAccount");
+  const colors = useColors();
+  const beside = useBeside();
   const { account } = useAccount();
   const [provider, setProvider] = useState<string | null>(null);
   const [step, setStep] = useState<"idle" | "signingOut" | "failed">("idle");
@@ -118,28 +116,59 @@ function AccountSection() {
   }
 
   return (
-    <Section title={t("heading")}>
-      <View accessible className="gap-0.5">
-        <Text className="text-base font-medium text-card-foreground">{account.email}</Text>
-        {provider && (
-          <Text className="text-sm text-muted-foreground">{t("signInMethod", { provider })}</Text>
-        )}
+    <View className="gap-2.5">
+      <GroupLabel>{t("heading")}</GroupLabel>
+      <View
+        accessible
+        className="min-h-16 flex-row items-center gap-3.5 rounded-2xl border border-border bg-card px-4 py-3"
+      >
+        <View className="size-10 items-center justify-center rounded-xl bg-surface-raised">
+          <Mail size={20} color={colors.primary} />
+        </View>
+        <View className="flex-1">
+          <Text className="text-base font-medium text-card-foreground">{account.email}</Text>
+          {provider && (
+            <Text className="text-base text-muted-foreground md:text-sm">
+              {t("signInMethod", { provider })}
+            </Text>
+          )}
+        </View>
       </View>
       {step === "failed" && <FieldError>{t("signOutFailed")}</FieldError>}
-      <View className="gap-3 md:flex-row">
-        <View className="flex-row md:flex-1">
+      <View className="gap-1 md:flex-row md:gap-3">
+        <View className="flex-row">
           <Button
-            variant="secondary"
+            small
+            fit={beside}
+            variant="outline"
             label={t(step === "signingOut" ? "signingOut" : "signOut")}
             disabled={step === "signingOut"}
             onPress={() => void leave()}
           />
         </View>
-        <View className="flex-row md:flex-1">
-          <Button variant="danger" label={tDelete("open")} onPress={() => setDeleting(true)} />
+        <View className="flex-row">
+          <Button
+            small
+            fit={beside}
+            variant="quietDanger"
+            label={tDelete("open")}
+            onPress={() => setDeleting(true)}
+          />
         </View>
       </View>
       {deleting && <DeleteAccountSheet onClose={() => setDeleting(false)} />}
-    </Section>
+    </View>
+  );
+}
+
+/** One setting: its quiet label, then its card. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View className="gap-2.5">
+      <GroupLabel>{title}</GroupLabel>
+      <View className="gap-3.5 rounded-2xl border border-border bg-card p-4 md:p-5">
+        {children}
+      </View>
+    </View>
   );
 }

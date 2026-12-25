@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
+import { utcDate } from "@/components/weekly-digest-data";
 import { cn } from "@/lib/utils";
 
 /** Title fields edited in place: they look like text until hovered or focused. */
@@ -36,11 +37,6 @@ type Load =
   | { kind: "failed" }
   | { kind: "missing" }
   | { kind: "ready"; localDate: string; locked: boolean };
-
-const pickerDate = (date: string) => {
-  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
-  return new Date(y, m - 1, d);
-};
 
 /**
  * One session on a client's calendar (PRD §8.3), edited on its own: its title, notes and
@@ -212,7 +208,8 @@ export function SessionPage({ clientId, scheduledId }: { clientId: string; sched
     );
   }
 
-  const date = format.dateTime(pickerDate(load.localDate), {
+  const date = format.dateTime(utcDate(load.localDate), {
+    timeZone: "UTC",
     weekday: "long",
     day: "numeric",
     month: "long",

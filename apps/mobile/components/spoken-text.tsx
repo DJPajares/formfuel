@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { AccessibilityInfo, Platform, Text, type TextProps } from "react-native";
+import { AccessibilityInfo, Platform, type TextProps } from "react-native";
+import { Text } from "./text";
 
 /**
  * Text that a screen reader says when it changes, and with `urgent` also when it appears. Android

@@ -1,20 +1,15 @@
-import {
-  DESCRIPTION_MAX,
-  estimateDayMinutes,
-  hardSetCount,
-  type PlanDayDraft,
-} from "@formfuel/shared";
-import { router, useLocalSearchParams } from "expo-router";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { estimateDayMinutes, hardSetCount, type PlanDayDraft } from "@formfuel/shared";
+import { useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { View } from "react-native";
+import { Text } from "../../../../components/text";
 import { useTranslations } from "use-intl";
-import { IconButton } from "../../../../components/button";
 import { LoadState } from "../../../../components/calendar/load-state";
 import { useShortDate } from "../../../../components/calendar/words";
 import { LeaveSheet, SaveStatus, SaveWarning } from "../../../../components/editor/save-status";
+import { TitleFields } from "../../../../components/editor/title-fields";
 import { WorkoutEditor } from "../../../../components/editor/workout-editor";
-import { INPUT, INVALID_INPUT } from "../../../../components/field";
+import { BackLink, PageTitle } from "../../../../components/page-title";
 import { Screen } from "../../../../components/screen";
 import { useAccount } from "../../../../lib/account";
 import type { SaveResult } from "../../../../lib/autosave";
@@ -25,6 +20,9 @@ import { useAutosave } from "../../../../lib/use-autosave";
 type Params = { clientId: string; scheduledId: string };
 
 /** One workout on a client's calendar, edited on its own by the coach who plans it (PRD §8.3). */
+const calendarOf = (clientId: string) =>
+  ({ pathname: "/clients/[clientId]/calendar", params: { clientId } }) as const;
+
 export default function SessionScreen() {
   const params = useLocalSearchParams<Params>();
   return <CalendarSession key={params.scheduledId} {...params} />;
@@ -37,26 +35,11 @@ function CalendarSession({ clientId, scheduledId }: Params) {
   // Found out while saving: the client started it, or it is gone.
   const [ended, setEnded] = useState<"locked" | "missing" | null>(null);
   const { data } = session;
-  const back = (
-    <IconButton
-      icon={ChevronLeft}
-      label={t("back")}
-      onPress={() =>
-        router.canGoBack()
-          ? router.back()
-          : router.replace({ pathname: "/clients/[clientId]/calendar", params: { clientId } })
-      }
-    />
-  );
   if (!data || data.locked || ended) {
     return (
       <Screen>
-        <View className="flex-row items-center gap-2">
-          {back}
-          <Text accessibilityRole="header" className="flex-1 text-2xl font-bold text-foreground">
-            {data?.day.title ?? t("title")}
-          </Text>
-        </View>
+        <BackLink label={t("back")} to={calendarOf(clientId)} />
+        <PageTitle title={data?.day.title ?? t("title")} />
         {data === undefined ? (
           <LoadState answer={session} error={t("loadFailed")} />
         ) : (
@@ -75,7 +58,6 @@ function CalendarSession({ clientId, scheduledId }: Params) {
       askedAt={data.askedAt}
       library={data.library}
       date={shortDate(data.localDate)}
-      back={back}
       onEnded={setEnded}
     />
   );
@@ -88,7 +70,6 @@ function Editor({
   askedAt,
   library,
   date,
-  back,
   onEnded,
 }: Params & {
   /** The newest copy from the server. */
@@ -96,10 +77,10 @@ function Editor({
   askedAt: number;
   library: Library;
   date: string;
-  back: ReactNode;
   onEnded: (why: "locked" | "missing") => void;
 }) {
   const t = useTranslations("Session");
+  const tPlan = useTranslations("Plan");
   const tEditor = useTranslations("Editor");
   const unit = useUnit();
   const { account, overview } = useAccount();
@@ -134,40 +115,35 @@ function Editor({
         key={version}
         header={
           <>
-            <View className="flex-row items-center gap-2">
-              {back}
-              <Text accessibilityRole="header" className="flex-1 text-lg font-bold text-foreground">
-                {date}
-              </Text>
+            <View className="flex-row items-center justify-between gap-2">
+              <BackLink label={t("back")} to={calendarOf(clientId)} />
               <SaveStatus state={state} />
             </View>
-            <View className="gap-2">
-              <TextInput
-                accessibilityLabel={t("titleLabel")}
-                placeholder={t("titleLabel")}
-                value={draft.title}
-                maxLength={120}
-                returnKeyType="done"
-                onChangeText={(title) => change((day) => ({ ...day, title }))}
-                className={`${draft.title.trim() ? INPUT : INVALID_INPUT} py-3 text-xl font-bold`}
+            <View>
+              <Text className="text-sm font-semibold text-primary">{date}</Text>
+              <TitleFields
+                large
+                title={draft.title}
+                description={draft.description}
+                words={{
+                  title: t("titleLabel"),
+                  description: t("descriptionLabel"),
+                  rename: tPlan("renameWorkout", { title: draft.title.trim() || t("title") }),
+                  describe: tPlan("addWorkoutNote"),
+                }}
+                between={
+                  <Text className="text-sm text-muted-foreground">
+                    {tEditor("stats", {
+                      exercises: draft.exercises.length,
+                      sets: hardSetCount(draft.exercises),
+                      minutes: estimateDayMinutes(draft.exercises),
+                    })}
+                  </Text>
+                }
+                onTitle={(title) => change((day) => ({ ...day, title }))}
+                onDescription={(description) => change((day) => ({ ...day, description }))}
               />
-              <TextInput
-                accessibilityLabel={t("descriptionLabel")}
-                placeholder={t("descriptionLabel")}
-                value={draft.description}
-                maxLength={DESCRIPTION_MAX}
-                multiline
-                onChangeText={(description) => change((day) => ({ ...day, description }))}
-                className={`${INPUT} py-3`}
-              />
-              <Text className="text-sm text-muted-foreground">
-                {tEditor("stats", {
-                  exercises: draft.exercises.length,
-                  sets: hardSetCount(draft.exercises),
-                  minutes: estimateDayMinutes(draft.exercises),
-                })}
-              </Text>
-              <Text className="text-sm text-muted-foreground">{t("onlyThisDate")}</Text>
+              <Text className="mt-1 text-sm text-muted-foreground">{t("onlyThisDate")}</Text>
             </View>
           </>
         }

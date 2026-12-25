@@ -1,3 +1,20 @@
 @import "tailwindcss";
 @import "uniwind";
 @import "./theme.css";
+
+@theme {
+  /* The web's corners (apps/web/app/globals.css). */
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-3xl: 24px;
+
+  /* A phone needs a font file for each weight; app/_layout.tsx loads them. */
+  --font-normal: "Geist_400Regular";
+  --font-medium: "Geist_500Medium";
+  --font-semibold: "Geist_600SemiBold";
+  --font-bold: "Geist_700Bold";
+  --font-extrabold: "Geist_800ExtraBold";
+}

@@ -1,25 +1,28 @@
 import { monthOf, type ScheduledEntry } from "@formfuel/shared";
 import { router, useLocalSearchParams } from "expo-router";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
+import Plus from "lucide-react-native/icons/plus";
 import { useState } from "react";
-import { AccessibilityInfo, Text, View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
+import { Text } from "../../../components/text";
 import { useTranslations } from "use-intl";
-import { Button, IconButton } from "../../../components/button";
+import { Button } from "../../../components/button";
 import { AddPlanSheet } from "../../../components/calendar/add-plan-sheet";
 import { AddSessionSheet } from "../../../components/calendar/add-session-sheet";
-import { EntryRow } from "../../../components/calendar/entry-row";
+import { DayPanel } from "../../../components/calendar/day-panel";
 import { EntrySheet } from "../../../components/calendar/entry-sheet";
 import { LoadState } from "../../../components/calendar/load-state";
 import { MonthGrid } from "../../../components/calendar/month-grid";
 import { type CalendarView, ViewChoice, WeekList } from "../../../components/calendar/week-list";
 import { useShortDate } from "../../../components/calendar/words";
 import { type Notice, NoticeBar } from "../../../components/notice-bar";
+import { ClientTitle } from "../../../components/clients/client-title";
+import { useColors } from "../../../components/colors";
 import { Screen } from "../../../components/screen";
 import { useAccount } from "../../../lib/account";
 import { useCalendar } from "../../../lib/calendar";
 import { savedClient } from "../../../lib/clients";
 import { useToday } from "../../../lib/use-today";
-import { SpokenText } from "../../../components/spoken-text";
 
 /** A client's training calendar for the coach who plans it, or their own in solo mode (PRD §8.3). */
 export default function CalendarScreen() {
@@ -43,6 +46,7 @@ function ClientCalendar({
   const t = useTranslations("Calendar");
   const tClients = useTranslations("Clients");
   const tStates = useTranslations("States");
+  const colors = useColors();
   const shortDate = useShortDate();
   const today = useToday();
   const { account } = useAccount();
@@ -134,34 +138,39 @@ function ClientCalendar({
         onRefresh={() => void pull()}
         footer={notice && <NoticeBar notice={notice} onDismiss={() => setNotice(null)} />}
       >
-        <View className="flex-row items-center gap-2">
-          <IconButton
-            icon={ChevronLeft}
-            label={self || !name ? tClients("back") : tClients("backTo", { name })}
-            onPress={() =>
-              router.canGoBack()
-                ? router.back()
-                : router.replace({ pathname: "/clients/[clientId]", params: { clientId } })
-            }
-          />
-          <View className="flex-1">
-            <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
-              {t("title")}
-            </Text>
-            {data !== null && (
-              <Text numberOfLines={1} className="text-sm text-muted-foreground">
-                {self ? tClients("youDetail") : name}
-              </Text>
-            )}
-          </View>
-          {data !== null && selected !== today && (
-            <Button fit variant="ghost" label={t("today")} onPress={() => show(today)} />
-          )}
-        </View>
+        <ClientTitle
+          clientId={clientId}
+          name={self ? tClients("you") : name}
+          title={t("pageTitle")}
+        />
         {data === null ? (
           <Text className="text-base text-muted-foreground">{tClients("notFound")}</Text>
         ) : (
           <>
+            <View className="flex-row flex-wrap items-start justify-between gap-3">
+              <View className="min-w-48 flex-1 gap-1">
+                <View className="flex-row items-center gap-2">
+                  <CalendarDays size={20} color={colors.primary} style={{ flexShrink: 0 }} />
+                  <Text
+                    accessibilityRole="header"
+                    className="shrink text-xl font-bold text-foreground"
+                  >
+                    {t("title")}
+                  </Text>
+                </View>
+                <Text className="text-base text-muted-foreground md:text-sm">
+                  {t(self ? "introSelf" : "intro")}
+                </Text>
+              </View>
+              <Button
+                fit
+                small
+                icon={Plus}
+                label={t("addPlan")}
+                disabled={!data}
+                onPress={() => openSheet({ sheet: "plan", planId: null })}
+              />
+            </View>
             {data && failed && (
               <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
                 {tStates("earlierCopy")}
@@ -172,40 +181,35 @@ function ClientCalendar({
                 {t(self ? "rotationSelf" : "rotation")}
               </Text>
             )}
-            <ViewChoice value={view} onChange={setView} />
+            <ViewChoice
+              value={view}
+              onChange={setView}
+              onToday={selected === today ? undefined : () => show(today)}
+            />
             {view === "week" ? (
               !data ? (
                 <LoadState answer={calendar} error={t("loadFailed")} />
               ) : (
-                <>
-                  <WeekList
-                    selected={selected}
-                    onSelect={(date) => {
-                      setNotice(null);
-                      show(date);
-                    }}
-                    today={today}
-                    entries={entries}
-                    empty={(date) => t(date < today ? "nothingPast" : "nothing")}
-                    onOpen={(entry) => openSheet({ sheet: "entry", entry })}
-                    onAdd={(date) => {
-                      show(date);
-                      openSheet({ sheet: "session" });
-                    }}
-                  />
-                  <View className="flex-row">
-                    <Button
-                      variant="secondary"
-                      label={t("addPlan")}
-                      onPress={() => openSheet({ sheet: "plan", planId: null })}
-                    />
-                  </View>
-                </>
+                <WeekList
+                  selected={selected}
+                  onSelect={(date) => {
+                    setNotice(null);
+                    show(date);
+                  }}
+                  today={today}
+                  entries={entries}
+                  onOpen={(entry) => openSheet({ sheet: "entry", entry })}
+                  onAdd={(date) => {
+                    show(date);
+                    openSheet({ sheet: "session" });
+                  }}
+                />
               )
             ) : (
-              <View className="gap-4 md:flex-row md:items-start">
-                <View className="rounded-2xl border border-border bg-card p-2 md:flex-1">
+              <View className="gap-4 xl:flex-row xl:items-start">
+                <View className="rounded-2xl border border-border bg-card p-2 md:p-3 xl:flex-1">
                   <MonthGrid
+                    roomy
                     month={month}
                     // The chosen day follows the month, so the list never shows a day out of view.
                     onMonth={(next) => {
@@ -218,52 +222,17 @@ function ClientCalendar({
                     entries={data?.entries}
                   />
                 </View>
-                <View className="gap-3 rounded-2xl border border-border bg-card p-4 md:flex-1">
-                  <SpokenText
-                    accessibilityRole="header"
-                    className="text-lg font-semibold text-card-foreground"
-                  >
-                    {selected === today
-                      ? t("todayHeading", { date: shortDate(selected) })
-                      : shortDate(selected)}
-                  </SpokenText>
-                  {!data ? (
-                    <LoadState answer={calendar} error={t("loadFailed")} />
-                  ) : (
-                    <>
-                      {onDay.length === 0 && (
-                        <Text className="text-base text-muted-foreground">
-                          {t(selected < today ? "nothingPast" : "nothing")}
-                        </Text>
-                      )}
-                      {onDay.map((entry) => (
-                        <EntryRow
-                          key={entry.id}
-                          entry={entry}
-                          today={today}
-                          onPress={() => openSheet({ sheet: "entry", entry })}
-                        />
-                      ))}
-                      <View className="flex-row gap-3">
-                        {/* Past days are history: sessions go on today or later. */}
-                        {selected >= today && (
-                          <Button
-                            label={t("addSession")}
-                            onPress={() => openSheet({ sheet: "session" })}
-                          />
-                        )}
-                        <Button
-                          variant="secondary"
-                          label={t("addPlan")}
-                          onPress={() => openSheet({ sheet: "plan", planId: null })}
-                        />
-                      </View>
-                    </>
-                  )}
-                </View>
+                <DayPanel
+                  date={selected}
+                  today={today}
+                  entries={data && onDay}
+                  answer={calendar}
+                  empty={t(selected < today ? "nothingPast" : "nothing")}
+                  onOpen={(entry) => openSheet({ sheet: "entry", entry })}
+                  onAdd={() => openSheet({ sheet: "session" })}
+                />
               </View>
             )}
-            {!self && <Text className="text-sm text-muted-foreground">{t("intro")}</Text>}
           </>
         )}
       </Screen>

@@ -1,5 +1,6 @@
 import { READINESS_SCALE } from "@formfuel/shared";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Button } from "../button";
 import { Choices } from "../choices";

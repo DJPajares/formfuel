@@ -1,6 +1,6 @@
 import { CHECK_IN_RESULTS } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
-import { Text } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import { answerCheckIn, useCheckIn } from "../../lib/food";

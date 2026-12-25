@@ -37,9 +37,9 @@ export function useClientNutrition(clientId: string, date: string) {
   return useAnswer(null, account.id, load);
 }
 
-/** The 7 days up to today, newest first: calories logged, or the day's check-in. */
+/** The 7 days up to today: calories logged, or the day's check-in. */
 const loadFoodWeek = async (session: Session, clientId: string, to: string) => {
-  const dates = Array.from({ length: 7 }, (_, i) => addDays(to, -i));
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(to, i - 6));
   const request = { param: { clientId }, query: { from: addDays(to, -6), to } };
   const [entriesRes, checkInsRes] = await Promise.all([
     api.clients[":clientId"].nutrition.entries.$get(request, as(session)),
