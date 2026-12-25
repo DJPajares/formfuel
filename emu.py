@@ -37,20 +37,11 @@ def case(kind,name,where,dist,ms,pre=None,mid=False):
     else: swipe(p[0],y,p[0],min(H-60,y+dist),ms)
     time.sleep(1.3); print("RESULT",kind,name,state(),flush=True)
 
-def lcase(k,w,ms):
-    adb("logcat -c"); case(k,f"ms={ms}",w,D,ms)
-    for l in adb("logcat -d -s ReactNativeJS:V").decode().splitlines():
-        if "ZZ" in l: print("LOG",l[6:18],l.split("ZZ")[1][:420])
 
-def hand(x1,y1,x2,y2,ms):
-    n=6; c="input motionevent DOWN %d %d;"%(x1,y1)
-    for i in range(1,n+1): c+="input motionevent MOVE %d %d;"%(x1,y1+(y2-y1)*i//n)
-    adb('"%sinput motionevent UP %d %d"'%(c,x2,y2))
-fast=swipe
-for k,w in (("long","Row 1"),("list","Row 2")):
-    for d in (1400,900,400,150):
-        D=d; swipe=hand; adb("logcat -c"); 
-        case(k,f"hand {d}",w,D,0)
-        for l in adb("logcat -d -s ReactNativeJS:V").decode().splitlines():
-            if "ZZ" in l: print("LOG",l[6:18],l.split("ZZ")[1][:130])
-D=-900; case("list","hand up","Row 6",D,0)
+case("short","title","Sheet",D,300); case("short","row","Row 0",D,300); case("short","small","Sheet",90,500)
+for k in ("long","list"):
+    for ms in (100,300,700): case(k,f"title {ms}","Sheet",D,ms)
+    case(k,"row (stays)","Row 1",D,700)
+    case(k,"title after scrolling","Sheet",D,300,pre=True)
+    case(k,"list up","Row 6",-D,400)
+tap("Row 12"); adb("input keyevent 4"); time.sleep(1.5); print("RESULT back, one tap",state())

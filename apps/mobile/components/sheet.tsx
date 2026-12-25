@@ -6,9 +6,8 @@ import {
   FlatList,
   type FlatListProps,
   KeyboardAvoidingView,
+  type LayoutChangeEvent,
   Modal,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   PanResponder,
   Pressable,
   ScrollView,
@@ -25,7 +24,7 @@ import { IconButton } from "./button";
 
 /** Pulled down by this share of its height, or flicked, a sheet closes. */
 const CLOSE_SHARE = 0.25;
-const FLICK = 0.5;
+const FLICK = 0.8;
 
 type Around = {
   onClose: () => void;
@@ -39,9 +38,10 @@ function createSlide(start: number) {
   const y = new Animated.Value(start);
   let around: Around = { onClose: () => undefined, still: true, low: true };
   let tall = 0;
-  /** How far the sheet's list is scrolled: only from its top does a pull move the sheet. */
-  let offset = 0;
-  let fromTop = false;
+  // A pull on content that scrolls belongs to the content: Android takes it before JavaScript can.
+  let content = 0;
+  let room = 0;
+  let scrolls = false;
   let closing = false;
   let back: ReturnType<typeof setTimeout> | undefined;
 
@@ -76,21 +76,19 @@ function createSlide(start: number) {
       around = next;
     },
     gone: () => clearTimeout(back),
+    /** Before the list hears of the touch, if it is on the list at all. */
+    onTouch: () => {
+      scrolls = false;
+    },
     list: {
-      onOpen: () => {
-        offset = 0;
+      onTouchStart: () => {
+        scrolls = content > room + 1;
       },
-      onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-        offset = nativeEvent.contentOffset.y;
+      onLayout: ({ nativeEvent }: LayoutChangeEvent) => {
+        room = nativeEvent.layout.height;
       },
-      onBegin: () => {
-        fromTop = offset <= 0; console.log('ZZ begin', offset);
-      },
-      // Android gives a quick flick to the list before the sheet hears of it.
-      onEnd: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-        console.log('ZZ end', JSON.stringify(nativeEvent), fromTop, offset);
-        const flicked = Math.abs(nativeEvent.velocity?.y ?? 0) > FLICK;
-        if (around.low && fromTop && offset <= 0 && flicked) close();
+      onContentSizeChange: (_width: number, height: number) => {
+        content = height;
       },
     },
     onHeight(next: number) {
@@ -101,13 +99,12 @@ function createSlide(start: number) {
       toPlace();
     },
     pan: PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) => (console.log('ZZ move', dy.toFixed(1), offset, around.low, closing), true) &&
-        around.low && !closing && offset <= 0 && dy > 5 && dy > Math.abs(dx),
+      onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) =>
+        around.low && !closing && !scrolls && dy > 5 && dy > Math.abs(dx),
       onPanResponderMove: (_event, { dy }) => y.setValue(Math.max(0, dy)),
       onPanResponderRelease: (_event, { dy, vy }) =>
         dy > tall * CLOSE_SHARE || (vy > FLICK && dy > 0) ? close() : toPlace(),
-      onPanResponderTerminate: () => { console.log('ZZ term'); toPlace(); },
-      onPanResponderGrant: () => console.log('ZZ grant'),
+      onPanResponderTerminate: toPlace,
     }).panHandlers,
   };
 }
@@ -126,31 +123,10 @@ function useSlide(onClose: () => void) {
 
 const SheetScroll = createContext<ReturnType<typeof createSlide>["list"] | null>(null);
 
-/** For a list in a sheet, so that pulling it down from its top moves the sheet. */
-function useSheetScroll() {
-  const list = use(SheetScroll);
-  const bar = useScrollbar();
-  // Another list may have been here, scrolled down.
-  useEffect(() => list?.onOpen(), [list]);
-  return {
-    ...bar,
-    scrollEventThrottle: 16,
-    onScroll: list?.onScroll,
-    onScrollBeginDrag: () => {
-      bar.onScrollBeginDrag();
-      list?.onBegin();
-    },
-    onScrollEndDrag: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      bar.onScrollEndDrag();
-      list?.onEnd(event);
-    },
-  };
-}
-
 /** Takes a touch that no button wants. Else the Modal does, and the sheet is never asked to move. */
 const hold = () => true;
 
-/** A sheet from the bottom on phones, where pulling it down closes it, and in the middle on tablets. */
+/** A sheet from the bottom on phones, where pulling its top down closes it, and in the middle on tablets. */
 export function Sheet({
   title,
   description,
@@ -169,7 +145,7 @@ export function Sheet({
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  const { y, low, height, close, pan, onHeight, list } = useSlide(onClose);
+  const { y, low, height, close, pan, onHeight, onTouch, list } = useSlide(onClose);
   /** The screen behind gets lighter as the sheet goes down. */
   const dim = y.interpolate({
     inputRange: [0, height * 0.6],
@@ -210,6 +186,7 @@ export function Sheet({
           />
           <Animated.View
             {...pan}
+            onTouchStartCapture={onTouch}
             onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
             style={[box, { paddingBottom: insets.bottom + 16, transform: [{ translateY: y }] }]}
           >
@@ -242,11 +219,12 @@ export function Sheet({
   );
 }
 
-/** The part of a sheet that scrolls when it is too tall. */
+/** The part of a sheet that scrolls when it is too tall. While it isn't, it can be pulled down too. */
 export function SheetBody({ fill = false, children }: { fill?: boolean; children: ReactNode }) {
   return (
     <ScrollView
-      {...useSheetScroll()}
+      {...useScrollbar()}
+      {...use(SheetScroll)}
       className={fill ? "flex-1" : "shrink grow-0"}
       contentContainerClassName="gap-3"
       keyboardShouldPersistTaps="handled"
@@ -261,7 +239,8 @@ export function SheetList<T>(props: FlatListProps<T>) {
   return (
     <FlatList
       {...props}
-      {...useSheetScroll()}
+      {...useScrollbar()}
+      {...use(SheetScroll)}
       className="flex-1"
       keyboardShouldPersistTaps="handled"
     />
