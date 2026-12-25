@@ -14,6 +14,10 @@ updates:
       - dependency-name: expo-*
       - dependency-name: react-native
       - dependency-name: react-native-*
+      # Its major version follows the Node version in use (24, see `engines`), so it only goes up
+      # together with Node. Minor and patch updates still come.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     # pnpm refuses releases younger than its minimumReleaseAge (1 day by default), so
     # let new versions settle before Dependabot proposes them.
     cooldown:
