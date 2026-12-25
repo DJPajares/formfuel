@@ -21,14 +21,14 @@ import { useTranslations } from "use-intl";
 import { Button, IconButton } from "../../../components/button";
 import { useColors } from "../../../components/colors";
 import { SaveStatus, SaveWarning } from "../../../components/editor/save-status";
-import { FieldError, INPUT, INVALID_INPUT } from "../../../components/field";
+import { INPUT, INVALID_INPUT } from "../../../components/field";
 import { NoticeBar } from "../../../components/notice-bar";
 import { CalendarSheet } from "../../../components/plans/calendar-sheet";
+import { DeleteSheet } from "../../../components/plans/delete-sheet";
 import { MuscleOverview } from "../../../components/plans/muscle-overview";
 import { usePlanEditing } from "../../../components/plans/plan-context";
 import { ScheduleCard } from "../../../components/plans/schedule-card";
 import { Screen } from "../../../components/screen";
-import { Sheet } from "../../../components/sheet";
 import { useAccount } from "../../../lib/account";
 import { copyPlan, deletePlan } from "../../../lib/plans";
 
@@ -295,47 +295,5 @@ function DayRow({
       {text}
       <ChevronRight size={20} color={colors["muted-foreground"]} />
     </Pressable>
-  );
-}
-
-function DeleteSheet({
-  title,
-  onDelete,
-  onClose,
-}: {
-  title: string;
-  onDelete: () => Promise<void>;
-  onClose: () => void;
-}) {
-  const t = useTranslations("Plan");
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  return (
-    <Sheet
-      title={t("deleteTitle", { title })}
-      description={t("deleteBody")}
-      closeLabel={t("cancel")}
-      onClose={() => {
-        if (!busy) onClose();
-      }}
-    >
-      {failed && <FieldError>{t("deleteFailed")}</FieldError>}
-      <View className="flex-row gap-3">
-        <Button variant="outline" label={t("cancel")} disabled={busy} onPress={onClose} />
-        <Button
-          variant="danger"
-          label={t(busy ? "deleting" : "delete")}
-          disabled={busy}
-          onPress={() => {
-            setBusy(true);
-            setFailed(false);
-            onDelete().catch(() => {
-              setFailed(true);
-              setBusy(false);
-            });
-          }}
-        />
-      </View>
-    </Sheet>
   );
 }

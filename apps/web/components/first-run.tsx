@@ -11,10 +11,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { getSupabase } from "@/lib/supabase/client";
 
-type Step = "checking" | "choose" | "saving" | "failed" | "invited";
-
-/** Moves focus to a heading that replaces the control the user just pressed. */
-const focusOnMount = (element: HTMLElement | null) => element?.focus();
+type Step = "checking" | "choose" | "saving" | "failed";
 
 type Role = "coach" | "solo" | "invited";
 const ROLES: Role[] = ["coach", "solo", "invited"];
@@ -37,6 +34,8 @@ export function FirstRun() {
   }, [router]);
 
   async function choose(role: Role) {
+    // Their coach's code or link gives them their role.
+    if (role === "invited") return router.push("/invite");
     setStep("saving");
     try {
       const res = await api.me.$patch({
@@ -48,7 +47,6 @@ export function FirstRun() {
       });
       if (res.status === 401) return router.replace("/sign-in");
       if (!res.ok) return setStep("failed");
-      if (role === "invited") return setStep("invited");
       const me = await res.json();
       // Load the new role before leaving, so the shell lets the user in.
       await reload();
@@ -71,28 +69,6 @@ export function FirstRun() {
       <p className="text-muted-foreground text-sm" aria-live="polite">
         {t("checking")}
       </p>
-    );
-  }
-
-  if (step === "invited") {
-    return (
-      <div className="flex flex-col gap-4">
-        <h2 ref={focusOnMount} tabIndex={-1} className="text-xl font-semibold outline-none">
-          {t("invitedTitle")}
-        </h2>
-        <p className="text-muted-foreground">{t("invitedBody")}</p>
-        <div className="flex flex-col gap-3 md:flex-row md:items-start">
-          <Button
-            variant="outline"
-            className="h-11 w-full md:w-auto"
-            onClick={() => setStep("choose")}
-          >
-            {t("back")}
-          </Button>
-          {signOut}
-          <DeleteAccount />
-        </div>
-      </div>
     );
   }
 

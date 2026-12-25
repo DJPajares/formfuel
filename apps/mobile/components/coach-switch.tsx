@@ -1,5 +1,7 @@
 import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
+import Plus from "lucide-react-native/icons/plus";
+import { router } from "expo-router";
 import { useState } from "react";
 import { AccessibilityInfo, Pressable, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -160,6 +162,17 @@ export function CoachSwitch() {
                 );
               })}
             </SheetBody>
+            <View className="flex-row">
+              <Button
+                variant="ghost"
+                icon={Plus}
+                label={t("manage")}
+                onPress={() => {
+                  close();
+                  router.navigate("/profile");
+                }}
+              />
+            </View>
           </Sheet>
         ))}
     </>

@@ -63,11 +63,11 @@ beforeEach(async () => {
 });
 
 describe("POST /invites", () => {
-  it("gives a coach a token that expires in 14 days, storing only its hash", async () => {
+  it("gives a coach a code that expires in 14 days, storing only its hash", async () => {
     const { res, body } = await s.invite(COACH_A, { clientName: "  Mika  " });
     expect(res.status).toBe(201);
     expect(body).toMatchObject({ clientName: "Mika", expiresAt: "2026-12-13T10:00:00.000Z" });
-    expect(body.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(body.token).toMatch(/^[0-9A-HJKMNP-TV-Z]{10}$/);
     expect(s.mem.invites[0]?.tokenHash).toBe(hashInviteToken(body.token));
     expect(JSON.stringify(s.mem.invites)).not.toContain(body.token);
   });
@@ -115,6 +115,17 @@ describe("POST /invites/lookup", () => {
     const expiredRes = await s.call("POST", "/invites/lookup", undefined, { token: expired });
     expect(expiredRes.status).toBe(404);
     expect(await expiredRes.json()).toEqual(await unknown.json());
+  });
+
+  it("still opens a link made before invites had codes", async () => {
+    const token = "Ab3_-".repeat(8) + "xyz";
+    await s.mem.store.createInvite({
+      coachId: COACH_A,
+      tokenHash: hashInviteToken(token),
+      clientName: null,
+      expiresAt: new Date("2026-12-01T10:00:00.000Z"),
+    });
+    expect((await s.call("POST", "/invites/lookup", undefined, { token })).status).toBe(200);
   });
 
   it("rejects a malformed token", async () => {

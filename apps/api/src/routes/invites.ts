@@ -11,7 +11,7 @@ const error = (description: string) => ({
 const unauthorized = error("Not signed in, or the token is invalid or expired");
 const invalid = error("The request is not valid");
 
-// The token travels in the body, never the URL, so it stays out of request logs.
+// The token (the invite's code) travels in the body, never the URL, so it stays out of request logs.
 const TokenBody = z.object({ token: z.string().regex(INVITE_TOKEN_PATTERN) }).strict();
 
 export const InviteCreateSchema = z
@@ -42,8 +42,10 @@ export const createInviteRoute = createRoute({
   method: "post",
   path: "/invites",
   tags: ["Invites"],
-  summary: "Create a single-use invite link",
-  description: "Coaches only. The token is returned once and works for 14 days.",
+  summary: "Create a single-use invite",
+  description:
+    "Coaches only. The token is the code a client can type, and what the invite link holds. " +
+    "It is returned once and works for 14 days.",
   security: [{ bearerAuth: [] }],
   request: {
     body: { required: true, content: { "application/json": { schema: InviteCreateSchema } } },
@@ -72,7 +74,7 @@ export const lookupInviteRoute = createRoute({
       description: "The invite can be accepted",
       content: { "application/json": { schema: InvitePreviewSchema } },
     },
-    404: error("The link was used, expired or never existed"),
+    404: error("The invite was used, expired or never existed"),
     422: invalid,
   },
 });
@@ -100,7 +102,7 @@ export const acceptInviteRoute = createRoute({
       content: { "application/json": { schema: z.object({ coachName: z.string() }) } },
     },
     401: unauthorized,
-    404: error("The link was used, expired or never existed"),
+    404: error("The invite was used, expired or never existed"),
     409: error("This coach already coaches the caller, or this is their own invite"),
     422: invalid,
   },

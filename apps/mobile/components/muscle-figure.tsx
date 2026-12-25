@@ -1,12 +1,13 @@
 import {
   isMuscle,
   muscleMapDetail,
+  muscleMapFibres,
   muscleMapPaths,
   MUSCLE_MAP_COMPACT_VIEWBOX,
 } from "@formfuel/shared";
 import { memo, useMemo } from "react";
 import { Text, View } from "react-native";
-import Svg, { G, Path } from "react-native-svg";
+import Svg, { ClipPath, Defs, G, Path } from "react-native-svg";
 import { useTranslations } from "use-intl";
 import { useColors } from "./colors";
 
@@ -24,7 +25,7 @@ export const MuscleFigure = memo(function MuscleFigure({
 }: {
   primary: readonly string[];
   secondary?: readonly string[];
-  /** Cropped close, with the face, hands and feet, which can't be seen when it is small. */
+  /** Cropped close, with the muscle fibres, face, hands and feet, which can't be seen when it is small. */
   large?: boolean;
 }) {
   const colors = useColors();
@@ -35,6 +36,7 @@ export const MuscleFigure = memo(function MuscleFigure({
     [main, also],
   );
   const detail = useMemo(() => (large ? muscleMapDetail() : null), [large]);
+  const fibres = useMemo(() => (large ? muscleMapFibres() : []), [large]);
   return (
     <View
       accessibilityElementsHidden
@@ -49,6 +51,21 @@ export const MuscleFigure = memo(function MuscleFigure({
           {paths.secondary !== "" && <Path d={paths.secondary} fill={colors["muscle-secondary"]} />}
           {paths.primary !== "" && <Path d={paths.primary} fill={colors["muscle-primary"]} />}
         </G>
+        {fibres.length > 0 && (
+          <Defs>
+            {fibres.map(({ clip }, i) => (
+              <ClipPath key={clip} id={`fibre${i}`}>
+                <Path d={clip} />
+              </ClipPath>
+            ))}
+          </Defs>
+        )}
+        {fibres.map(({ clip, dark, light }, i) => (
+          <G key={clip} clipPath={`url(#fibre${i})`} fill="none" strokeWidth={0.2}>
+            <Path d={dark} stroke="#000" strokeOpacity={0.2} />
+            <Path d={light} stroke="#fff" strokeOpacity={0.16} />
+          </G>
+        ))}
         {detail && (
           <>
             <Path d={detail.dark} fill="#000" opacity={0.16} />

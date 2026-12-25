@@ -1,7 +1,8 @@
 "use client";
 
 import { initialsOf } from "@formfuel/shared";
-import { ChevronDown, Ellipsis, UserRound } from "lucide-react";
+import { ArrowRight, ChevronDown, Ellipsis, UserPlus, UserRound } from "lucide-react";
+import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
@@ -98,6 +99,26 @@ export function CoachSection() {
       </SectionHeading>
       {body}
     </section>
+  );
+}
+
+/** On Profile: the way in for a coach's invite code, without their link (PRD §14.1). */
+export function InviteCodeLink() {
+  const t = useTranslations("AcceptInvite");
+  return (
+    <Link
+      href="/invite"
+      className="bg-surface hover:bg-surface-raised focus-visible:ring-ring flex min-h-16 items-center gap-3 rounded-xl border px-4 py-3 outline-none focus-visible:ring-3"
+    >
+      <span className="bg-primary/15 text-primary grid size-10 shrink-0 place-items-center rounded-full">
+        <UserPlus className="size-5" aria-hidden="true" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-semibold">{t("profileTitle")}</span>
+        <span className="text-muted-foreground text-sm">{t("profileBody")}</span>
+      </span>
+      <ArrowRight className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+    </Link>
   );
 }
 

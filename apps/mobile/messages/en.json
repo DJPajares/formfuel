@@ -379,7 +379,9 @@
     "overviewBreakdown": "Estimated time by section",
     "overviewSectionMinutes": "~{minutes} min",
     "overviewSectionProgress": "{done}/{total}",
-    "overviewSectionProgressSr": "{done} of {total} {total, plural, one {exercise} other {exercises}} done"
+    "overviewSectionProgressSr": "{done} of {total} {total, plural, one {exercise} other {exercises}} done",
+    "restOverMeta": "{set} · {rir}",
+    "summaryMilestoneBadge": "{count, plural, =1 {First workout} other {Workout '#'#}}"
   },
   "WorkoutSections": {
     "warmup": "Warm-up",
@@ -1282,7 +1284,8 @@
     "gym": "Can do at",
     "gymAny": "Anywhere",
     "gymYes": "Can do",
-    "gymNo": "Not there"
+    "gymNo": "Not there",
+    "sectionAutoHint": "Picked from its place in the workout. Choose one to keep it there."
   },
   "ExerciseForm": {
     "title": "New exercise",
@@ -1336,13 +1339,22 @@
     "filterLive": "In use ({count})",
     "filterIdle": "Not in use ({count})",
     "noneIdle": "Every plan has someone on it.",
-    "noneLive": "No one is on a plan yet. Open a plan and tap Add to calendar to start.",
+    "noneLive": "No one is on a plan yet. Tap Add to calendar on a plan to start.",
     "nudgeOne": "{name} has no plan from you yet",
     "nudgeMany": "{count} clients have no plan from you yet",
     "nudgePicking": "Choosing a plan for {name}. Tap the one that fits.",
     "nudgePick": "Pick a plan",
     "nudgeCancel": "Cancel",
-    "addFor": "Add for {name}"
+    "addFor": "Add for {name}",
+    "notUsed": "Not in use",
+    "addToCalendar": "Add to calendar",
+    "addToCalendarLabel": "Add {title} to a calendar",
+    "addForLabel": "Add {title} to {name}'s calendar",
+    "more": "More for {title}",
+    "duplicate": "Duplicate",
+    "copyHeading": "Or copy one of yours",
+    "copyLabel": "Copy {title}",
+    "copying": "Copying…"
   },
   "Plan": {
     "heading": "Plan",
@@ -1374,7 +1386,7 @@
     "untitledDay": "Untitled workout",
     "addToCalendar": "Add to calendar",
     "addToCalendarBody": "Pick whose calendar. You choose the start date and training days next.",
-    "noClients": "Invite a client on the web first. Then you can add this plan to their calendar.",
+    "noClients": "Invite a client first, from Clients. Then you can add this plan to their calendar.",
     "clientsFailed": "Couldn't load your clients. Check your connection and try again.",
     "ownCalendar": "Your own calendar",
     "needsSave": "Your last changes must be saved first. Check your connection and the titles.",
@@ -1584,18 +1596,20 @@
     "start": "Invite a client",
     "nameLabel": "Client's name (optional)",
     "nameHint": "Only you see this. It labels the client until they add their own name.",
-    "create": "Create invite link",
+    "create": "Create invite",
     "creating": "Creating…",
     "cancel": "Cancel",
-    "createFailed": "We couldn't create the link. Check your connection and try again.",
-    "readyTitle": "Invite link ready",
-    "readyTitleNamed": "Invite link for {name}",
+    "createFailed": "We couldn't create the invite. Check your connection and try again.",
+    "readyTitle": "Invite ready",
+    "readyTitleNamed": "Invite for {name}",
     "linkLabel": "Invite link",
-    "readyBody": "Send it to your client. It works once, until {date}. You can't see it again after you close this, but you can always make a new one.",
-    "share": "Share link",
+    "readyBody": "Send the link or the code to your client. Both do the same thing, on any phone or computer. The invite works once, until {date}. You can't see it again after you close this, but you can always make a new one.",
+    "share": "Share",
     "done": "Done",
     "close": "Close",
-    "shareFailed": "Couldn't open sharing. Press and hold the link to copy it."
+    "shareFailed": "Couldn't open sharing. Press and hold the link or the code to copy it.",
+    "codeLabel": "Invite code",
+    "message": "Train with me on FormFuel: {url}\n\nOr sign up in FormFuel and enter this invite code: {code}"
   },
   "CoachNutrition": {
     "heading": "Nutrition targets",
@@ -1881,7 +1895,8 @@
     "switchedOwn": "Now training with your own plan",
     "unnamedCoach": "Your coach",
     "close": "Close",
-    "undoFailed": "We couldn't undo the switch. Open Training with to try again."
+    "undoFailed": "We couldn't undo the switch. Open Training with to try again.",
+    "manage": "Add or manage coaches in Profile"
   },
   "ProfileCard": {
     "editName": "Edit your name",
@@ -1953,15 +1968,15 @@
     "solo": "I'll coach myself",
     "soloHint": "Build your own plan and targets, and log your training. You can add a coach later.",
     "invited": "I was invited by a coach",
-    "invitedHint": "Follow the plan your coach assigns you.",
+    "invitedHint": "Follow the plan your coach assigns you. You'll need the code or link they sent you.",
     "saveFailed": "We couldn't save that. Check your connection and try again.",
     "useAnother": "Use a different account"
   },
   "AcceptInvite": {
     "title": "Coach's invite",
     "checking": "Checking your invite…",
-    "missingBody": "Open the whole link your coach sent you, or ask them for a new one.",
-    "unavailableBody": "It has expired or was already used. Ask your coach for a new one.",
+    "missingBody": "That isn't a whole code or link. A code looks like K7M4Q-2XPDH.",
+    "unavailableBody": "We couldn't find this invite. It may have expired or been used already. Check the code, or ask your coach for a new one.",
     "failedBody": "Check your connection and try again.",
     "heading": "{coach} invited you to train with them",
     "headingUnnamed": "Your coach invited you to train with them",
@@ -1976,7 +1991,7 @@
     "accept": "Accept and start training",
     "acceptLater": "Accept",
     "accepting": "Accepting…",
-    "ownInvite": "This is your own invite link. Send it to your client instead.",
+    "ownInvite": "This is your own invite. Send it to your client instead.",
     "acceptFailed": "We couldn't accept the invite. Check your connection and try again.",
     "signedInAs": "You're signed in as {name}. Accepting links this account to {coach}.",
     "signedInUnnamed": "Accepting links the account you're signed in with to {coach}.",
@@ -1987,11 +2002,11 @@
     "startLater": "Keep my current plan for now",
     "startLaterBody": "{coach} is added. Switch to their plan any time from Plan.",
     "back": "Back",
-    "pasteTitle": "Paste your coach's invite link",
-    "pasteBody": "Copy the link your coach sent you, then paste it here.",
-    "linkLabel": "Invite link",
     "check": "Continue",
-    "profileTitle": "I have an invite link",
-    "profileBody": "Train with a coach who sent you a link"
+    "profileTitle": "I have an invite code",
+    "profileBody": "Train with a coach who sent you a code or a link",
+    "enterTitle": "Enter your invite code",
+    "enterBody": "Type the code your coach sent you, or paste their link.",
+    "codeLabel": "Invite code or link"
   }
 }

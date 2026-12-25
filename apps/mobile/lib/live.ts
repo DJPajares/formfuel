@@ -1,9 +1,16 @@
-import { type SetValues, toLocalDateString, type WorkoutNoteRecord } from "@formfuel/shared";
+import {
+  type SetValues,
+  toLocalDateString,
+  workoutMilestone,
+  type WorkoutNoteRecord,
+} from "@formfuel/shared";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { outbox, workouts } from "./db";
 import { cancelRestAlert } from "./rest-alert";
 import { api, as } from "./api";
+import type { ClientProgress } from "./progress";
+import { readSaved } from "./saved";
 import { askServer, changed, save, useStored } from "./stored";
 import { syncNow } from "./sync";
 import type { Place, Workout } from "./workouts";
@@ -169,7 +176,13 @@ export function swapExercise(...swap: Parameters<typeof workouts.swap>): void {
 
 /** Returns whether the workout was kept: one with nothing logged is removed. */
 export function finishWorkout(clientId: string, ...how: Tail<typeof workouts.finish>): boolean {
+  // The server's count, with what this phone finished and hasn't sent yet, and this one.
+  const before = readSaved<ClientProgress | null>("progress", clientId)?.totalWorkouts;
+  const here = workouts.finishedHere(clientId).length;
   const kept = workouts.finish(clientId, ...how);
+  if (kept && before !== undefined) {
+    workouts.setPlace(how[0], { milestone: workoutMilestone(before + here + 1) });
+  }
   cancelRestAlert();
   save(clientId);
   return kept;

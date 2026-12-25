@@ -55,7 +55,7 @@ First users are in **Singapore and the Philippines** (affects hosting region and
 
 1. **Build:** a coach builds a plan of training days from the exercise library, with sets, rep
    ranges, rest, supersets, set types and form cues. Every plan is reusable.
-2. **Invite and assign:** the coach invites a client by link; the client signs up, accepts, and the
+2. **Invite and assign:** the coach invites a client by link or code; the client signs up, accepts, and the
    coach adds a plan to the client's program as a block, with its days per week and length, and
    lines up the next blocks (§8.5).
 3. **Train:** the client opens the app, sees "Next up" with the day's focus, muscles and duration,
@@ -162,7 +162,7 @@ docs/         development, environment, decisions (ADRs), brand
 - A user has one account and can hold two capabilities: **coach** (owns plans and clients) and
   **client** (can have several coaches and trains with one coach's plan at a time, or with their
   own in solo mode; they switch whenever they like, nothing is deleted and no coach is told).
-- First sign-in asks "I'm a coach" or "I was invited by a coach" (the invite link pre-selects it).
+- First sign-in asks "I'm a coach" or "I was invited by a coach" (the invite link pre-selects it; without it, they enter the code).
 - Authorization is enforced in the API: a coach reads and writes only data of their own active
   clients; a client reads and writes only their own logs and reads only plans assigned to them.
 - Row-level security is enabled on every table with no policies for the `anon` and
@@ -571,8 +571,10 @@ their numbers.
 
 ## 14.1 Behavior
 
-- A coach creates an invite link (optionally with the client's name). Opening it leads to sign-up
-  or sign-in and an accept screen stating what the coach will see.
+- A coach creates an invite (optionally with the client's name) and sends it however they like. It
+  is one short code and a link that holds the same code, so it works the same on the web, Android
+  and iPhone: opening the link, or typing the code on the web or in the app, leads to sign-up or
+  sign-in and an accept screen stating what the coach will see.
 - Accepting creates an active CoachClient. Either side can end it; the client keeps their history.
 - A coach's Profile holds what they choose to share: headline, where and how they coach (online,
   in person or both), whether they're taking new clients, a short bio, specialties, experience,
@@ -582,7 +584,8 @@ their numbers.
 
 ## 14.2 Acceptance
 
-- An invite link works once and expires after 14 days.
+- An invite works once, by link or code, and expires after 14 days.
+- A code typed in small letters, with spaces or without its dash still works.
 
 # 15. In-Context Feedback (Notes and Pain Flags) — should-have
 
@@ -733,6 +736,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-10 | Standardize load logging by equipment (per dumbbell, total barbell, added bodyweight); 1x volume                       | approved              | User choice: zero mental math mid-set, clear UI labels, no hidden volume multipliers                                          | 6, 9, 11                                       |
 | 2026-12-18 | Drop templates: every plan is reusable, Duplicate replaces Save as template; Schedule replaces Rotation in the builder | approved              | User choice: adding a plan to a calendar already copies it, so templates added nothing                                        | 1.3, 6, 8.3                                    |
 | 2026-12-23 | Native app (Expo) for coaches and clients, in steps: client screens, everyday coach screens, then plan building        | approved              | User choice: native is needed whatever the iPhone check shows; replaces "native only if the iPhone spike fails"; see ADR 0004 | 1.5, 2.2, 3.1, 3.5, 3.7, 4.3, 17, 20.1, 21, 23 |
+| 2026-12-25 | A client invite is one short code, typed on the web or in the app, and a link that holds the same code                 | approved              | User choice: inviting must not depend on the platform; coaching apps commonly pair a link with a typed code                   | 1, 3.6, 14.1, 14.2                             |
 
 # 23. Delivery Phases and Dependency Guidance
 

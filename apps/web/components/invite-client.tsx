@@ -1,5 +1,6 @@
 "use client";
 
+import { formatInviteCode } from "@formfuel/shared";
 import { Check, Copy, Share2, UserPlus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useState, useSyncExternalStore } from "react";
@@ -22,14 +23,15 @@ import { cn } from "@/lib/utils";
 type Step =
   | { kind: "closed" }
   | { kind: "form"; status: "idle" | "creating" | "failed" }
-  | { kind: "ready"; url: string; clientName: string | null; expiresAt: string };
+  | { kind: "ready"; url: string; code: string; clientName: string | null; expiresAt: string };
 
 /** Moves focus to what replaced the control the user just pressed. */
 const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
 const noSubscribe = () => () => undefined;
 
-/** Coach creates a single-use invite link (optionally named) inside a calm sheet, then copies or shares it. */
+/** Coach creates a single-use invite (optionally named) inside a calm sheet, then sends its link and
+ * code: the link opens on any device, and the code can be typed on the web or in the app. */
 export function InviteClient({ className }: { className?: string }) {
   const t = useTranslations("Invite");
   const format = useFormatter();
@@ -59,6 +61,7 @@ export function InviteClient({ className }: { className?: string }) {
       setStep({
         kind: "ready",
         url: inviteUrl(invite.token),
+        code: formatInviteCode(invite.token),
         clientName: invite.clientName,
         expiresAt: invite.expiresAt,
       });
@@ -67,9 +70,9 @@ export function InviteClient({ className }: { className?: string }) {
     }
   }
 
-  async function copyLink(url: string) {
+  async function copyInvite(message: string) {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(message);
       setCopy("copied");
     } catch {
       setCopy("failed");
@@ -167,22 +170,28 @@ export function InviteClient({ className }: { className?: string }) {
                 </SheetDescription>
               </SheetHeader>
 
-              <Label htmlFor="invite-link" className="sr-only">
-                {t("linkLabel")}
-              </Label>
-              <Input
-                id="invite-link"
-                readOnly
-                value={step.url}
-                className="h-11 font-mono text-sm"
-                onFocus={(event) => event.target.select()}
-              />
+              <dl className="bg-surface-raised flex flex-col items-center gap-1 rounded-2xl p-4">
+                <dt className="text-muted-foreground text-sm">{t("codeLabel")}</dt>
+                <dd className="text-2xl font-bold tracking-widest tabular-nums select-all">
+                  {step.code}
+                </dd>
+              </dl>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="invite-link">{t("linkLabel")}</Label>
+                <Input
+                  id="invite-link"
+                  readOnly
+                  value={step.url}
+                  className="h-11 text-sm"
+                  onFocus={(event) => event.target.select()}
+                />
+              </div>
 
               <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
                 <Button
                   size="lg"
                   className="h-11 w-full rounded-full sm:w-auto sm:px-6"
-                  onClick={() => void copyLink(step.url)}
+                  onClick={() => void copyInvite(t("message", { url: step.url, code: step.code }))}
                 >
                   {copy === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
                   {copy === "copied" ? t("copied") : t("copy")}
@@ -191,7 +200,11 @@ export function InviteClient({ className }: { className?: string }) {
                   <Button
                     variant="outline"
                     className="h-11 w-full rounded-full sm:w-auto sm:px-5"
-                    onClick={() => void navigator.share({ url: step.url }).catch(() => undefined)}
+                    onClick={() =>
+                      void navigator
+                        .share({ text: t("message", { url: step.url, code: step.code }) })
+                        .catch(() => undefined)
+                    }
                   >
                     <Share2 aria-hidden="true" />
                     {t("share")}

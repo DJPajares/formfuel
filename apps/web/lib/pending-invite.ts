@@ -2,7 +2,7 @@
 // can send the person back to accept it. The token lives in the URL fragment (`/invite#<token>`),
 // which browsers never send to a server, so it stays out of request logs.
 
-import { INVITE_TOKEN_PATTERN } from "@formfuel/shared";
+import { INVITE_TOKEN_PATTERN, inviteTokenFrom } from "@formfuel/shared";
 
 const KEY = "formfuel:pending-invite";
 /** Long enough to sign in, short enough not to greet the next person on a shared device. */
@@ -12,8 +12,7 @@ export const inviteUrl = (token: string) => `${window.location.origin}/invite#${
 
 /** The token from `/invite#<token>`, if the fragment holds one. */
 export function tokenFromHash(hash: string): string | undefined {
-  const token = hash.replace(/^#/, "");
-  return INVITE_TOKEN_PATTERN.test(token) ? token : undefined;
+  return inviteTokenFrom(hash) ?? undefined;
 }
 
 export function savePendingInvite(token: string): void {
@@ -32,7 +31,7 @@ export function readPendingInvite(): string | undefined {
     } | null;
     if (typeof saved?.token !== "string" || typeof saved.savedAt !== "number") return undefined;
     if (Date.now() - saved.savedAt > PENDING_MS) return undefined;
-    return tokenFromHash(saved.token);
+    return INVITE_TOKEN_PATTERN.test(saved.token) ? saved.token : undefined;
   } catch {
     return undefined;
   }

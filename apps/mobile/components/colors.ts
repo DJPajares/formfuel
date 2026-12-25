@@ -13,6 +13,7 @@ const NAMES = [
   "success",
   "warning",
   "danger",
+  "energy",
   "energy-foreground",
   "energy-ink",
   "pr",
