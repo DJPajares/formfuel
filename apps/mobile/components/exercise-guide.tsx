@@ -12,7 +12,8 @@ import {
 } from "@formfuel/shared";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./text";
 import { useTranslations } from "use-intl";
 import { useUnit } from "../lib/exercises";
 import type { Availability } from "../lib/availability";

@@ -1,6 +1,7 @@
 import { type GymRecord, isMuscle, statusAt, type SwapOption } from "@formfuel/shared";
 import { useState } from "react";
-import { Switch, Text, View } from "react-native";
+import { Switch, View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import { type Availability, sortByGym } from "../../lib/availability";

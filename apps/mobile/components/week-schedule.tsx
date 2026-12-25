@@ -1,11 +1,13 @@
 import { type DeviceOverview, entryStatus, type ScheduledEntry } from "@formfuel/shared";
 import { useRouter } from "expo-router";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
-import { Text, View } from "react-native";
+import Play from "lucide-react-native/icons/play";
+import { View } from "react-native";
+import { Text } from "./text";
 import { useFormatter, useTranslations } from "use-intl";
-import { Press } from "./press";
 import { calendarDate, workoutPath } from "../lib/dates";
 import { Button } from "./button";
+import { GroupLabel, TextLink } from "./page-title";
 import { STATUS_COLOR } from "./schedule-status";
 
 /** This week's scheduled workouts with their status (PRD §8.3). A missed one can be done late. */
@@ -19,15 +21,8 @@ export function WeekSchedule({ overview, today }: { overview: DeviceOverview; to
   return (
     <View className="gap-3">
       <View className="flex-row items-center justify-between gap-2">
-        <Text
-          accessibilityRole="header"
-          className="shrink text-sm font-semibold text-muted-foreground"
-        >
-          {t("clientHeading")}
-        </Text>
-        <Button
-          fit
-          variant="ghost"
+        <GroupLabel>{t("clientHeading")}</GroupLabel>
+        <TextLink
           icon={CalendarDays}
           label={t("openCalendar")}
           accessibilityLabel={t("openCalendarLabel")}
@@ -36,7 +31,9 @@ export function WeekSchedule({ overview, today }: { overview: DeviceOverview; to
       </View>
       <View className="rounded-2xl border border-border bg-card p-1.5">
         {entries.length === 0 ? (
-          <Text className="p-3 text-base text-muted-foreground">{t("clientEmpty")}</Text>
+          <Text className="p-2.5 text-base text-muted-foreground md:text-sm">
+            {t("clientEmpty")}
+          </Text>
         ) : (
           entries.map((entry) => <Entry key={entry.id} entry={entry} today={today} />)
         )}
@@ -81,22 +78,16 @@ function Entry({ entry, today }: { entry: ScheduledEntry; today: string }) {
         </Text>
       </View>
       {start && dayId && (
-        <Press
-          accessibilityRole="button"
+        <Button
+          small
+          round
+          fit
+          variant={now ? "primary" : "outline"}
+          icon={Play}
+          label={start.label}
           accessibilityLabel={start.spoken}
           onPress={() => router.navigate(workoutPath(dayId, entry.id))}
-          className={`min-h-12 justify-center rounded-full px-4 active:opacity-80 ${
-            now ? "bg-primary" : "bg-secondary"
-          }`}
-        >
-          <Text
-            className={`text-sm font-semibold ${
-              now ? "text-primary-foreground" : "text-secondary-foreground"
-            }`}
-          >
-            {start.label}
-          </Text>
-        </Press>
+        />
       )}
     </View>
   );

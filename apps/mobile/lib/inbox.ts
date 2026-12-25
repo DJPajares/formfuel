@@ -18,6 +18,8 @@ export type InboxItem = InboxAnswer["items"][number];
 export type Inbox = Answer<InboxAnswer> & {
   /** How many are new, in both views. */
   unread: number;
+  /** How many are new in one view. */
+  unreadIn: (view: InboxItem["view"]) => number;
   /** The time of the newest line read here. */
   seen: string;
   /** Marks what an answer showed as read, here and on the person's other devices. */
@@ -46,9 +48,11 @@ export function useInboxAnswer(accountId: string): Inbox {
     },
     [accountId],
   );
+  const fresh = data?.items.filter((item) => item.unread && item.at > seen) ?? [];
   return {
     ...answer,
-    unread: data?.items.filter((item) => item.unread && item.at > seen).length ?? 0,
+    unread: fresh.length,
+    unreadIn: (view) => fresh.filter((item) => item.view === view).length,
     seen,
     markSeen,
   };

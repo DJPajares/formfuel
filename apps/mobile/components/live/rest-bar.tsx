@@ -1,7 +1,8 @@
 import { REST_EXTEND_SECONDS, restSecondsLeft } from "@formfuel/shared";
 import Zap from "lucide-react-native/icons/zap";
 import { useEffect } from "react";
-import { AccessibilityInfo, Linking, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { AccessibilityInfo, Linking, Modal, Pressable, ScrollView, View } from "react-native";
+import { Text } from "../text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { type AlertState, askForExactAlerts } from "../../lib/rest-alert";

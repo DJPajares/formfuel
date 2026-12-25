@@ -11,7 +11,8 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import EyeOff from "lucide-react-native/icons/eye-off";
 import Play from "lucide-react-native/icons/play";
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Linking, Platform, Text, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Linking, Platform, View } from "react-native";
+import { Text } from "./text";
 import { WebView } from "react-native-webview";
 import { useTranslations } from "use-intl";
 import { Button } from "./button";
@@ -51,8 +52,8 @@ export function DemoTag({ exercise }: { exercise: Omit<Demonstrated, "name"> }) 
   if (!hasDemo(exercise)) return null;
   return (
     <View className="flex-row items-center gap-1">
-      <Play size={12} color={colors["muted-foreground"]} fill={colors["muted-foreground"]} />
-      <Text className="text-sm text-muted-foreground">{t("tag")}</Text>
+      <Play size={14} color={colors.foreground} />
+      <Text className="text-sm font-medium text-foreground">{t("tag")}</Text>
     </View>
   );
 }

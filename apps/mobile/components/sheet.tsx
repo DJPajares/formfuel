@@ -11,10 +11,10 @@ import {
   PanResponder,
   Pressable,
   ScrollView,
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
+import { Text } from "./text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useResolveClassNames } from "uniwind";
 import { useReducedMotion } from "../lib/use-reduced-motion";

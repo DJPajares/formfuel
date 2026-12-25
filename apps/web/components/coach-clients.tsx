@@ -1,6 +1,6 @@
 "use client";
 
-import { toLocalDateString, weekOf } from "@formfuel/shared";
+import { initialsOf, toLocalDateString, weekOf } from "@formfuel/shared";
 import { ArrowRight, Heart, Sparkles, Users } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
@@ -104,13 +104,6 @@ async function fetchActivity(
 
 /** A calendar date as the client recorded it, never shifted by a time zone. */
 const utcDate = (localDate: string) => new Date(`${localDate}T00:00:00Z`);
-
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
-}
 
 function ProgressRing({
   done,

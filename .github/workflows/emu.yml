@@ -16,7 +16,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - uses: actions/cache@v6
         id: apk
-        with: { path: /tmp/apk, key: emu-apk-1 }
+        with: { path: /tmp/apk, key: emu-apk-2 }
       - if: steps.apk.outputs.cache-hit != 'true'
         run: cd apps/mobile && CI=1 npx expo prebuild -p android --no-install
       - if: steps.apk.outputs.cache-hit != 'true'

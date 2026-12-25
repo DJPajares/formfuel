@@ -1,5 +1,6 @@
 import type { WorkoutSection } from "@formfuel/shared";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 
 const DOT: Record<WorkoutSection, string> = {

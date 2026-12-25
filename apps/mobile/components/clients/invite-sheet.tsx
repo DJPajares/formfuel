@@ -1,7 +1,8 @@
 import { formatInviteCode } from "@formfuel/shared";
 import Share2 from "lucide-react-native/icons/share-2";
 import { useState } from "react";
-import { Share, Text, View } from "react-native";
+import { Share, View } from "react-native";
+import { Text } from "../text";
 import { useFormatter, useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
 import { createInvite, type Invite } from "../../lib/clients";

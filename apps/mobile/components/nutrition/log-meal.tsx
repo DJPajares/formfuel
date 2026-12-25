@@ -16,7 +16,8 @@ import {
 import Minus from "lucide-react-native/icons/minus";
 import Plus from "lucide-react-native/icons/plus";
 import { useState } from "react";
-import { Keyboard, Text, TextInput, View } from "react-native";
+import { Keyboard, View } from "react-native";
+import { Text, TextInput } from "../text";
 import { useTranslations } from "use-intl";
 import { Button, IconButton } from "../button";
 import { Choices } from "../choices";

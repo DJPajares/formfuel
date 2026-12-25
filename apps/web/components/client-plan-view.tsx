@@ -15,6 +15,7 @@ import { MuscleDiagram, MuscleTags } from "@/components/muscle-indicator";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { WorkoutPreviewSheet } from "@/components/workout-preview-sheet";
 import { SPRING_GENTLE, SPRING_RING } from "@/lib/motion";
+import { utcDate } from "@/components/weekly-digest-data";
 import { cn } from "@/lib/utils";
 import { MuscleZoom } from "@/components/muscle-zoom";
 
@@ -85,14 +86,13 @@ export function ClientPlanView() {
         ),
       )
     : null;
-  const dateOf = (localDate: string) => {
-    const [year, month, day] = localDate.split("-").map(Number) as [number, number, number];
-    return format.dateTime(new Date(year, month - 1, day), {
+  const dateOf = (localDate: string) =>
+    format.dateTime(utcDate(localDate), {
       weekday: "short",
       day: "numeric",
       month: "short",
+      timeZone: "UTC",
     });
-  };
   const otherDays = days.filter(
     (d) => d.dayId !== spotlight?.dayId && (coming === null || coming.has(d.dayId)),
   );

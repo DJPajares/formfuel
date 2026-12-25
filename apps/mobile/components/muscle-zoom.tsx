@@ -1,7 +1,8 @@
 import { isMuscle } from "@formfuel/shared";
 import Maximize2 from "lucide-react-native/icons/maximize-2";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./text";
 import { useTranslations } from "use-intl";
 import { Press } from "./press";
 import { useColors } from "./colors";
@@ -32,7 +33,7 @@ export function MuscleZoom({
         accessibilityRole="button"
         accessibilityLabel={t("openFor", { name })}
         onPress={() => setOpen(true)}
-        className={`shrink-0 overflow-hidden rounded-xl bg-background active:opacity-80 ${className}`}
+        className={`shrink-0 overflow-hidden rounded-xl active:opacity-80 ${className}`}
       >
         <MuscleFigure primary={primary} secondary={secondary} />
         <View className="absolute right-0.5 top-0.5 size-5 items-center justify-center rounded-full border border-border bg-background">

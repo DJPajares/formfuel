@@ -24,10 +24,10 @@ def state():
 def swipe(x1,y1,x2,y2,ms): adb(f"input swipe {x1} {y1} {x2} {y2} {ms}")
 W,H=map(int,re.findall(r"(\d+)x(\d+)",adb("wm size").decode())[-1]); print(W,H,adb("wm density"))
 
-time.sleep(4); print("RESULT",state())
-tap("Coach view"); shot("coach-open"); print("RESULT nodes",[(n,b) for n,b in nodes() if n][:20])
-tap("Client, Your"); shot("client"); print("RESULT",state())
-swipe(W//2,1500,W//2,1420,400); time.sleep(1.5)
-tap("Client view"); shot("scrolled-open")
-adb(f"input tap {W//2} 1800"); time.sleep(1); print("RESULT outside",[n for n,_ in nodes() if n][:8])
-tap("Client view"); adb("input keyevent 4"); time.sleep(1); print("RESULT back",[n for n,_ in nodes() if n][:8])
+time.sleep(6); shot("page"); print("RESULT",[(n,b) for n,b in nodes() if n][:40])
+tap("Rename"); time.sleep(1); shot("rename"); adb("input text X"); time.sleep(1); print("RESULT typed",[n for n,_ in nodes() if "Upper" in n]); adb("input keyevent 4"); time.sleep(1)
+tap("More options"); shot("more"); tap("Duplicate"); print("RESULT",[n for n,_ in nodes() if n.startswith("hit=")])
+tap("More options"); adb("input keyevent 4"); time.sleep(1); print("RESULT back",find("Duplicate"))
+ns=nodes(); p=[(n,b) for n,b in ns if "Demo Coach" in n]; print("RESULT avatar",p); n,b=p[0]
+adb(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(1.5); shot("menu"); print("RESULT menu",[(n,b) for n,b in nodes() if n][:20])
+tap("Client"); time.sleep(1); shot("client"); print("RESULT client",[n for n,_ in nodes() if n][:12])

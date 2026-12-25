@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Text } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { useClients } from "../../lib/clients";
 import { LoadState } from "../calendar/load-state";

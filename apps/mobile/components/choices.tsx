@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./text";
 import { Press } from "./press";
 import { useColors } from "./colors";
 
@@ -35,6 +36,52 @@ export function Choices<T extends string | number>({
             <Text
               className={`shrink text-center text-base font-semibold ${
                 on ? "text-foreground" : "text-muted-foreground"
+              }`}
+            >
+              {name}
+            </Text>
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A setting with a few options in one rounded bar. */
+export function Segments<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+      className="flex-row gap-1 rounded-full border border-border bg-background p-1"
+    >
+      {options.map(({ value: option, label: name }) => {
+        const on = option === value;
+        return (
+          <Press
+            key={option}
+            accessibilityRole="radio"
+            accessibilityLabel={name}
+            accessibilityState={{ checked: on }}
+            onPress={() => onChange(option)}
+            className={`min-h-11 flex-1 items-center justify-center rounded-full px-2 active:opacity-80 ${
+              on ? "bg-primary" : ""
+            }`}
+          >
+            <Text
+              numberOfLines={1}
+              className={`text-base font-semibold ${
+                on ? "text-primary-foreground" : "text-muted-foreground"
               }`}
             >
               {name}

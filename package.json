@@ -29,7 +29,7 @@
     "@formfuel/config": "workspace:*",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.1",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "prettier": "^3.10.3",
     "turbo": "^2.11.17"
   }

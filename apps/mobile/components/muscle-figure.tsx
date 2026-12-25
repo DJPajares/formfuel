@@ -6,7 +6,8 @@ import {
   MUSCLE_MAP_COMPACT_VIEWBOX,
 } from "@formfuel/shared";
 import { memo, useMemo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./text";
 import Svg, { ClipPath, Defs, G, Path } from "react-native-svg";
 import { useTranslations } from "use-intl";
 import { useColors } from "./colors";

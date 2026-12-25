@@ -2,7 +2,8 @@ import type { LucideIcon } from "lucide-react-native";
 import Minus from "lucide-react-native/icons/minus";
 import Plus from "lucide-react-native/icons/plus";
 import { useState } from "react";
-import { type KeyboardTypeOptions, Text, TextInput, View } from "react-native";
+import { type KeyboardTypeOptions, View } from "react-native";
+import { Text, TextInput } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import { useColors } from "../colors";
@@ -57,7 +58,7 @@ export function StepField({
             if (text !== null) onText(text, true);
             setTyped(null);
           }}
-          className="min-h-12 min-w-0 flex-1 p-0 text-center text-lg font-bold text-foreground ios:leading-[0px] placeholder:text-muted-foreground"
+          className="min-h-12 min-w-0 flex-1 p-0 text-center text-lg font-bold text-foreground ios:leading-[0px]"
         />
         <Step icon={Plus} label={t("stepUp", { label })} on={canRaise} go={step(1)} />
       </View>

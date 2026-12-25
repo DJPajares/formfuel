@@ -1,7 +1,8 @@
 import type { PlanOverview } from "@formfuel/shared";
 import { useFocusEffect } from "expo-router";
 import { type ReactNode, useCallback } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
+import { Text } from "./text";
 import { useTranslations } from "use-intl";
 import { isSolo, useAccount, useOpenView } from "../lib/account";
 import { useOpenWorkout } from "../lib/live";
