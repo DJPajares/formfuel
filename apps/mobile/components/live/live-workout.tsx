@@ -353,7 +353,7 @@ export function LiveWorkout({
   return (
     <View
       className="flex-1 bg-background"
-      style={{ paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}
+      style={{ paddingLeft: insets.left, paddingRight: insets.right }}
     >
       <TopFade opacity={0.1} className="absolute inset-x-0 top-0 h-56" />
       <Header
@@ -757,8 +757,10 @@ function Header({
   const groups = groupWorkoutSections(planned);
   const sectioned = groups.length > 1;
   const current = focus === null ? null : groups.filter(({ start }) => start <= focus).at(-1);
+  const { top } = useSafeAreaInsets();
   return (
-    <View className="border-b border-border bg-background/90">
+    // Behind the status bar too, so the light over the page doesn't show as a band there.
+    <View className="border-b border-border bg-background/90" style={{ paddingTop: top }}>
       <View className="w-full max-w-[1200px] gap-2 self-center px-3 py-2 md:px-6">
         <View className="flex-row items-center gap-1">
           {/* The sides are as wide as each other, so the title stays in the middle. */}
