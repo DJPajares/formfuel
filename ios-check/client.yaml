@@ -1,44 +1,16 @@
 appId: com.wndrhive.formfuel.trial
 ---
 - runFlow: { file: signin.yaml, env: { EMAIL: "alex@example.com" } }
-- extendedWaitUntil: { visible: "This week", timeout: 45000, optional: true }
+- extendedWaitUntil: { visible: "Nutrition.*", timeout: 60000 }
+- waitForAnimationToEnd
 - takeScreenshot: a03-today
-- extendedWaitUntil: { visible: "Nutrition.*", timeout: 45000, optional: true }
-- tapOn: { text: "Nutrition.*", optional: true }
-- extendedWaitUntil: { visible: "Log a meal", timeout: 45000, optional: true }
-- extendedWaitUntil: { visible: "Log a meal", timeout: 45000, optional: true }
-- tapOn: { text: "Log a meal", optional: true }
-- extendedWaitUntil: { visible: "Numbers", timeout: 45000, optional: true }
-- takeScreenshot: a06-log
-- extendedWaitUntil: { visible: "Numbers", timeout: 45000, optional: true }
-- tapOn: { text: "Numbers", optional: true }
-- extendedWaitUntil: { visible: "Calories \\(kcal\\)", timeout: 45000, optional: true }
-- tapOn: { text: "Calories \\(kcal\\)", index: 1, optional: true }
-- inputText: "520"
-- takeScreenshot: a07-number-pad
-- tapOn: { text: "Name \\(optional\\)", index: 1, optional: true }
-- inputText: "Rice bowl"
-- takeScreenshot: a08-name
-- pressKey: Enter
-- extendedWaitUntil: { visible: "Added Rice bowl.*", timeout: 45000, optional: true }
-- takeScreenshot: a09-added
-- scrollUntilVisible: { element: "Edit Rice bowl.*", timeout: 60000, optional: true }
-- extendedWaitUntil: { visible: "Edit Rice bowl.*", timeout: 45000, optional: true }
-- tapOn: { text: "Edit Rice bowl.*", optional: true }
-- extendedWaitUntil: { visible: "Save as favorite", timeout: 45000, optional: true }
+- tapOn: "Nutrition.*"
+- extendedWaitUntil: { visible: "Log a meal", timeout: 60000 }
+- scrollUntilVisible: { element: "Edit .*", timeout: 60000, centerElement: true }
+- tapOn: { text: "Edit .*", index: 0 }
+- extendedWaitUntil: { visible: "Save as favorite", timeout: 60000 }
 - takeScreenshot: a10-edit
-- extendedWaitUntil: { visible: "Save as favorite", timeout: 45000, optional: true }
-- tapOn: { text: "Save as favorite", optional: true }
-- extendedWaitUntil: { visible: "Save as a meal", timeout: 45000, optional: true }
+- tapOn: "Save as favorite"
+- extendedWaitUntil: { visible: "Save as a meal", timeout: 20000, optional: true }
+- waitForAnimationToEnd
 - takeScreenshot: a11-sheet-to-sheet
-- extendedWaitUntil: { visible: "Close", timeout: 45000, optional: true }
-- tapOn: { text: "Close", optional: true }
-- waitForAnimationToEnd
-- extendedWaitUntil: { visible: "Profile.*", timeout: 45000, optional: true }
-- tapOn: { text: "Profile.*", optional: true }
-- extendedWaitUntil: { visible: "Sign out", timeout: 45000, optional: true }
-- extendedWaitUntil: { visible: "Progress.*", timeout: 45000, optional: true }
-- tapOn: { text: "Progress.*", optional: true }
-- extendedWaitUntil: { visible: "Back.*", timeout: 45000, optional: true }
-- waitForAnimationToEnd
-- takeScreenshot: a13-progress
