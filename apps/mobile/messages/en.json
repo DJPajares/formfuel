@@ -49,7 +49,25 @@
     "paceBehind": "Behind: {left, plural, one {# session} other {# sessions}} left and {days, plural, one {# day} other {# days}} to do them.",
     "paceTight": "Train every day left to hit your target: {days, plural, one {# day} other {# days}} to go.",
     "openPlan": "See my plan",
-    "start": "Start workout"
+    "start": "Start workout",
+    "startNextRotation": "Start next rotation · {title}",
+    "targetHitBadge": "Weekly target hit · {done} of {target}",
+    "targetHitHeadline": "Awesome week.",
+    "targetHitBody": "{target, plural, one {You finished your planned session. Enjoy your recovery, or start your next rotation whenever you're ready.} other {You finished all # planned sessions. Enjoy your recovery, or start your next rotation whenever you're ready.}}",
+    "fuelHeading": "Today's fuel",
+    "fuelOfTarget": "/ {target}",
+    "latestPrBadge": "Latest PR this week",
+    "latestPrRecentBadge": "Recent PR",
+    "latestPrDelta": "+{delta}",
+    "latestPrDeltaReps": "+{delta, plural, one {# rep} other {# reps}}",
+    "viewPlan": "Open full plan",
+    "viewNutrition": "Open nutrition log",
+    "viewProgress": "Open progress and PRs",
+    "fuelEmpty": "Nothing logged yet today.",
+    "latestPrE1rm": "Estimated 1RM {load}",
+    "latestPrSet": "{load} × {reps}",
+    "latestPrReps": "{reps, plural, one {# rep} other {# reps}}",
+    "streak": "{weeks, plural, one {#-week streak} other {#-week streak}}"
   },
   "PlanDay": {
     "minutes": "About {minutes} min",
@@ -317,7 +335,10 @@
     "noteRemoved": "Note removed.",
     "noteUndo": "Undo",
     "noteSaved": "Note saved",
-    "painSaved": "Pain flag saved"
+    "painSaved": "Pain flag saved",
+    "restartConfirmToday": "Start this workout fresh? Any logged sets and notes from this session will be cleared.",
+    "cancelConfirmToday": "Cancel this workout? Any logged sets and notes from this session will be discarded.",
+    "cancel": "Cancel"
   },
   "WorkoutSections": {
     "warmup": "Warm-up",

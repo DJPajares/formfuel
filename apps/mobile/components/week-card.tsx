@@ -1,17 +1,34 @@
-import { type DeviceOverview, weeklyPace } from "@formfuel/shared";
-import { Text, View } from "react-native";
+import { addDays, type DeviceOverview, weeklyPace, weekOf } from "@formfuel/shared";
+import { useRouter } from "expo-router";
+import Flame from "lucide-react-native/icons/flame";
+import { Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { useFormatter, useTranslations } from "use-intl";
+import { calendarDate } from "../lib/dates";
 import { useColors } from "./colors";
 
 const RADIUS = 26;
 const LENGTH = 2 * Math.PI * RADIUS;
 
 /** This week's sessions: done of target in rotation, done of scheduled on a calendar. */
-export function WeekCard({ overview, today }: { overview: DeviceOverview; today: string }) {
+export function WeekCard({
+  overview,
+  today,
+  streak,
+  trained,
+}: {
+  overview: DeviceOverview;
+  today: string;
+  /** Weeks in a row on target; 0 when that isn't known. */
+  streak: number;
+  /** This week's dates with a finished workout, or null when that isn't known. */
+  trained: readonly string[] | null;
+}) {
   const t = useTranslations("Today");
   const tSchedule = useTranslations("Schedule");
   const format = useFormatter();
+  const colors = useColors();
+  const router = useRouter();
   const { week, calendar } = overview;
   const { completed, target } = week;
   const left = target === null ? 0 : Math.max(0, target - completed);
@@ -27,12 +44,26 @@ export function WeekCard({ overview, today }: { overview: DeviceOverview; today:
   }
 
   return (
-    <View
-      accessible
-      className="flex-row items-center gap-4 rounded-2xl border border-border bg-card p-5"
+    <Pressable
+      accessibilityRole="link"
+      accessibilityHint={t("viewPlan")}
+      onPress={() => router.navigate("/plan")}
+      className="flex-row items-center gap-4 rounded-2xl border border-border bg-card p-5 active:opacity-80"
     >
       <View className="flex-1 gap-1">
-        <Text className="text-sm font-semibold text-muted-foreground">{t("thisWeekHeading")}</Text>
+        <View className="flex-row flex-wrap items-center gap-x-3">
+          <Text className="text-sm font-semibold text-muted-foreground">
+            {t("thisWeekHeading")}
+          </Text>
+          {streak > 0 && (
+            <View className="flex-row items-center gap-1">
+              <Flame size={14} color={colors.primary} />
+              <Text className="text-sm font-semibold text-primary">
+                {t("streak", { weeks: streak })}
+              </Text>
+            </View>
+          )}
+        </View>
         <Text className="text-lg font-semibold text-card-foreground">{status}</Text>
         {pace && pace.left > 0 && pace.left >= pace.daysLeft && (
           <Text className={`text-sm ${pace.behind ? "text-warning" : "text-muted-foreground"}`}>
@@ -41,6 +72,8 @@ export function WeekCard({ overview, today }: { overview: DeviceOverview; today:
               : t("paceTight", { days: pace.daysLeft })}
           </Text>
         )}
+        {/* On a calendar the week is shown day by day already. */}
+        {!calendar && trained && <Days trained={trained} today={today} />}
       </View>
       <Ring
         share={target ? Math.min(1, completed / target) : completed > 0 ? 1 : 0}
@@ -51,6 +84,39 @@ export function WeekCard({ overview, today }: { overview: DeviceOverview; today:
             : t("ringFraction", { done: completed, target })
         }
       />
+    </Pressable>
+  );
+}
+
+/** The week from Monday, with the days trained filled in. */
+function Days({ trained, today }: { trained: readonly string[]; today: string }) {
+  const format = useFormatter();
+  const { start } = weekOf(today);
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="flex-row gap-1.5 pt-1"
+    >
+      {Array.from({ length: 7 }, (_, i) => addDays(start, i)).map((date) => {
+        const done = trained.includes(date);
+        return (
+          <View
+            key={date}
+            className={`size-7 items-center justify-center rounded-full ${
+              done ? "bg-primary" : "bg-surface-raised"
+            }`}
+          >
+            <Text
+              className={`text-sm font-semibold ${
+                done ? "text-primary-foreground" : "text-muted-foreground"
+              }`}
+            >
+              {format.dateTime(calendarDate(date), { weekday: "narrow", timeZone: "UTC" })}
+            </Text>
+          </View>
+        );
+      })}
     </View>
   );
 }
