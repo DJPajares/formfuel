@@ -153,11 +153,19 @@
   },
   "Profile": {
     "title": "Profile",
-    "viewTitle": "View",
     "clientView": "Client",
-    "coachView": "Coach",
-    "viewBodyClient": "You see your own training. Switch to Coach for your clients.",
-    "viewBodyCoach": "You see your clients. Switch to Client for your own training."
+    "coachView": "Coach"
+  },
+  "ViewSwitch": {
+    "title": "View",
+    "client": "Client",
+    "clientHint": "Your training and food",
+    "coach": "Coach",
+    "coachHint": "Your clients and plans",
+    "new": "{unread, plural, one {# new notification} other {# new notifications}}",
+    "open": "{view} view. Switch view{unread, plural, =0 {} one {, # new in the other} other {, # new in the other}}",
+    "close": "Close",
+    "now": "{view} view"
   },
   "AppUpdate": {
     "title": "App version",
