@@ -10,7 +10,6 @@ import Zap from "lucide-react-native/icons/zap";
 import { type ReactNode, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
-import { Enter } from "../../../components/motion";
 import { Press } from "../../../components/press";
 import { Button, IconButton } from "../../../components/button";
 import { WeekStrip } from "../../../components/clients/client-week";
@@ -102,9 +101,9 @@ export default function ClientWeekScreen() {
         />
       </View>
       {data ? (
-        <Enter className="gap-4">
+        <View className="gap-4">
           <Week key={week} digest={data} self={self} acknowledge={acknowledge} />
-        </Enter>
+        </View>
       ) : data === null ? (
         <Text className="text-base text-muted-foreground">{tClients("notFound")}</Text>
       ) : failed ? (

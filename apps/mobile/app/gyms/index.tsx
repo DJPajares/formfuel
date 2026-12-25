@@ -8,7 +8,6 @@ import Plus from "lucide-react-native/icons/plus";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { Enter } from "../../components/motion";
 import { Press } from "../../components/press";
 import { Button, IconButton } from "../../components/button";
 import { LoadState } from "../../components/calendar/load-state";
@@ -57,9 +56,9 @@ export default function GymsScreen() {
       </View>
       <Text className="text-base text-muted-foreground">{t("description")}</Text>
       {data ? (
-        <Enter className="gap-4">
+        <View className="gap-4">
           <Gyms availability={data} onOpen={setOpen} />
-        </Enter>
+        </View>
       ) : (
         <LoadState answer={answer} error={tAvailable("loadFailed")} />
       )}

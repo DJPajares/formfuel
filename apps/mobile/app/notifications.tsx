@@ -8,7 +8,6 @@ import UserPlus from "lucide-react-native/icons/user-plus";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, AppState, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { Enter } from "../components/motion";
 import { Press } from "../components/press";
 import { Button, IconButton } from "../components/button";
 import { useColors } from "../components/colors";
@@ -91,9 +90,9 @@ export default function NotificationsScreen() {
       ) : data.items.length === 0 ? (
         <Section title={t("empty")} body={t("emptyBody")} />
       ) : (
-        <Enter className="gap-4">
+        <View className="gap-4">
           <Lines items={data.items} seenBefore={seenBefore} />
-        </Enter>
+        </View>
       )}
     </Screen>
   );

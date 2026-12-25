@@ -59,6 +59,7 @@ import {
 import { allowAlerts, cancelRestAlert, setRestAlert } from "../../lib/rest-alert";
 import { useWaitingToSync } from "../../lib/stored";
 import { useAlertState } from "../../lib/use-alert-state";
+import { useScrollbar } from "../../lib/use-scrollbar";
 import type { Workout } from "../../lib/workouts";
 import { AvailableAtLine, useGymWords } from "../available-at";
 import { Button, IconButton } from "../button";
@@ -108,6 +109,7 @@ export function LiveWorkout({
   const tSection = useTranslations("WorkoutSections");
   const words = useWords(unit);
   const insets = useSafeAreaInsets();
+  const bar = useScrollbar();
   const alerts = useAlertState();
   const [listOpen, setListOpen] = useState(workout === null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -346,6 +348,7 @@ export function LiveWorkout({
 
       <View ref={scroller.frame} collapsable={false} className="flex-1">
         <ScrollView
+          {...bar}
           ref={scroller.view}
           onScroll={scroller.onScroll}
           scrollEventThrottle={32}

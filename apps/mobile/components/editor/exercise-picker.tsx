@@ -16,7 +16,7 @@ import Layers from "lucide-react-native/icons/layers";
 import Plus from "lucide-react-native/icons/plus";
 import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
 import { useMemo, useState } from "react";
-import { FlatList, ScrollView, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import { type Availability, sortByGym, useClientAvailability } from "../../lib/availability";
@@ -27,7 +27,7 @@ import { Choices } from "../choices";
 import { useColors } from "../colors";
 import { INPUT } from "../field";
 import { MuscleThumb } from "../muscle-figure";
-import { Sheet } from "../sheet";
+import { Sheet, SheetBody, SheetList } from "../sheet";
 import { ExerciseFilterFields, Filter, NO_FILTERS } from "./exercise-filters";
 import { RestChoice } from "./exercise-sheet";
 import { SchemeFields } from "./scheme-fields";
@@ -216,11 +216,7 @@ export function ExercisePicker({
       </View>
       {filtering ? (
         <>
-          <ScrollView
-            className="flex-1"
-            contentContainerClassName="gap-3"
-            keyboardShouldPersistTaps="handled"
-          >
+          <SheetBody fill>
             {availability && availability.gyms.length > 0 && (
               <Filter
                 title={t("gym")}
@@ -231,7 +227,7 @@ export function ExercisePicker({
               />
             )}
             <ExerciseFilterFields value={by} onChange={setBy} />
-          </ScrollView>
+          </SheetBody>
           <View className="flex-row gap-3">
             <Button
               variant="outline"
@@ -247,11 +243,9 @@ export function ExercisePicker({
         </>
       ) : (
         <>
-          <FlatList
-            className="flex-1"
+          <SheetList
             data={rows}
             keyExtractor={(row) => row.key}
-            keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             initialNumToRender={12}
             extraData={[picked, availability, gym]}

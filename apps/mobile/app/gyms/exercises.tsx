@@ -5,7 +5,6 @@ import { useState } from "react";
 import { FlatList, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { Enter } from "../../components/motion";
 import { GymChips, useGymWords } from "../../components/available-at";
 import { RAIL_WIDTH } from "../../components/breakpoints";
 import { IconButton } from "../../components/button";
@@ -17,12 +16,14 @@ import { Frame } from "../../components/screen";
 import { Section } from "../../components/section";
 import { useAccount } from "../../lib/account";
 import { type Availability, saveGymSets, useAvailabilityAnswer } from "../../lib/availability";
+import { useScrollbar } from "../../lib/use-scrollbar";
 
 /** Every exercise in the client's plans and history, with the gyms that have it (PRD §7). */
 export default function GymExercisesScreen() {
   const t = useTranslations("AvailableAt");
   const tGyms = useTranslations("Gyms");
   const insets = useSafeAreaInsets();
+  const bar = useScrollbar();
   const columns = useWindowDimensions().width >= RAIL_WIDTH ? 2 : 1;
   const answer = useAvailabilityAnswer();
   const { data } = answer;
@@ -57,7 +58,7 @@ export default function GymExercisesScreen() {
         />
       )}
       {ready && (
-        <Enter className="gap-4">
+        <View className="gap-4">
           <View className="flex-row">
             <TextInput
               accessibilityLabel={t("searchPlaceholder")}
@@ -83,7 +84,7 @@ export default function GymExercisesScreen() {
               {t(scope === "unset" && !needle ? "allSet" : "noMatch")}
             </Text>
           )}
-        </Enter>
+        </View>
       )}
     </View>
   );
@@ -91,6 +92,7 @@ export default function GymExercisesScreen() {
   return (
     <Frame>
       <FlatList
+        {...bar}
         // The number of columns can't change in a list that is already shown.
         key={columns}
         className="flex-1"

@@ -1,4 +1,4 @@
-import { type BottomTabNavigationOptions, Tabs } from "expo-router/js-tabs";
+import { Tabs } from "expo-router/js-tabs";
 import Apple from "lucide-react-native/icons/apple";
 import ClipboardList from "lucide-react-native/icons/clipboard-list";
 import Dumbbell from "lucide-react-native/icons/dumbbell";
@@ -6,14 +6,13 @@ import UserRound from "lucide-react-native/icons/user-round";
 import Users from "lucide-react-native/icons/users";
 import Library from "lucide-react-native/icons/library";
 import ListChecks from "lucide-react-native/icons/list-checks";
-import { type ColorValue, Easing, useWindowDimensions } from "react-native";
+import { type ColorValue, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { RAIL_WIDTH, SIDEBAR_WIDTH } from "../../components/breakpoints";
 import { useColors } from "../../components/colors";
 import { Welcome } from "../../components/welcome";
 import { useAccount } from "../../lib/account";
-import { useReducedMotion } from "../../lib/use-reduced-motion";
 
 type IconProps = { color: ColorValue; size: number };
 const TodayIcon = ({ color, size }: IconProps) => <Dumbbell color={color} size={size} />;
@@ -24,25 +23,6 @@ const PlanIcon = ({ color, size }: IconProps) => <ListChecks color={color} size=
 const ExercisesIcon = ({ color, size }: IconProps) => <Library color={color} size={size} />;
 const ProfileIcon = ({ color, size }: IconProps) => <UserRound color={color} size={size} />;
 
-/** Never quite see-through, so a tab can't stay blank if its animation is cut short. */
-const scene =
-  (x: number): NonNullable<BottomTabNavigationOptions["sceneStyleInterpolator"]> =>
-  ({ current: { progress } }) => ({
-    sceneStyle: {
-      opacity: progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.3, 1, 0.3] }),
-      transform: [
-        { translateX: progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [-x, 0, x] }) },
-      ],
-    },
-  });
-const transitionSpec = {
-  animation: "timing" as const,
-  config: { duration: 180, easing: Easing.out(Easing.cubic) },
-};
-/** A tab comes in from its own side; beside the rail it only fades. */
-const SHIFT = { transitionSpec, sceneStyleInterpolator: scene(24) };
-const FADE = { transitionSpec, sceneStyleInterpolator: scene(0) };
-
 /** A bottom bar on phones, a rail on tablets and a sidebar on wider screens (PRD §4.4). */
 export default function TabsLayout() {
   const t = useTranslations("Nav");
@@ -50,7 +30,6 @@ export default function TabsLayout() {
   const { view, newHere } = useAccount();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const still = useReducedMotion();
   const beside = width >= RAIL_WIDTH;
   const wide = width >= SIDEBAR_WIDTH;
   if (newHere) return <Welcome />;
@@ -59,7 +38,6 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: colors.background },
-        ...(!still && (beside ? FADE : SHIFT)),
         tabBarPosition: beside ? "left" : "bottom",
         tabBarVariant: beside && !wide ? "material" : "uikit",
         tabBarLabelPosition: wide ? "beside-icon" : "below-icon",

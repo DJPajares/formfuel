@@ -8,7 +8,6 @@ import Trash2 from "lucide-react-native/icons/trash-2";
 import { useCallback, useState } from "react";
 import { AccessibilityInfo, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { Enter } from "../../components/motion";
 import { Press } from "../../components/press";
 import { Button, IconButton } from "../../components/button";
 import { PickRow } from "../../components/calendar/pick-row";
@@ -172,10 +171,7 @@ export default function PlansScreen() {
             {t("noMatches", { query: query.trim() })}
           </Text>
         )}
-        <Enter
-          key={plans ? "loaded" : "loading"}
-          className="gap-3 md:flex-row md:flex-wrap md:justify-between"
-        >
+        <View className="gap-3 md:flex-row md:flex-wrap md:justify-between">
           {shown.map((plan) => (
             <PlanCard
               key={plan.id}
@@ -186,7 +182,7 @@ export default function PlansScreen() {
               onMore={() => setOpen({ sheet: "actions", plan })}
             />
           ))}
-        </Enter>
+        </View>
       </Screen>
       {open?.sheet === "new" && (
         <NewPlanSheet

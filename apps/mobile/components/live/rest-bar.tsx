@@ -8,6 +8,7 @@ import { type AlertState, askForExactAlerts } from "../../lib/rest-alert";
 import { prepareSounds } from "../../lib/sounds";
 import { useBuzz } from "../../lib/use-buzz";
 import { useNow } from "../../lib/use-now";
+import { useScrollbar } from "../../lib/use-scrollbar";
 import type { RestTimer } from "../../lib/workouts";
 import { Button } from "../button";
 import { useColors } from "../colors";
@@ -127,6 +128,7 @@ function RestOver({
 }) {
   const t = useTranslations("Live");
   const insets = useSafeAreaInsets();
+  const bar = useScrollbar();
   const colors = useColors();
   const spoken = [
     t(active ? "restOverKickerActive" : "restOverKicker"),
@@ -143,6 +145,7 @@ function RestOver({
       onRequestClose={onDone}
     >
       <ScrollView
+        {...bar}
         className="flex-1 bg-energy"
         contentContainerClassName="grow"
         contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
