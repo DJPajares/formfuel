@@ -1,22 +1,25 @@
-import { Text, TextInput, type TextInputProps, View } from "react-native";
+import type { ComponentProps } from "react";
+import { Text, TextInput, View } from "react-native";
 import { SpokenText } from "./spoken-text";
 
 // With a line height, iOS draws typed text below the middle of the field; 0 there means none.
-export const INPUT =
-  "min-h-12 rounded-xl border border-input px-4 text-base text-foreground ios:leading-[0px] placeholder:text-muted-foreground";
+const BOX =
+  "min-h-12 rounded-xl border px-4 text-base text-foreground ios:leading-[0px] placeholder:text-muted-foreground";
+export const INPUT = `${BOX} border-input`;
+export const INVALID_INPUT = `${BOX} border-danger`;
 
 /** A text input under its label. */
 export function Field({
   label,
   invalid = false,
   ...input
-}: { label: string; invalid?: boolean } & TextInputProps) {
+}: { label: string; invalid?: boolean } & ComponentProps<typeof TextInput>) {
   return (
     <View className="flex-1 gap-2">
       <Text className="text-sm font-medium text-foreground">{label}</Text>
       <TextInput
         accessibilityLabel={label}
-        className={`${INPUT} ${invalid ? "border-danger" : ""}`}
+        className={invalid ? INVALID_INPUT : INPUT}
         {...input}
       />
     </View>

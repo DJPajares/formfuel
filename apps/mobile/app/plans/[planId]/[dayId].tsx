@@ -17,7 +17,7 @@ import { useTranslations } from "use-intl";
 import { IconButton } from "../../../components/button";
 import { SaveStatus, SaveWarning } from "../../../components/editor/save-status";
 import { WorkoutEditor } from "../../../components/editor/workout-editor";
-import { INPUT } from "../../../components/field";
+import { INPUT, INVALID_INPUT } from "../../../components/field";
 import { usePlanEditing } from "../../../components/plans/plan-context";
 import { Screen } from "../../../components/screen";
 import { useUnit } from "../../../lib/exercises";
@@ -111,7 +111,7 @@ export default function PlanDayScreen() {
               maxLength={120}
               returnKeyType="done"
               onChangeText={(text) => changeDay((last) => ({ ...last, title: text }))}
-              className={`${INPUT} py-3 text-xl font-bold ${day.title.trim() ? "" : "border-danger"}`}
+              className={`${day.title.trim() ? INPUT : INVALID_INPUT} py-3 text-xl font-bold`}
             />
             <TextInput
               accessibilityLabel={t("descriptionLabel")}

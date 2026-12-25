@@ -14,7 +14,7 @@ import { LoadState } from "../../../../components/calendar/load-state";
 import { useShortDate } from "../../../../components/calendar/words";
 import { LeaveSheet, SaveStatus, SaveWarning } from "../../../../components/editor/save-status";
 import { WorkoutEditor } from "../../../../components/editor/workout-editor";
-import { INPUT } from "../../../../components/field";
+import { INPUT, INVALID_INPUT } from "../../../../components/field";
 import { Screen } from "../../../../components/screen";
 import { useAccount } from "../../../../lib/account";
 import type { SaveResult } from "../../../../lib/autosave";
@@ -149,9 +149,7 @@ function Editor({
                 maxLength={120}
                 returnKeyType="done"
                 onChangeText={(title) => change((day) => ({ ...day, title }))}
-                className={`${INPUT} py-3 text-xl font-bold ${
-                  draft.title.trim() ? "" : "border-danger"
-                }`}
+                className={`${draft.title.trim() ? INPUT : INVALID_INPUT} py-3 text-xl font-bold`}
               />
               <TextInput
                 accessibilityLabel={t("descriptionLabel")}

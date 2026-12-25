@@ -8,6 +8,7 @@ import type { LiveExercise } from "../../lib/live-model";
 import { AvailableAtText } from "../available-at";
 import { IconButton } from "../button";
 import { useColors } from "../colors";
+import { DemoTag } from "../exercise-demo";
 import { MuscleThumb } from "../muscle-figure";
 
 /** The workout at a glance, by section: its sets on a tap, and how to do each exercise. */
@@ -101,9 +102,12 @@ function Row({
         <MuscleThumb exercise={exercise} />
         <View className="flex-1">
           <Text className="text-base font-semibold text-foreground">{exercise.name}</Text>
-          <Text className="text-sm text-muted-foreground">
-            {current ? `${sets} · ${t("overviewCurrent")}` : sets}
-          </Text>
+          <View className="flex-row flex-wrap items-center gap-x-3">
+            <Text className="text-sm text-muted-foreground">
+              {current ? `${sets} · ${t("overviewCurrent")}` : sets}
+            </Text>
+            <DemoTag exercise={exercise} />
+          </View>
           <AvailableAtText availability={availability} exerciseId={exercise.id} />
         </View>
       </Pressable>

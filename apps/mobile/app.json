@@ -15,7 +15,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.wndrhive.formfuel.trial"
+      "bundleIdentifier": "com.wndrhive.formfuel.trial",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.wndrhive.formfuel.trial",

@@ -169,7 +169,10 @@ export function useNutritionDay(clientId: string, today: string) {
       if (today) void refresh();
     }, [refresh, today]),
   );
-  const [chosen, setChosen] = useState(() => readSaved<Chosen | null>("dayType", clientId));
+  // Shared: Today and Nutrition both show it.
+  const chosen = useStored(`dayType:${clientId}`, () =>
+    readSaved<Chosen | null>("dayType", clientId),
+  );
   const trained = useStored(`trained:${clientId}:${today}`, () =>
     workouts.trainedOn(clientId, today),
   );
@@ -188,8 +191,8 @@ export function useNutritionDay(clientId: string, today: string) {
 
   const choose = (next: DayType) => {
     const choice = next === automatic ? null : { localDate: today, dayType: next };
-    setChosen(choice);
     writeSaved("dayType", clientId, choice);
+    changed();
   };
   return {
     loaded: data !== undefined,

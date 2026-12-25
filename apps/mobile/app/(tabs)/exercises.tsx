@@ -21,6 +21,7 @@ import { Choices } from "../../components/choices";
 import { ExerciseFilterFields, NO_FILTERS } from "../../components/editor/exercise-filters";
 import { ExerciseForm } from "../../components/editor/exercise-form";
 import { useExerciseWords } from "../../components/editor/words";
+import { DemoTag } from "../../components/exercise-demo";
 import { ExerciseDetails } from "../../components/exercise-details";
 import { INPUT } from "../../components/field";
 import { MuscleFigure } from "../../components/muscle-figure";
@@ -270,6 +271,7 @@ function ExerciseCard({
           <Text numberOfLines={1} className="text-sm text-primary">
             {words.muscles(exercise.primaryMuscles)}
           </Text>
+          <DemoTag exercise={exercise} />
         </View>
         {exercise.isCustom && (
           <Text className="text-sm font-medium text-muted-foreground">{t("yours")}</Text>

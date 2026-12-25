@@ -1,13 +1,15 @@
+import UserPlus from "lucide-react-native/icons/user-plus";
 import { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button } from "../../components/button";
 import { ClientCard } from "../../components/clients/client-card";
+import { InviteSheet } from "../../components/clients/invite-sheet";
 import { useColors } from "../../components/colors";
+import { NamePrompt } from "../../components/display-name";
 import { TabHeading } from "../../components/tab-heading";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
-import { WebButton } from "../../components/web-button";
 import { useAccount } from "../../lib/account";
 import { hitTarget, useClients } from "../../lib/clients";
 
@@ -15,10 +17,12 @@ import { hitTarget, useClients } from "../../lib/clients";
 export default function ClientsScreen() {
   const t = useTranslations("Clients");
   const tStates = useTranslations("States");
+  const tInvite = useTranslations("Invite");
   const colors = useColors();
   const { inbox } = useAccount();
   const { clients, current, failed, refresh } = useClients();
   const [refreshing, setRefreshing] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const others = clients?.filter((client) => !client.self) ?? [];
   const flagged = clients?.filter((client) => client.openPainFlags > 0) ?? [];
   const calm = clients?.filter((client) => client.openPainFlags === 0) ?? [];
@@ -45,6 +49,7 @@ export default function ClientsScreen() {
           </Text>
         )}
       </TabHeading>
+      <NamePrompt />
       {clients && failed && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
           {tStates("savedCopy")}
@@ -75,9 +80,17 @@ export default function ClientsScreen() {
             </View>
           )}
           {others.length === 0 && <Section title={t("emptyTitle")} body={t("emptyBody")} />}
-          <WebButton path="/coach/clients" label={t("invite")} />
+          <View className="flex-row">
+            <Button
+              variant={others.length === 0 ? "primary" : "secondary"}
+              icon={UserPlus}
+              label={tInvite("start")}
+              onPress={() => setInviting(true)}
+            />
+          </View>
         </>
       )}
+      {inviting && <InviteSheet onClose={() => setInviting(false)} />}
     </Screen>
   );
 }

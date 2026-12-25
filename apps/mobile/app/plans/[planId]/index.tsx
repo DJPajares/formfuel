@@ -21,7 +21,7 @@ import { useTranslations } from "use-intl";
 import { Button, IconButton } from "../../../components/button";
 import { useColors } from "../../../components/colors";
 import { SaveStatus, SaveWarning } from "../../../components/editor/save-status";
-import { FieldError, INPUT } from "../../../components/field";
+import { FieldError, INPUT, INVALID_INPUT } from "../../../components/field";
 import { NoticeBar } from "../../../components/notice-bar";
 import { CalendarSheet } from "../../../components/plans/calendar-sheet";
 import { MuscleOverview } from "../../../components/plans/muscle-overview";
@@ -149,7 +149,7 @@ export default function PlanScreen() {
             maxLength={120}
             returnKeyType="done"
             onChangeText={(title) => change((plan) => ({ ...plan, title }))}
-            className={`${INPUT} py-3 text-xl font-bold ${draft.title.trim() ? "" : "border-danger"}`}
+            className={`${draft.title.trim() ? INPUT : INVALID_INPUT} py-3 text-xl font-bold`}
           />
           <TextInput
             accessibilityLabel={t("descriptionLabel")}

@@ -3,16 +3,21 @@ import { useRouter } from "expo-router";
 import Clock from "lucide-react-native/icons/clock";
 import ListChecks from "lucide-react-native/icons/list-checks";
 import Play from "lucide-react-native/icons/play";
+import RotateCcw from "lucide-react-native/icons/rotate-ccw";
+import Trash2 from "lucide-react-native/icons/trash-2";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { useAccount } from "../lib/account";
 import { calendarDate, workoutPath } from "../lib/dates";
+import { discardWorkout, restartWorkout } from "../lib/live";
 import { Button } from "./button";
 import type { Workout } from "../lib/workouts";
 import { useColors } from "./colors";
 import { WorkoutPreview } from "./workout-preview";
 import { MuscleTags } from "./muscle-figure";
 import { MuscleZoom } from "./muscle-zoom";
+import { SpokenText } from "./spoken-text";
 
 const CARD = "gap-4 rounded-2xl border border-border bg-card p-5";
 
@@ -21,22 +26,59 @@ export function ResumeCard({ workout }: { workout: Workout }) {
   const t = useTranslations("Live");
   const tSchedule = useTranslations("Schedule");
   const router = useRouter();
-  const { planDayId, planDayTitle, scheduledWorkoutId } = workout.session;
+  const [asking, setAsking] = useState<"restart" | "cancel" | null>(null);
+  const { account } = useAccount();
+  const { id, planDayId, planDayTitle, scheduledWorkoutId } = workout.session;
   if (!planDayId) return null;
+  const open = () => router.navigate(workoutPath(planDayId, scheduledWorkoutId));
   return (
     <View className="gap-4 rounded-2xl border-2 border-primary/50 bg-card p-5">
       <Badge label={tSchedule("status_inProgress")} />
       <Text accessibilityRole="header" className="text-2xl font-bold text-card-foreground">
         {planDayTitle ?? t("untitled")}
       </Text>
-      <View className="flex-row">
-        <Button
-          large
-          icon={Play}
-          label={t("resume")}
-          onPress={() => router.navigate(workoutPath(planDayId, scheduledWorkoutId))}
-        />
-      </View>
+      {asking ? (
+        <>
+          <SpokenText urgent className="text-base font-medium text-card-foreground">
+            {t(asking === "restart" ? "restartConfirmToday" : "cancelConfirmToday")}
+          </SpokenText>
+          <View className="flex-row gap-2">
+            <Button variant="outline" label={t("keepGoing")} onPress={() => setAsking(null)} />
+            <Button
+              variant="danger"
+              label={t(asking === "restart" ? "restartWorkout" : "cancelWorkout")}
+              onPress={() => {
+                setAsking(null);
+                if (asking === "cancel") return discardWorkout(account.id, id);
+                restartWorkout(account.id, id);
+                open();
+              }}
+            />
+          </View>
+        </>
+      ) : (
+        <>
+          <View className="flex-row">
+            <Button large icon={Play} label={t("resume")} onPress={open} />
+          </View>
+          <View className="flex-row gap-2">
+            <Button
+              variant="ghost"
+              icon={RotateCcw}
+              label={t("restart")}
+              accessibilityLabel={t("restartWorkout")}
+              onPress={() => setAsking("restart")}
+            />
+            <Button
+              variant="ghost"
+              icon={Trash2}
+              label={t("cancel")}
+              accessibilityLabel={t("cancelWorkout")}
+              onPress={() => setAsking("cancel")}
+            />
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -52,6 +94,29 @@ export function NextUpCard({ overview, today }: { overview: DeviceOverview; toda
   const [previewing, setPreviewing] = useState(false);
   const { nextUp } = overview;
   if (!nextUp) return <RestDay overview={overview} today={today} />;
+  const { completed, target } = overview.week;
+  if (!overview.calendar && target !== null && completed >= target) {
+    return (
+      <View className={CARD}>
+        <Badge label={t("targetHitBadge", { done: completed, target })} />
+        <View className="gap-1">
+          <Text accessibilityRole="header" className="text-2xl font-bold text-card-foreground">
+            {t("targetHitHeadline")}
+          </Text>
+          <Text className="text-base text-muted-foreground">{t("targetHitBody", { target })}</Text>
+        </View>
+        <View className="flex-row">
+          <Button
+            large
+            variant="outline"
+            icon={Play}
+            label={t("startNextRotation", { title: nextUp.title })}
+            onPress={() => router.navigate(workoutPath(nextUp.dayId))}
+          />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View className={CARD}>

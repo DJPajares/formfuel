@@ -130,7 +130,7 @@ function Line({
 }
 
 /** Only a picture: the same numbers are written next to it. */
-function Bar({ eaten, target, large }: { eaten: number; target: number; large?: boolean }) {
+export function Bar({ eaten, target, large }: { eaten: number; target: number; large?: boolean }) {
   const share = target > 0 ? Math.min(1, eaten / target) : eaten > 0 ? 1 : 0;
   return (
     <View

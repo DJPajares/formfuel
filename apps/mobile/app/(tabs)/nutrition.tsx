@@ -6,7 +6,7 @@ import {
 } from "@formfuel/shared";
 import Plus from "lucide-react-native/icons/plus";
 import Star from "lucide-react-native/icons/star";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -23,12 +23,12 @@ import { DaySummary } from "../../components/nutrition/day-summary";
 import { DayTypeCard } from "../../components/nutrition/day-type-card";
 import { EntryForm } from "../../components/nutrition/entry-form";
 import { Favorites, SaveFavorite } from "../../components/nutrition/favorites";
+import { FoodSheet } from "../../components/nutrition/food-sheet";
 import { FoodList } from "../../components/nutrition/food-list";
 import { LogMeal } from "../../components/nutrition/log-meal";
 import { useFoodWords } from "../../components/nutrition/words";
 import { TabHeading } from "../../components/tab-heading";
 import { Screen } from "../../components/screen";
-import { Sheet } from "../../components/sheet";
 import { isSolo, useAccount } from "../../lib/account";
 import {
   addFood,
@@ -284,25 +284,6 @@ export default function NutritionScreen() {
         </FoodSheet>
       )}
     </>
-  );
-}
-
-function FoodSheet({
-  title,
-  description,
-  onClose,
-  children,
-}: {
-  title: string;
-  description: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const t = useTranslations("Nutrition");
-  return (
-    <Sheet title={title} description={description} closeLabel={t("close")} onClose={onClose}>
-      {children}
-    </Sheet>
   );
 }
 
