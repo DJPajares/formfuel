@@ -15,6 +15,7 @@ import { Pressable, Switch, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button } from "../button";
 import { useColors } from "../colors";
+import { MuscleThumb } from "../muscle-figure";
 import { Sheet, SheetBody } from "../sheet";
 import { RestChoice } from "./exercise-sheet";
 import { SchemeFields } from "./scheme-fields";
@@ -74,6 +75,7 @@ export function SupersetSheet({
             <Text className="text-base font-bold text-primary">
               {t("supersetTag", { letter, position: index + 1 })}
             </Text>
+            <MuscleThumb exercise={item.exercise} />
             <Text className="flex-1 text-base font-semibold text-foreground">
               {item.exercise.name}
             </Text>

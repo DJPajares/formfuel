@@ -26,14 +26,7 @@ export function Screen({
   const rail = width >= RAIL_WIDTH;
   const bottom = (inTabs && !rail) || footer ? 0 : insets.bottom;
   return (
-    <View
-      className="flex-1 bg-background"
-      style={{
-        paddingTop: insets.top,
-        paddingRight: insets.right,
-        paddingLeft: inTabs && rail ? 0 : insets.left,
-      }}
-    >
+    <Frame inTabs={inTabs}>
       <ScrollView
         className="flex-1"
         contentContainerClassName="w-full max-w-5xl gap-4 self-center px-4 pt-4 md:px-8"
@@ -57,6 +50,24 @@ export function Screen({
         {children}
       </ScrollView>
       {footer && <Dock bottom={inTabs && !rail ? 0 : insets.bottom}>{footer}</Dock>}
+    </Frame>
+  );
+}
+
+/** Keeps a screen inside the phone's safe area, for one that scrolls a list of its own. */
+export function Frame({ inTabs = false, children }: { inTabs?: boolean; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const rail = useWindowDimensions().width >= RAIL_WIDTH;
+  return (
+    <View
+      className="flex-1 bg-background"
+      style={{
+        paddingTop: insets.top,
+        paddingRight: insets.right,
+        paddingLeft: inTabs && rail ? 0 : insets.left,
+      }}
+    >
+      {children}
     </View>
   );
 }

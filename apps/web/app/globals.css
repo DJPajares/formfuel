@@ -40,6 +40,9 @@
   --color-set-drop: var(--set-drop);
   --color-muscle-primary: var(--muscle-primary);
   --color-muscle-secondary: var(--muscle-secondary);
+  --color-muscle-body: var(--muscle-body);
+  --color-muscle-idle: var(--muscle-idle);
+  --color-muscle-groove: var(--muscle-groove);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

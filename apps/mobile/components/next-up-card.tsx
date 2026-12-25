@@ -1,14 +1,18 @@
-import { type DeviceOverview, isMuscle, nextScheduledAfter } from "@formfuel/shared";
+import { type DeviceOverview, nextScheduledAfter } from "@formfuel/shared";
 import { useRouter } from "expo-router";
 import Clock from "lucide-react-native/icons/clock";
+import ListChecks from "lucide-react-native/icons/list-checks";
 import Play from "lucide-react-native/icons/play";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { calendarDate, workoutPath } from "../lib/dates";
 import { Button } from "./button";
 import type { Workout } from "../lib/workouts";
 import { useColors } from "./colors";
-import { WebButton } from "./web-button";
+import { WorkoutPreview } from "./workout-preview";
+import { MuscleTags } from "./muscle-figure";
+import { MuscleZoom } from "./muscle-zoom";
 
 const CARD = "gap-4 rounded-2xl border border-border bg-card p-5";
 
@@ -42,8 +46,10 @@ export function NextUpCard({ overview, today }: { overview: DeviceOverview; toda
   const t = useTranslations("Today");
   const tDay = useTranslations("PlanDay");
   const tSchedule = useTranslations("Schedule");
+  const tPlan = useTranslations("PlanPage");
   const router = useRouter();
   const colors = useColors();
+  const [previewing, setPreviewing] = useState(false);
   const { nextUp } = overview;
   if (!nextUp) return <RestDay overview={overview} today={today} />;
 
@@ -64,25 +70,53 @@ export function NextUpCard({ overview, today }: { overview: DeviceOverview; toda
           </Text>
         </View>
       </View>
-      <View className="gap-2">
-        <Text accessibilityRole="header" className="text-2xl font-bold text-card-foreground">
-          {nextUp.title}
-        </Text>
-        <MuscleTags tags={nextUp.muscleTags} />
-        {nextUp.description && (
-          <Text numberOfLines={3} className="text-base text-muted-foreground">
-            {nextUp.description}
+      <View className="flex-row items-start gap-3">
+        <View className="flex-1 gap-2">
+          <Text accessibilityRole="header" className="text-2xl font-bold text-card-foreground">
+            {nextUp.title}
           </Text>
-        )}
+          <MuscleTags tags={nextUp.muscleTags} />
+          {nextUp.description && (
+            <Text numberOfLines={3} className="text-base text-muted-foreground">
+              {nextUp.description}
+            </Text>
+          )}
+        </View>
+        <MuscleZoom
+          name={nextUp.title}
+          primary={nextUp.muscleTags}
+          className="h-[84px] w-28 md:h-24 md:w-32"
+        />
       </View>
-      <View className="flex-row">
+      <View className="flex-row gap-3">
         <Button
           large
           icon={Play}
           label={t("start")}
           onPress={() => router.navigate(workoutPath(nextUp.dayId, overview.nextUpScheduledId))}
         />
+        <Button
+          large
+          fit
+          variant="outline"
+          icon={ListChecks}
+          label={tPlan("preview")}
+          accessibilityLabel={tPlan("previewDay", { title: nextUp.title })}
+          onPress={() => setPreviewing(true)}
+        />
       </View>
+      {previewing && (
+        <WorkoutPreview
+          workout={{
+            dayId: nextUp.dayId,
+            title: nextUp.title,
+            meta: tDay("minutes", { minutes: nextUp.estimatedMinutes }),
+            scheduledId: overview.nextUpScheduledId,
+          }}
+          start={{ label: t("start") }}
+          onClose={() => setPreviewing(false)}
+        />
+      )}
     </View>
   );
 }
@@ -90,6 +124,7 @@ export function NextUpCard({ overview, today }: { overview: DeviceOverview; toda
 function RestDay({ overview, today }: { overview: DeviceOverview; today: string }) {
   const t = useTranslations("Today");
   const tSchedule = useTranslations("Schedule");
+  const router = useRouter();
   const format = useFormatter();
   const next = nextScheduledAfter(overview, today);
   const done = (overview.calendar?.entries ?? []).some(
@@ -116,7 +151,13 @@ function RestDay({ overview, today }: { overview: DeviceOverview; today: string 
             : tSchedule("restNothingNext")}
         </Text>
       </View>
-      <WebButton path="/plan" label={t("openPlan")} />
+      <View className="flex-row">
+        <Button
+          variant="secondary"
+          label={t("openPlan")}
+          onPress={() => router.navigate("/plan")}
+        />
+      </View>
     </View>
   );
 }
@@ -125,30 +166,6 @@ function Badge({ label }: { label: string }) {
   return (
     <View className="self-start rounded-full bg-primary/15 px-3 py-1">
       <Text className="text-sm font-semibold text-primary">{label}</Text>
-    </View>
-  );
-}
-
-function MuscleTags({ tags }: { tags: readonly string[] }) {
-  const t = useTranslations("Muscles");
-  const tDay = useTranslations("PlanDay");
-  if (tags.length === 0) return null;
-  const names = tags.map((tag) => (isMuscle(tag) ? t(tag) : tag));
-  return (
-    <View
-      accessible
-      accessibilityLabel={`${tDay("muscles")}: ${names.join(", ")}`}
-      className="flex-row flex-wrap gap-1.5"
-    >
-      {names.map((name) => (
-        <View
-          key={name}
-          className="flex-row items-center gap-1.5 rounded-full bg-surface-raised px-2.5 py-0.5"
-        >
-          <View className="size-2 rounded-full bg-muscle-primary" />
-          <Text className="text-sm font-medium text-foreground">{name}</Text>
-        </View>
-      ))}
     </View>
   );
 }

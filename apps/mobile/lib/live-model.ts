@@ -43,6 +43,8 @@ export type LiveExercise = {
   id: string;
   name: string;
   primaryMuscles: readonly string[];
+  /** Not known for an exercise swapped in. */
+  secondaryMuscles: readonly string[];
   cues: readonly string[];
   loadBasis: LoadBasis;
   mode: TrackingMode;
@@ -126,6 +128,7 @@ export function liveExercises({
       id,
       name,
       primaryMuscles: swap?.primaryMuscles ?? planned.primaryMuscles,
+      secondaryMuscles: swap ? [] : planned.secondaryMuscles,
       cues: swap?.defaultCues ?? planned.cues,
       loadBasis: loadBasisOf(swap ? swap.equipment : planned.equipment),
       mode,

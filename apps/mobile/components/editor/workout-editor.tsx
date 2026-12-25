@@ -36,6 +36,7 @@ import { useTranslations } from "use-intl";
 import type { Library } from "../../lib/exercises";
 import { Button, IconButton } from "../button";
 import { useColors } from "../colors";
+import { MuscleThumb } from "../muscle-figure";
 import { type Notice, NoticeBar } from "../notice-bar";
 import { Screen } from "../screen";
 import { ExerciseForm } from "./exercise-form";
@@ -331,8 +332,9 @@ export function WorkoutEditor({
         <ExerciseForm
           initialName={open.name}
           options={all.exercises}
+          saveLabel={t("createAndAdd")}
           onUse={(exercise) => add([exercise], open.typed, open.joinId)}
-          onCreated={(exercise) => {
+          onSaved={(exercise) => {
             setCreated((last) => [...last, exercise]);
             add([exercise], open.typed, open.joinId);
           }}
@@ -379,6 +381,8 @@ function ExerciseRow({
       <View className="size-9 items-center justify-center rounded-full bg-surface-raised">
         <Text className="text-sm font-bold text-foreground">{tag}</Text>
       </View>
+      {/* Reordering needs the width for its buttons. */}
+      {!moving && <MuscleThumb exercise={item.exercise} />}
       <View className="flex-1">
         <Text className="text-base font-semibold text-foreground">{name}</Text>
         <Text className="text-base text-foreground">{scheme}</Text>

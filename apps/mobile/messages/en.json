@@ -1,10 +1,12 @@
 {
   "Nav": {
     "today": "Today",
+    "plan": "Plan",
     "nutrition": "Nutrition",
     "profile": "Profile",
     "clients": "Clients",
-    "plans": "Plans"
+    "plans": "Plans",
+    "exercises": "Exercises"
   },
   "SignIn": {
     "title": "Sign in to FormFuel",
@@ -46,13 +48,15 @@
     "ringFraction": "{done}/{target}",
     "paceBehind": "Behind: {left, plural, one {# session} other {# sessions}} left and {days, plural, one {# day} other {# days}} to do them.",
     "paceTight": "Train every day left to hit your target: {days, plural, one {# day} other {# days}} to go.",
-    "openPlan": "See my plan on the web",
+    "openPlan": "See my plan",
     "start": "Start workout"
   },
   "PlanDay": {
     "minutes": "About {minutes} min",
     "muscles": "Target muscles",
-    "nextUpDay": "Next up · Day {position} of {count}"
+    "nextUpDay": "Next up · Day {position} of {count}",
+    "week": "{completed} of {target} {target, plural, one {session} other {sessions}} this week",
+    "weekNoTarget": "{completed, plural, one {# session} other {# sessions}} this week"
   },
   "Schedule": {
     "clientHeading": "This week's schedule",
@@ -77,7 +81,14 @@
     "weekAllDone": "All done",
     "weekNothing": "Nothing scheduled",
     "doneToday": "Today's workout is done",
-    "doneTodayBadge": "Done today"
+    "doneTodayBadge": "Done today",
+    "clientTitle": "Calendar",
+    "clientRotation": "Your plan follows a rotation, so its workouts have no dates. Start any of them from your plan.",
+    "clientDayRest": "Rest day.",
+    "backToPlan": "Back",
+    "openCalendar": "Calendar",
+    "openCalendarLabel": "Open your training calendar",
+    "doneHistory": "Done on {date}. Its sets are in your workout history."
   },
   "Muscles": {
     "chest": "Chest",
@@ -113,8 +124,8 @@
     "coachView": "Coach",
     "viewBodyClient": "You see your own training. Switch to Coach for your clients.",
     "viewBodyCoach": "You see your clients. Switch to Client for your own training.",
-    "coachWeb": "Your exercise library and your coach profile are on the web for now.",
-    "coachOpen": "Open exercises on the web",
+    "coachWeb": "Your coach profile, which clients see, is on the web for now.",
+    "coachOpen": "Open my coach profile",
     "webTitle": "On the web"
   },
   "AppUpdate": {
@@ -1181,7 +1192,8 @@
     "supersetPick": "Pick 2 to 4 exercises in the order they're done.",
     "supersetShared": "Every exercise gets these rounds and reps. Loads stay each exercise's own.",
     "addCount": "{count, plural, =0 {Add exercises} one {Add 1 exercise} other {Add # exercises}}",
-    "addSupersetCount": "{count, plural, =0 {Add superset} other {Add superset of #}}"
+    "addSupersetCount": "{count, plural, =0 {Add superset} other {Add superset of #}}",
+    "createAndAdd": "Save and add"
   },
   "ExerciseForm": {
     "title": "New exercise",
@@ -1198,8 +1210,13 @@
     "addSecondary": "Add secondary muscles",
     "secondary": "Secondary muscles",
     "failed": "We couldn't save the exercise. Check your connection and try again.",
-    "save": "Save and add",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "editTitle": "Edit exercise",
+    "addHelp": "Add form cues and a demo video",
+    "video": "Demo video link (optional)",
+    "checkFields": "Something is missing or not right. Check the fields above.",
+    "videoHint": "A YouTube or Vimeo link, or an https link to an MP4 or WebM file.",
+    "gone": "This exercise no longer exists. It may have been deleted on another device."
   },
   "Plans": {
     "title": "Plans",
@@ -1292,5 +1309,66 @@
     "deleted": "{title} deleted.",
     "putBack": "{title} is back.",
     "copied": "{title} added."
+  },
+  "PlanPage": {
+    "title": "Plan",
+    "splitSummary": "{count, plural, one {#-day split} other {#-day split}}",
+    "workoutsSummary": "{count, plural, one {# workout} other {# workouts}} on your calendar",
+    "dayOf": "Day {position} of {count}",
+    "start": "Start",
+    "startWorkout": "Start workout",
+    "startDay": "Start {title}",
+    "preview": "Preview",
+    "previewDay": "Preview exercises for {title}",
+    "allDaysHeading": "Other days in rotation",
+    "allWorkoutsHeading": "Your workouts",
+    "anyDay": "Train any day anytime",
+    "ringFraction": "{done}/{target}",
+    "previewEmpty": "No exercises added to this day yet.",
+    "previewClose": "Close",
+    "previewRemoved": "This workout was removed from your plan.",
+    "restShort": "Rest {time}",
+    "restShortActive": "{time} easy between",
+    "exerciseRow": "{index}. {name}",
+    "previewFailed": "Couldn't load the exercises. Check your connection and try again.",
+    "setsShort": "{count} × {reps}",
+    "newToYou": "New to you"
+  },
+  "MuscleZoom": {
+    "openFor": "Enlarge {name} muscle map",
+    "description": "Front and back of the body, with the worked muscles filled in.",
+    "front": "Front",
+    "back": "Back",
+    "main": "Main",
+    "also": "Also",
+    "targets": "Targets",
+    "close": "Close"
+  },
+  "Exercises": {
+    "title": "Exercises",
+    "summary": "{total, plural, one {# exercise} other {# exercises}} · {own} your own",
+    "loadFailed": "Couldn't load the exercises. Check your connection and try again.",
+    "searchPlaceholder": "Search name, muscle, or type",
+    "scope": "Exercise source",
+    "scopeAll": "All",
+    "scopeOwn": "My own ({count})",
+    "ownEmpty": "You haven't made any yet. Your own exercises show here and when you add exercises to a workout.",
+    "new": "New exercise",
+    "yours": "Yours",
+    "showCount": "{count, plural, =0 {No matches} one {Show # exercise} other {Show # exercises}}",
+    "close": "Close",
+    "cues": "Form cues",
+    "noCues": "No form cues yet.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "keep": "Keep",
+    "deletePrompt": "Delete {name}? This can't be undone.",
+    "deleting": "Deleting…",
+    "deleteInUse": "{name} is in a plan or a logged workout, so it can't be deleted. Remove it from your plans first. Once a workout logs it, it stays to keep that history.",
+    "deleteFailed": "We couldn't delete the exercise. Check your connection and try again.",
+    "deleted": "{name} deleted.",
+    "create": "Create exercise",
+    "save": "Save exercise",
+    "saved": "{name} saved."
   }
 }

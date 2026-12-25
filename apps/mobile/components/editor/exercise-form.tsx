@@ -6,84 +6,111 @@ import {
   EXERCISE_LIMITS,
   type ExerciseCategory,
   type ExerciseOption,
-  type Muscle,
+  isEquipment,
+  isExerciseCategory,
+  isMuscle,
   MUSCLES,
+  parseExerciseVideo,
 } from "@formfuel/shared";
 import { type ReactNode, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
-import { createExercise } from "../../lib/exercises";
+import { createExercise, updateExercise } from "../../lib/exercises";
 import { Button } from "../button";
 import { Chips, MultiChips } from "../chips";
 import { Field, FieldError } from "../field";
+import { MuscleFigure } from "../muscle-figure";
 import { Sheet, SheetBody } from "../sheet";
+import { CueFields } from "./cue-fields";
 import { useExerciseWords } from "./words";
 
-/** The coach's own exercise, saved for them and added to the workout (PRD §7.1). */
+/** Makes one of the coach's own exercises, or changes it (PRD §7.1). */
 export function ExerciseForm({
-  initialName,
+  exercise = null,
+  initialName = "",
   options,
+  saveLabel,
   onUse,
-  onCreated,
+  onSaved,
   onClose,
 }: {
-  initialName: string;
+  /** The one to change, or null for a new one. */
+  exercise?: ExerciseOption | null;
+  initialName?: string;
   options: readonly ExerciseOption[];
-  /** One they already have, picked instead of a new one. */
-  onUse: (exercise: ExerciseOption) => void;
-  onCreated: (exercise: ExerciseOption) => void;
+  saveLabel: string;
+  /** Picks one they already have instead of making a new one. */
+  onUse?: (exercise: ExerciseOption) => void;
+  onSaved: (exercise: ExerciseOption) => void;
   onClose: () => void;
 }) {
   const t = useTranslations("ExerciseForm");
+  const tEditor = useTranslations("Editor");
   const words = useExerciseWords();
   const { account } = useAccount();
-  const [name, setName] = useState(initialName);
-  const [category, setCategory] = useState<ExerciseCategory>("strength");
-  const [equipment, setEquipment] = useState<Equipment>();
-  const [primary, setPrimary] = useState<Muscle[]>([]);
-  const [secondary, setSecondary] = useState<Muscle[] | null>(null);
+  const [name, setName] = useState(exercise?.name ?? initialName);
+  const [category, setCategory] = useState<ExerciseCategory>(
+    exercise && isExerciseCategory(exercise.category) ? exercise.category : "strength",
+  );
+  const [equipment, setEquipment] = useState<Equipment | undefined>(
+    exercise && isEquipment(exercise.equipment) ? exercise.equipment : undefined,
+  );
+  const [primary, setPrimary] = useState(exercise?.primaryMuscles.filter(isMuscle) ?? []);
+  const [secondary, setSecondary] = useState(
+    exercise?.secondaryMuscles.length ? exercise.secondaryMuscles.filter(isMuscle) : null,
+  );
+  const [cues, setCues] = useState(exercise?.defaultCues ?? []);
+  const [typedCue, setTypedCue] = useState("");
+  const [videoUrl, setVideoUrl] = useState(exercise?.videoUrl ?? "");
+  const [helping, setHelping] = useState(cues.length > 0 || videoUrl !== "");
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"failed" | "gone" | null>(null);
   /** What there was before the first try, once one failed. */
   const before = useRef<ReadonlySet<string> | null>(null);
 
-  const similar = closeMatch(name, options);
+  const similar = onUse && closeMatch(name, options);
+  const badVideo = videoUrl.trim() !== "" && parseExerciseVideo(videoUrl) === null;
+  const invalid = checked && (!name.trim() || !equipment || primary.length === 0 || badVideo);
   const muscles = MUSCLES.map((value) => ({ value, label: words.muscle(value) }));
 
   async function save() {
     setChecked(true);
     const trimmed = name.trim();
-    if (!trimmed || !equipment || primary.length === 0 || busy) return;
+    if (!trimmed || !equipment || primary.length === 0 || badVideo || busy) return;
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     const known = new Set(options.map(({ id }) => id));
+    const json = {
+      name: trimmed,
+      category,
+      equipment,
+      primaryMuscles: primary,
+      secondaryMuscles: secondary ?? [],
+      // One typed but not added counts too, when there is room.
+      defaultCues: [...cues, typedCue]
+        .map((cue) => cue.trim())
+        .filter(Boolean)
+        .slice(0, EXERCISE_LIMITS.cues),
+      videoUrl: videoUrl.trim() || null,
+    };
     try {
-      const exercise = await createExercise(
-        account.id,
-        {
-          name: trimmed,
-          category,
-          equipment,
-          primaryMuscles: primary,
-          secondaryMuscles: secondary ?? [],
-          defaultCues: [],
-          videoUrl: null,
-        },
-        before.current,
-      );
-      onCreated(exercise);
+      const saved = exercise
+        ? await updateExercise(account.id, exercise.id, json)
+        : await createExercise(account.id, json, before.current);
+      if (saved !== "gone") return onSaved(saved);
+      setFailed("gone");
     } catch {
       before.current ??= known;
-      setFailed(true);
-      setBusy(false);
+      setFailed("failed");
     }
+    setBusy(false);
   }
 
   return (
     <Sheet
-      title={t("title")}
+      title={t(exercise ? "editTitle" : "title")}
       description={t("body")}
       closeLabel={t("close")}
       onClose={() => {
@@ -91,6 +118,11 @@ export function ExerciseForm({
       }}
     >
       <SheetBody>
+        {primary.length > 0 && (
+          <View className="h-36 w-48 self-center overflow-hidden rounded-xl bg-background">
+            <MuscleFigure primary={primary} secondary={secondary ?? []} />
+          </View>
+        )}
         <View className="flex-row">
           <Field
             label={t("name")}
@@ -108,7 +140,7 @@ export function ExerciseForm({
               variant="outline"
               label={t("useInstead", { name: similar.name })}
               disabled={busy}
-              onPress={() => onUse(similar)}
+              onPress={() => onUse?.(similar)}
             />
           </View>
         )}
@@ -156,12 +188,49 @@ export function ExerciseForm({
             />
           </Group>
         )}
+        {helping ? (
+          <>
+            <Group title={tEditor("cues")}>
+              <CueFields
+                cues={cues}
+                onChange={setCues}
+                typed={typedCue}
+                onType={setTypedCue}
+                max={EXERCISE_LIMITS.cues}
+                maxLength={EXERCISE_LIMITS.cue}
+              />
+            </Group>
+            <View className="flex-row pt-1">
+              <Field
+                label={t("video")}
+                value={videoUrl}
+                maxLength={EXERCISE_LIMITS.videoUrl}
+                keyboardType="url"
+                autoCapitalize="none"
+                autoCorrect={false}
+                invalid={checked && badVideo}
+                onChangeText={setVideoUrl}
+              />
+            </View>
+            {checked && badVideo ? (
+              <FieldError>{t("videoHint")}</FieldError>
+            ) : (
+              <Text className="text-sm text-muted-foreground">{t("videoHint")}</Text>
+            )}
+          </>
+        ) : (
+          <View className="flex-row">
+            <Button variant="ghost" label={t("addHelp")} onPress={() => setHelping(true)} />
+          </View>
+        )}
       </SheetBody>
-      {failed && <FieldError>{t("failed")}</FieldError>}
+      {failed && <FieldError>{t(failed)}</FieldError>}
+      {/* The field itself may be scrolled out of view. */}
+      {invalid && <FieldError>{t("checkFields")}</FieldError>}
       <View className="flex-row">
         <Button
           large
-          label={t(busy ? "saving" : "save")}
+          label={busy ? t("saving") : saveLabel}
           disabled={busy}
           onPress={() => void save()}
         />

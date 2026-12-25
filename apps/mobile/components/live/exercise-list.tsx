@@ -5,6 +5,7 @@ import { Pressable, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import type { LiveExercise } from "../../lib/live-model";
 import { useColors } from "../colors";
+import { MuscleThumb } from "../muscle-figure";
 
 /** The workout at a glance, by section. A tap opens an exercise's sets. */
 export function ExerciseList({
@@ -80,6 +81,7 @@ function Row({
           </Text>
         )}
       </View>
+      <MuscleThumb exercise={exercise} />
       <View className="flex-1">
         <Text className="text-base font-semibold text-foreground">{exercise.name}</Text>
         <Text className="text-sm text-muted-foreground">

@@ -3,8 +3,8 @@
  * Pure functions shared by the API and the web app. Loads are kilograms.
  */
 
-import { DURATION_MAX_SECONDS, type TrackingMode } from "./muscles";
-import type { SetType } from "./plans";
+import { DURATION_MAX_SECONDS, formatDuration, type TrackingMode } from "./muscles";
+import { formatRepRange, type SetType } from "./plans";
 import type { WorkoutSection } from "./sections";
 import { type LoadUnit, toDisplayLoad } from "./units";
 
@@ -420,4 +420,31 @@ export function bestPreviousSet<
     }
   }
   return best;
+}
+
+/**
+ * A planned exercise's sets in one line, "3 × 8–12": its working sets, or its warm-up sets when it
+ * has only those (a warm-up move or a stretch), so every exercise says what to do.
+ */
+export function setsInShort(
+  all: readonly {
+    setType: SetType;
+    repMin: number;
+    repMax: number;
+    targetDurationSeconds: number | null;
+  }[],
+): { count: number; reps: string } | null {
+  const working = all.filter((set) => set.setType === "working");
+  const sets = working.length > 0 ? working : all;
+  if (sets.length === 0) return null;
+  const timed = sets.find((set) => set.targetDurationSeconds != null);
+  return {
+    count: sets.length,
+    reps: timed
+      ? formatDuration(timed.targetDurationSeconds!)
+      : formatRepRange(
+          Math.min(...sets.map((set) => set.repMin)),
+          Math.max(...sets.map((set) => set.repMax)),
+        ),
+  };
 }

@@ -12,6 +12,7 @@ import {
   restSourceIndex,
   restSecondsLeft,
   restsAfterSet,
+  setsInShort,
   swapSuggestions,
 } from "./workout";
 
@@ -404,5 +405,30 @@ describe("restSourceIndex", () => {
     expect(restSourceIndex(groups, 1)).toBe(2);
     expect(restSourceIndex(groups, 2)).toBe(2);
     expect(restSourceIndex(groups, 3)).toBe(3);
+  });
+});
+
+const planned = (
+  setType: "warmup" | "working",
+  repMin: number,
+  repMax: number,
+  targetDurationSeconds: number | null = null,
+) => ({ setType, repMin, repMax, targetDurationSeconds });
+
+describe("setsInShort", () => {
+  it("counts the working sets over their whole rep range", () => {
+    expect(
+      setsInShort([
+        planned("warmup", 15, 15),
+        planned("working", 8, 10),
+        planned("working", 6, 12),
+      ]),
+    ).toEqual({ count: 2, reps: "6–12" });
+  });
+
+  it("falls back to the warm-up sets, and shows a time for a timed set", () => {
+    expect(setsInShort([planned("warmup", 10, 10)])).toEqual({ count: 1, reps: "10" });
+    expect(setsInShort([planned("working", 1, 1, 45)])?.reps).toMatch(/45/);
+    expect(setsInShort([])).toBeNull();
   });
 });
