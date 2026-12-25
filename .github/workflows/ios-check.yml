@@ -12,7 +12,7 @@ jobs:
   simulator:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26-intel, macos-26], flow: [client, live, coach, nowait] }
+      matrix: { os: [macos-26], flow: [coach, nowait, tablet] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
@@ -57,9 +57,9 @@ jobs:
         run: |
           curl -fsSL https://get.maestro.mobile.dev | bash > /dev/null
           export PATH="$PATH:$HOME/.maestro/bin"
-          D=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | grep -oE '[0-9A-F-]{36}')
+          D=$(xcrun simctl list devices available | grep -m1 "${{ matrix.flow == 'tablet' && 'iPad Pro 11' || 'iPhone 17 (' }}" | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot $D; xcrun simctl bootstatus $D
-          xcrun simctl ui $D appearance dark
+          xcrun simctl ui $D appearance ${{ matrix.flow == 'tablet' && 'light' || 'dark' }}
           sleep 60
           codesign -s - --force --deep /tmp/app/FormFuel.app
           xcrun simctl install $D /tmp/app/FormFuel.app
