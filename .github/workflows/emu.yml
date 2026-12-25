@@ -14,8 +14,20 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - run: pnpm install --frozen-lockfile
-      - run: cd apps/mobile && CI=1 npx expo prebuild -p android --no-install
-      - run: cd apps/mobile/android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 -q --console=plain 2>&1 | tail -60
+      - uses: actions/cache@v6
+        id: apk
+        with: { path: /tmp/apk, key: emu-apk-1 }
+      - if: steps.apk.outputs.cache-hit != 'true'
+        run: cd apps/mobile && CI=1 npx expo prebuild -p android --no-install
+      - if: steps.apk.outputs.cache-hit != 'true'
+        run: cd apps/mobile/android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 -q --console=plain 2>&1 | tail -60; mkdir -p /tmp/apk; cp app/build/outputs/apk/release/app-release.apk app/debug.keystore /tmp/apk/
+      - if: steps.apk.outputs.cache-hit == 'true'
+        run: |
+          cd apps/mobile; mkdir -p /tmp/b/assets
+          npx expo export:embed --platform android --dev false --entry-file index.ts --bundle-output /tmp/b/assets/index.android.bundle --assets-dest /tmp/b/res --bytecode true 2>&1 | tail -3
+          cd /tmp/b; cp /tmp/apk/app-release.apk a.apk; zip -q -d a.apk assets/index.android.bundle 'META-INF/*'; zip -q -0 a.apk assets/index.android.bundle
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -1); $BT/zipalign -p -f 4 a.apk b.apk
+          $BT/apksigner sign --ks /tmp/apk/debug.keystore --ks-pass pass:android --out /tmp/run.apk b.apk
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
@@ -28,7 +40,7 @@ jobs:
           profile: pixel_6
           disable-animations: false
           script: |
-            adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+            adb install -r $(ls /tmp/run.apk 2>/dev/null || echo /tmp/apk/app-release.apk)
             adb shell monkey -p com.wndrhive.formfuel.trial -c android.intent.category.LAUNCHER 1
             sleep 8
             python3 emu.py

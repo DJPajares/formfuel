@@ -84,10 +84,11 @@ function createSlide(start: number) {
         offset = nativeEvent.contentOffset.y;
       },
       onBegin: () => {
-        fromTop = offset <= 0;
+        fromTop = offset <= 0; console.log('ZZ begin', offset);
       },
       // Android gives a quick flick to the list before the sheet hears of it.
       onEnd: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+        console.log('ZZ end', JSON.stringify(nativeEvent), fromTop, offset);
         const flicked = Math.abs(nativeEvent.velocity?.y ?? 0) > FLICK;
         if (around.low && fromTop && offset <= 0 && flicked) close();
       },
@@ -100,12 +101,13 @@ function createSlide(start: number) {
       toPlace();
     },
     pan: PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) =>
+      onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) => (console.log('ZZ move', dy.toFixed(1), offset, around.low, closing), true) &&
         around.low && !closing && offset <= 0 && dy > 5 && dy > Math.abs(dx),
       onPanResponderMove: (_event, { dy }) => y.setValue(Math.max(0, dy)),
       onPanResponderRelease: (_event, { dy, vy }) =>
         dy > tall * CLOSE_SHARE || (vy > FLICK && dy > 0) ? close() : toPlace(),
-      onPanResponderTerminate: toPlace,
+      onPanResponderTerminate: () => { console.log('ZZ term'); toPlace(); },
+      onPanResponderGrant: () => console.log('ZZ grant'),
     }).panHandlers,
   };
 }

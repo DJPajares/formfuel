@@ -36,15 +36,10 @@ def case(kind,name,where,dist,ms,pre=None,mid=False):
         t=threading.Thread(target=swipe,args=(p[0],y,p[0],y+dist,3000)); t.start(); time.sleep(2); shot(f"{kind}-{name}".replace(" ","-")); t.join()
     else: swipe(p[0],y,p[0],min(H-60,y+dist),ms)
     time.sleep(1.3); print("RESULT",kind,name,state(),flush=True)
-case("old","title drag","Sheet",D,400)
-case("short","title drag","Sheet",D,400,mid=True)
-case("short","title quick","Sheet",D,120)
-case("short","body slow","Row 0",D,500)
-case("short","small pull stays","Sheet",90,500)
-for ms in (100,200,350,700): case("long",f"body top {ms}","Row 1",D,ms)
-case("long","body scrolled then pull (scrolls, stays)","Row 3",D//2,500,pre=True)
-for ms in (100,250,600): case("list",f"body top {ms}","Row 2",D,ms)
-case("list","up scroll","Row 8",-D,400)
-tap("Row 12"); print("RESULT tap row",state())
-adb("input keyevent 4"); time.sleep(1.5); print("RESULT back",state())
-t=threading.Thread(target=swipe,args=(W//2,int(H*.8),W//2,int(H*.4),2500)); t.start(); time.sleep(1.8); shot("scrolling"); t.join(); time.sleep(2.5); shot("after")
+
+def lcase(k,w,ms):
+    adb("logcat -c"); case(k,f"ms={ms}",w,D,ms)
+    for l in adb("logcat -d -s ReactNativeJS:V").decode().splitlines():
+        if "ZZ" in l: print("LOG",l[6:18],l.split("ZZ")[1][:420])
+for ms in (100,250,500,900): lcase("long","Row 1",ms)
+lcase("list","Row 2",250); lcase("short","Row 1",250)
