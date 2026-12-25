@@ -25,7 +25,7 @@ import { IconButton } from "./button";
 
 /** Pulled down by this share of its height, or flicked, a sheet closes. */
 const CLOSE_SHARE = 0.25;
-const FLICK = 0.8;
+const FLICK = 0.5;
 
 type Around = {
   onClose: () => void;
