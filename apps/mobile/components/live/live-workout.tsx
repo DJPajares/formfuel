@@ -811,7 +811,7 @@ function Header({
               className="gap-1"
               style={{ flexGrow: Math.max(group.items.length, 2), flexBasis: 0 }}
             >
-              <View className="flex-row gap-1.5">
+              <View className="h-2 flex-row items-center gap-1.5">
                 {runsOf(planned, group.start, group.items.length).map(({ from, to }) => (
                   <Segment
                     key={from}
@@ -855,7 +855,9 @@ function Segment({ exercises, current }: { exercises: readonly LiveExercise[]; c
   const done = exercises.reduce((sum, { doneCount }) => sum + doneCount, 0);
   return (
     <View
-      className={`h-1.5 overflow-hidden rounded-full ${current ? "bg-primary/30" : "bg-surface-raised"}`}
+      className={`overflow-hidden rounded-full bg-surface-raised ${
+        current ? "h-2 border border-primary/50" : "h-1.5"
+      }`}
       style={{ flexGrow: exercises.length, flexBasis: 0 }}
     >
       <Fill
