@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app-shell";
 import { ClientProgressLink } from "@/components/client-progress";
-import { CoachSection } from "@/components/coach-section";
+import { CoachSection, InviteCodeLink } from "@/components/coach-section";
 import { ProfileCard } from "@/components/profile-card";
 import { ProfileLayout } from "@/components/profile-layout";
 import { WhereITrainCard } from "@/components/where-i-train";
@@ -21,6 +21,7 @@ export default async function Page() {
       <ProfileLayout card={<ProfileCard />}>
         <ClientProgressLink />
         <CoachSection />
+        <InviteCodeLink />
         <WhereITrainCard />
       </ProfileLayout>
     </>

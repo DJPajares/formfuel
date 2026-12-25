@@ -7,6 +7,7 @@ export function PickRow({
   icon: Icon,
   title,
   detail,
+  accessibilityLabel,
   expanded,
   disabled = false,
   onPress,
@@ -14,6 +15,7 @@ export function PickRow({
   icon?: LucideIcon;
   title: string;
   detail?: string;
+  accessibilityLabel?: string;
   /** Set when it opens what is under it instead of picking. */
   expanded?: boolean;
   disabled?: boolean;
@@ -23,6 +25,7 @@ export function PickRow({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, expanded }}
       disabled={disabled}
       onPress={onPress}

@@ -118,6 +118,9 @@ export function ExerciseSheet({
         )}
         <Part title={t("section")}>
           <SectionChips value={section} onChange={(next) => onChange({ ...item, section: next })} />
+          {!item.section && (
+            <Text className="text-sm text-muted-foreground">{t("sectionAutoHint")}</Text>
+          )}
         </Part>
         <Part title={t("trackBy")}>
           <Chips

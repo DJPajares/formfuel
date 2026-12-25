@@ -43,6 +43,8 @@ export type Place = {
   swaps: Record<number, SwapOption | null>;
   /** The PRs it set, worked out once at finish; null when they couldn't be. */
   prs: PersonalRecord[] | null;
+  /** The round number of workouts it reached, such as the 10th, worked out once at finish. */
+  milestone?: number | null;
   /** It was started on another device. */
   takenOver?: boolean;
   /** The readiness check was skipped (PRD §16). */

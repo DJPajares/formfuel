@@ -268,7 +268,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   const { store } = auth;
   const inviteGone = errorBody(
     "invite_unavailable",
-    "This invite link has expired or was already used. Ask your coach for a new one.",
+    "This invite has expired or was already used. Ask your coach for a new one.",
   );
   /**
    * Whose plan a request about `clientId`'s plan reads: a coach reads their own calendar for the
@@ -454,7 +454,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const invite = await findOpenInvite(token);
       if (!invite) return c.json(inviteGone, 404);
       if (invite.coachId === user.id) {
-        return c.json(errorBody("own_invite", "This is your own invite link."), 409);
+        return c.json(errorBody("own_invite", "This is your own invite."), 409);
       }
       const result = await store.acceptInvite(invite.id, user.id, now(), trainNow);
       if (result === "unavailable") return c.json(inviteGone, 404);

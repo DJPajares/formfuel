@@ -10,6 +10,7 @@ import {
 } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import MessageSquarePlus from "lucide-react-native/icons/message-square-plus";
+import Sparkles from "lucide-react-native/icons/sparkles";
 import Trophy from "lucide-react-native/icons/trophy";
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
@@ -91,6 +92,14 @@ export function Summary({
           <View className="size-12 items-center justify-center rounded-full border border-success/50">
             <Check size={24} strokeWidth={2.75} color={colors.success} />
           </View>
+          {place.milestone && (
+            <View className="flex-row items-center gap-1.5 self-start rounded-full bg-pr/15 px-3 py-1">
+              <Sparkles size={16} color={colors.pr} />
+              <Text className="text-sm font-semibold text-pr">
+                {t("summaryMilestoneBadge", { count: place.milestone })}
+              </Text>
+            </View>
+          )}
           <Text accessibilityRole="header" className="text-3xl font-bold text-foreground">
             {t("summaryTitle")}
           </Text>

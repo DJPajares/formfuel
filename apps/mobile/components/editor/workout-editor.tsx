@@ -40,7 +40,7 @@ import { Button, IconButton } from "../button";
 import { useColors } from "../colors";
 import { MuscleThumb } from "../muscle-figure";
 import { type Notice, NoticeBar } from "../notice-bar";
-import { Screen } from "../screen";
+import { Screen, useScroller } from "../screen";
 import { DragGrip, type DragOrder, DragRow, useDragOrder } from "./drag-order";
 import { ExerciseForm } from "./exercise-form";
 import { ExercisePicker, type PickMode } from "./exercise-picker";
@@ -146,7 +146,8 @@ export function WorkoutEditor({
   }
 
   /** Dropped inside a superset, it joins it. */
-  const order = useDragOrder((from, to) => {
+  const scroller = useScroller();
+  const order = useDragOrder(scroller, (from, to) => {
     const item = exercises[from];
     if (!item) return;
     update((list) => withSectionsKept(list, item.id, (l) => moveExerciseTo(l, from, to)));
@@ -177,6 +178,7 @@ export function WorkoutEditor({
   return (
     <>
       <Screen
+        scroller={scroller}
         footer={
           <>
             {warning}

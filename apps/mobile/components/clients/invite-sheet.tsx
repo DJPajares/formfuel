@@ -1,6 +1,7 @@
+import { formatInviteCode } from "@formfuel/shared";
 import Share2 from "lucide-react-native/icons/share-2";
 import { useState } from "react";
-import { Platform, Share, Text, View } from "react-native";
+import { Share, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
 import { createInvite, type Invite } from "../../lib/clients";
@@ -9,7 +10,10 @@ import { Button } from "../button";
 import { Field, FieldError } from "../field";
 import { Sheet, SheetBody } from "../sheet";
 
-/** Makes a single-use invite link, named or not, and shares it (PRD §14.1). */
+/**
+ * Makes a single-use invite, named or not, and sends its link and code (PRD §14.1). The link opens on
+ * any device, and the code can be typed on the web or in the app.
+ */
 export function InviteSheet({ onClose }: { onClose: () => void }) {
   const t = useTranslations("Invite");
   const format = useFormatter();
@@ -31,6 +35,7 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
 
   if (invite) {
     const url = inviteUrl(invite.token);
+    const code = formatInviteCode(invite.token);
     return (
       <Sheet
         title={
@@ -46,6 +51,12 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
         onClose={onClose}
       >
         <SheetBody>
+          <View className="items-center gap-1 rounded-2xl bg-surface-raised p-4">
+            <Text className="text-sm text-muted-foreground">{t("codeLabel")}</Text>
+            <Text selectable className="text-2xl font-bold tracking-widest text-foreground">
+              {code}
+            </Text>
+          </View>
           <Text
             selectable
             accessibilityLabel={`${t("linkLabel")}: ${url}`}
@@ -62,10 +73,7 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
             label={t("share")}
             onPress={() => {
               setFailed(null);
-              // Android has only text to share; iOS shows a link as one.
-              Share.share(Platform.OS === "ios" ? { url } : { message: url }).catch(() =>
-                setFailed("share"),
-              );
+              Share.share({ message: t("message", { url, code }) }).catch(() => setFailed("share"));
             }}
           />
         </View>

@@ -180,6 +180,10 @@ export function LiveWorkout({
     exercise: next.exercise.name,
     set: words.taggedSet(next.exercise, next.set),
     reading: words.reading(next.exercise.mode, next.set.values),
+    rir:
+      next.set.planned.targetRir === null
+        ? null
+        : t("targetRir", { rir: next.set.planned.targetRir }),
   };
   const endsAt = rest?.endsAt ?? 0;
   const alertTitle = t(rest?.active ? "restOverKickerActive" : "restOverKicker");

@@ -15,8 +15,8 @@ export function CalendarSheet({
   onClose,
 }: {
   planId: string;
-  /** The calendar copies the plan as the server has it, so every change must be saved first. */
-  save: () => Promise<boolean>;
+  /** The calendar copies the plan as the server has it, so open changes must be saved first. */
+  save?: () => Promise<boolean>;
   onClose: () => void;
 }) {
   const t = useTranslations("Plan");
@@ -28,7 +28,7 @@ export function CalendarSheet({
   async function pick(clientId: string) {
     setBusy(true);
     setFailed(false);
-    const saved = await save();
+    const saved = save ? await save() : true;
     setBusy(false);
     if (!saved) return setFailed(true);
     onClose();

@@ -13,10 +13,12 @@ import { useTranslations } from "use-intl";
 import { cancelRestAlert, setRestAlert } from "../../lib/rest-alert";
 import { useAlertState } from "../../lib/use-alert-state";
 import { useBuzz } from "../../lib/use-buzz";
+import { useCountdownBeeps } from "../../lib/use-countdown-beeps";
 import { useNow } from "../../lib/use-now";
 import { Button, IconButton } from "../button";
 import { type Color, useColors } from "../colors";
 import { SpokenText } from "../spoken-text";
+import { PopIn } from "./motion";
 import { Ring } from "./ring";
 import { clock } from "./words";
 
@@ -68,7 +70,8 @@ export function SetTimer({
   const startsAt = timer && "startsAt" in timer ? timer.startsAt : null;
   const endsAt = startsAt === null ? 0 : startsAt + total;
   // Never before the last tap: the clock stands still while nothing runs.
-  const now = Math.max(useNow(endsAt), timer?.setAt ?? 0);
+  const now = Math.max(useNow(endsAt, 100), timer?.setAt ?? 0);
+  useCountdownBeeps(startsAt, seconds);
   useBuzz(endsAt > 0 && now >= endsAt, endsAt, useAlertState());
 
   const title = t("setOverTitle");
@@ -91,18 +94,20 @@ export function SetTimer({
 
   if (!timer) {
     return (
-      <View className="flex-row">
-        <Button variant="secondary" icon={Play} label={t("setTimerStart")} onPress={start} />
+      <View className="flex-row items-center gap-2.5 rounded-xl border border-border bg-surface-raised/60 px-3 py-2.5">
+        <Timer size={20} color={colors["energy-ink"]} style={{ flexShrink: 0 }} />
+        <Text className="flex-1 text-2xl font-bold text-foreground">{clock(seconds)}</Text>
+        <Button fit variant="secondary" icon={Play} label={t("setTimerStart")} onPress={start} />
       </View>
     );
   }
 
   const phase: Phase =
     startsAt === null ? "paused" : now >= endsAt ? "over" : now < startsAt ? "ready" : "running";
+  const phaseEndsAt = phase === "ready" ? (startsAt ?? 0) : endsAt;
+  const leftMs = "pausedAfter" in timer ? total - timer.pausedAfter : phaseEndsAt - now;
   const left =
-    "pausedAfter" in timer
-      ? Math.ceil((total - timer.pausedAfter) / 1000)
-      : restSecondsLeft(phase === "ready" ? timer.startsAt : endsAt, now);
+    "pausedAfter" in timer ? Math.ceil(leftMs / 1000) : restSecondsLeft(phaseEndsAt, now);
   /** Goes on with this much of it done. */
   const goOn = (after: number) => {
     const setAt = Date.now();
@@ -122,51 +127,78 @@ export function SetTimer({
         phase === "over" ? "border-success/60 bg-success/10" : "border-border bg-surface-raised/60"
       }`}
     >
-      <View className="flex-row items-center gap-2.5">
-        <Timer size={20} color={colors[phase === "over" ? "success" : "energy-ink"]} />
-        <Text
-          className={`flex-1 text-2xl font-bold ${
-            phase === "over"
-              ? "text-success"
-              : phase === "paused"
-                ? "text-muted-foreground"
-                : "text-foreground"
-          }`}
-        >
-          {phase === "ready"
-            ? t("setTimerGetReadyShort", { seconds: left })
-            : phase === "over"
-              ? t("setTimerDone")
-              : clock(left)}
-        </Text>
-        <IconButton variant="outline" icon={RotateCcw} label={t("setTimerReset")} onPress={reset} />
-        {phase === "running" && (
-          <IconButton variant="outline" icon={Pause} label={t("setTimerPause")} onPress={pause} />
-        )}
-        {phase === "paused" && (
-          <IconButton variant="outline" icon={Play} label={t("setTimerResume")} onPress={resume} />
-        )}
-        {phase !== "over" && (
+      <View className="flex-row flex-wrap items-center justify-between gap-2.5">
+        <View className="flex-row items-center gap-2.5">
+          <Timer
+            size={20}
+            color={colors[phase === "over" ? "success" : "energy-ink"]}
+            style={{ flexShrink: 0 }}
+          />
+          <Text
+            className={`font-bold ${phase === "ready" ? "text-lg" : "text-2xl"} ${
+              phase === "over"
+                ? "text-success"
+                : phase === "paused"
+                  ? "text-muted-foreground"
+                  : "text-foreground"
+            }`}
+          >
+            {phase === "ready"
+              ? t("setTimerGetReadyShort", { seconds: left })
+              : phase === "over"
+                ? t("setTimerDone")
+                : clock(left)}
+          </Text>
+          {phase === "paused" && (
+            <Text className="text-sm font-semibold text-muted-foreground">
+              {t("setTimerPaused")}
+            </Text>
+          )}
+        </View>
+        <View className="flex-row items-center gap-2">
           <IconButton
             variant="outline"
-            icon={Maximize2}
-            label={t("setTimerFullScreenLabel")}
-            onPress={() => setFull(true)}
+            icon={RotateCcw}
+            label={t("setTimerReset")}
+            onPress={reset}
           />
-        )}
+          {phase === "running" && (
+            <IconButton variant="outline" icon={Pause} label={t("setTimerPause")} onPress={pause} />
+          )}
+          {phase === "paused" && (
+            <IconButton
+              variant="outline"
+              icon={Play}
+              label={t("setTimerResume")}
+              onPress={resume}
+            />
+          )}
+          {phase !== "over" && (
+            <Button
+              fit
+              variant="secondary"
+              icon={Maximize2}
+              label={t("setTimerFullScreen")}
+              accessibilityLabel={t("setTimerFullScreenLabel")}
+              onPress={() => setFull(true)}
+            />
+          )}
+        </View>
       </View>
       {full && (
         <FullScreen
           title={t("setSummary", { name: exerciseName, prescription: setName })}
           phase={phase}
           left={left}
-          share={phase === "over" ? 1 : left / (phase === "ready" ? GET_READY_SECONDS : seconds)}
+          share={
+            phase === "over" ? 1 : leftMs / (phase === "ready" ? GET_READY_SECONDS * 1000 : total)
+          }
           seconds={seconds}
           onMinimize={() => setFull(false)}
         >
           {phase === "ready" ? (
             <>
-              <Button large variant="outline" label={t("setTimerCancel")} onPress={reset} />
+              <Button large fit variant="outline" label={t("setTimerCancel")} onPress={reset} />
               <Button
                 large
                 icon={Play}
@@ -176,7 +208,7 @@ export function SetTimer({
             </>
           ) : phase === "over" ? (
             <>
-              <Button
+              <IconButton
                 large
                 variant="outline"
                 icon={RotateCcw}
@@ -192,7 +224,7 @@ export function SetTimer({
             </>
           ) : (
             <>
-              <Button
+              <IconButton
                 large
                 variant="outline"
                 icon={RotateCcw}
@@ -242,6 +274,7 @@ function FullScreen({
   const { width, height } = useWindowDimensions();
   const lying = width > height && height < 500;
   const size = Math.min(width * (lying ? 0.45 : 0.8), height * (lying ? 0.55 : 0.5), 448);
+  const digits = size * (phase === "ready" ? 0.42 : left >= 3600 ? 0.16 : 0.24);
   return (
     <Modal statusBarTranslucent navigationBarTranslucent onRequestClose={onMinimize}>
       <View
@@ -267,7 +300,10 @@ function FullScreen({
           className={`flex-1 items-center gap-6 ${lying ? "flex-row justify-center" : "flex-col"}`}
         >
           <View className={`items-center justify-center gap-4 ${lying ? "" : "flex-1"}`}>
-            <SpokenText urgent className={`text-center text-lg font-bold ${KICKER[phase]}`}>
+            <SpokenText
+              urgent
+              className={`text-center text-sm font-bold tracking-widest uppercase ${KICKER[phase]}`}
+            >
               {t(
                 phase === "ready"
                   ? "setTimerGetReady"
@@ -278,27 +314,37 @@ function FullScreen({
                       : "setTimerGo",
               )}
             </SpokenText>
-            <Ring share={share} size={size} color={RING[phase]}>
+            <Ring thin share={share} size={size} color={RING[phase]}>
               {phase === "over" ? (
                 <Check size={size * 0.36} strokeWidth={2.5} color={colors.success} />
               ) : (
-                <Text
-                  // Sized by the ring, not by the text setting: it is as big as it can be.
-                  allowFontScaling={false}
-                  style={{
-                    fontSize: size * (phase === "ready" ? 0.36 : left >= 3600 ? 0.15 : 0.22),
-                  }}
-                  className={`font-extrabold ${phase === "paused" ? "text-muted-foreground" : "text-foreground"}`}
-                >
-                  {phase === "ready" ? left : clock(left)}
-                </Text>
+                <>
+                  <PopIn key={phase === "ready" ? left : phase}>
+                    <Text
+                      // Sized by the ring, not by the text setting: it is as big as it can be.
+                      allowFontScaling={false}
+                      style={{
+                        fontSize: digits,
+                        lineHeight: digits * 1.1,
+                        fontVariant: ["tabular-nums"],
+                      }}
+                      className={`font-extrabold ${phase === "paused" ? "text-muted-foreground" : "text-foreground"}`}
+                    >
+                      {phase === "ready" ? left : clock(left)}
+                    </Text>
+                  </PopIn>
+                  <Text
+                    allowFontScaling={false}
+                    style={{ fontSize: Math.max(14, size * 0.05) }}
+                    className="text-center font-medium text-muted-foreground"
+                  >
+                    {phase === "ready"
+                      ? t("setTimerGetReadyHint")
+                      : t("setTimerOf", { total: clock(seconds) })}
+                  </Text>
+                </>
               )}
             </Ring>
-            <Text className="text-center text-base font-medium text-muted-foreground">
-              {phase === "ready"
-                ? t("setTimerGetReadyHint")
-                : t("setTimerOf", { total: clock(seconds) })}
-            </Text>
           </View>
           <View className={`max-w-md flex-row gap-2 ${lying ? "w-80" : "w-full"}`}>{children}</View>
         </View>

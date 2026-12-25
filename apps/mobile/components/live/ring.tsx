@@ -8,16 +8,20 @@ export function Ring({
   share,
   size,
   color = "energy-ink",
+  thin = false,
   children,
 }: {
   share: number;
   size: number;
   color?: Color;
+  /** For a large ring. */
+  thin?: boolean;
   children: ReactNode;
 }) {
   const colors = useColors();
-  const length = 2 * Math.PI * 20;
-  const ring = { cx: 24, cy: 24, r: 20, fill: "none", strokeWidth: 4 };
+  const r = thin ? 21.6 : 20;
+  const length = 2 * Math.PI * r;
+  const ring = { cx: 24, cy: 24, r, fill: "none", strokeWidth: thin ? 2.4 : 4 };
   return (
     <View style={{ width: size, height: size }} className="items-center justify-center">
       <View className="absolute inset-0">

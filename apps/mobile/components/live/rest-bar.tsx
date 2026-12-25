@@ -5,16 +5,18 @@ import { AccessibilityInfo, Linking, Modal, Pressable, ScrollView, Text, View } 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { type AlertState, askForExactAlerts } from "../../lib/rest-alert";
+import { prepareSounds } from "../../lib/sounds";
 import { useBuzz } from "../../lib/use-buzz";
 import { useNow } from "../../lib/use-now";
 import type { RestTimer } from "../../lib/workouts";
 import { Button } from "../button";
 import { useColors } from "../colors";
+import { Pulse } from "./motion";
 import { Ring } from "./ring";
 import { clock } from "./words";
 
 /** The set after the rest, in words. */
-export type UpNext = { exercise: string; set: string; reading: string };
+export type UpNext = { exercise: string; set: string; reading: string; rir: string | null };
 
 /** The rest timer (PRD §9.1): a countdown with +15 s and skip, and a full screen when it's over. */
 export function RestBar({
@@ -32,59 +34,65 @@ export function RestBar({
   onDone: () => void;
 }) {
   const t = useTranslations("Live");
+  const colors = useColors();
   const now = useNow(rest.endsAt);
   const left = restSecondsLeft(rest.endsAt, now);
 
   const over = left === 0;
+  useEffect(prepareSounds, []);
   useBuzz(over, rest.endsAt, alerts);
 
   if (over) return <RestOver active={rest.active} upNext={upNext} onDone={onDone} />;
   return (
-    <View className="gap-3 rounded-2xl border-2 border-energy/50 bg-surface p-3">
+    <View className="gap-3 rounded-2xl border-2 border-energy/40 bg-surface p-3">
+      <Pulse
+        scale={[1, 1]}
+        opacity={[0.2, 0.9]}
+        style={{ margin: -2, borderWidth: 2, borderRadius: 16, borderColor: colors.energy }}
+      />
       <View className="gap-3 md:flex-row md:items-center">
         <View className="flex-row items-center gap-3 md:flex-1">
-          <Ring share={left / rest.seconds} size={56}>
-            <RingIcon />
-          </Ring>
+          <View>
+            <Pulse
+              scale={[0.94, 1.2]}
+              opacity={[0.05, 0.16]}
+              style={{ borderRadius: 28, backgroundColor: colors.energy }}
+            />
+            <Ring share={left / rest.seconds} size={56}>
+              <Zap size={20} color={colors["energy-ink"]} />
+            </Ring>
+          </View>
           <View className="flex-1">
             <Text numberOfLines={1} className="text-sm font-semibold text-energy-ink">
               {t(rest.active ? "restActive" : "restRecovering")}
             </Text>
-            <Text className="text-4xl font-bold text-foreground">{clock(left)}</Text>
-          </View>
-          <View className="w-28 flex-row">
-            <Button
-              variant="outline"
-              label={t("restExtend", { seconds: REST_EXTEND_SECONDS })}
-              onPress={onExtend}
-            />
+            <Text
+              style={{ fontVariant: ["tabular-nums"] }}
+              className="text-5xl leading-none font-bold text-foreground"
+            >
+              {clock(left)}
+            </Text>
+            <Text numberOfLines={1} className="mt-1 text-sm text-muted-foreground">
+              {upNext
+                ? t("upNext", {
+                    summary: `${upNext.exercise}, ${t("setSummary", { name: upNext.set, prescription: upNext.reading })}`,
+                  })
+                : t("allSetsDone")}
+            </Text>
           </View>
         </View>
-        <View className="flex-row items-center gap-3 md:flex-1">
-          <Text numberOfLines={2} className="flex-1 text-sm text-muted-foreground">
-            {upNext
-              ? t("upNext", {
-                  summary: `${upNext.exercise}, ${t("setSummary", { name: upNext.set, prescription: upNext.reading })}`,
-                })
-              : t("allSetsDone")}
-          </Text>
-          <View className="w-28 flex-row">
-            <Button
-              label={t("restSkip")}
-              accessibilityLabel={t("restSkipLabel")}
-              onPress={onDone}
-            />
-          </View>
+        <View className="flex-row gap-2 md:w-64">
+          <Button
+            variant="outline"
+            label={t("restExtend", { seconds: REST_EXTEND_SECONDS })}
+            onPress={onExtend}
+          />
+          <Button label={t("restSkip")} accessibilityLabel={t("restSkipLabel")} onPress={onDone} />
         </View>
       </View>
       {(alerts === "late" || alerts === "off") && <AlertHelp alerts={alerts} />}
     </View>
   );
-}
-
-function RingIcon() {
-  const colors = useColors();
-  return <Zap size={20} color={colors["energy-ink"]} />;
 }
 
 /** Android leaves exact alarms off, and then an alert can come over a minute late (ADR 0004). */
@@ -139,24 +147,35 @@ function RestOver({
           onPress={onDone}
           className="grow items-center justify-center gap-6 p-6"
         >
-          <View className="size-16 items-center justify-center rounded-full bg-energy-foreground/15">
-            <Zap size={32} color={colors["energy-foreground"]} />
+          <View className="size-20 items-center justify-center">
+            <Pulse
+              scale={[1, 1.28]}
+              opacity={[0.07, 0.14]}
+              style={{ borderRadius: 40, backgroundColor: colors["energy-foreground"] }}
+            />
+            <View className="size-16 items-center justify-center rounded-full bg-energy-foreground/15">
+              <Zap size={32} color={colors["energy-foreground"]} />
+            </View>
           </View>
-          <Text className="text-base font-bold text-energy-foreground">
+          <Text className="text-sm font-bold tracking-widest text-energy-foreground uppercase">
             {t(active ? "restOverKickerActive" : "restOverKicker")}
           </Text>
-          <Text className="text-center text-4xl font-extrabold text-energy-foreground">
+          <Text className="text-center text-3xl font-extrabold text-energy-foreground">
             {upNext ? upNext.exercise : t("allSetsDone")}
           </Text>
           {upNext && (
             <View className="w-full max-w-sm items-center gap-1 rounded-3xl border border-energy-foreground/20 bg-energy-foreground/10 px-6 py-4">
-              <Text className="text-base font-semibold text-energy-foreground">{upNext.set}</Text>
+              <Text className="text-sm font-semibold text-energy-foreground">
+                {upNext.rir ? t("restOverMeta", { set: upNext.set, rir: upNext.rir }) : upNext.set}
+              </Text>
               <Text className="text-center text-3xl font-extrabold text-energy-foreground">
                 {upNext.reading}
               </Text>
             </View>
           )}
-          <Text className="text-base font-semibold text-energy-foreground">{t("restOverTap")}</Text>
+          <View className="rounded-full bg-energy-foreground/15 px-5 py-2.5">
+            <Text className="text-sm font-semibold text-energy-foreground">{t("restOverTap")}</Text>
+          </View>
         </Pressable>
       </ScrollView>
     </Modal>

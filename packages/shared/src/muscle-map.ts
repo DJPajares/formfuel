@@ -431,20 +431,21 @@ function points(d: string): [number, number][] {
 
 /** Fibre lines alternate dark and light, which reads as muscle tissue on any colour. */
 interface Lines {
-  dark: string;
-  light: string;
+  dark: string[];
+  light: string[];
 }
 function line(to: Lines, k: number, ...[x0, y0, qx, qy, x1, y1]: number[]) {
-  const d = `<path d="M${r2(x0!)} ${r2(y0!)}Q${r2(qx!)} ${r2(qy!)} ${r2(x1!)} ${r2(y1!)}"/>`;
-  if (k % 2) to.dark += d;
-  else to.light += d;
+  to[k % 2 ? "dark" : "light"].push(
+    `M${r2(x0!)} ${r2(y0!)}Q${r2(qx!)} ${r2(qy!)} ${r2(x1!)} ${r2(y1!)}`,
+  );
 }
+const strokes = (lines: string[]) => lines.map((d) => `<path d="${d}"/>`).join("");
 function group({ dark, light }: Lines): string {
-  return `<g stroke="#000" stroke-opacity=".2">${dark}</g><g stroke="#fff" stroke-opacity=".16">${light}</g>`;
+  return `<g stroke="#000" stroke-opacity=".2">${strokes(dark)}</g><g stroke="#fff" stroke-opacity=".16">${strokes(light)}</g>`;
 }
 
 /** Spindle-shaped fibres along the shape's long axis. */
-function spindle(muscle: Muscle | null, d: string): string {
+function spindle(muscle: Muscle | null, d: string): Lines {
   const pts = points(d);
   const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
   const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
@@ -468,7 +469,7 @@ function spindle(muscle: Muscle | null, d: string): string {
   len *= 1.15;
   wid *= 1.1;
   const count = Math.max(3, Math.round((2 * wid) / SPACING));
-  const out: Lines = { dark: "", light: "" };
+  const out: Lines = { dark: [], light: [] };
   for (let k = 0; k <= count; k++) {
     const u = -1 + (2 * k) / count;
     const at = (t: number): [number, number] => {
@@ -480,11 +481,11 @@ function spindle(muscle: Muscle | null, d: string): string {
     const [x2, y2] = at(1);
     line(out, k, x0, y0, 2 * x1 - (x0 + x2) / 2, 2 * y1 - (y0 + y2) / 2, x2, y2);
   }
-  return group(out);
+  return out;
 }
 
 /** Fibres fanning out from where the muscle attaches. */
-function fan(d: string, [ox, oy]: readonly [number, number]): string {
+function fan(d: string, [ox, oy]: readonly [number, number]): Lines {
   const pts = points(d);
   const raw = pts.map(([x, y]) => Math.atan2(y - oy, x - ox));
   const wraps = Math.max(...raw) - Math.min(...raw) > Math.PI;
@@ -493,7 +494,7 @@ function fan(d: string, [ox, oy]: readonly [number, number]): string {
   const a1 = Math.max(...angles);
   const radius = 1.05 * Math.max(...pts.map(([x, y]) => Math.hypot(x - ox, y - oy)));
   const count = Math.max(4, Math.round(((a1 - a0) * radius * 0.75) / SPACING));
-  const out: Lines = { dark: "", light: "" };
+  const out: Lines = { dark: [], light: [] };
   for (let k = 0; k <= count; k++) {
     const a = a0 + ((a1 - a0) * k) / count;
     const ex = ox + Math.cos(a) * radius;
@@ -510,11 +511,11 @@ function fan(d: string, [ox, oy]: readonly [number, number]): string {
       ey,
     );
   }
-  return group(out);
+  return out;
 }
 
-const fibreCache = new Map<View, string[]>();
-function fibres(view: View): string[] {
+const fibreCache = new Map<View, Lines[]>();
+function fibres(view: View): Lines[] {
   let cached = fibreCache.get(view);
   if (!cached) {
     cached = VIEWS[view].regions.map(([m, d]) => {
@@ -611,7 +612,7 @@ function figure(
   const fibreLayer = texture
     ? `<g class="t" fill="none" stroke-width=".2">${mirror(
         fibres(view)
-          .map((lines, i) => `<g clip-path="url(#${v}${i})">${lines}</g>`)
+          .map((lines, i) => `<g clip-path="url(#${v}${i})">${group(lines)}</g>`)
           .join(""),
         `${v}t`,
       )}</g>`
@@ -662,7 +663,7 @@ export function muscleMapFigures(
 
 /**
  * Path data moved to x, with its mirrored left half after it. Works because every shape here uses
- * only absolute M, L, C and Z, so its numbers are x and y in turn.
+ * only absolute M, L, C, Q and Z, so its numbers are x and y in turn.
  */
 function bothHalves(d: string, x: number, y: number): string {
   const half = (side: 1 | -1) => {
@@ -726,4 +727,20 @@ export function muscleMapDetail(): { dark: string; light: string; lines: string 
     for (const { look, d } of VIEWS[view].detail) paths[look] += bothHalves(d, x, y);
   }
   return { dark: paths.dk, light: paths.hl, lines: paths.ln };
+}
+
+/**
+ * Muscle-fibre texture to draw over `muscleMapPaths` where the figure is about 200 px wide or more:
+ * for each muscle, its dark and light lines and the shape to clip them to.
+ */
+export function muscleMapFibres(): { clip: string; dark: string; light: string }[] {
+  return (["front", "back"] as const).flatMap((view) => {
+    const { [view]: x, y } = LAYOUTS.compact;
+    const { regions } = place(view);
+    return fibres(view).map(({ dark, light }, i) => ({
+      clip: regions[i]![1],
+      dark: bothHalves(dark.join(""), x, y),
+      light: bothHalves(light.join(""), x, y),
+    }));
+  });
 }

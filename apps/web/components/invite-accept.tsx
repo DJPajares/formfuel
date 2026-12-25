@@ -1,25 +1,26 @@
 "use client";
 
-import { Link2Off } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { inviteTokenFrom } from "@formfuel/shared";
+import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
 import { CoachProfileCard } from "@/components/coach-profile-card";
-import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
-import { useMe } from "@/components/me-provider";
+import { homeViewFor, useMe } from "@/components/me-provider";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { type CoachProfile, hasCoachDetails } from "@/lib/coach-profile";
 import { clearPendingInvite, savePendingInvite, tokenFromHash } from "@/lib/pending-invite";
 
 type Lookup =
   | { kind: "loading" }
-  | { kind: "missing" }
-  | { kind: "unavailable" }
+  /** No invite yet, or it can't be used: the person types their code. */
+  | { kind: "enter"; error?: "missing" | "unavailable" }
   | { kind: "failed" }
   | { kind: "open"; token: string; coachName: string; coachProfile: CoachProfile | null };
 
@@ -29,7 +30,9 @@ type AcceptStatus = "idle" | "accepting" | "alreadyCoached" | "ownInvite" | "fai
 async function lookUp(): Promise<Lookup> {
   // The fragment is read in the browser only; `/` brings the token back here after sign-in.
   const token = tokenFromHash(window.location.hash);
-  if (!token) return { kind: "missing" };
+  if (!token) {
+    return { kind: "enter", error: window.location.hash.length > 1 ? "missing" : undefined };
+  }
   try {
     const res = await api.invites.lookup.$post({ json: { token } });
     if (res.status === 200) {
@@ -38,7 +41,7 @@ async function lookUp(): Promise<Lookup> {
     }
     if (res.status === 404 || res.status === 422) {
       clearPendingInvite();
-      return { kind: "unavailable" };
+      return { kind: "enter", error: "unavailable" };
     }
     return { kind: "failed" };
   } catch {
@@ -83,7 +86,7 @@ export function InviteAccept() {
       }
       if (res.status === 404) {
         clearPendingInvite();
-        return setLookup({ kind: "unavailable" });
+        return setLookup({ kind: "enter", error: "unavailable" });
       }
       if (res.status === 409) {
         const { error } = await res.json();
@@ -105,12 +108,17 @@ export function InviteAccept() {
       </div>
     );
   }
-  if (lookup.kind === "missing" || lookup.kind === "unavailable") {
+  if (lookup.kind === "enter") {
+    const me = state.kind === "ready" ? state.me : null;
     return (
-      <EmptyState
-        icon={Link2Off}
-        title={t(`${lookup.kind}Title`)}
-        description={t(`${lookup.kind}Body`)}
+      <EnterCode
+        error={lookup.error}
+        backHref={!me ? "/" : homeViewFor(me) ? "/profile" : "/welcome"}
+        onToken={(token) => {
+          // As if they had opened the link, so a reload keeps their place.
+          window.history.replaceState(null, "", `#${token}`);
+          void retry();
+        }}
       />
     );
   }
@@ -261,5 +269,63 @@ export function InviteAccept() {
         </div>
       )}
     </div>
+  );
+}
+
+/** For someone who has the code, not the link: say on another device, or read out by the coach. */
+function EnterCode({
+  error,
+  backHref,
+  onToken,
+}: {
+  error?: "missing" | "unavailable";
+  backHref: string;
+  onToken: (token: string) => void;
+}) {
+  const t = useTranslations("AcceptInvite");
+  const id = useId();
+  const [text, setText] = useState("");
+  const [problem, setProblem] = useState(error);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const token = inviteTokenFrom(text);
+    if (token) onToken(token);
+    else setProblem("missing");
+  }
+
+  return (
+    <form className="flex flex-col gap-5" onSubmit={submit}>
+      <div className="flex flex-col gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{t("enterTitle")}</h1>
+        <p className="text-muted-foreground">{t("enterBody")}</p>
+      </div>
+      {problem && <ErrorNotice>{t(`${problem}Body`)}</ErrorNotice>}
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={id}>{t("codeLabel")}</Label>
+        <Input
+          id={id}
+          autoComplete="off"
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-invalid={problem !== undefined}
+          className="h-12 text-lg"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </div>
+      <div className="flex flex-col gap-3 md:flex-row">
+        <Button type="submit" size="lg" className="h-11 w-full md:w-auto md:px-6">
+          {t("check")}
+        </Button>
+        <Link
+          href={backHref}
+          className={buttonVariants({ variant: "outline", className: "h-11 w-full md:w-auto" })}
+        >
+          {t("back")}
+        </Link>
+      </div>
+    </form>
   );
 }

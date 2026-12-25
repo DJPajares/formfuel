@@ -1,3 +1,4 @@
+import { inviteTokenFrom } from "@formfuel/shared";
 import { router } from "expo-router";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import { useState } from "react";
@@ -11,15 +12,9 @@ import { Screen } from "../components/screen";
 import { Section } from "../components/section";
 import { useAccount } from "../lib/account";
 import { type CoachProfile, hasCoachDetails } from "../lib/coaches";
-import {
-  type Accepted,
-  acceptInvite,
-  type Invitation,
-  lookUpInvite,
-  tokenFromLink,
-} from "../lib/invite";
+import { type Accepted, acceptInvite, type Invitation, lookUpInvite } from "../lib/invite";
 
-/** Pasting a coach's invite link, then who it is from and what they will see (PRD §14, §20.3). */
+/** Entering a coach's invite code or link, then who it is from and what they will see (PRD §14, §20.3). */
 export default function InviteScreen() {
   const t = useTranslations("AcceptInvite");
   const [invitation, setInvitation] = useState<Invitation | null>(null);
@@ -45,23 +40,23 @@ export default function InviteScreen() {
           }}
         />
       ) : (
-        <PasteLink usedUp={unavailable} onFound={setInvitation} />
+        <EnterCode usedUp={unavailable} onFound={setInvitation} />
       )}
     </Screen>
   );
 }
 
-function PasteLink({
+function EnterCode({
   usedUp,
   onFound,
 }: {
-  /** The link was fine a moment ago, but no longer. */
+  /** The invite was fine a moment ago, but no longer. */
   usedUp: boolean;
   onFound: (invitation: Invitation) => void;
 }) {
   const t = useTranslations("AcceptInvite");
   const { account } = useAccount();
-  const [link, setLink] = useState("");
+  const [text, setText] = useState("");
   const [step, setStep] = useState<"idle" | "checking" | "missing" | "unavailable" | "failed">(
     usedUp ? "unavailable" : "idle",
   );
@@ -69,7 +64,7 @@ function PasteLink({
 
   async function check() {
     if (checking) return;
-    const token = tokenFromLink(link);
+    const token = inviteTokenFrom(text);
     if (!token) return setStep("missing");
     setStep("checking");
     const found = await lookUpInvite(account.id, token);
@@ -78,19 +73,18 @@ function PasteLink({
   }
 
   return (
-    <Section title={t("pasteTitle")} body={t("pasteBody")}>
+    <Section title={t("enterTitle")} body={t("enterBody")}>
       <View className="flex-row">
         <Field
-          label={t("linkLabel")}
-          value={link}
+          label={t("codeLabel")}
+          value={text}
           editable={!checking}
           invalid={step === "missing" || step === "unavailable"}
-          autoCapitalize="none"
+          autoCapitalize="characters"
           autoComplete="off"
           autoCorrect={false}
-          inputMode="url"
           returnKeyType="done"
-          onChangeText={setLink}
+          onChangeText={setText}
           onSubmitEditing={() => void check()}
         />
       </View>

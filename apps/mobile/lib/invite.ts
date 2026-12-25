@@ -3,11 +3,7 @@ import { api, as } from "./api";
 import type { CoachProfile } from "./coaches";
 import { currentSession } from "./supabase";
 
-// Accepting a coach's invite (PRD §14.1). The coach's link holds the token after a "#".
-
-/** The token in a pasted invite link or the message around it, or null when there is none. */
-export const tokenFromLink = (text: string): string | null =>
-  /(?:#|^\s*)([\w-]{43})(?![\w-])/.exec(text)?.[1] ?? null;
+// Accepting a coach's invite (PRD §14.1).
 
 export type Invitation = {
   token: string;
