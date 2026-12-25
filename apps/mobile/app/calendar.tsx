@@ -8,6 +8,7 @@ import { Button, IconButton } from "../components/button";
 import { EntryRow } from "../components/calendar/entry-row";
 import { LoadState } from "../components/calendar/load-state";
 import { MonthGrid } from "../components/calendar/month-grid";
+import { type CalendarView, ViewChoice, WeekList } from "../components/calendar/week-list";
 import { useShortDate } from "../components/calendar/words";
 import { Screen } from "../components/screen";
 import { SpokenText } from "../components/spoken-text";
@@ -26,6 +27,7 @@ export default function MyCalendarScreen() {
   const { account } = useAccount();
   const [selected, setSelected] = useState(today);
   const [month, setMonth] = useState(monthOf(today).first);
+  const [view, setView] = useState<CalendarView>("month");
   const calendar = useCalendar(account.id, month);
   const { data, failed } = calendar;
   const [opened, setOpened] = useState<ScheduledEntry | null>(null);
@@ -70,46 +72,66 @@ export default function MyCalendarScreen() {
             {t("clientRotation")}
           </Text>
         ) : (
-          <View className="gap-4 md:flex-row md:items-start">
-            <View className="rounded-2xl border border-border bg-card p-2 md:flex-1">
-              <MonthGrid
-                month={month}
-                // The chosen day follows the month, so the list never shows a day out of view.
-                onMonth={(next) => show(monthOf(today).first === next ? today : next)}
-                selected={selected}
-                onSelect={show}
-                today={today}
-                entries={data?.entries}
-              />
-            </View>
-            <View className="gap-3 rounded-2xl border border-border bg-card p-4 md:flex-1">
-              <SpokenText
-                accessibilityRole="header"
-                className="text-lg font-semibold text-card-foreground"
-              >
-                {selected === today
-                  ? tCalendar("todayHeading", { date: shortDate(selected) })
-                  : shortDate(selected)}
-              </SpokenText>
-              {!data ? (
+          <>
+            <ViewChoice value={view} onChange={setView} />
+            {view === "week" ? (
+              !data ? (
                 <LoadState answer={calendar} error={tCalendar("loadFailed")} />
               ) : (
-                <>
-                  {onDay.length === 0 && (
-                    <Text className="text-base text-muted-foreground">{t("clientDayRest")}</Text>
+                <WeekList
+                  selected={selected}
+                  onSelect={show}
+                  today={today}
+                  entries={data.entries}
+                  empty={() => t("clientDayRest")}
+                  onOpen={setOpened}
+                />
+              )
+            ) : (
+              <View className="gap-4 md:flex-row md:items-start">
+                <View className="rounded-2xl border border-border bg-card p-2 md:flex-1">
+                  <MonthGrid
+                    month={month}
+                    // The chosen day follows the month, so the list never shows a day out of view.
+                    onMonth={(next) => show(monthOf(today).first === next ? today : next)}
+                    selected={selected}
+                    onSelect={show}
+                    today={today}
+                    entries={data?.entries}
+                  />
+                </View>
+                <View className="gap-3 rounded-2xl border border-border bg-card p-4 md:flex-1">
+                  <SpokenText
+                    accessibilityRole="header"
+                    className="text-lg font-semibold text-card-foreground"
+                  >
+                    {selected === today
+                      ? tCalendar("todayHeading", { date: shortDate(selected) })
+                      : shortDate(selected)}
+                  </SpokenText>
+                  {!data ? (
+                    <LoadState answer={calendar} error={tCalendar("loadFailed")} />
+                  ) : (
+                    <>
+                      {onDay.length === 0 && (
+                        <Text className="text-base text-muted-foreground">
+                          {t("clientDayRest")}
+                        </Text>
+                      )}
+                      {onDay.map((entry) => (
+                        <EntryRow
+                          key={entry.id}
+                          entry={entry}
+                          today={today}
+                          onPress={() => setOpened(entry)}
+                        />
+                      ))}
+                    </>
                   )}
-                  {onDay.map((entry) => (
-                    <EntryRow
-                      key={entry.id}
-                      entry={entry}
-                      today={today}
-                      onPress={() => setOpened(entry)}
-                    />
-                  ))}
-                </>
-              )}
-            </View>
-          </View>
+                </View>
+              </View>
+            )}
+          </>
         )}
       </Screen>
       {opened && <EntryPreview entry={opened} today={today} onClose={() => setOpened(null)} />}

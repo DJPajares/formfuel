@@ -109,7 +109,17 @@
     "backToPlan": "Back",
     "openCalendar": "Calendar",
     "openCalendarLabel": "Open your training calendar",
-    "doneHistory": "Done on {date}. Its sets are in your workout history."
+    "doneHistory": "Done on {date}. Its sets are in your workout history.",
+    "viewLabel": "Calendar view",
+    "viewMonth": "Month",
+    "viewWeek": "Week",
+    "weekRange": "{from} – {to}",
+    "earlier": "Previous week",
+    "later": "Next week",
+    "addOn": "Add a session on {date}",
+    "add": "Add",
+    "moveTomorrow": "Tomorrow",
+    "moveNextWeek": "+1 week"
   },
   "Muscles": {
     "chest": "Chest",
@@ -905,7 +915,14 @@
     "cancel": "Cancel",
     "endFailed": "We couldn't end coaching. Check your connection and try again.",
     "ended": "Coaching ended.",
-    "close": "Close"
+    "close": "Close",
+    "filterLabel": "Filter clients",
+    "filterAll": "All ({count})",
+    "filterCare": "Needs care ({count})",
+    "filterHit": "Target hit ({count})",
+    "filterEmptyTitle": "No clients match this filter",
+    "filterEmptyBody": "Switch back to All to see your full roster.",
+    "filterReset": "Show all clients"
   },
   "ClientHub": {
     "planHeading": "Plan & schedule",
@@ -1844,7 +1861,8 @@
     "switched": "Now training with {name}",
     "switchedOwn": "Now training with your own plan",
     "unnamedCoach": "Your coach",
-    "close": "Close"
+    "close": "Close",
+    "undoFailed": "We couldn't undo the switch. Open Training with to try again."
   },
   "ProfileCard": {
     "editName": "Edit your name",
