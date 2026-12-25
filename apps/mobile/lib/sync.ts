@@ -75,6 +75,11 @@ export async function syncNow(clientId: string): Promise<boolean> {
   return inFlight.run;
 }
 
+/** Resolves once nothing is being sent anymore. */
+export async function syncSettled(): Promise<void> {
+  await inFlight?.run;
+}
+
 /** Calls back after each try. Returns a cleanup. */
 export function onSyncTried(listener: SyncListener): () => void {
   listeners.add(listener);

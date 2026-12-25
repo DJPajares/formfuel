@@ -5,7 +5,10 @@ import { IntlProvider } from "use-intl";
 import { useColors } from "../components/colors";
 import { AccountProvider } from "../lib/account";
 import { onAccountChange, savedAccount } from "../lib/supabase";
+import { applyTheme } from "../lib/theme";
 import messages from "../messages/en.json";
+
+applyTheme();
 
 export default function RootLayout() {
   const [account, setAccount] = useState(savedAccount);
@@ -40,6 +43,7 @@ function Screens({ signedIn }: { signedIn: boolean }) {
         <Stack.Screen name="calendar" />
         <Stack.Screen name="gyms/index" />
         <Stack.Screen name="gyms/exercises" />
+        <Stack.Screen name="settings" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="clients/[clientId]/index" />
         <Stack.Screen name="clients/[clientId]/calendar" />

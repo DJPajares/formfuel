@@ -70,8 +70,19 @@ export function onAccountChange(callback: (account: Account | null) => void): ()
   return () => data.subscription.unsubscribe();
 }
 
-/** The session to call the API with, or null when offline too long or signed out. */
+let deleting = false;
+
+/**
+ * Holds back every call to the API while an account is being deleted: one that arrives late would
+ * start the account again.
+ */
+export function holdCalls(hold: boolean): void {
+  deleting = hold;
+}
+
+/** The session to call the API with, or null when offline too long, signed out or held back. */
 export async function currentSession(): Promise<Session | null> {
+  if (deleting) return null;
   return (await supabase.auth.getSession()).data.session;
 }
 
@@ -87,4 +98,24 @@ export function onTokenRenewed(callback: () => void): () => void {
 /** Signs this phone out, also offline. `onAccountChange` hears about it. */
 export async function signOut(): Promise<void> {
   await supabase.auth.signOut({ scope: "local" });
+}
+
+/**
+ * Ends every session of a deleted account. False when only this phone could be signed out. Throws
+ * when not even that worked.
+ */
+export async function signOutEverywhere(): Promise<boolean> {
+  for (let tries = 0; tries < 2; tries += 1) {
+    if (!(await supabase.auth.signOut({ scope: "global" })).error) return true;
+  }
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  // Offline this can report an error after the session here has already ended.
+  if (error && localStorage.getItem(AUTH_KEY) !== null) throw error;
+  return false;
+}
+
+/** How the person signs in, such as "email" or "google". Null when the phone can't tell. */
+export async function signInMethod(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session ? (data.session.user.app_metadata.provider ?? "email") : null;
 }

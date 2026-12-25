@@ -8,7 +8,7 @@ import type { NutritionDay } from "../../lib/food";
 import { Button } from "../button";
 import { Choices } from "../choices";
 import { Section } from "../section";
-import { WebButton } from "../web-button";
+import { SoloSetUp } from "../solo-section";
 import { useFoodWords } from "./words";
 
 const SOURCES = {
@@ -22,7 +22,6 @@ const ICONS = { training: Dumbbell, rest: Moon };
 /** Whether today is a training or a rest day, which picks the target (PRD §12.1). */
 export function DayTypeCard({ day, solo }: { day: NutritionDay; solo: boolean }) {
   const t = useTranslations("Nutrition");
-  const tSolo = useTranslations("Solo");
   const words = useFoodWords(day.level);
   const { dayType, source, target, otherTarget } = day;
   const other = dayType === "training" ? "rest" : "training";
@@ -67,7 +66,7 @@ export function DayTypeCard({ day, solo }: { day: NutritionDay; solo: boolean })
               : t(solo ? "noTargetsBodySolo" : "noTargetsBody")
           }
         >
-          {solo && <WebButton path="/coach/clients" label={tSolo("setUp")} />}
+          {solo && <SoloSetUp />}
         </Section>
       )}
     </>

@@ -2,21 +2,31 @@ import { router } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import MapPin from "lucide-react-native/icons/map-pin";
+import Pencil from "lucide-react-native/icons/pencil";
+import Settings from "lucide-react-native/icons/settings";
 import TrendingUp from "lucide-react-native/icons/trending-up";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useTranslations } from "use-intl";
+import { useFormatter, useTranslations } from "use-intl";
 import { AppUpdate } from "../../components/app-update";
-import { Button } from "../../components/button";
+import { IconButton } from "../../components/button";
 import { Choices } from "../../components/choices";
+import { Avatar } from "../../components/clients/avatar";
 import { CoachSection } from "../../components/coach-section";
 import { useColors } from "../../components/colors";
+import { DisplayNameSheet } from "../../components/display-name";
 import { TabHeading } from "../../components/tab-heading";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { WebButton } from "../../components/web-button";
-import { useAccount, useOpenView, type View as AccountView } from "../../lib/account";
-import { signOut } from "../../lib/supabase";
+import {
+  isSolo,
+  type Me,
+  useAccount,
+  useOpenView,
+  type View as AccountView,
+} from "../../lib/account";
+import { useMyStats } from "../../lib/me";
 
 export default function ProfileScreen() {
   const t = useTranslations("Profile");
@@ -28,17 +38,33 @@ export default function ProfileScreen() {
     { value: "client", label: t("clientView") },
     { value: "coach", label: t("coachView") },
   ];
-  const [signingOut, setSigningOut] = useState(false);
+  const tSettings = useTranslations("Settings");
+  const tCard = useTranslations("ProfileCard");
+  const [naming, setNaming] = useState(false);
   return (
     <Screen inTabs>
       <TabHeading>
         <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
-          {me.data?.displayName || t("title")}
-        </Text>
-        <Text className="text-base text-muted-foreground">
-          {t("signedInAs", { email: account.email })}
+          {t("title")}
         </Text>
       </TabHeading>
+      <View className="gap-4 rounded-2xl border border-border bg-card p-4">
+        <View className="flex-row items-center gap-3">
+          <Avatar name={me.data?.displayName ?? ""} large />
+          <View className="flex-1 gap-0.5">
+            <Text accessibilityRole="header" className="text-xl font-bold text-card-foreground">
+              {me.data?.displayName || (me.data && tCard("noNameTitle"))}
+            </Text>
+            <Text className="text-sm text-muted-foreground">{account.email}</Text>
+            {me.data && <Roles me={me.data} />}
+          </View>
+          {me.data && (
+            <IconButton icon={Pencil} label={tCard("editName")} onPress={() => setNaming(true)} />
+          )}
+        </View>
+        <Numbers view={view} />
+      </View>
+      {naming && <DisplayNameSheet onClose={() => setNaming(false)} />}
       {canSwitch && (
         <Section
           title={t("viewTitle")}
@@ -76,21 +102,64 @@ export default function ProfileScreen() {
           <WebButton path="/coach/profile" label={t("coachOpen")} />
         </Section>
       )}
+      <LinkCard
+        icon={Settings}
+        title={tSettings("title")}
+        body={tSettings("subtitle")}
+        onPress={() => router.navigate("/settings")}
+      />
       <AppUpdate />
-      <View className="flex-row">
-        <Button
-          variant="secondary"
-          label={t("signOut")}
-          disabled={signingOut}
-          onPress={() => {
-            setSigningOut(true);
-            void signOut()
-              .catch(() => undefined)
-              .finally(() => setSigningOut(false));
-          }}
-        />
-      </View>
     </Screen>
+  );
+}
+
+/** What the person is here: a coach, a client, their own coach, or several of these. */
+function Roles({ me }: { me: Me }) {
+  const t = useTranslations("Account");
+  const roles = [
+    me.isCoach && t("roleCoach"),
+    me.hasActiveCoach && t("roleClient"),
+    isSolo(me) && t("roleSolo"),
+  ].filter(Boolean);
+  if (roles.length === 0) return null;
+  return <Text className="text-sm font-semibold text-primary">{roles.join(" · ")}</Text>;
+}
+
+/** Three of the person's own numbers. Hidden while they can't be asked for. */
+function Numbers({ view }: { view: AccountView }) {
+  const t = useTranslations("ProfileCard");
+  const format = useFormatter();
+  const stats = useMyStats();
+  const { client, coach } = stats ?? {};
+  let numbers: [label: string, value: string][] = [];
+  if (view === "client" && client) {
+    const { workouts, thisMonth, streak } = client;
+    numbers = [
+      [t("workouts", { count: workouts }), format.number(workouts)],
+      [t("thisMonth"), format.number(thisMonth)],
+      [
+        t("weekStreak"),
+        streak.current > 0 ? t("streakValue", { weeks: streak.current }) : t("streakNone"),
+      ],
+    ];
+  } else if (view === "coach" && coach) {
+    const { activeClients, plans, clientWorkoutsThisWeek } = coach;
+    numbers = [
+      [t("activeClients", { count: activeClients }), format.number(activeClients)],
+      [t("plans", { count: plans }), format.number(plans)],
+      [t("clientWorkouts"), format.number(clientWorkoutsThisWeek)],
+    ];
+  }
+  if (numbers.length === 0) return null;
+  return (
+    <View className="flex-row gap-2">
+      {numbers.map(([label, value]) => (
+        <View key={label} accessible className="flex-1 gap-0.5 rounded-xl bg-surface-raised p-3">
+          <Text className="text-xl font-bold text-foreground">{value}</Text>
+          <Text className="text-sm text-muted-foreground">{label}</Text>
+        </View>
+      ))}
+    </View>
   );
 }
 

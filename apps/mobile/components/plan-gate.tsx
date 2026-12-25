@@ -1,5 +1,6 @@
 import type { PlanOverview } from "@formfuel/shared";
-import type { ReactNode } from "react";
+import { useFocusEffect } from "expo-router";
+import { type ReactNode, useCallback } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { isSolo, useAccount, useOpenView } from "../lib/account";
@@ -8,7 +9,7 @@ import { Button } from "./button";
 import { useColors } from "./colors";
 import { ResumeCard } from "./next-up-card";
 import { Section } from "./section";
-import { WebButton } from "./web-button";
+import { SoloSetUp } from "./solo-section";
 
 /** The client's plan, or what to say while there is none to show. */
 export function PlanGate({
@@ -27,6 +28,13 @@ export function PlanGate({
   const { account, me, overview: answer } = useAccount();
   const { data: overview, failed } = answer;
   const solo = me.data !== undefined && isSolo(me.data);
+  const { refresh } = answer;
+  // Someone who plans their own training may come back from changing it.
+  useFocusEffect(
+    useCallback(() => {
+      if (solo) void refresh();
+    }, [solo, refresh]),
+  );
   const openView = useOpenView();
   const open = useOpenWorkout(account.id);
   // Also without a plan: the coach may end it in the middle of a workout.
@@ -65,7 +73,7 @@ export function PlanGate({
         {stale}
         {resume}
         <Section title={t("emptyTitle")} body={t(solo ? "emptyBodySolo" : "emptyBody")}>
-          {solo && <WebButton path="/coach/clients" label={tSolo("setUp")} />}
+          {solo && <SoloSetUp />}
         </Section>
       </>
     );

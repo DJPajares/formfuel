@@ -20,3 +20,11 @@ export const outbox = createOutbox(local);
 export const workouts = createWorkouts(local, outbox);
 export const meals = createMeals(local, outbox);
 export const gymSets = createGymSets(local, outbox);
+
+/** Removes everything a person logged on this phone, also what still waits to be sent. */
+export function forgetPerson(clientId: string): void {
+  local.transaction(() => {
+    local.run("DELETE FROM records WHERE clientId = ?", clientId);
+    local.run("DELETE FROM places WHERE sessionId NOT IN (SELECT id FROM records)");
+  });
+}

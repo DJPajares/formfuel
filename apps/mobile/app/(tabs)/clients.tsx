@@ -6,6 +6,7 @@ import { Button } from "../../components/button";
 import { ClientCard } from "../../components/clients/client-card";
 import { InviteSheet } from "../../components/clients/invite-sheet";
 import { useColors } from "../../components/colors";
+import { NamePrompt } from "../../components/display-name";
 import { TabHeading } from "../../components/tab-heading";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
@@ -48,6 +49,7 @@ export default function ClientsScreen() {
           </Text>
         )}
       </TabHeading>
+      <NamePrompt />
       {clients && failed && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
           {tStates("savedCopy")}

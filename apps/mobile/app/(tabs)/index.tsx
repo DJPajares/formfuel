@@ -2,6 +2,7 @@ import { overviewOnDevice, type PlanOverview, weekOf } from "@formfuel/shared";
 import { type ReactNode, useState } from "react";
 import { AccessibilityInfo, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { NamePrompt } from "../../components/display-name";
 import { NextUpCard, ResumeCard } from "../../components/next-up-card";
 import { type Notice, NoticeBar } from "../../components/notice-bar";
 import { PlanGate } from "../../components/plan-gate";
@@ -57,6 +58,7 @@ export default function TodayScreen() {
           {firstName ? t("greeting", { name: firstName }) : t("greetingFallback")}
         </Text>
       </TabHeading>
+      <NamePrompt />
       <PlanGate retry={() => void refresh()} retrying={refreshing}>
         {(plan) => (
           <Plan overview={plan} today={today} progress={progress.data ?? null}>

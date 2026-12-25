@@ -42,3 +42,18 @@ export const hasCoachDetails = (profile: CoachProfile | null): profile is CoachP
       profile.languages,
       profile.certifications,
     ].some(Boolean));
+
+/**
+ * Trains with another coach's plan, or with their own by their own id. Nothing is deleted. False
+ * when it couldn't be done.
+ */
+export async function trainWith(accountId: string, coachId: string): Promise<boolean> {
+  try {
+    const session = await currentSession();
+    if (session?.user.id !== accountId) return false;
+    const res = await api.me["training-with"].$put({ json: { coachId } }, as(session));
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

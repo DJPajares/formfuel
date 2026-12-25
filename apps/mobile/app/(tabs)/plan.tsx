@@ -9,6 +9,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { Button } from "../../components/button";
 import { useShortDate } from "../../components/calendar/words";
 import { useColors } from "../../components/colors";
+import { CoachSwitch } from "../../components/coach-switch";
 import { MuscleTags } from "../../components/muscle-figure";
 import { MuscleZoom } from "../../components/muscle-zoom";
 import { NextUpCard, ResumeCard } from "../../components/next-up-card";
@@ -49,6 +50,7 @@ export default function PlanScreen() {
           </Text>
         )}
       </TabHeading>
+      <CoachSwitch />
       <PlanGate retry={() => void refresh()} retrying={refreshing}>
         {(plan) => <Plan plan={plan} />}
       </PlanGate>
