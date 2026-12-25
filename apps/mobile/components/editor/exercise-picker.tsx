@@ -33,6 +33,7 @@ import { Sheet } from "../sheet";
 import { RestChoice } from "./exercise-sheet";
 import { SchemeFields } from "./scheme-fields";
 import { useExerciseWords, usePlanWords } from "./words";
+import { SpokenText } from "../spoken-text";
 
 export type PickMode = "single" | "superset";
 
@@ -288,9 +289,7 @@ export function ExercisePicker({
               />
             </>
           )}
-          <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
-            {hint}
-          </Text>
+          <SpokenText className="text-sm text-muted-foreground">{hint}</SpokenText>
           <View className="flex-row">
             <Button
               large

@@ -12,6 +12,7 @@ import { Pressable, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { calendarDate } from "../../lib/dates";
 import { IconButton } from "../button";
+import { SpokenText } from "../spoken-text";
 import { useShortDate } from "./words";
 
 // Missed is a hollow ring, not only another color: it reads without color too.
@@ -80,17 +81,13 @@ export function MonthGrid({
           disabled={min !== undefined && month <= min}
           onPress={() => onMonth(addMonths(month, -1))}
         />
-        <Text
-          accessibilityRole="header"
-          accessibilityLiveRegion="polite"
-          className="text-base font-semibold text-foreground"
-        >
+        <SpokenText accessibilityRole="header" className="text-base font-semibold text-foreground">
           {format.dateTime(calendarDate(month), {
             month: "long",
             year: "numeric",
             timeZone: "UTC",
           })}
-        </Text>
+        </SpokenText>
         <IconButton
           icon={ChevronRight}
           label={t("nextMonth")}

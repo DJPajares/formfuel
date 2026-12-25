@@ -24,7 +24,7 @@ import { useUnit } from "../../../lib/exercises";
 
 /** One workout of a plan. */
 export default function PlanDayScreen() {
-  const t = useTranslations("PlanDay");
+  const t = useTranslations("PlanWorkout");
   const tPlan = useTranslations("Plan");
   const tEditor = useTranslations("Editor");
   const { planId, dayId } = useLocalSearchParams<{ planId: string; dayId: string }>();

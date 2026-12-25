@@ -13,6 +13,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { IconButton } from "../button";
 import { WeekdayPicker } from "../calendar/weekday-picker";
 import { Section } from "../section";
+import { SpokenText } from "../spoken-text";
 
 /** How often the plan is done and the days it suggests (PRD §8.3). */
 export function ScheduleCard({
@@ -38,12 +39,9 @@ export function ScheduleCard({
           disabled={times === null}
           onPress={() => setTimes((times ?? MIN_WEEKLY_TARGET) - 1)}
         />
-        <Text
-          accessibilityLiveRegion="polite"
-          className="min-w-10 text-center text-base font-semibold text-card-foreground"
-        >
+        <SpokenText className="min-w-10 text-center text-base font-semibold text-card-foreground">
           {times === null ? t("timesOff") : format.number(times)}
-        </Text>
+        </SpokenText>
         <IconButton
           icon={Plus}
           variant="outline"

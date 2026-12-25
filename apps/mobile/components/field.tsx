@@ -1,7 +1,9 @@
 import { Text, TextInput, type TextInputProps, View } from "react-native";
+import { SpokenText } from "./spoken-text";
 
+// With a line height, iOS draws typed text below the middle of the field; 0 there means none.
 export const INPUT =
-  "min-h-12 rounded-xl border border-input px-4 text-base text-foreground placeholder:text-muted-foreground";
+  "min-h-12 rounded-xl border border-input px-4 text-base text-foreground ios:leading-[0px] placeholder:text-muted-foreground";
 
 /** A text input under its label. */
 export function Field({
@@ -23,12 +25,8 @@ export function Field({
 
 export function FieldError({ children }: { children: string }) {
   return (
-    <Text
-      accessibilityRole="alert"
-      accessibilityLiveRegion="assertive"
-      className="text-sm text-danger"
-    >
+    <SpokenText urgent className="text-sm text-danger">
       {children}
-    </Text>
+    </SpokenText>
   );
 }

@@ -50,16 +50,9 @@
     "start": "Start workout"
   },
   "PlanDay": {
-    "position": "Workout {position} of {total}",
-    "back": "Back to the plan",
-    "titleLabel": "Workout title",
-    "descriptionLabel": "What this workout targets (optional)",
-    "missing": "This workout isn't in the plan anymore.",
-    "duplicate": "Duplicate this workout",
-    "delete": "Delete this workout",
-    "deleted": "{title} deleted.",
-    "putBack": "{title} is back.",
-    "copied": "{title} added."
+    "minutes": "About {minutes} min",
+    "muscles": "Target muscles",
+    "nextUpDay": "Next up · Day {position} of {count}"
   },
   "Schedule": {
     "clientHeading": "This week's schedule",
@@ -1287,5 +1280,17 @@
     "weekExplain": "Hard sets per muscle group each week. {min} to {max} is a common range for muscle growth. Warm-ups never count, and assisting muscles count half.",
     "planExplain": "Hard sets per muscle group across the whole plan. Set times a week to check them against the {min} to {max} sets a week range.",
     "deleted": "{title} deleted."
+  },
+  "PlanWorkout": {
+    "position": "Workout {position} of {total}",
+    "back": "Back to the plan",
+    "titleLabel": "Workout title",
+    "descriptionLabel": "What this workout targets (optional)",
+    "missing": "This workout isn't in the plan anymore.",
+    "duplicate": "Duplicate this workout",
+    "delete": "Delete this workout",
+    "deleted": "{title} deleted.",
+    "putBack": "{title} is back.",
+    "copied": "{title} added."
   }
 }

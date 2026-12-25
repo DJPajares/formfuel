@@ -39,6 +39,9 @@ export function Screen({
         contentContainerClassName="w-full max-w-5xl gap-4 self-center px-4 pt-4 md:px-8"
         contentContainerStyle={{ paddingBottom: bottom + 32 }}
         keyboardShouldPersistTaps="handled"
+        // Android makes room for the keyboard by itself here; these are for iOS.
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
         refreshControl={
           onRefresh && (
             <RefreshControl
