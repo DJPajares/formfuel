@@ -12,7 +12,7 @@ jobs:
   simulator:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26-intel], flow: [client, live, coach, nowait] }
+      matrix: { os: [macos-26-intel, macos-26], flow: [client, live, coach, nowait] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
@@ -64,12 +64,12 @@ jobs:
           codesign -s - --force --deep /tmp/app/FormFuel.app
           xcrun simctl install $D /tmp/app/FormFuel.app
           mkdir -p /tmp/out; cd /tmp/out
-          for try in 1 2 3 4 5; do
-            maestro --device $D test --no-ansi $GITHUB_WORKSPACE/ios-check/${{ matrix.flow }}.yaml > /tmp/m.log 2>&1 || true
-            grep -q "driver not ready" /tmp/m.log || break
-            echo "try $try: driver not ready"; xcrun simctl shutdown $D; xcrun simctl boot $D; xcrun simctl bootstatus $D > /dev/null; sleep 30
+          for try in 1 2 3; do
+            perl -e 'alarm shift; exec @ARGV' 960 maestro --device $D test --no-ansi $GITHUB_WORKSPACE/ios-check/${{ matrix.flow }}.yaml > /tmp/m.log 2>&1 || true
+            cat /tmp/m.log | tail -5; grep -qE "zz-done.*COMPLETED" /tmp/m.log && break
+            echo "try $try did not finish"; cp /tmp/m.log /tmp/m$try.log; xcrun simctl shutdown $D; xcrun simctl boot $D; xcrun simctl bootstatus $D > /dev/null; sleep 30
           done
-          tail -90 /tmp/m.log
+          tail -90 /tmp/m*.log
           xcrun simctl io $D screenshot /tmp/out/zz-end.png
           xcrun simctl spawn $D log show --last 6m --predicate 'process CONTAINS "FormFuel" AND (eventMessage CONTAINS "Attempt to present" OR eventMessage CONTAINS "Unhandled" OR eventMessage CONTAINS "transport security")' 2>/dev/null | cut -c1-300 | tail -20
           tail -30 /tmp/api.log; cat /tmp/hub.log

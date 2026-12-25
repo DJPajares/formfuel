@@ -14,3 +14,4 @@ appId: com.wndrhive.formfuel.trial
 - extendedWaitUntil: { visible: "Save as a meal", timeout: 20000, optional: true }
 - waitForAnimationToEnd
 - takeScreenshot: a11-sheet-to-sheet
+- takeScreenshot: zz-done

@@ -64,3 +64,4 @@ appId: com.wndrhive.formfuel.trial
 - tapOn: { text: ".*Zzcurl.*", index: 1, optional: true }
 - extendedWaitUntil: { visible: "New exercise", timeout: 45000, optional: true }
 - takeScreenshot: c12-sheet-to-sheet
+- takeScreenshot: zz-done

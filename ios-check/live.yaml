@@ -30,3 +30,4 @@ appId: com.wndrhive.formfuel.trial
 - tapOn: { text: "Tap anywhere to continue", optional: true }
 - waitForAnimationToEnd
 - takeScreenshot: b09-after
+- takeScreenshot: zz-done
