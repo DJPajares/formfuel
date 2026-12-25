@@ -57,3 +57,41 @@ export async function trainWith(accountId: string, coachId: string): Promise<boo
     return false;
   }
 }
+
+const EMPTY_PROFILE: CoachProfile = {
+  headline: null,
+  bio: null,
+  location: null,
+  format: null,
+  specialties: [],
+  experienceYears: null,
+  checkIns: null,
+  languages: null,
+  certifications: null,
+  takingClients: true,
+};
+
+const loadMyProfile = async (session: Session) => {
+  const res = await api.me["coach-profile"].$get({}, as(session));
+  if (!res.ok) throw new Error("coach_profile_failed");
+  return (await res.json()).profile ?? EMPTY_PROFILE;
+};
+
+/** What the signed-in coach tells about themselves, empty before they save anything. */
+export const useMyCoachProfile = () => useAnswer(null, useAccount().account.id, loadMyProfile);
+
+/** Changes part of the coach's own profile. False when it couldn't be saved. */
+export async function saveCoachProfile(
+  accountId: string,
+  change: Partial<CoachProfile>,
+): Promise<boolean> {
+  try {
+    const session = await currentSession();
+    if (session?.user.id !== accountId) return false;
+    // The server takes the profile whole: start from its newest, which another device may have set.
+    const json = { ...(await loadMyProfile(session)), ...change };
+    return (await api.me["coach-profile"].$put({ json }, as(session))).ok;
+  } catch {
+    return false;
+  }
+}

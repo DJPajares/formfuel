@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
+import IdCard from "lucide-react-native/icons/id-card";
 import MapPin from "lucide-react-native/icons/map-pin";
 import Pencil from "lucide-react-native/icons/pencil";
 import Settings from "lucide-react-native/icons/settings";
@@ -18,7 +19,6 @@ import { DisplayNameSheet } from "../../components/display-name";
 import { TabHeading } from "../../components/tab-heading";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
-import { WebButton } from "../../components/web-button";
 import {
   isSolo,
   type Me,
@@ -39,6 +39,7 @@ export default function ProfileScreen() {
     { value: "coach", label: t("coachView") },
   ];
   const tSettings = useTranslations("Settings");
+  const tCoach = useTranslations("CoachProfile");
   const tCard = useTranslations("ProfileCard");
   const [naming, setNaming] = useState(false);
   return (
@@ -98,9 +99,12 @@ export default function ProfileScreen() {
         </>
       )}
       {view === "coach" && (
-        <Section title={t("webTitle")} body={t("coachWeb")}>
-          <WebButton path="/coach/profile" label={t("coachOpen")} />
-        </Section>
+        <LinkCard
+          icon={IdCard}
+          title={tCoach("title")}
+          body={tCoach("subtitle")}
+          onPress={() => router.navigate("/coach-profile")}
+        />
       )}
       <LinkCard
         icon={Settings}

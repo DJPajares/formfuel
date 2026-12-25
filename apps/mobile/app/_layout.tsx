@@ -44,6 +44,7 @@ function Screens({ signedIn }: { signedIn: boolean }) {
         <Stack.Screen name="gyms/index" />
         <Stack.Screen name="gyms/exercises" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="coach-profile" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="clients/[clientId]/index" />
         <Stack.Screen name="clients/[clientId]/calendar" />
