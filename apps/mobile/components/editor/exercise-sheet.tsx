@@ -31,7 +31,9 @@ import Unlink from "lucide-react-native/icons/unlink";
 import { type ReactNode, useState } from "react";
 import { Switch, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { useClientAvailability } from "../../lib/availability";
 import { useLastTime } from "../../lib/exercises";
+import { AvailableAtText } from "../available-at";
 import { Button, IconButton } from "../button";
 import { Chips } from "../chips";
 import { useColors } from "../colors";
@@ -96,7 +98,10 @@ export function ExerciseSheet({
     >
       <SheetBody>
         {clientId && (
-          <LastTimeNote clientId={clientId} exerciseId={item.exerciseId} unit={props.unit} />
+          <>
+            <LastTimeNote clientId={clientId} exerciseId={item.exerciseId} unit={props.unit} />
+            <ClientGyms clientId={clientId} exerciseId={item.exerciseId} />
+          </>
         )}
         <Sets {...props} />
         {item.sets.length > 0 && <Presets {...props} />}
@@ -185,6 +190,11 @@ function LastTimeNote({
       {words(last)}
     </Text>
   );
+}
+
+/** For the coach: which of the client's gyms have the exercise. */
+function ClientGyms({ clientId, exerciseId }: { clientId: string; exerciseId: string }) {
+  return <AvailableAtText availability={useClientAvailability(clientId)} exerciseId={exerciseId} />;
 }
 
 function SectionChips({

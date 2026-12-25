@@ -307,6 +307,7 @@ export function WorkoutEditor({
       {open?.sheet === "picker" && (
         <ExercisePicker
           library={all}
+          clientId={clientId}
           room={room}
           initialMode={open.mode}
           joining={

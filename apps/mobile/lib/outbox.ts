@@ -1,4 +1,5 @@
 import type {
+  ExerciseAvailabilityRecord,
   FavoriteMealRecord,
   FoodEntryRecord,
   LoggedSetRecord,
@@ -23,7 +24,13 @@ export type OutboxRecord =
   | ({ kind: "note" } & WorkoutNoteRecord)
   | ({ kind: "foodEntry" } & FoodEntryRecord)
   | ({ kind: "favoriteMeal" } & FavoriteMealRecord)
-  | ({ kind: "nutritionCheckIn" } & NutritionCheckInRecord);
+  | ({ kind: "nutritionCheckIn" } & NutritionCheckInRecord)
+  // Its id is the exercise's.
+  | ({ kind: "exerciseAvailability"; id: string } & Omit<ExerciseAvailabilityRecord, "exerciseId">);
+
+/** Where a record is kept. Two people on one phone can both have an exercise from the library. */
+const rowId = (clientId: string, { kind, id }: OutboxRecord) =>
+  kind === "exerciseAvailability" ? `${clientId}:${id}` : id;
 
 /** A change's time: always after the record's last one, so the server never drops it as stale. */
 export const after = (updatedAt: string) =>
@@ -66,7 +73,7 @@ export function createOutbox(db: LocalDb) {
             `INSERT INTO records (id, clientId, body, rev, pending) VALUES (?, ?, ?, 1, 1)
              ON CONFLICT (id) DO UPDATE SET body = excluded.body, rev = rev + 1, pending = 1,
              refused = 0 WHERE clientId = excluded.clientId`,
-            record.id,
+            rowId(clientId, record),
             clientId,
             JSON.stringify(record),
           );
@@ -82,7 +89,7 @@ export function createOutbox(db: LocalDb) {
             `INSERT INTO records (id, clientId, body, rev, pending) VALUES (?, ?, ?, 1, 0)
              ON CONFLICT (id) DO UPDATE SET body = excluded.body, rev = rev + 1, pending = 0,
              refused = 0 WHERE clientId = excluded.clientId`,
-            record.id,
+            rowId(clientId, record),
             clientId,
             JSON.stringify(record),
           );
@@ -138,12 +145,13 @@ export function createOutbox(db: LocalDb) {
           clientId,
         );
         if (rows.length === 0) return;
-        const results = await send(rows.map((row) => JSON.parse(row.body) as OutboxRecord));
+        const records = rows.map((row) => JSON.parse(row.body) as OutboxRecord);
+        const results = await send(records);
         const statuses = new Map(results.map((result) => [result.id, result.status]));
         let answered = 0;
         db.transaction(() => {
-          for (const { id, rev } of rows) {
-            const status = statuses.get(id);
+          for (const [index, { id, rev }] of rows.entries()) {
+            const status = statuses.get(records[index]!.id);
             if (status === undefined || status === "retry") continue;
             answered += 1;
             db.run(

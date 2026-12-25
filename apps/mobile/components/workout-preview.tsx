@@ -10,18 +10,23 @@ import {
 import { router } from "expo-router";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
+import BookOpen from "lucide-react-native/icons/book-open";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Play from "lucide-react-native/icons/play";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useAccount } from "../lib/account";
+import { type Availability, useAvailability } from "../lib/availability";
 import { workoutPath } from "../lib/dates";
 import { useWorkoutDay } from "../lib/workout-days";
+import { AvailableAtText } from "./available-at";
 import { Button } from "./button";
 import { useColors } from "./colors";
+import { ExerciseGuide } from "./exercise-guide";
 import { FieldError } from "./field";
 import { clock } from "./live/words";
-import { MuscleZoom } from "./muscle-zoom";
+import { MuscleFigure } from "./muscle-figure";
 import { Sheet, SheetBody } from "./sheet";
 
 export type PreviewedWorkout = {
@@ -127,10 +132,19 @@ const FOLDED: readonly WorkoutSection[] = ["warmup", "cooldown"];
 function Exercises({ day: { exercises, previousSets } }: { day: WorkoutDayRecord }) {
   const t = useTranslations("PlanPage");
   const tLive = useTranslations("Live");
+  const tGuide = useTranslations("WorkoutGuide");
+  const availability = useAvailability();
+  const colors = useColors();
   const [folded, setFolded] = useState(FOLDED);
+  /** The exercise open in the guide. */
+  const [guide, setGuide] = useState<number | null>(null);
+  const isNew = exercises.map(
+    (exercise) => !previousSets.some((set) => set.exerciseId === exercise.exerciseId),
+  );
+  const newCount = isNew.filter(Boolean).length;
   const slots = supersetSlotsOf(exercises);
   const groups = groupWorkoutSections(exercises);
-  return groups.map(({ section, start, items }) => {
+  const sections = groups.map(({ section, start, items }) => {
     const open = groups.length === 1 || !folded.includes(section);
     return (
       <View key={start} className="gap-2">
@@ -166,7 +180,9 @@ function Exercises({ day: { exercises, previousSets } }: { day: WorkoutDayRecord
                 }
                 // In a superset the rest comes after the round.
                 detail={[sets && t("setsShort", sets), !slot && rest].filter(Boolean).join(" · ")}
-                isNew={!previousSets.some((set) => set.exerciseId === exercise.exerciseId)}
+                isNew={isNew[index]!}
+                availability={availability}
+                onPress={() => setGuide(index)}
               />
             );
             if (!slot) return <View key={exercise.position}>{row}</View>;
@@ -192,6 +208,37 @@ function Exercises({ day: { exercises, previousSets } }: { day: WorkoutDayRecord
       </View>
     );
   });
+  return (
+    <>
+      <View className="flex-row gap-3 rounded-2xl bg-secondary p-4">
+        <BookOpen size={20} color={colors.primary} />
+        <View className="flex-1 gap-0.5">
+          {newCount > 0 && (
+            <Text className="text-base font-semibold text-secondary-foreground">
+              {tGuide("newCount", { count: newCount })}
+            </Text>
+          )}
+          <Text className="text-sm text-secondary-foreground">
+            {tGuide(newCount > 0 ? "newHint" : "learnHint")}
+          </Text>
+        </View>
+      </View>
+      <View className="flex-row">
+        <Button variant="outline" label={tGuide("learn")} onPress={() => setGuide(0)} />
+      </View>
+      {sections}
+      {guide !== null && (
+        <ExerciseGuide
+          exercises={exercises}
+          index={guide}
+          previousSets={previousSets}
+          availability={availability}
+          onIndex={setGuide}
+          onClose={() => setGuide(null)}
+        />
+      )}
+    </>
+  );
 }
 
 function SectionToggle({
@@ -234,26 +281,34 @@ function Row({
   title,
   detail,
   isNew,
+  availability,
+  onPress,
 }: {
   exercise: WorkoutDayRecord["exercises"][number];
   title: string;
   detail: string;
   isNew: boolean;
-}): ReactNode {
+  availability: Availability | undefined;
+  onPress: () => void;
+}) {
   const t = useTranslations("PlanPage");
+  const colors = useColors();
   return (
-    <View className="min-h-20 flex-row items-center gap-3 rounded-xl border border-border p-2.5">
-      <MuscleZoom
-        name={exercise.name}
-        primary={exercise.primaryMuscles}
-        secondary={exercise.secondaryMuscles}
-        className="h-15 w-20"
-      />
-      <View accessible className="flex-1 gap-0.5">
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      className="min-h-20 flex-row items-center gap-3 rounded-xl border border-border p-2.5 active:opacity-80"
+    >
+      <View className="h-15 w-20 overflow-hidden rounded-xl bg-background">
+        <MuscleFigure primary={exercise.primaryMuscles} secondary={exercise.secondaryMuscles} />
+      </View>
+      <View className="flex-1 gap-0.5">
         <Text className="text-base font-semibold text-foreground">{title}</Text>
         <Text className="text-sm text-muted-foreground">{detail}</Text>
         {isNew && <Text className="text-sm font-semibold text-primary">{t("newToYou")}</Text>}
+        <AvailableAtText availability={availability} exerciseId={exercise.exerciseId} />
       </View>
-    </View>
+      <ChevronRight size={20} color={colors["muted-foreground"]} />
+    </Pressable>
   );
 }

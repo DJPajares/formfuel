@@ -1,7 +1,12 @@
 import {
+  EMPTY_GYM_SETS,
+  type GymSets,
   latestSetsByExercise,
+  learnAvailable,
   type LoadUnit,
+  markNotAvailable,
   type SetValues,
+  statusAt,
   stepAfterSet,
   supersetRangeOf,
   swapsIn,
@@ -25,6 +30,7 @@ import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } 
 import { AccessibilityInfo, BackHandler, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
+import { type Availability, gymOf, saveGymSets, useAvailability } from "../../lib/availability";
 import { workouts } from "../../lib/db";
 import {
   clearRest,
@@ -52,8 +58,10 @@ import { allowAlerts, cancelRestAlert, setRestAlert } from "../../lib/rest-alert
 import { useWaitingToSync } from "../../lib/stored";
 import { useAlertState } from "../../lib/use-alert-state";
 import type { Workout } from "../../lib/workouts";
+import { AvailableAtLine, useGymWords } from "../available-at";
 import { Button, IconButton } from "../button";
 import { useColors } from "../colors";
+import { ExerciseGuide } from "../exercise-guide";
 import { MuscleTags } from "../muscle-figure";
 import { MuscleZoom } from "../muscle-zoom";
 import { Dock } from "../screen";
@@ -63,6 +71,7 @@ import { ReadinessCheck } from "./readiness-check";
 import { RestBar } from "./rest-bar";
 import { SetCard } from "./set-card";
 import { SwapSheet } from "./swap-sheet";
+import { TrainingAt } from "./training-at";
 import { clock, useWords } from "./words";
 import { SpokenText } from "../spoken-text";
 
@@ -110,15 +119,23 @@ export function LiveWorkout({
   /** The superset member to go into without rest, until the next tap. */
   const [straightInto, setStraightInto] = useState<number | null>(null);
   const lastLogged = useRef(0);
+  const [guide, setGuide] = useState<number | null>(null);
+  const availability = useAvailability();
+  const { gym, needsPick } = gymOf(availability?.gyms ?? [], workout?.place.gymId);
+  /** The exercise a set just marked as available here, and what was known before. */
+  const [learned, setLearned] = useState<{ exerciseId: string; before: GymSets } | null>(null);
+  /** Undone in this workout, so not learned again. */
+  const unlearned = useRef(new Set<string>());
 
   const swaps = swapsIn(day.exercises, workout?.sets ?? [], workout?.place.swaps);
   const swappedIn = Object.values(swaps)
     .map((option) => option.id)
     .join();
-  const previous = useMemo(() => {
+  const previousSets = useMemo(() => {
     const ids = [...day.exercises.map((exercise) => exercise.exerciseId), ...swappedIn.split(",")];
-    return latestSetsByExercise([...day.previousSets, ...workouts.previousSets(clientId, ids)]);
+    return [...day.previousSets, ...workouts.previousSets(clientId, ids)];
   }, [clientId, day, swappedIn]);
+  const previous = useMemo(() => latestSetsByExercise(previousSets), [previousSets]);
   const exercises = liveExercises({ day, workout, previous, drafts, unit });
   const total = exercises.reduce((sum, exercise) => sum + exercise.sets.length, 0);
   const done = exercises.reduce((sum, exercise) => sum + exercise.doneCount, 0);
@@ -165,6 +182,7 @@ export function LiveWorkout({
     setPicked(null);
     setStraightInto(null);
     setListOpen(false);
+    setLearned(null);
     if (sessionId) {
       setPlace(sessionId, { focus: index });
       return;
@@ -190,6 +208,7 @@ export function LiveWorkout({
     };
     if (!completeSet(clientId, sessionId, performed, set.planned, set.values)) return;
     lastLogged.current = Date.now();
+    learnHere();
     setPicked(null);
     setStraightInto(step.straightInto ? step.focus : null);
     setPlace(sessionId, {
@@ -213,12 +232,36 @@ export function LiveWorkout({
     );
   };
 
+  /** A set logged at a known gym: the exercise is available there. Undone with one tap. */
+  const learnHere = () => {
+    setLearned(null);
+    if (!availability || !gym || unlearned.current.has(`${exercise.id}:${gym.id}`)) return;
+    const before = availability.of(exercise.id);
+    const now = learnAvailable(before, gym.id);
+    if (!now) return;
+    saveGymSets(clientId, exercise.id, now, before);
+    setLearned({ exerciseId: exercise.id, before: before ?? EMPTY_GYM_SETS });
+  };
+
+  const unlearn = () => {
+    if (!learned || !availability || !gym) return;
+    unlearned.current.add(`${learned.exerciseId}:${gym.id}`);
+    const { exerciseId, before } = learned;
+    saveGymSets(clientId, exerciseId, before, availability.of(exerciseId));
+    setLearned(null);
+  };
+
   const change = (set: LiveSet, values: SetValues) => {
     if (set.done) updateSet(clientId, set.done, values);
     else setDrafts((all) => ({ ...all, [set.key]: values }));
   };
 
-  const swap = (option: SwapOption | null) => {
+  const swap = (option: SwapOption | null, notHere: boolean) => {
+    if (notHere && availability && gym) {
+      const before = availability.of(exercise.id);
+      saveGymSets(clientId, exercise.id, markNotAvailable(before, gym.id), before);
+    }
+    setLearned(null);
     setSwapOpen(false);
     setPicked(null);
     // Values set for the old exercise don't carry over to the new one.
@@ -296,13 +339,47 @@ export function LiveWorkout({
             <ExerciseList
               exercises={exercises}
               focus={workout ? focus : null}
+              availability={availability}
               onOpen={openExercise}
+              onGuide={setGuide}
             />
           ) : (
             <View className="gap-4 md:flex-row md:gap-6">
               <View className="gap-3 md:flex-2">
                 <SupersetStrip exercises={exercises} focus={focus} onOpen={openExercise} />
                 <ExerciseCard exercise={exercise} count={exercises.length} />
+                {availability && sessionId && (
+                  <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+                    {availability.gyms.length > 0 && (
+                      <TrainingAt
+                        gyms={availability.gyms}
+                        gym={gym}
+                        needsPick={needsPick}
+                        onPick={(gymId) => {
+                          setLearned(null);
+                          setPlace(sessionId, { gymId });
+                        }}
+                      />
+                    )}
+                    <AvailableAtLine
+                      live
+                      availability={availability}
+                      exerciseId={exercise.id}
+                      name={exercise.name}
+                    />
+                  </View>
+                )}
+                {gym && learned?.exerciseId === exercise.id && (
+                  <Learned gym={gym.name} onUndo={unlearn} />
+                )}
+                {gym && availability && (
+                  <NotHere
+                    availability={availability}
+                    exerciseId={exercise.id}
+                    gym={gym}
+                    onSwap={() => setSwapOpen(true)}
+                  />
+                )}
               </View>
               <View className="gap-2.5 md:flex-3">
                 {exercise.sets.map((set) => (
@@ -452,7 +529,32 @@ export function LiveWorkout({
         )}
       </Dock>
       {swapOpen && (
-        <SwapSheet exercise={exercise} onPick={swap} onClose={() => setSwapOpen(false)} />
+        <SwapSheet
+          exercise={exercise}
+          availability={availability}
+          gym={gym}
+          onPick={swap}
+          onClose={() => setSwapOpen(false)}
+        />
+      )}
+      {guide !== null && (
+        <ExerciseGuide
+          live
+          // What is done today, with the exercises swapped in.
+          exercises={exercises.map(({ planned, ...now }) => ({
+            ...planned,
+            exerciseId: now.id,
+            name: now.name,
+            primaryMuscles: [...now.primaryMuscles],
+            secondaryMuscles: [...now.secondaryMuscles],
+            cues: [...now.cues],
+          }))}
+          index={guide}
+          previousSets={previousSets}
+          availability={availability}
+          onIndex={setGuide}
+          onClose={() => setGuide(null)}
+        />
       )}
       {noteOpen === noteKey && sessionId && (
         <NoteSheet
@@ -633,6 +735,54 @@ function ExerciseCard({ exercise, count }: { exercise: LiveExercise; count: numb
         </View>
       </View>
       {exercise.cues.length > 0 && <Cues key={exercise.id} cues={exercise.cues} />}
+    </View>
+  );
+}
+
+/** What logging a set taught: the exercise is at this gym. */
+function Learned({ gym, onUndo }: { gym: string; onUndo: () => void }) {
+  const t = useTranslations("AvailableAt");
+  const colors = useColors();
+  return (
+    <View className="flex-row items-center gap-2">
+      <Check size={16} color={colors.primary} />
+      <SpokenText className="flex-1 text-sm text-muted-foreground">
+        {t("learnedShort", { gym })}
+      </SpokenText>
+      <Button fit variant="ghost" label={t("undo")} onPress={onUndo} />
+    </View>
+  );
+}
+
+/** Known not to be at this gym: says so before they walk over to it. */
+function NotHere({
+  availability: { gyms, of },
+  exerciseId,
+  gym,
+  onSwap,
+}: {
+  availability: Availability;
+  exerciseId: string;
+  gym: { id: string; name: string };
+  onSwap: () => void;
+}) {
+  const t = useTranslations("AvailableAt");
+  const words = useGymWords();
+  const sets = of(exerciseId);
+  if (statusAt(sets, gym.id) !== "no") return null;
+  return (
+    <View className="flex-row items-center gap-3 rounded-xl border border-warning/40 bg-warning/10 py-2 pr-2 pl-4">
+      <View className="flex-1">
+        <Text className="text-base font-semibold text-warning">
+          {t("notHere", { gym: gym.name })}
+        </Text>
+        {sets && sets.gymIds.length > 0 && (
+          <Text className="text-sm text-muted-foreground">
+            {t("usuallyAt", { gyms: words(gyms, sets) })}
+          </Text>
+        )}
+      </View>
+      <Button fit variant="outline" label={t("swap")} onPress={onSwap} />
     </View>
   );
 }

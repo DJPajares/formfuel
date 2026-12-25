@@ -1,22 +1,29 @@
 import { groupWorkoutSections } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
+import BookOpen from "lucide-react-native/icons/book-open";
 import { Pressable, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import type { Availability } from "../../lib/availability";
 import type { LiveExercise } from "../../lib/live-model";
+import { AvailableAtText } from "../available-at";
+import { IconButton } from "../button";
 import { useColors } from "../colors";
 import { MuscleThumb } from "../muscle-figure";
 
-/** The workout at a glance, by section. A tap opens an exercise's sets. */
+/** The workout at a glance, by section: its sets on a tap, and how to do each exercise. */
 export function ExerciseList({
   exercises,
   focus,
+  availability,
   onOpen,
+  onGuide,
 }: {
   exercises: readonly LiveExercise[];
   /** The exercise being done, or null before the start. */
   focus: number | null;
+  availability: Availability | undefined;
   onOpen: (index: number) => void;
+  onGuide: (index: number) => void;
 }) {
   const tSection = useTranslations("WorkoutSections");
   const groups = groupWorkoutSections(exercises.map((exercise) => exercise.planned));
@@ -37,7 +44,9 @@ export function ExerciseList({
               key={exercise.planned.position}
               exercise={exercise}
               current={exercise.index === focus}
+              availability={availability}
               onPress={() => onOpen(exercise.index)}
+              onGuide={() => onGuide(exercise.index)}
             />
           ))}
         </View>
@@ -49,46 +58,60 @@ export function ExerciseList({
 function Row({
   exercise,
   current,
+  availability,
   onPress,
+  onGuide,
 }: {
   exercise: LiveExercise;
   current: boolean;
+  availability: Availability | undefined;
   onPress: () => void;
+  onGuide: () => void;
 }) {
   const t = useTranslations("Live");
+  const tGuide = useTranslations("WorkoutGuide");
   const colors = useColors();
   const total = exercise.sets.length;
   const done = exercise.doneCount === total;
   const sets = t("overviewSetsProgress", { done: exercise.doneCount, total });
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      className={`min-h-16 flex-row items-center gap-3 rounded-2xl border px-4 py-3 active:opacity-80 ${
+    <View
+      className={`flex-row items-center rounded-2xl border pr-1.5 ${
         current ? "border-primary/60 bg-primary/10" : "border-border bg-surface"
       }`}
     >
-      <View
-        className={`size-9 items-center justify-center rounded-full ${
-          done ? "border border-success/50" : "bg-surface-raised"
-        }`}
+      <Pressable
+        accessibilityRole="button"
+        onPress={onPress}
+        className="min-h-16 flex-1 flex-row items-center gap-3 py-3 pl-4 active:opacity-80"
       >
-        {done ? (
-          <Check size={18} strokeWidth={2.75} color={colors.success} />
-        ) : (
-          <Text className="text-sm font-bold text-foreground">
-            {exercise.tag ?? exercise.index + 1}
+        <View
+          className={`size-9 items-center justify-center rounded-full ${
+            done ? "border border-success/50" : "bg-surface-raised"
+          }`}
+        >
+          {done ? (
+            <Check size={18} strokeWidth={2.75} color={colors.success} />
+          ) : (
+            <Text className="text-sm font-bold text-foreground">
+              {exercise.tag ?? exercise.index + 1}
+            </Text>
+          )}
+        </View>
+        <MuscleThumb exercise={exercise} />
+        <View className="flex-1">
+          <Text className="text-base font-semibold text-foreground">{exercise.name}</Text>
+          <Text className="text-sm text-muted-foreground">
+            {current ? `${sets} · ${t("overviewCurrent")}` : sets}
           </Text>
-        )}
-      </View>
-      <MuscleThumb exercise={exercise} />
-      <View className="flex-1">
-        <Text className="text-base font-semibold text-foreground">{exercise.name}</Text>
-        <Text className="text-sm text-muted-foreground">
-          {current ? `${sets} · ${t("overviewCurrent")}` : sets}
-        </Text>
-      </View>
-      <ChevronRight size={20} color={colors["muted-foreground"]} />
-    </Pressable>
+          <AvailableAtText availability={availability} exerciseId={exercise.id} />
+        </View>
+      </Pressable>
+      <IconButton
+        icon={BookOpen}
+        label={tGuide("open", { name: exercise.name })}
+        onPress={onGuide}
+      />
+    </View>
   );
 }

@@ -1,4 +1,5 @@
 import { openDatabaseSync } from "expo-sqlite";
+import { createGymSets } from "./gym-sets";
 import { createMeals } from "./meals";
 import { createOutbox, type LocalDb } from "./outbox";
 import { createWorkouts } from "./workouts";
@@ -18,3 +19,4 @@ const local: LocalDb = {
 export const outbox = createOutbox(local);
 export const workouts = createWorkouts(local, outbox);
 export const meals = createMeals(local, outbox);
+export const gymSets = createGymSets(local, outbox);

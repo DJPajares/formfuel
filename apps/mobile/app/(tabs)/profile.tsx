@@ -1,5 +1,7 @@
 import { router } from "expo-router";
+import type { LucideIcon } from "lucide-react-native";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
+import MapPin from "lucide-react-native/icons/map-pin";
 import TrendingUp from "lucide-react-native/icons/trending-up";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -18,7 +20,7 @@ import { signOut } from "../../lib/supabase";
 export default function ProfileScreen() {
   const t = useTranslations("Profile");
   const tProgress = useTranslations("Progress");
-  const colors = useColors();
+  const tGyms = useTranslations("Gyms");
   const { account, me, view, canSwitch } = useAccount();
   const openView = useOpenView();
   const views: { value: AccountView; label: string }[] = [
@@ -52,20 +54,20 @@ export default function ProfileScreen() {
         </Section>
       )}
       {view === "client" && (
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => router.navigate("/progress")}
-          className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-80"
-        >
-          <TrendingUp size={24} color={colors.primary} />
-          <View className="flex-1 gap-0.5">
-            <Text className="text-lg font-semibold text-card-foreground">
-              {tProgress("gatewayTitle")}
-            </Text>
-            <Text className="text-sm text-muted-foreground">{tProgress("gatewayDescription")}</Text>
-          </View>
-          <ChevronRight size={20} color={colors["muted-foreground"]} />
-        </Pressable>
+        <>
+          <LinkCard
+            icon={TrendingUp}
+            title={tProgress("gatewayTitle")}
+            body={tProgress("gatewayDescription")}
+            onPress={() => router.navigate("/progress")}
+          />
+          <LinkCard
+            icon={MapPin}
+            title={tGyms("title")}
+            body={tGyms("description")}
+            onPress={() => router.navigate("/gyms")}
+          />
+        </>
       )}
       {view === "coach" && (
         <Section title={t("webTitle")} body={t("coachWeb")}>
@@ -87,5 +89,34 @@ export default function ProfileScreen() {
         />
       </View>
     </Screen>
+  );
+}
+
+/** Opens a screen of its own. */
+function LinkCard({
+  icon: Icon,
+  title,
+  body,
+  onPress,
+}: {
+  icon: LucideIcon;
+  title: string;
+  body: string;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      onPress={onPress}
+      className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-80"
+    >
+      <Icon size={24} color={colors.primary} />
+      <View className="flex-1 gap-0.5">
+        <Text className="text-lg font-semibold text-card-foreground">{title}</Text>
+        <Text className="text-sm text-muted-foreground">{body}</Text>
+      </View>
+      <ChevronRight size={20} color={colors["muted-foreground"]} />
+    </Pressable>
   );
 }

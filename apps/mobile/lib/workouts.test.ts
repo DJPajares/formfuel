@@ -139,7 +139,7 @@ describe("workouts on the phone", () => {
     expect(open().session).toMatchObject({ planDayId: "day", scheduledWorkoutId: "date" });
     expect(open().session.id).not.toBe(id);
     expect(open()).toMatchObject({ sets: [], place: { focus: 0, swaps: {} } });
-    const removed = (await sync()).filter((record) => record.deletedAt !== null);
+    const removed = (await sync()).filter((record) => "deletedAt" in record && record.deletedAt);
     expect(removed).toHaveLength(2);
   });
 

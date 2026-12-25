@@ -12,6 +12,7 @@ export type SavedName =
   | "progress"
   | "sessions"
   | "clients"
+  | "availability"
   | "view"
   | `day:${string}`;
 
