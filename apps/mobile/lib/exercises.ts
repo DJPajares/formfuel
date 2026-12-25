@@ -41,6 +41,36 @@ export async function createExercise(
   return res.json();
 }
 
+/** Changes one of the coach's own exercises. `gone`: it was deleted meanwhile. */
+export async function updateExercise(
+  accountId: string,
+  id: string,
+  json: NewExercise,
+): Promise<ExerciseOption | "gone"> {
+  const session = await currentSession();
+  if (session?.user.id !== accountId) throw new Error("no_session");
+  const res = await api.exercises[":id"].$put({ param: { id }, json }, as(session));
+  if (res.status === 404) return "gone";
+  if (!res.ok) throw new Error("exercise_failed");
+  return res.json();
+}
+
+/** Deletes one of the coach's own exercises. `used`: a plan or a logged workout has it. */
+export async function deleteExercise(accountId: string, id: string): Promise<"ok" | "used"> {
+  const session = await currentSession();
+  if (session?.user.id !== accountId) throw new Error("no_session");
+  const res = await api.exercises[":id"].$delete({ param: { id } }, as(session));
+  if (res.status === 409) return "used";
+  // Already gone is as good as deleted.
+  if (!res.ok && res.status !== 404) throw new Error("delete_failed");
+  return "ok";
+}
+
+export function useLibrary() {
+  const { account } = useAccount();
+  return useAnswer(null, account.id, loadLibrary);
+}
+
 /** What the client logged for an exercise last time, null when never. */
 export function useLastTime(clientId: string, exerciseId: string) {
   const { account } = useAccount();

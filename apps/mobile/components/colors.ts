@@ -16,6 +16,11 @@ const NAMES = [
   "energy-foreground",
   "energy-ink",
   "pr",
+  "muscle-primary",
+  "muscle-secondary",
+  "muscle-body",
+  "muscle-idle",
+  "muscle-groove",
 ] as const;
 
 type Name = (typeof NAMES)[number];

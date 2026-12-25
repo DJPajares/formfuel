@@ -28,7 +28,6 @@ import Link2 from "lucide-react-native/icons/link-2";
 import Plus from "lucide-react-native/icons/plus";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import Unlink from "lucide-react-native/icons/unlink";
-import X from "lucide-react-native/icons/x";
 import { type ReactNode, useState } from "react";
 import { Switch, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -38,6 +37,7 @@ import { Chips } from "../chips";
 import { useColors } from "../colors";
 import { INPUT } from "../field";
 import { Sheet, SheetBody } from "../sheet";
+import { CueFields } from "./cue-fields";
 import { SetCard } from "./set-card";
 import { useExerciseWords, useLastTimeWords, usePlanWords } from "./words";
 
@@ -400,52 +400,17 @@ function Rest({ item, restMode, onChange }: Props) {
 
 function Cues({ item, onChange }: Pick<Props, "item" | "onChange">) {
   const t = useTranslations("Editor");
-  const [cue, setCue] = useState("");
-  const setCues = (cues: string[]) => onChange({ ...item, cues });
-  const full = item.cues.length >= WORKOUT_LIMITS.cues;
-  function add() {
-    if (!cue.trim() || full) return;
-    setCues([...item.cues, cue.trim()]);
-    setCue("");
-  }
+  const [typed, setTyped] = useState("");
   return (
     <Part title={t("cues")}>
-      {item.cues.map((text, index) => (
-        // oxlint-disable-next-line react/no-array-index-key -- cues are plain text in a fixed order
-        <View key={index} className="flex-row items-center gap-1">
-          <TextInput
-            accessibilityLabel={t("cueLabel", { number: index + 1 })}
-            value={text}
-            multiline
-            maxLength={CUE_MAX}
-            onChangeText={(next) =>
-              setCues(item.cues.map((c, i) => (i === index ? next.replaceAll("\n", " ") : c)))
-            }
-            className={`${INPUT} flex-1 py-3`}
-          />
-          <IconButton
-            icon={X}
-            label={t("removeCue", { number: index + 1 })}
-            onPress={() => setCues(item.cues.filter((_, i) => i !== index))}
-          />
-        </View>
-      ))}
-      {!full && (
-        <View className="flex-row items-center gap-2">
-          <TextInput
-            accessibilityLabel={t("addCue")}
-            placeholder={t("addCue")}
-            value={cue}
-            maxLength={CUE_MAX}
-            returnKeyType="done"
-            submitBehavior="submit"
-            onChangeText={setCue}
-            onSubmitEditing={add}
-            className={`${INPUT} flex-1`}
-          />
-          <Button fit variant="outline" label={t("add")} disabled={!cue.trim()} onPress={add} />
-        </View>
-      )}
+      <CueFields
+        cues={item.cues}
+        onChange={(cues) => onChange({ ...item, cues })}
+        typed={typed}
+        onType={setTyped}
+        max={WORKOUT_LIMITS.cues}
+        maxLength={CUE_MAX}
+      />
     </Part>
   );
 }

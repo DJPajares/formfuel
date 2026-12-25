@@ -1,15 +1,6 @@
 import {
   DEFAULT_SUPERSET_SETUP,
-  EQUIPMENT,
-  EQUIPMENT_FILTER_GROUPS,
-  type EquipmentFilter,
-  type EquipmentFilterGroup,
-  EXERCISE_CATEGORIES,
-  type ExerciseCategory,
   type ExerciseOption,
-  isEquipmentFilterGroup,
-  MUSCLE_GROUPS,
-  type MuscleGroup,
   nameFromQuery,
   parseQuickAdd,
   type QuickAddInput,
@@ -25,11 +16,12 @@ import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-na
 import { useTranslations } from "use-intl";
 import type { Library } from "../../lib/exercises";
 import { Button, IconButton } from "../button";
-import { Chips } from "../chips";
 import { Choices } from "../choices";
 import { useColors } from "../colors";
 import { INPUT } from "../field";
+import { MuscleThumb } from "../muscle-figure";
 import { Sheet } from "../sheet";
+import { ExerciseFilterFields, NO_FILTERS } from "./exercise-filters";
 import { RestChoice } from "./exercise-sheet";
 import { SchemeFields } from "./scheme-fields";
 import { useExerciseWords, usePlanWords } from "./words";
@@ -41,8 +33,6 @@ type Row =
   | { key: string; kind: "heading"; text: string }
   | { key: string; kind: "exercise"; exercise: ExerciseOption }
   | { key: string; kind: "create" };
-
-const EQUIPMENT_GROUPS = Object.keys(EQUIPMENT_FILTER_GROUPS) as EquipmentFilterGroup[];
 
 /** Finds exercises and adds several at once, one by one or as a superset (PRD §6.1). */
 export function ExercisePicker({
@@ -67,15 +57,11 @@ export function ExercisePicker({
   onClose: () => void;
 }) {
   const t = useTranslations("Editor");
-  const tGroup = useTranslations("MuscleGroups");
-  const tEquipmentGroup = useTranslations("EquipmentGroups");
   const words = useExerciseWords();
   const plan = usePlanWords();
   const [text, setText] = useState("");
   const [mode, setMode] = useState(initialMode);
-  const [category, setCategory] = useState<ExerciseCategory | null>(null);
-  const [group, setGroup] = useState<MuscleGroup | null>(null);
-  const [equipment, setEquipment] = useState<EquipmentFilter | null>(null);
+  const [by, setBy] = useState(NO_FILTERS);
   const [filtering, setFiltering] = useState(false);
   /** In the order picked, which is the order they are added in. */
   const [picked, setPicked] = useState<ExerciseOption[]>([]);
@@ -91,7 +77,7 @@ export function ExercisePicker({
   const full = picked.length >= limit;
   const typed = useMemo(() => parseQuickAdd(text), [text]);
   const typedSets = joining ? null : plan.typed(typed);
-  const filters = (group ? 1 : 0) + (equipment ? 1 : 0);
+  const filters = Object.values(by).filter(Boolean).length;
 
   const rows = useMemo((): Row[] => {
     const list = (section: string, items: readonly ExerciseOption[]) =>
@@ -100,8 +86,8 @@ export function ExercisePicker({
         kind: "exercise",
         exercise,
       }));
-    const found = searchExercises(exercises, typed.query, words, { category, group, equipment });
-    if (typed.query || category || group || equipment) {
+    const found = searchExercises(exercises, typed.query, words, by);
+    if (typed.query || filters > 0) {
       return [
         { key: "found", kind: "heading", text: t("matches", { count: found.length }) },
         ...list("found", found),
@@ -118,7 +104,7 @@ export function ExercisePicker({
       { key: "all", kind: "heading", text: t("allExercises") },
       ...list("all", found),
     ];
-  }, [exercises, recentIds, typed.query, category, group, equipment, words, t]);
+  }, [exercises, recentIds, typed.query, by, filters, words, t]);
 
   function toggle(exercise: ExerciseOption) {
     setPicked((last) =>
@@ -196,46 +182,14 @@ export function ExercisePicker({
             contentContainerClassName="gap-3"
             keyboardShouldPersistTaps="handled"
           >
-            <Filter
-              title={t("category")}
-              all={t("any")}
-              options={EXERCISE_CATEGORIES.map((value) => ({
-                value,
-                label: words.category(value),
-              }))}
-              value={category}
-              onChange={setCategory}
-            />
-            <Filter
-              title={t("muscleGroup")}
-              all={t("any")}
-              options={MUSCLE_GROUPS.map((value) => ({ value, label: tGroup(value) }))}
-              value={group}
-              onChange={setGroup}
-            />
-            <Filter
-              title={t("equipment")}
-              all={t("any")}
-              options={[...EQUIPMENT_GROUPS, ...EQUIPMENT].map((value) => ({
-                value,
-                label: isEquipmentFilterGroup(value)
-                  ? tEquipmentGroup(value)
-                  : words.equipment(value),
-              }))}
-              value={equipment}
-              onChange={setEquipment}
-            />
+            <ExerciseFilterFields value={by} onChange={setBy} />
           </ScrollView>
           <View className="flex-row gap-3">
             <Button
               variant="outline"
               label={t("clearFilters")}
-              disabled={filters === 0 && category === null}
-              onPress={() => {
-                setCategory(null);
-                setGroup(null);
-                setEquipment(null);
-              }}
+              disabled={filters === 0}
+              onPress={() => setBy(NO_FILTERS)}
             />
             <Button label={t("showExercises")} onPress={() => setFiltering(false)} />
           </View>
@@ -304,34 +258,6 @@ export function ExercisePicker({
   );
 }
 
-function Filter<T extends string>({
-  title,
-  all,
-  options,
-  value,
-  onChange,
-}: {
-  title: string;
-  all: string;
-  options: readonly { value: T; label: string }[];
-  value: T | null;
-  onChange: (value: T | null) => void;
-}) {
-  return (
-    <View className="gap-2">
-      <Text accessibilityRole="header" className="text-sm font-semibold text-foreground">
-        {title}
-      </Text>
-      <Chips<T | null>
-        label={title}
-        options={[{ value: null, label: all }, ...options]}
-        value={value}
-        onChange={onChange}
-      />
-    </View>
-  );
-}
-
 function CreateRow({ name, onPress }: { name: string; onPress: () => void }) {
   const t = useTranslations("Editor");
   const colors = useColors();
@@ -391,6 +317,7 @@ function ExerciseRow({
             <Check size={18} strokeWidth={3} color={colors["primary-foreground"]} />
           ))}
       </View>
+      <MuscleThumb exercise={exercise} />
       <View className="flex-1">
         <Text className="text-base font-semibold text-foreground">{exercise.name}</Text>
         <Text numberOfLines={1} className="text-sm text-muted-foreground">

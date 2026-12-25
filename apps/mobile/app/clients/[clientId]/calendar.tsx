@@ -1,20 +1,18 @@
-import { entryStatus, monthOf, type ScheduledEntry } from "@formfuel/shared";
+import { monthOf, type ScheduledEntry } from "@formfuel/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { useState } from "react";
-import { AccessibilityInfo, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button, IconButton } from "../../../components/button";
 import { AddPlanSheet } from "../../../components/calendar/add-plan-sheet";
 import { AddSessionSheet } from "../../../components/calendar/add-session-sheet";
+import { EntryRow } from "../../../components/calendar/entry-row";
 import { EntrySheet } from "../../../components/calendar/entry-sheet";
 import { LoadState } from "../../../components/calendar/load-state";
 import { MonthGrid } from "../../../components/calendar/month-grid";
 import { useShortDate } from "../../../components/calendar/words";
-import { useColors } from "../../../components/colors";
 import { type Notice, NoticeBar } from "../../../components/notice-bar";
-import { STATUS_COLOR } from "../../../components/schedule-status";
 import { Screen } from "../../../components/screen";
 import { useAccount } from "../../../lib/account";
 import { useCalendar } from "../../../lib/calendar";
@@ -288,34 +286,5 @@ function ClientCalendar({
         />
       )}
     </>
-  );
-}
-
-function EntryRow({
-  entry,
-  today,
-  onPress,
-}: {
-  entry: ScheduledEntry;
-  today: string;
-  onPress: () => void;
-}) {
-  const t = useTranslations("Schedule");
-  const colors = useColors();
-  const status = entryStatus(entry, today);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      className="min-h-14 flex-row items-center gap-3 rounded-xl border border-border bg-background px-4 py-2 active:opacity-80"
-    >
-      <View className="flex-1">
-        <Text className="text-base font-semibold text-foreground">{entry.title}</Text>
-        <Text className={`text-sm font-medium ${STATUS_COLOR[status]}`}>
-          {t(`status_${status}`)}
-        </Text>
-      </View>
-      <ChevronRight size={20} color={colors["muted-foreground"]} />
-    </Pressable>
   );
 }

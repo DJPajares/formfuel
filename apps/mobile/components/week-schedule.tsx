@@ -1,22 +1,38 @@
 import { type DeviceOverview, entryStatus, type ScheduledEntry } from "@formfuel/shared";
 import { useRouter } from "expo-router";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
 import { Pressable, Text, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { calendarDate, workoutPath } from "../lib/dates";
+import { Button } from "./button";
 import { STATUS_COLOR } from "./schedule-status";
 
 /** This week's scheduled workouts with their status (PRD §8.3). A missed one can be done late. */
 export function WeekSchedule({ overview, today }: { overview: DeviceOverview; today: string }) {
   const t = useTranslations("Schedule");
+  const router = useRouter();
   const { weekStart, weekEnd } = overview.week;
   const entries = (overview.calendar?.entries ?? []).filter(
     (entry) => entry.localDate >= weekStart && entry.localDate <= weekEnd,
   );
   return (
     <View className="gap-3">
-      <Text accessibilityRole="header" className="text-sm font-semibold text-muted-foreground">
-        {t("clientHeading")}
-      </Text>
+      <View className="flex-row items-center justify-between gap-2">
+        <Text
+          accessibilityRole="header"
+          className="shrink text-sm font-semibold text-muted-foreground"
+        >
+          {t("clientHeading")}
+        </Text>
+        <Button
+          fit
+          variant="ghost"
+          icon={CalendarDays}
+          label={t("openCalendar")}
+          accessibilityLabel={t("openCalendarLabel")}
+          onPress={() => router.navigate("/calendar")}
+        />
+      </View>
       <View className="rounded-2xl border border-border bg-card p-1.5">
         {entries.length === 0 ? (
           <Text className="p-3 text-base text-muted-foreground">{t("clientEmpty")}</Text>

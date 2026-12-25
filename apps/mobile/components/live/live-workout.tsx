@@ -1,5 +1,4 @@
 import {
-  isMuscle,
   latestSetsByExercise,
   type LoadUnit,
   type SetValues,
@@ -55,6 +54,8 @@ import { useAlertState } from "../../lib/use-alert-state";
 import type { Workout } from "../../lib/workouts";
 import { Button, IconButton } from "../button";
 import { useColors } from "../colors";
+import { MuscleTags } from "../muscle-figure";
+import { MuscleZoom } from "../muscle-zoom";
 import { Dock } from "../screen";
 import { ExerciseList } from "./exercise-list";
 import { EMPTY_NOTE, type NoteDraft, NoteSheet } from "./note-sheet";
@@ -603,7 +604,6 @@ function Header({
 
 function ExerciseCard({ exercise, count }: { exercise: LiveExercise; count: number }) {
   const t = useTranslations("Live");
-  const tMuscle = useTranslations("Muscles");
   const { swap, planned, name, tag, index } = exercise;
   return (
     <View className="gap-2.5">
@@ -612,23 +612,25 @@ function ExerciseCard({ exercise, count }: { exercise: LiveExercise; count: numb
           ? t("exerciseOfSuperset", { number: index + 1, count, tag })
           : t("exerciseOf", { number: index + 1, count })}
       </Text>
-      <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
-        {name}
-      </Text>
-      {swap && (
-        <Text className="text-sm text-muted-foreground">
-          {t("swappedFrom", { name: planned.name })}
-        </Text>
-      )}
-      <View className="flex-row flex-wrap gap-1.5">
-        {exercise.primaryMuscles.map((muscle) => (
-          <Text
-            key={muscle}
-            className="rounded-full bg-primary/10 px-2.5 py-0.5 text-sm font-semibold text-primary"
-          >
-            {isMuscle(muscle) ? tMuscle(muscle) : muscle}
+      <View className="flex-row items-start gap-3 md:flex-col">
+        <MuscleZoom
+          key={exercise.id}
+          name={name}
+          primary={exercise.primaryMuscles}
+          secondary={exercise.secondaryMuscles}
+          className="h-[72px] w-24 md:aspect-[4/3] md:h-auto md:w-full"
+        />
+        <View className="flex-1 gap-2 md:flex-none">
+          <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
+            {name}
           </Text>
-        ))}
+          {swap && (
+            <Text className="text-sm text-muted-foreground">
+              {t("swappedFrom", { name: planned.name })}
+            </Text>
+          )}
+          <MuscleTags tags={exercise.primaryMuscles} />
+        </View>
       </View>
       {exercise.cues.length > 0 && <Cues key={exercise.id} cues={exercise.cues} />}
     </View>

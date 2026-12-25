@@ -1,6 +1,6 @@
 "use client";
 
-import { formatDuration, formatRepRange, type WorkoutSection } from "@formfuel/shared";
+import { setsInShort, type WorkoutSection } from "@formfuel/shared";
 import { BookOpen, ChevronRight, CirclePlay, Play } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -182,25 +182,6 @@ export function WorkoutPreviewSheet({
 
 const PHONE_QUERY = "(max-width: 767.98px)";
 
-/**
- * A row's set count and target: its working sets, or its warm-up sets when it has only those
- * (a warm-up move or a stretch), so every row says what to do.
- */
-function rowSets(exercise: WorkoutDay["exercises"][number]) {
-  const working = exercise.sets.filter((s) => s.setType === "working");
-  const sets = working.length > 0 ? working : exercise.sets;
-  const timed = sets.find((s) => s.targetDurationSeconds != null);
-  const reps = timed
-    ? formatDuration(timed.targetDurationSeconds!)
-    : sets.length > 0
-      ? formatRepRange(
-          Math.min(...sets.map((s) => s.repMin)),
-          Math.max(...sets.map((s) => s.repMax)),
-        )
-      : null;
-  return { count: sets.length, reps };
-}
-
 /** The exercise list and its guide: one at a time on phones, side by side from tablets up. */
 function WorkoutExercises({
   day,
@@ -302,7 +283,7 @@ function WorkoutExercises({
     });
 
   const renderRow = (ex: (typeof exercises)[number], idx: number, start: number) => {
-    const sets = rowSets(ex);
+    const sets = setsInShort(ex.sets);
     const active = idx === guideIndex;
     const tag = supersets.tagOf(idx);
     return (
@@ -334,9 +315,7 @@ function WorkoutExercises({
               {isNew[idx] && <NewBadge />}
             </span>
             <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 text-sm tabular-nums">
-              {sets.count > 0 && sets.reps && (
-                <span>{t("setsShort", { count: sets.count, reps: sets.reps })}</span>
-              )}
+              {sets && <span>{t("setsShort", { count: sets.count, reps: sets.reps })}</span>}
               {/* In a superset the rest comes after the round, shown on the superset. */}
               {ex.restSeconds > 0 && tag === null && (
                 <span>

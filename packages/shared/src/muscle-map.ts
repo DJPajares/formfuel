@@ -297,9 +297,36 @@ const LOOK = {
   hl: 'fill="#fff" opacity=".13"',
   ln: 'fill="none" stroke="#000" stroke-width=".35" stroke-linecap="round" opacity=".35"',
 } as const;
-const E = (c: keyof typeof LOOK, cx: number, cy: number, rx: number, ry: number) =>
-  `<ellipse ${LOOK[c]} cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`;
-const P = (c: keyof typeof LOOK, d: string) => `<path ${LOOK[c]} d="${d}"/>`;
+type Look = keyof typeof LOOK;
+interface Detail {
+  look: Look;
+  markup: string;
+  /** The same shape as path data. */
+  d: string;
+}
+const E = (look: Look, cx: number, cy: number, rx: number, ry: number): Detail => ({
+  look,
+  markup: `<ellipse ${LOOK[look]} cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`,
+  d: ellipsePath(cx, cy, rx, ry),
+});
+const P = (look: Look, d: string): Detail => ({
+  look,
+  markup: `<path ${LOOK[look]} d="${d}"/>`,
+  d,
+});
+
+/** An ellipse as four curves, so it can be moved and mirrored like every other shape. */
+function ellipsePath(cx: number, cy: number, rx: number, ry: number): string {
+  const kx = rx * 0.5523;
+  const ky = ry * 0.5523;
+  return [
+    `M${cx - rx} ${cy}`,
+    `C${cx - rx} ${cy - ky} ${cx - kx} ${cy - ry} ${cx} ${cy - ry}`,
+    `C${cx + kx} ${cy - ry} ${cx + rx} ${cy - ky} ${cx + rx} ${cy}`,
+    `C${cx + rx} ${cy + ky} ${cx + kx} ${cy + ry} ${cx} ${cy + ry}`,
+    `C${cx - kx} ${cy + ry} ${cx - rx} ${cy + ky} ${cx - rx} ${cy}Z`,
+  ].join("");
+}
 
 const FACE = [
   E("dk", 9, 11, 1.8, 3.2),
@@ -369,16 +396,19 @@ const FOOT_BACK = [
 ];
 
 type View = "front" | "back";
-const VIEWS: Record<View, { regions: readonly Region[]; outline: string; detail: string }> = {
+const VIEWS: Record<
+  View,
+  { regions: readonly Region[]; outline: string; detail: readonly Detail[] }
+> = {
   front: {
     regions: FRONT,
     outline: OUTLINE_FRONT,
-    detail: [...FACE, ...PALM, ...FOOT_FRONT].join(""),
+    detail: [...FACE, ...PALM, ...FOOT_FRONT],
   },
   back: {
     regions: BACK,
     outline: OUTLINE_BACK,
-    detail: [...BACK_HEAD, ...DORSUM, ...FOOT_BACK].join(""),
+    detail: [...BACK_HEAD, ...DORSUM, ...FOOT_BACK],
   },
 };
 
@@ -593,7 +623,9 @@ function figure(
       layers[c] ? `<g class="${c}"${tone}>${mirror(layers[c], `${v}${c}`)}</g>` : "",
     ),
     fibreLayer,
-    shade ? `<g class="d" filter="url(#${p}soft)">${mirror(detail, `${v}d`)}</g>` : "",
+    shade
+      ? `<g class="d" filter="url(#${p}soft)">${mirror(detail.map(({ markup }) => markup).join(""), `${v}d`)}</g>`
+      : "",
     `</g>`,
   ].join("");
 }
@@ -626,4 +658,72 @@ export function muscleMapFigures(
     figure(front, y, "front", ps, ss, p, { shade, texture }),
     figure(back, y, "back", ps, ss, p, { shade, texture }),
   ];
+}
+
+/**
+ * Path data moved to x, with its mirrored left half after it. Works because every shape here uses
+ * only absolute M, L, C and Z, so its numbers are x and y in turn.
+ */
+function bothHalves(d: string, x: number, y: number): string {
+  const half = (side: 1 | -1) => {
+    let i = 0;
+    return d.replace(/-?\d*\.?\d+/g, (n) => String(r2(i++ % 2 ? y + +n : x + side * +n)));
+  };
+  return half(1) + half(-1);
+}
+
+/** Path data for a renderer without SVG markup, such as React Native: one path per color. */
+export interface MuscleMapPaths {
+  body: string;
+  /** Muscles that aren't worked, and the anatomy between them. */
+  idle: string;
+  secondary: string;
+  primary: string;
+}
+
+const placed = new Map<View, { body: string; regions: [Muscle | null, string][] }>();
+function place(view: View) {
+  let cached = placed.get(view);
+  if (!cached) {
+    const { regions, outline } = VIEWS[view];
+    const { [view]: x, y } = LAYOUTS.compact;
+    cached = {
+      body: bothHalves(outline, x, y),
+      regions: regions.map(([m, d]) => [m, bothHalves(d, x, y)]),
+    };
+    placed.set(view, cached);
+  }
+  return cached;
+}
+
+/** Both figures in the `compact` layout, front and back, with every shape of a color in one path. */
+export function muscleMapPaths(
+  primary: readonly Muscle[],
+  secondary: readonly Muscle[],
+): MuscleMapPaths {
+  const paths: MuscleMapPaths = { body: "", idle: "", secondary: "", primary: "" };
+  for (const view of ["front", "back"] as const) {
+    const { body, regions } = place(view);
+    paths.body += body;
+    for (const [m, d] of regions) {
+      paths[
+        m !== null && primary.includes(m)
+          ? "primary"
+          : m !== null && secondary.includes(m)
+            ? "secondary"
+            : "idle"
+      ] += d;
+    }
+  }
+  return paths;
+}
+
+/** Face, hand and foot shading to draw over `muscleMapPaths` where the figure is large. */
+export function muscleMapDetail(): { dark: string; light: string; lines: string } {
+  const paths: Record<Look, string> = { dk: "", hl: "", ln: "" };
+  for (const view of ["front", "back"] as const) {
+    const { [view]: x, y } = LAYOUTS.compact;
+    for (const { look, d } of VIEWS[view].detail) paths[look] += bothHalves(d, x, y);
+  }
+  return { dark: paths.dk, light: paths.hl, lines: paths.ln };
 }

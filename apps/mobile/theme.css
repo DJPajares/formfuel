@@ -33,6 +33,9 @@
       --color-set-drop: oklch(0.725 0.175 349.8);
       --color-muscle-primary: oklch(0.724 0.147 240.3);
       --color-muscle-secondary: oklch(0.571 0.113 245.9);
+      --color-muscle-body: oklch(0.269 0.053 266.2);
+      --color-muscle-idle: oklch(0.34 0.07 266.5);
+      --color-muscle-groove: oklch(0.215 0.049 266.8);
       --color-border: oklch(1 0 0 / 12%);
       --color-input: oklch(0.554 0.041 257.4);
       --color-ring: oklch(0.724 0.147 240.3);
@@ -70,6 +73,9 @@
       --color-set-drop: oklch(0.525 0.199 4);
       --color-muscle-primary: oklch(0.488 0.217 264.4);
       --color-muscle-secondary: oklch(0.588 0.141 263.6);
+      --color-muscle-body: oklch(0.9 0.023 93.3);
+      --color-muscle-idle: oklch(0.833 0.03 91.7);
+      --color-muscle-groove: oklch(0.748 0.033 91.1);
       --color-border: oklch(0.18 0.032 266.6 / 12%);
       --color-input: oklch(0.597 0.026 90.9);
       --color-ring: oklch(0.488 0.217 264.4);
