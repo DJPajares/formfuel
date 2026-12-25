@@ -15,7 +15,7 @@
     "@formatjs/intl-pluralrules": "^8.0.0",
     "@formfuel/api": "workspace:*",
     "@formfuel/shared": "workspace:*",
-    "@supabase/supabase-js": "^2.120.1",
+    "@supabase/supabase-js": "^2.121.0",
     "expo": "~58.1.4",
     "expo-audio": "~58.0.12",
     "expo-constants": "~58.0.16",
@@ -31,7 +31,7 @@
     "expo-video": "~58.0.14",
     "expo-web-browser": "~58.1.0",
     "lucide-react-native": "^1.95.0",
-    "react": "19.3.0",
+    "react": "19.3.1",
     "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
@@ -42,8 +42,8 @@
     "use-intl": "^4.16.2"
   },
   "devDependencies": {
-    "@react-native/metro-config": "0.88.2",
-    "@types/node": "^24.0.0",
+    "@react-native/metro-config": "0.89.1",
+    "@types/node": "^24.19.5",
     "@types/react": "~19.3.4",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
