@@ -11,6 +11,7 @@ import { EntryRow } from "../../../components/calendar/entry-row";
 import { EntrySheet } from "../../../components/calendar/entry-sheet";
 import { LoadState } from "../../../components/calendar/load-state";
 import { MonthGrid } from "../../../components/calendar/month-grid";
+import { type CalendarView, ViewChoice, WeekList } from "../../../components/calendar/week-list";
 import { useShortDate } from "../../../components/calendar/words";
 import { type Notice, NoticeBar } from "../../../components/notice-bar";
 import { Screen } from "../../../components/screen";
@@ -48,6 +49,7 @@ function ClientCalendar({
   const self = clientId === account.id;
   const [selected, setSelected] = useState(today);
   const [month, setMonth] = useState(monthOf(today).first);
+  const [view, setView] = useState<CalendarView>("month");
   const calendar = useCalendar(clientId, month);
   const { data, failed } = calendar;
   const [open, setOpen] = useState<Open | null>(planId === null ? null : { sheet: "plan", planId });
@@ -170,65 +172,97 @@ function ClientCalendar({
                 {t(self ? "rotationSelf" : "rotation")}
               </Text>
             )}
-            <View className="gap-4 md:flex-row md:items-start">
-              <View className="rounded-2xl border border-border bg-card p-2 md:flex-1">
-                <MonthGrid
-                  month={month}
-                  // The chosen day follows the month, so the list never shows a day out of view.
-                  onMonth={(next) => {
-                    setNotice(null);
-                    show(monthOf(today).first === next ? today : next);
-                  }}
-                  selected={selected}
-                  onSelect={show}
-                  today={today}
-                  entries={data?.entries}
-                />
-              </View>
-              <View className="gap-3 rounded-2xl border border-border bg-card p-4 md:flex-1">
-                <SpokenText
-                  accessibilityRole="header"
-                  className="text-lg font-semibold text-card-foreground"
-                >
-                  {selected === today
-                    ? t("todayHeading", { date: shortDate(selected) })
-                    : shortDate(selected)}
-                </SpokenText>
-                {!data ? (
-                  <LoadState answer={calendar} error={t("loadFailed")} />
-                ) : (
-                  <>
-                    {onDay.length === 0 && (
-                      <Text className="text-base text-muted-foreground">
-                        {t(selected < today ? "nothingPast" : "nothing")}
-                      </Text>
-                    )}
-                    {onDay.map((entry) => (
-                      <EntryRow
-                        key={entry.id}
-                        entry={entry}
-                        today={today}
-                        onPress={() => openSheet({ sheet: "entry", entry })}
-                      />
-                    ))}
-                    <View className="flex-row gap-3">
-                      {/* Past days are history: sessions go on today or later. */}
-                      {selected >= today && (
-                        <Button
-                          label={t("addSession")}
-                          onPress={() => openSheet({ sheet: "session" })}
-                        />
+            <ViewChoice value={view} onChange={setView} />
+            {view === "week" ? (
+              !data ? (
+                <LoadState answer={calendar} error={t("loadFailed")} />
+              ) : (
+                <>
+                  <WeekList
+                    selected={selected}
+                    onSelect={(date) => {
+                      setNotice(null);
+                      show(date);
+                    }}
+                    today={today}
+                    entries={entries}
+                    empty={(date) => t(date < today ? "nothingPast" : "nothing")}
+                    onOpen={(entry) => openSheet({ sheet: "entry", entry })}
+                    onAdd={(date) => {
+                      show(date);
+                      openSheet({ sheet: "session" });
+                    }}
+                  />
+                  <View className="flex-row">
+                    <Button
+                      variant="secondary"
+                      label={t("addPlan")}
+                      onPress={() => openSheet({ sheet: "plan", planId: null })}
+                    />
+                  </View>
+                </>
+              )
+            ) : (
+              <View className="gap-4 md:flex-row md:items-start">
+                <View className="rounded-2xl border border-border bg-card p-2 md:flex-1">
+                  <MonthGrid
+                    month={month}
+                    // The chosen day follows the month, so the list never shows a day out of view.
+                    onMonth={(next) => {
+                      setNotice(null);
+                      show(monthOf(today).first === next ? today : next);
+                    }}
+                    selected={selected}
+                    onSelect={show}
+                    today={today}
+                    entries={data?.entries}
+                  />
+                </View>
+                <View className="gap-3 rounded-2xl border border-border bg-card p-4 md:flex-1">
+                  <SpokenText
+                    accessibilityRole="header"
+                    className="text-lg font-semibold text-card-foreground"
+                  >
+                    {selected === today
+                      ? t("todayHeading", { date: shortDate(selected) })
+                      : shortDate(selected)}
+                  </SpokenText>
+                  {!data ? (
+                    <LoadState answer={calendar} error={t("loadFailed")} />
+                  ) : (
+                    <>
+                      {onDay.length === 0 && (
+                        <Text className="text-base text-muted-foreground">
+                          {t(selected < today ? "nothingPast" : "nothing")}
+                        </Text>
                       )}
-                      <Button
-                        variant="secondary"
-                        label={t("addPlan")}
-                        onPress={() => openSheet({ sheet: "plan", planId: null })}
-                      />
-                    </View>
-                  </>
-                )}
+                      {onDay.map((entry) => (
+                        <EntryRow
+                          key={entry.id}
+                          entry={entry}
+                          today={today}
+                          onPress={() => openSheet({ sheet: "entry", entry })}
+                        />
+                      ))}
+                      <View className="flex-row gap-3">
+                        {/* Past days are history: sessions go on today or later. */}
+                        {selected >= today && (
+                          <Button
+                            label={t("addSession")}
+                            onPress={() => openSheet({ sheet: "session" })}
+                          />
+                        )}
+                        <Button
+                          variant="secondary"
+                          label={t("addPlan")}
+                          onPress={() => openSheet({ sheet: "plan", planId: null })}
+                        />
+                      </View>
+                    </>
+                  )}
+                </View>
               </View>
-            </View>
+            )}
             {!self && <Text className="text-sm text-muted-foreground">{t("intro")}</Text>}
           </>
         )}

@@ -8,6 +8,7 @@ import {
   parseQuickAdd,
   setsByMuscleGroup,
   setsCoverOneWeek,
+  suggestedExerciseFor,
   weeklySetsByMuscleGroup,
 } from "./plan-insights";
 import type { SetType } from "./plans";
@@ -175,5 +176,30 @@ describe("setsCoverOneWeek", () => {
   it("is a week without a target only when one pass fits in seven days", () => {
     expect(setsCoverOneWeek(7, null)).toBe(true);
     expect(setsCoverOneWeek(8, null)).toBe(false);
+  });
+});
+
+const option = (id: string, muscle: string, extra = {}) => ({
+  id,
+  isCustom: false,
+  category: "strength",
+  primaryMuscles: [muscle],
+  ...extra,
+});
+
+describe("suggestedExerciseFor", () => {
+  it("takes the first library strength exercise for the group that the workout lacks", () => {
+    const library = [
+      option("own", "calves", { isCustom: true }),
+      option("stretch", "calves", { category: "stretching" }),
+      option("curl", "biceps"),
+      option("standing", "calves"),
+      option("seated", "calves"),
+    ];
+    expect(suggestedExerciseFor("calves", library, [])?.id).toBe("standing");
+    expect(suggestedExerciseFor("calves", library, [{ exerciseId: "standing" }])?.id).toBe(
+      "seated",
+    );
+    expect(suggestedExerciseFor("chest", library, [])).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeMatch, nameFromQuery, searchExercises } from "./exercise-search";
+import { closeMatch, matchSuperset, nameFromQuery, searchExercises } from "./exercise-search";
 import {
   createExerciseDraft,
   type ExerciseOption,
@@ -178,6 +178,19 @@ describe("finding exercises", () => {
       "Incline Press",
     ]);
     expect(searchExercises(library, "cable", labels).map((ex) => ex.name)).toEqual(["Row"]);
+  });
+
+  it("matches a typed superset, each exercise once", () => {
+    expect(matchSuperset(library, "press", labels)).toBeNull();
+    const matched = matchSuperset(library, "press + press + row", labels)?.exercises?.map(
+      (ex) => ex.name,
+    );
+    expect(matched).toHaveLength(3);
+    expect(new Set(matched).size).toBe(3);
+    expect(matchSuperset(library, "row + nothing", labels)).toEqual({
+      exercises: null,
+      missing: "nothing",
+    });
   });
 
   it("names a new one, and finds one close to it", () => {

@@ -1,5 +1,6 @@
 import {
   EMPTY_GYM_SETS,
+  groupWorkoutSections,
   type GymSets,
   latestSetsByExercise,
   learnAvailable,
@@ -8,7 +9,6 @@ import {
   type SetValues,
   statusAt,
   stepAfterSet,
-  supersetRangeOf,
   swapsIn,
   type SwapOption,
   toLocalDateString,
@@ -66,14 +66,17 @@ import { ExerciseGuide } from "../exercise-guide";
 import { MuscleTags } from "../muscle-figure";
 import { MuscleZoom } from "../muscle-zoom";
 import { Dock } from "../screen";
-import { ExerciseList } from "./exercise-list";
+import { ExerciseJump } from "./exercise-jump";
+import { ExerciseList, minutesOf } from "./exercise-list";
 import { EMPTY_NOTE, type NoteDraft, NoteSheet } from "./note-sheet";
 import { ReadinessCheck } from "./readiness-check";
 import { RestBar } from "./rest-bar";
+import { EnteringSection } from "./section-info";
 import { SetCard } from "./set-card";
+import { SupersetCard } from "./superset-card";
 import { SwapSheet } from "./swap-sheet";
 import { TrainingAt } from "./training-at";
-import { clock, useWords } from "./words";
+import { useWords } from "./words";
 import { SpokenText } from "../spoken-text";
 
 /** A second tap this soon was meant for the same set, not for the next one now under it. */
@@ -100,6 +103,7 @@ export function LiveWorkout({
 }) {
   useKeepAwake();
   const t = useTranslations("Live");
+  const tSection = useTranslations("WorkoutSections");
   const words = useWords(unit);
   const insets = useSafeAreaInsets();
   const alerts = useAlertState();
@@ -147,6 +151,14 @@ export function LiveWorkout({
   const focus = Math.max(0, Math.min(workout?.place.focus ?? 0, exercises.length - 1));
   const exercise = exercises[focus]!;
   const nextSet = nextSetOf(exercise);
+  const sections = groupWorkoutSections(exercises.map((one) => one.planned));
+  const sectionStart = sections.find(({ start }) => start === focus);
+  /** The first exercise with a set left, and the section it is in. */
+  const nextOpen = Math.max(
+    0,
+    exercises.findIndex((one) => nextSetOf(one)),
+  );
+  const nextGroup = sections.filter(({ start }) => start <= nextOpen).at(-1)!;
   const activeSet =
     exercise.sets.find((set) => set.key === picked) ?? nextSet ?? exercise.sets.at(-1);
   const ctaSet = activeSet?.done === null ? activeSet : nextSet;
@@ -338,6 +350,7 @@ export function LiveWorkout({
           )}
           {listOpen ? (
             <ExerciseList
+              description={day.description}
               exercises={exercises}
               focus={workout ? focus : null}
               availability={availability}
@@ -345,86 +358,105 @@ export function LiveWorkout({
               onGuide={setGuide}
             />
           ) : (
-            <View className="gap-4 md:flex-row md:gap-6">
-              <View className="gap-3 md:flex-2">
-                <SupersetStrip exercises={exercises} focus={focus} onOpen={openExercise} />
-                <ExerciseCard exercise={exercise} count={exercises.length} />
-                {availability && sessionId && (
-                  <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-                    {availability.gyms.length > 0 && (
-                      <TrainingAt
-                        gyms={availability.gyms}
-                        gym={gym}
-                        needsPick={needsPick}
-                        onPick={(gymId) => {
-                          setLearned(null);
-                          setPlace(sessionId, { gymId });
-                        }}
+            <>
+              {sectionStart && exercise.doneCount === 0 && focus > 0 && (
+                <EnteringSection
+                  section={sectionStart.section}
+                  count={sectionStart.items.length}
+                  minutes={minutesOf(sectionStart.items)}
+                />
+              )}
+              <SupersetCard
+                exercises={exercises}
+                focus={focus}
+                unit={unit}
+                onOpen={(index, set) => {
+                  if (index !== focus) openExercise(index);
+                  setPicked(set?.key ?? null);
+                }}
+              />
+              <View className="gap-4 md:flex-row md:gap-6">
+                <View className="gap-3 md:flex-2">
+                  <ExerciseJump exercises={exercises} focus={focus} onJump={openExercise} />
+                  <ExerciseCard exercise={exercise} />
+                  {availability && sessionId && (
+                    <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+                      {availability.gyms.length > 0 && (
+                        <TrainingAt
+                          gyms={availability.gyms}
+                          gym={gym}
+                          needsPick={needsPick}
+                          onPick={(gymId) => {
+                            setLearned(null);
+                            setPlace(sessionId, { gymId });
+                          }}
+                        />
+                      )}
+                      <AvailableAtLine
+                        live
+                        availability={availability}
+                        exerciseId={exercise.id}
+                        name={exercise.name}
                       />
-                    )}
-                    <AvailableAtLine
-                      live
+                    </View>
+                  )}
+                  {gym && learned?.exerciseId === exercise.id && (
+                    <Learned gym={gym.name} onUndo={unlearn} />
+                  )}
+                  {gym && availability && (
+                    <NotHere
                       availability={availability}
                       exerciseId={exercise.id}
-                      name={exercise.name}
+                      gym={gym}
+                      onSwap={() => setSwapOpen(true)}
+                    />
+                  )}
+                </View>
+                <View className="gap-2.5 md:flex-3">
+                  {exercise.sets.map((set) => (
+                    <View key={set.key} ref={scroller.row(set.key)} collapsable={false}>
+                      <SetCard
+                        exercise={exercise}
+                        set={set}
+                        unit={unit}
+                        active={set.key === activeKey}
+                        note={
+                          set.done && set.done.exerciseId !== exercise.id
+                            ? t("doneAs", {
+                                name: nameOf(day, swaps, set.done.exerciseId) ?? t("untitled"),
+                              })
+                            : null
+                        }
+                        onSelect={() => setPicked(set.key)}
+                        onChange={(values) => change(set, values)}
+                        onUndo={() => set.done && undoSet(clientId, set.done)}
+                        onTimerStart={() => rest && sessionId && clearRest(sessionId)}
+                        onLog={() => complete(set)}
+                      />
+                    </View>
+                  ))}
+                  <View className="flex-row gap-2">
+                    <Button
+                      variant="outline"
+                      icon={ArrowLeftRight}
+                      label={t(exercise.swap ? "swapAgain" : "swap")}
+                      accessibilityLabel={t("swapButtonLabel", { name: exercise.name })}
+                      onPress={() => setSwapOpen(true)}
+                    />
+                    <Button
+                      variant={pain ? "danger" : "outline"}
+                      icon={pain ? TriangleAlert : MessageSquarePlus}
+                      label={t("noteButton", { count: notes.length })}
+                      accessibilityLabel={[
+                        t("noteButtonLabel", { name: exercise.name, count: notes.length }),
+                        ...(pain ? [t("painFlag")] : []),
+                      ].join(", ")}
+                      onPress={() => setNoteOpen(noteKey)}
                     />
                   </View>
-                )}
-                {gym && learned?.exerciseId === exercise.id && (
-                  <Learned gym={gym.name} onUndo={unlearn} />
-                )}
-                {gym && availability && (
-                  <NotHere
-                    availability={availability}
-                    exerciseId={exercise.id}
-                    gym={gym}
-                    onSwap={() => setSwapOpen(true)}
-                  />
-                )}
-              </View>
-              <View className="gap-2.5 md:flex-3">
-                {exercise.sets.map((set) => (
-                  <View key={set.key} ref={scroller.row(set.key)} collapsable={false}>
-                    <SetCard
-                      exercise={exercise}
-                      set={set}
-                      unit={unit}
-                      active={set.key === activeKey}
-                      note={
-                        set.done && set.done.exerciseId !== exercise.id
-                          ? t("doneAs", {
-                              name: nameOf(day, swaps, set.done.exerciseId) ?? t("untitled"),
-                            })
-                          : null
-                      }
-                      onSelect={() => setPicked(set.key)}
-                      onChange={(values) => change(set, values)}
-                      onUndo={() => set.done && undoSet(clientId, set.done)}
-                      onTimerStart={() => rest && sessionId && clearRest(sessionId)}
-                    />
-                  </View>
-                ))}
-                <View className="flex-row gap-2">
-                  <Button
-                    variant="outline"
-                    icon={ArrowLeftRight}
-                    label={t(exercise.swap ? "swapAgain" : "swap")}
-                    accessibilityLabel={t("swapButtonLabel", { name: exercise.name })}
-                    onPress={() => setSwapOpen(true)}
-                  />
-                  <Button
-                    variant={pain ? "danger" : "outline"}
-                    icon={pain ? TriangleAlert : MessageSquarePlus}
-                    label={t("noteButton", { count: notes.length })}
-                    accessibilityLabel={[
-                      t("noteButtonLabel", { name: exercise.name, count: notes.length }),
-                      ...(pain ? [t("painFlag")] : []),
-                    ].join(", ")}
-                    onPress={() => setNoteOpen(noteKey)}
-                  />
                 </View>
               </View>
-            </View>
+            </>
           )}
         </ScrollView>
       </View>
@@ -507,15 +539,12 @@ export function LiveWorkout({
             ) : (
               <Button
                 large
-                label={t("nextExercise")}
-                onPress={() =>
-                  openExercise(
-                    Math.max(
-                      0,
-                      exercises.findIndex((ex) => nextSetOf(ex)),
-                    ),
-                  )
+                label={
+                  nextGroup.start > focus
+                    ? tSection("startSection", { section: nextGroup.section })
+                    : t("nextExercise")
                 }
+                onPress={() => openExercise(nextOpen)}
               />
             )}
             <IconButton
@@ -707,16 +736,11 @@ function Header({
   );
 }
 
-function ExerciseCard({ exercise, count }: { exercise: LiveExercise; count: number }) {
+function ExerciseCard({ exercise }: { exercise: LiveExercise }) {
   const t = useTranslations("Live");
-  const { swap, planned, name, tag, index } = exercise;
+  const { swap, planned, name, index } = exercise;
   return (
     <View className="gap-2.5">
-      <Text className="text-sm font-semibold text-muted-foreground">
-        {tag
-          ? t("exerciseOfSuperset", { number: index + 1, count, tag })
-          : t("exerciseOf", { number: index + 1, count })}
-      </Text>
       <View className="flex-row items-start gap-3 md:flex-col">
         <MuscleZoom
           key={exercise.id}
@@ -866,61 +890,6 @@ function Cues({
         </View>
       )}
     </Pressable>
-  );
-}
-
-/** The superset the shown exercise is in: its members, done back to back (PRD §9.1). */
-function SupersetStrip({
-  exercises,
-  focus,
-  onOpen,
-}: {
-  exercises: readonly LiveExercise[];
-  focus: number;
-  onOpen: (index: number) => void;
-}) {
-  const t = useTranslations("Live");
-  const range = supersetRangeOf(
-    exercises.map((exercise) => exercise.planned),
-    focus,
-  );
-  if (!range) return null;
-  const members = exercises.slice(range.start, range.end + 1);
-  // The last member holds the round's rest.
-  const seconds = members.at(-1)!.planned.restSeconds;
-  return (
-    <View className="gap-3 rounded-2xl border border-border bg-surface p-3.5">
-      <View>
-        <Text className="text-base font-bold text-foreground">
-          {t("supersetTitle", { letter: members[0]!.tag?.slice(0, -1) ?? "" })}
-        </Text>
-        <Text className="text-sm text-muted-foreground">
-          {seconds > 0 ? t("supersetHintRest", { time: clock(seconds) }) : t("supersetHintNoRest")}
-        </Text>
-      </View>
-      <View className="flex-row flex-wrap gap-2">
-        {members.map((member) => (
-          <Pressable
-            key={member.index}
-            accessibilityRole="button"
-            accessibilityState={{ selected: member.index === focus }}
-            onPress={() => onOpen(member.index)}
-            className={`min-h-12 max-w-full flex-row items-center gap-2 rounded-xl border px-3 py-2 active:opacity-80 ${
-              member.index === focus ? "border-primary bg-primary/10" : "border-border"
-            }`}
-          >
-            <Text className="text-base font-bold text-primary">{member.tag}</Text>
-            <Text className="shrink text-base font-medium text-foreground">{member.name}</Text>
-            <Text className="shrink-0 text-sm text-muted-foreground">
-              {t("overviewSetsProgress", {
-                done: member.doneCount,
-                total: member.sets.length,
-              })}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
   );
 }
 

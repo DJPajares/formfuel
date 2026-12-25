@@ -203,7 +203,7 @@ export default function PlanScreen() {
           )}
         </View>
         <ScheduleCard draft={draft} change={change} />
-        {days.some((day) => day.exercises.length > 0) && <MuscleOverview draft={draft} />}
+        {days.some((day) => day.exercises.length > 0) && <MuscleOverview />}
         <View className="flex-row gap-3">
           <Button
             variant="danger"

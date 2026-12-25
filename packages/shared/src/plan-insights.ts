@@ -83,6 +83,30 @@ export function lightestMuscleGroup(sets: Record<MuscleGroup, number>): MuscleGr
   return light.toSorted((a, b) => sets[a] - sets[b])[0] ?? null;
 }
 
+/**
+ * A library strength exercise to suggest for a light group: one that trains it directly and isn't
+ * in the workout yet. A coach's own exercises are left to them. Null when there is none.
+ */
+export function suggestedExerciseFor<
+  T extends {
+    id: string;
+    isCustom?: boolean | undefined;
+    category: string;
+    primaryMuscles: readonly string[];
+  },
+>(group: MuscleGroup, exercises: readonly T[], day: readonly { exerciseId: string }[]): T | null {
+  const inDay = new Set(day.map(({ exerciseId }) => exerciseId));
+  return (
+    exercises.find(
+      (exercise) =>
+        !exercise.isCustom &&
+        exercise.category === "strength" &&
+        !inDay.has(exercise.id) &&
+        groupsOf(exercise.primaryMuscles).has(group),
+    ) ?? null
+  );
+}
+
 /** Whether every group sits inside the band. */
 export function allGroupsInBand(sets: Record<MuscleGroup, number>): boolean {
   return MUSCLE_GROUPS.every(

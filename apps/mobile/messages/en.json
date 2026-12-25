@@ -109,7 +109,17 @@
     "backToPlan": "Back",
     "openCalendar": "Calendar",
     "openCalendarLabel": "Open your training calendar",
-    "doneHistory": "Done on {date}. Its sets are in your workout history."
+    "doneHistory": "Done on {date}. Its sets are in your workout history.",
+    "viewLabel": "Calendar view",
+    "viewMonth": "Month",
+    "viewWeek": "Week",
+    "weekRange": "{from} – {to}",
+    "earlier": "Previous week",
+    "later": "Next week",
+    "addOn": "Add a session on {date}",
+    "add": "Add",
+    "moveTomorrow": "Tomorrow",
+    "moveNextWeek": "+1 week"
   },
   "Muscles": {
     "chest": "Chest",
@@ -341,14 +351,46 @@
     "painSaved": "Pain flag saved",
     "restartConfirmToday": "Start this workout fresh? Any logged sets and notes from this session will be cleared.",
     "cancelConfirmToday": "Cancel this workout? Any logged sets and notes from this session will be discarded.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "jumpOpen": ", jump to another exercise",
+    "jumpTitle": "Jump to exercise",
+    "jumpClose": "Close the list",
+    "supersetHintRestActive": "Back to back, no rest. {time} at an easy pace after each round.",
+    "supersetRound": "Round {number} of {count}",
+    "supersetRoundsDone": "All rounds done",
+    "supersetMembers": "Exercises in superset {letter}",
+    "supersetRoundHeading": "Round",
+    "supersetUpNow": "Up now",
+    "supersetDoneThisRound": "Done this round",
+    "supersetNotYet": "—",
+    "supersetNotYetLabel": "Not done yet",
+    "supersetCellValue": "{load} × {reps}",
+    "supersetCellLabel": "Round {round}, {tag} {name}: {status}",
+    "setTimerPause": "Pause",
+    "setTimerResume": "Resume",
+    "setTimerReset": "Reset",
+    "setTimerGetReadyShort": "Get ready · {seconds}",
+    "setTimerGo": "Go",
+    "setTimerPaused": "Paused",
+    "setTimerLog": "Log {name}",
+    "setTimerMinimize": "Minimize timer",
+    "setTimerFullScreen": "Full screen",
+    "setTimerFullScreenLabel": "Show timer full screen",
+    "overviewBreakdown": "Estimated time by section",
+    "overviewSectionMinutes": "~{minutes} min",
+    "overviewSectionProgress": "{done}/{total}",
+    "overviewSectionProgressSr": "{done} of {total} {total, plural, one {exercise} other {exercises}} done"
   },
   "WorkoutSections": {
     "warmup": "Warm-up",
     "main": "Main",
     "cooldown": "Cool-down",
     "position": "{section} · {number} of {count}",
-    "positionSuperset": "{section} · {number} of {count} · {tag}"
+    "positionSuperset": "{section} · {number} of {count} · {tag}",
+    "meta": "{count, plural, one {# exercise} other {# exercises}} · about {minutes} min",
+    "now": "Now: {section, select, warmup {warm-up} main {main work} cooldown {cool-down} other {next part}}",
+    "nextSection": "{count, plural, one {# exercise} other {# exercises}}, about {minutes} min",
+    "startSection": "Start {section, select, warmup {warm-up} main {main work} cooldown {cool-down} other {next part}}"
   },
   "Units": {
     "kg": "{value} kg",
@@ -873,7 +915,14 @@
     "cancel": "Cancel",
     "endFailed": "We couldn't end coaching. Check your connection and try again.",
     "ended": "Coaching ended.",
-    "close": "Close"
+    "close": "Close",
+    "filterLabel": "Filter clients",
+    "filterAll": "All ({count})",
+    "filterCare": "Needs care ({count})",
+    "filterHit": "Target hit ({count})",
+    "filterEmptyTitle": "No clients match this filter",
+    "filterEmptyBody": "Switch back to All to see your full roster.",
+    "filterReset": "Show all clients"
   },
   "ClientHub": {
     "planHeading": "Plan & schedule",
@@ -1217,7 +1266,7 @@
     "yours": "Yours",
     "create": "Create “{name}”",
     "createNew": "Create your own exercise",
-    "pickHint": "Pick one or more. Type sets with the name to apply them.",
+    "pickHint": "Pick one or more. Type sets with the name to apply them, or “bench + row 4x8” for a superset.",
     "typedEach": "Each gets {sets}.",
     "roomLeft": "{count, plural, one {There is room for one more exercise.} other {There is room for # more exercises.}}",
     "joinHint": "It joins the end of Superset {letter} with the same sets.",
@@ -1225,7 +1274,15 @@
     "supersetShared": "Every exercise gets these rounds and reps. Loads stay each exercise's own.",
     "addCount": "{count, plural, =0 {Add exercises} one {Add 1 exercise} other {Add # exercises}}",
     "addSupersetCount": "{count, plural, =0 {Add superset} other {Add superset of #}}",
-    "createAndAdd": "Save and add"
+    "createAndAdd": "Save and add",
+    "typedSuperset": "Add superset: {names}",
+    "typedSupersetHint": "Done back to back, rest after each round",
+    "typedSupersetNoMatch": "Couldn't find “{name}”. Check its spelling.",
+    "typedSupersetNoRoom": "{count, plural, =0 {This workout is full.} one {This workout has room for one more exercise.} other {This workout has room for # more exercises.}}",
+    "gym": "Can do at",
+    "gymAny": "Anywhere",
+    "gymYes": "Can do",
+    "gymNo": "Not there"
   },
   "ExerciseForm": {
     "title": "New exercise",
@@ -1273,7 +1330,19 @@
     "unnamed": "Unnamed client",
     "search": "Search plans",
     "searchPlaceholder": "Search plans or workouts",
-    "noMatches": "No plans match “{query}”."
+    "noMatches": "No plans match “{query}”.",
+    "filterLabel": "Show",
+    "filterAll": "All ({count})",
+    "filterLive": "In use ({count})",
+    "filterIdle": "Not in use ({count})",
+    "noneIdle": "Every plan has someone on it.",
+    "noneLive": "No one is on a plan yet. Open a plan and tap Add to calendar to start.",
+    "nudgeOne": "{name} has no plan from you yet",
+    "nudgeMany": "{count} clients have no plan from you yet",
+    "nudgePicking": "Choosing a plan for {name}. Tap the one that fits.",
+    "nudgePick": "Pick a plan",
+    "nudgeCancel": "Cancel",
+    "addFor": "Add for {name}"
   },
   "Plan": {
     "heading": "Plan",
@@ -1328,7 +1397,10 @@
     "sets": "{sets, plural, one {# set} other {# sets}}",
     "weekExplain": "Hard sets per muscle group each week. {min} to {max} is a common range for muscle growth. Warm-ups never count, and assisting muscles count half.",
     "planExplain": "Hard sets per muscle group across the whole plan. Set times a week to check them against the {min} to {max} sets a week range.",
-    "deleted": "{title} deleted."
+    "deleted": "{title} deleted.",
+    "tip": "{group} is light each week. Add {exercise} to {day}?",
+    "tipAdd": "Add {exercise}",
+    "tipAdded": "{exercise} added to {day}."
   },
   "PlanWorkout": {
     "position": "Workout {position} of {total}",
@@ -1808,7 +1880,8 @@
     "switched": "Now training with {name}",
     "switchedOwn": "Now training with your own plan",
     "unnamedCoach": "Your coach",
-    "close": "Close"
+    "close": "Close",
+    "undoFailed": "We couldn't undo the switch. Open Training with to try again."
   },
   "ProfileCard": {
     "editName": "Edit your name",

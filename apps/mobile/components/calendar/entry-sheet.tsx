@@ -1,4 +1,10 @@
-import { entryStatus, isScheduledLocked, monthOf, type ScheduledEntry } from "@formfuel/shared";
+import {
+  addDays,
+  entryStatus,
+  isScheduledLocked,
+  monthOf,
+  type ScheduledEntry,
+} from "@formfuel/shared";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
 import Pencil from "lucide-react-native/icons/pencil";
 import Trash2 from "lucide-react-native/icons/trash-2";
@@ -7,6 +13,7 @@ import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import type { Outcome } from "../../lib/calendar";
 import { Button } from "../button";
+import { Chips } from "../chips";
 import { FieldError } from "../field";
 import { Sheet, SheetBody } from "../sheet";
 import { MonthGrid } from "./month-grid";
@@ -39,6 +46,16 @@ export function EntrySheet({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const tomorrow = addDays(today, 1);
+  const soon = [
+    { value: today, label: t("today") },
+    { value: tomorrow, label: tSchedule("moveTomorrow") },
+    {
+      value: addDays(entry.localDate > today ? entry.localDate : today, 7),
+      label: tSchedule("moveNextWeek"),
+    },
+  ].filter(({ value }) => value !== entry.localDate);
+
   async function run(action: () => Promise<Outcome>, failedText: string) {
     setBusy(true);
     setError(null);
@@ -70,6 +87,15 @@ export function EntrySheet({
       ) : moving ? (
         <>
           <SheetBody>
+            <Chips
+              label={t("pickDate")}
+              options={soon}
+              value={date ?? undefined}
+              onChange={(next) => {
+                setDate(next);
+                setMonth(monthOf(next).first);
+              }}
+            />
             <MonthGrid
               month={month}
               onMonth={setMonth}

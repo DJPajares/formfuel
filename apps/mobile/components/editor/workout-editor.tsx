@@ -10,6 +10,7 @@ import {
   linkExercise,
   type LoadUnit,
   moveExercise,
+  moveExerciseTo,
   newExerciseEntry,
   type PlanExerciseDraft,
   type QuickAddInput,
@@ -21,6 +22,7 @@ import {
   supersetRangeOf,
   supersetSlotsOf,
   withCategory,
+  withSectionsKept,
   WORKOUT_LIMITS,
   type WorkoutSection,
 } from "@formfuel/shared";
@@ -39,6 +41,7 @@ import { useColors } from "../colors";
 import { MuscleThumb } from "../muscle-figure";
 import { type Notice, NoticeBar } from "../notice-bar";
 import { Screen } from "../screen";
+import { DragGrip, type DragOrder, DragRow, useDragOrder } from "./drag-order";
 import { ExerciseForm } from "./exercise-form";
 import { ExercisePicker, type PickMode } from "./exercise-picker";
 import { ExerciseSheet } from "./exercise-sheet";
@@ -142,6 +145,16 @@ export function WorkoutEditor({
     );
   }
 
+  /** Dropped inside a superset, it joins it. */
+  const order = useDragOrder((from, to) => {
+    const item = exercises[from];
+    if (!item) return;
+    update((list) => withSectionsKept(list, item.id, (l) => moveExerciseTo(l, from, to)));
+    AccessibilityInfo.announceForAccessibility(
+      t("moved", { name: item.exercise.name, position: to + 1 }),
+    );
+  });
+
   function remove(item: PlanExerciseDraft) {
     update((list) => removeExercise(list, item.id));
     close();
@@ -204,7 +217,12 @@ export function WorkoutEditor({
           </View>
         )}
         {groups.map(({ section, start, items }) => (
-          <View key={exercises[start]!.id} className="gap-2">
+          <View
+            key={exercises[start]!.id}
+            className="gap-2"
+            // The section of the row being dragged goes over the others.
+            style={holds(order, start, items.length) && { zIndex: 10, elevation: 10 }}
+          >
             {groups.length > 1 && (
               <SectionTitle
                 title={tSection(section)}
@@ -221,6 +239,7 @@ export function WorkoutEditor({
                 <View
                   key={item.id}
                   className={slot ? "gap-2 border-l-4 border-primary pl-3" : undefined}
+                  style={holds(order, index, 1) && { zIndex: 10, elevation: 10 }}
                 >
                   {slot?.first && (
                     <View className="min-h-12 flex-row items-center justify-between">
@@ -238,21 +257,24 @@ export function WorkoutEditor({
                       )}
                     </View>
                   )}
-                  <ExerciseRow
-                    item={item}
-                    tag={slot?.tag ?? String(offset + 1)}
-                    restMode={restModeOf(exercises, index)}
-                    moving={
-                      reordering
-                        ? {
-                            first: index === 0,
-                            last: index === exercises.length - 1,
-                            go: (direction) => move(item, direction),
-                          }
-                        : null
-                    }
-                    onPress={() => show({ sheet: "exercise", id: item.id })}
-                  />
+                  <DragRow index={index} order={order}>
+                    <ExerciseRow
+                      item={item}
+                      tag={slot?.tag ?? String(offset + 1)}
+                      restMode={restModeOf(exercises, index)}
+                      moving={
+                        reordering
+                          ? {
+                              first: index === 0,
+                              last: index === exercises.length - 1,
+                              go: (direction) => move(item, direction),
+                              grip: <DragGrip index={index} order={order} />,
+                            }
+                          : null
+                      }
+                      onPress={() => show({ sheet: "exercise", id: item.id })}
+                    />
+                  </DragRow>
                 </View>
               );
             })}
@@ -346,6 +368,10 @@ export function WorkoutEditor({
   );
 }
 
+/** Whether the row being dragged is one of these. */
+const holds = ({ drag }: DragOrder, start: number, count: number) =>
+  drag !== null && drag.from >= start && drag.from < start + count;
+
 function SectionTitle({ title, detail }: { title: string; detail: string }) {
   return (
     <View className="flex-row items-baseline justify-between gap-3 pt-2">
@@ -368,8 +394,14 @@ function ExerciseRow({
   /** Its number in the section, or "A1" in a superset. */
   tag: string;
   restMode: RestMode;
-  /** Set while reordering: buttons that move it, instead of opening it. */
-  moving: { first: boolean; last: boolean; go: (direction: -1 | 1) => void } | null;
+  /** Set while reordering: a grip and buttons that move it, instead of opening it. */
+  moving: {
+    first: boolean;
+    last: boolean;
+    go: (direction: -1 | 1) => void;
+    /** Drags it instead. */
+    grip: ReactNode;
+  } | null;
   onPress: () => void;
 }) {
   const t = useTranslations("Editor");
@@ -379,10 +411,12 @@ function ExerciseRow({
   const { scheme, detail } = words.prescription(item, restMode);
   const text = (
     <>
-      <View className="size-9 items-center justify-center rounded-full bg-surface-raised">
-        <Text className="text-sm font-bold text-foreground">{tag}</Text>
-      </View>
-      {/* Reordering needs the width for its buttons. */}
+      {/* Reordering needs the width for its grip and buttons. */}
+      {!moving && (
+        <View className="size-9 items-center justify-center rounded-full bg-surface-raised">
+          <Text className="text-sm font-bold text-foreground">{tag}</Text>
+        </View>
+      )}
       {!moving && <MuscleThumb exercise={item.exercise} />}
       <View className="flex-1">
         <Text className="text-base font-semibold text-foreground">{name}</Text>
@@ -395,7 +429,8 @@ function ExerciseRow({
     "min-h-16 flex-row items-center gap-3 rounded-2xl border border-border bg-surface px-3 py-3";
   if (moving) {
     return (
-      <View className={box}>
+      <View className={`${box} pl-0`}>
+        {moving.grip}
         {text}
         <IconButton
           icon={ArrowUp}

@@ -48,15 +48,28 @@ export function CoachSwitch() {
     if (!switching) setOpen(false);
   };
 
-  async function choose(option: Option) {
+  async function choose(option: Option, previous: Option) {
     setStep("switching");
     if (!(await trainWith(account.id, option.id))) return setStep("failed");
+    await switched(option, () => void undo(previous));
+  }
+
+  /** Back to the one before. The sheet is closed by now, so a failure shows as a notice. */
+  async function undo(previous: Option) {
+    setNotice(null);
+    if (await trainWith(account.id, previous.id)) return switched(previous);
+    const text = t("undoFailed");
+    AccessibilityInfo.announceForAccessibility(text);
+    setNotice({ text, undo: () => void undo(previous) });
+  }
+
+  async function switched(option: Option, back?: () => void) {
     await Promise.all([renew(), me.renew(), overview.renew()]);
     setStep("idle");
     setOpen(false);
     const text = option.own ? t("switchedOwn") : t("switched", { name: option.name });
     AccessibilityInfo.announceForAccessibility(text);
-    setNotice({ text });
+    setNotice({ text, undo: back });
   }
   const start = () => {
     setNotice(null);
@@ -107,7 +120,7 @@ export function CoachSwitch() {
               <Button
                 label={t(switching ? "switching" : "switch")}
                 disabled={switching}
-                onPress={() => void choose(pending)}
+                onPress={() => void choose(pending, current)}
               />
             </View>
           </Sheet>

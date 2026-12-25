@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { Button } from "../../components/button";
+import { Chips } from "../../components/chips";
 import { ClientCard } from "../../components/clients/client-card";
 import { InviteSheet } from "../../components/clients/invite-sheet";
 import { useColors } from "../../components/colors";
@@ -12,6 +13,8 @@ import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { useAccount } from "../../lib/account";
 import { hitTarget, useClients } from "../../lib/clients";
+
+type Filter = "all" | "care" | "hit";
 
 /** The coach's clients and their week (PRD §13), those with a pain flag to review first. */
 export default function ClientsScreen() {
@@ -23,9 +26,18 @@ export default function ClientsScreen() {
   const { clients, current, failed, refresh } = useClients();
   const [refreshing, setRefreshing] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
   const others = clients?.filter((client) => !client.self) ?? [];
   const flagged = clients?.filter((client) => client.openPainFlags > 0) ?? [];
   const calm = clients?.filter((client) => client.openPainFlags === 0) ?? [];
+  const hit = clients?.filter(hitTarget) ?? [];
+  // With only themselves on the list there is nothing to filter.
+  const shown =
+    others.length === 0 || filter === "all"
+      ? [...flagged, ...calm]
+      : filter === "care"
+        ? flagged
+        : hit;
 
   async function pull() {
     setRefreshing(true);
@@ -72,9 +84,24 @@ export default function ClientsScreen() {
         )
       ) : (
         <>
-          {clients.length > 0 && (
+          {others.length > 0 && (
+            <Chips
+              label={t("filterLabel")}
+              options={[
+                { value: "all", label: t("filterAll", { count: clients.length }) },
+                { value: "care", label: t("filterCare", { count: flagged.length }) },
+                { value: "hit", label: t("filterHit", { count: hit.length }) },
+              ]}
+              value={filter}
+              onChange={setFilter}
+            />
+          )}
+          {others.length > 0 && shown.length === 0 && (
+            <Section title={t("filterEmptyTitle")} body={t("filterEmptyBody")} />
+          )}
+          {shown.length > 0 && (
             <View className="gap-3 md:flex-row md:flex-wrap md:justify-between">
-              {[...flagged, ...calm].map((client) => (
+              {shown.map((client) => (
                 <ClientCard key={client.clientId} client={client} current={current} />
               ))}
             </View>

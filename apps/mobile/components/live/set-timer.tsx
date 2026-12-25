@@ -1,15 +1,21 @@
 import { restSecondsLeft } from "@formfuel/shared";
+import Check from "lucide-react-native/icons/check";
+import Maximize2 from "lucide-react-native/icons/maximize-2";
+import Minimize2 from "lucide-react-native/icons/minimize-2";
+import Pause from "lucide-react-native/icons/pause";
 import Play from "lucide-react-native/icons/play";
 import RotateCcw from "lucide-react-native/icons/rotate-ccw";
-import X from "lucide-react-native/icons/x";
-import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import Timer from "lucide-react-native/icons/timer";
+import { type ReactNode, useEffect, useState } from "react";
+import { Modal, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { cancelRestAlert, setRestAlert } from "../../lib/rest-alert";
 import { useAlertState } from "../../lib/use-alert-state";
 import { useBuzz } from "../../lib/use-buzz";
 import { useNow } from "../../lib/use-now";
-import { Button } from "../button";
+import { Button, IconButton } from "../button";
+import { type Color, useColors } from "../colors";
 import { SpokenText } from "../spoken-text";
 import { Ring } from "./ring";
 import { clock } from "./words";
@@ -17,23 +23,52 @@ import { clock } from "./words";
 /** Seconds to get into position before a timed set starts. Skippable. */
 const GET_READY_SECONDS = 5;
 
+type Phase = "ready" | "running" | "paused" | "over";
+
+const RING: Record<Phase, Color> = {
+  ready: "foreground",
+  running: "energy-ink",
+  paused: "muted-foreground",
+  over: "success",
+};
+const KICKER: Record<Phase, string> = {
+  ready: "text-muted-foreground",
+  running: "text-energy-ink",
+  paused: "text-muted-foreground",
+  over: "text-success",
+};
+
 /**
- * The timer of a timed set: a short count to get into position, then the set itself. Both are
- * worked out from when the set starts, so a locked phone never drifts it.
+ * The timer of a timed set: a short count to get into position, then the set itself, filling the
+ * screen so it is read from a mat. It can be minimized and keeps running. Both counts are worked
+ * out from when the set starts, so a locked phone never drifts it.
  */
 export function SetTimer({
   seconds,
   exerciseName,
+  setName,
   onStart,
+  onLog,
 }: {
   seconds: number;
   exerciseName: string;
+  setName: string;
   onStart: () => void;
+  /** Logs the set, offered once the time is up. */
+  onLog: () => void;
 }) {
   const t = useTranslations("Live");
-  const [startsAt, setStartsAt] = useState<number | null>(null);
-  const endsAt = startsAt === null ? 0 : startsAt + seconds * 1000;
-  const now = useNow(endsAt);
+  const colors = useColors();
+  const total = seconds * 1000;
+  /** When the set started or will, or how much of it was done when it was paused. */
+  const [timer, setTimer] = useState<
+    (({ startsAt: number } | { pausedAfter: number }) & { setAt: number }) | null
+  >(null);
+  const [full, setFull] = useState(false);
+  const startsAt = timer && "startsAt" in timer ? timer.startsAt : null;
+  const endsAt = startsAt === null ? 0 : startsAt + total;
+  // Never before the last tap: the clock stands still while nothing runs.
+  const now = Math.max(useNow(endsAt), timer?.setAt ?? 0);
   useBuzz(endsAt > 0 && now >= endsAt, endsAt, useAlertState());
 
   const title = t("setOverTitle");
@@ -43,56 +78,231 @@ export function SetTimer({
     return cancelRestAlert;
   }, [endsAt, title, exerciseName]);
 
-  if (startsAt === null) {
+  const start = () => {
+    onStart();
+    const setAt = Date.now();
+    setTimer({ startsAt: setAt + GET_READY_SECONDS * 1000, setAt });
+    setFull(true);
+  };
+  const reset = () => {
+    setTimer(null);
+    setFull(false);
+  };
+
+  if (!timer) {
     return (
       <View className="flex-row">
-        <Button
-          variant="secondary"
-          icon={Play}
-          label={t("setTimerStart")}
-          onPress={() => {
-            onStart();
-            setStartsAt(Date.now() + GET_READY_SECONDS * 1000);
-          }}
-        />
+        <Button variant="secondary" icon={Play} label={t("setTimerStart")} onPress={start} />
       </View>
     );
   }
 
-  const ready = now < startsAt;
-  const over = now >= endsAt;
-  const left = restSecondsLeft(ready ? startsAt : endsAt, now);
+  const phase: Phase =
+    startsAt === null ? "paused" : now >= endsAt ? "over" : now < startsAt ? "ready" : "running";
+  const left =
+    "pausedAfter" in timer
+      ? Math.ceil((total - timer.pausedAfter) / 1000)
+      : restSecondsLeft(phase === "ready" ? timer.startsAt : endsAt, now);
+  /** Goes on with this much of it done. */
+  const goOn = (after: number) => {
+    const setAt = Date.now();
+    setTimer({ startsAt: setAt - after, setAt });
+  };
+  const pause = () => {
+    if (startsAt === null) return;
+    const setAt = Date.now();
+    // Not past the end, when it is up but doesn't show it yet.
+    setTimer({ pausedAfter: Math.min(total, Math.max(0, setAt - startsAt)), setAt });
+  };
+  const resume = () => "pausedAfter" in timer && goOn(timer.pausedAfter);
+
   return (
-    <View className="gap-3">
-      <View className="items-center gap-2">
-        <SpokenText className="text-center text-base font-semibold text-energy-ink">
-          {ready ? t("setTimerGetReady") : over ? t("setTimerDone") : exerciseName}
-        </SpokenText>
-        <Ring share={ready ? left / GET_READY_SECONDS : left / seconds} size={160}>
-          {/* Capped, so a large text setting keeps the time inside the ring. */}
-          <Text maxFontSizeMultiplier={1.2} className="text-3xl font-bold text-foreground">
-            {ready ? left : clock(left)}
-          </Text>
-        </Ring>
-        <Text className="text-center text-sm text-muted-foreground">
-          {ready ? t("setTimerGetReadyHint") : t("setTimerOf", { total: clock(seconds) })}
+    <View
+      className={`gap-3 rounded-xl border px-3 py-2.5 ${
+        phase === "over" ? "border-success/60 bg-success/10" : "border-border bg-surface-raised/60"
+      }`}
+    >
+      <View className="flex-row items-center gap-2.5">
+        <Timer size={20} color={colors[phase === "over" ? "success" : "energy-ink"]} />
+        <Text
+          className={`flex-1 text-2xl font-bold ${
+            phase === "over"
+              ? "text-success"
+              : phase === "paused"
+                ? "text-muted-foreground"
+                : "text-foreground"
+          }`}
+        >
+          {phase === "ready"
+            ? t("setTimerGetReadyShort", { seconds: left })
+            : phase === "over"
+              ? t("setTimerDone")
+              : clock(left)}
         </Text>
-      </View>
-      <View className="flex-row gap-2">
-        {ready && (
-          <Button
-            variant="secondary"
-            label={t("setTimerSkipCountdown")}
-            onPress={() => setStartsAt(Date.now())}
+        <IconButton variant="outline" icon={RotateCcw} label={t("setTimerReset")} onPress={reset} />
+        {phase === "running" && (
+          <IconButton variant="outline" icon={Pause} label={t("setTimerPause")} onPress={pause} />
+        )}
+        {phase === "paused" && (
+          <IconButton variant="outline" icon={Play} label={t("setTimerResume")} onPress={resume} />
+        )}
+        {phase !== "over" && (
+          <IconButton
+            variant="outline"
+            icon={Maximize2}
+            label={t("setTimerFullScreenLabel")}
+            onPress={() => setFull(true)}
           />
         )}
-        <Button
-          variant="outline"
-          icon={over ? RotateCcw : X}
-          label={t(over ? "setTimerRestart" : "setTimerCancel")}
-          onPress={() => setStartsAt(null)}
-        />
       </View>
+      {full && (
+        <FullScreen
+          title={t("setSummary", { name: exerciseName, prescription: setName })}
+          phase={phase}
+          left={left}
+          share={phase === "over" ? 1 : left / (phase === "ready" ? GET_READY_SECONDS : seconds)}
+          seconds={seconds}
+          onMinimize={() => setFull(false)}
+        >
+          {phase === "ready" ? (
+            <>
+              <Button large variant="outline" label={t("setTimerCancel")} onPress={reset} />
+              <Button
+                large
+                icon={Play}
+                label={t("setTimerSkipCountdown")}
+                onPress={() => goOn(0)}
+              />
+            </>
+          ) : phase === "over" ? (
+            <>
+              <Button
+                large
+                variant="outline"
+                icon={RotateCcw}
+                label={t("setTimerRestart")}
+                onPress={start}
+              />
+              <Button
+                large
+                icon={Check}
+                label={t("setTimerLog", { name: setName })}
+                onPress={onLog}
+              />
+            </>
+          ) : (
+            <>
+              <Button
+                large
+                variant="outline"
+                icon={RotateCcw}
+                label={t("setTimerReset")}
+                onPress={reset}
+              />
+              {phase === "paused" ? (
+                <Button large icon={Play} label={t("setTimerResume")} onPress={resume} />
+              ) : (
+                <Button
+                  large
+                  variant="secondary"
+                  icon={Pause}
+                  label={t("setTimerPause")}
+                  onPress={pause}
+                />
+              )}
+            </>
+          )}
+        </FullScreen>
+      )}
     </View>
+  );
+}
+
+function FullScreen({
+  title,
+  phase,
+  left,
+  share,
+  seconds,
+  onMinimize,
+  children,
+}: {
+  title: string;
+  phase: Phase;
+  left: number;
+  share: number;
+  seconds: number;
+  onMinimize: () => void;
+  /** Its two buttons, in thumb reach. */
+  children: ReactNode;
+}) {
+  const t = useTranslations("Live");
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const lying = width > height && height < 500;
+  const size = Math.min(width * (lying ? 0.45 : 0.8), height * (lying ? 0.55 : 0.5), 448);
+  return (
+    <Modal statusBarTranslucent navigationBarTranslucent onRequestClose={onMinimize}>
+      <View
+        className="flex-1 bg-background"
+        style={{
+          paddingTop: insets.top + 8,
+          paddingBottom: insets.bottom + 20,
+          paddingLeft: insets.left + 16,
+          paddingRight: insets.right + 16,
+        }}
+      >
+        <View className="flex-row items-center gap-3">
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            className="flex-1 text-base font-semibold text-foreground"
+          >
+            {title}
+          </Text>
+          <IconButton icon={Minimize2} label={t("setTimerMinimize")} onPress={onMinimize} />
+        </View>
+        <View
+          className={`flex-1 items-center gap-6 ${lying ? "flex-row justify-center" : "flex-col"}`}
+        >
+          <View className={`items-center justify-center gap-4 ${lying ? "" : "flex-1"}`}>
+            <SpokenText urgent className={`text-center text-lg font-bold ${KICKER[phase]}`}>
+              {t(
+                phase === "ready"
+                  ? "setTimerGetReady"
+                  : phase === "paused"
+                    ? "setTimerPaused"
+                    : phase === "over"
+                      ? "setTimerDone"
+                      : "setTimerGo",
+              )}
+            </SpokenText>
+            <Ring share={share} size={size} color={RING[phase]}>
+              {phase === "over" ? (
+                <Check size={size * 0.36} strokeWidth={2.5} color={colors.success} />
+              ) : (
+                <Text
+                  // Sized by the ring, not by the text setting: it is as big as it can be.
+                  allowFontScaling={false}
+                  style={{
+                    fontSize: size * (phase === "ready" ? 0.36 : left >= 3600 ? 0.15 : 0.22),
+                  }}
+                  className={`font-extrabold ${phase === "paused" ? "text-muted-foreground" : "text-foreground"}`}
+                >
+                  {phase === "ready" ? left : clock(left)}
+                </Text>
+              )}
+            </Ring>
+            <Text className="text-center text-base font-medium text-muted-foreground">
+              {phase === "ready"
+                ? t("setTimerGetReadyHint")
+                : t("setTimerOf", { total: clock(seconds) })}
+            </Text>
+          </View>
+          <View className={`max-w-md flex-row gap-2 ${lying ? "w-80" : "w-full"}`}>{children}</View>
+        </View>
+      </View>
+    </Modal>
   );
 }

@@ -187,7 +187,7 @@ function Exercises({ day: { exercises, previousSets } }: { day: WorkoutDayRecord
               />
             );
             if (!slot) return <View key={exercise.position}>{row}</View>;
-            const restSeconds = exercises[range.end]!.restSeconds;
+            const { restSeconds, activeRest } = exercises[range.end]!;
             return (
               <View key={exercise.position} className="gap-2 border-l-4 border-primary pl-3">
                 {slot.first && (
@@ -197,7 +197,9 @@ function Exercises({ day: { exercises, previousSets } }: { day: WorkoutDayRecord
                     </Text>
                     <Text className="text-sm text-muted-foreground">
                       {restSeconds > 0
-                        ? tLive("supersetHintRest", { time: clock(restSeconds) })
+                        ? tLive(activeRest ? "supersetHintRestActive" : "supersetHintRest", {
+                            time: clock(restSeconds),
+                          })
                         : tLive("supersetHintNoRest")}
                     </Text>
                   </View>
