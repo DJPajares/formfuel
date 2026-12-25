@@ -14,5 +14,8 @@ export async function openWeb(path: string): Promise<boolean> {
   }
 }
 
+/** The link a coach sends to a client. The token is in the fragment, so it stays out of logs. */
+export const inviteUrl = (token: string) => `${WEB_URL}/invite#${token}`;
+
 /** The web app's address as people type it. */
 export const WEB_HOST = WEB_URL.replace(/^https?:\/\//, "");

@@ -9,6 +9,7 @@ import { useTranslations } from "use-intl";
 import { AppUpdate } from "../../components/app-update";
 import { Button } from "../../components/button";
 import { Choices } from "../../components/choices";
+import { CoachSection } from "../../components/coach-section";
 import { useColors } from "../../components/colors";
 import { TabHeading } from "../../components/tab-heading";
 import { Screen } from "../../components/screen";
@@ -55,6 +56,7 @@ export default function ProfileScreen() {
       )}
       {view === "client" && (
         <>
+          <CoachSection />
           <LinkCard
             icon={TrendingUp}
             title={tProgress("gatewayTitle")}

@@ -12,12 +12,12 @@ import { useFormatter, useTranslations } from "use-intl";
 import { Button, IconButton } from "../../../components/button";
 import { Avatar } from "../../../components/clients/avatar";
 import { ClientWeek } from "../../../components/clients/client-week";
+import { EndCoachingSheet } from "../../../components/clients/end-coaching";
 import { PainFlags } from "../../../components/clients/pain-flags";
 import { useColors } from "../../../components/colors";
 import { useFoodWords } from "../../../components/nutrition/words";
 import { Screen } from "../../../components/screen";
 import { Section } from "../../../components/section";
-import { WebButton } from "../../../components/web-button";
 import { useAccount } from "../../../lib/account";
 import { type ClientPage, savedClient, useClient } from "../../../lib/clients";
 import { calendarDate } from "../../../lib/dates";
@@ -39,6 +39,7 @@ function Client({ clientId }: { clientId: string }) {
   const { account } = useAccount();
   const { data, failed, flags, acknowledge, refresh } = useClient(clientId);
   const [refreshing, setRefreshing] = useState(false);
+  const [ending, setEnding] = useState(false);
   const self = clientId === account.id;
   // The list's copy names them while their page loads.
   const known = data === null ? null : (data ?? savedClient(account.id, clientId));
@@ -126,24 +127,13 @@ function Client({ clientId }: { clientId: string }) {
           </View>
           <View className="gap-4 md:flex-row">
             <PlanCard client={data} today={today} fresh={fresh} />
-            {fresh && <TargetsCard client={data} />}
+            <TargetsCard client={data} clientId={clientId} fresh={fresh} />
           </View>
-          <Section title={t("webTitle")} body={t("webBody")}>
-            <View className="flex-row flex-wrap gap-2">
-              <WebButton
-                path={`/coach/clients/${clientId}/nutrition`}
-                label={t("webNutrition")}
-                compact
-              />
-              {!self && (
-                <WebButton
-                  path={`/coach/clients/${clientId}/coaching`}
-                  label={t("webCoaching")}
-                  compact
-                />
-              )}
+          {!self && (
+            <View className="flex-row">
+              <Button variant="danger" label={tClients("end")} onPress={() => setEnding(true)} />
             </View>
-          </Section>
+          )}
         </>
       ) : failed ? (
         <Section title={t("loadFailedTitle")} body={t("loadFailedBody")}>
@@ -158,6 +148,9 @@ function Client({ clientId }: { clientId: string }) {
           size="large"
           color={colors.primary}
         />
+      )}
+      {ending && (
+        <EndCoachingSheet clientId={clientId} name={name} onClose={() => setEnding(false)} />
       )}
     </Screen>
   );
@@ -249,7 +242,15 @@ function PlanCard({
   );
 }
 
-function TargetsCard({ client: { targets } }: { client: ClientPage }) {
+function TargetsCard({
+  client: { targets },
+  clientId,
+  fresh,
+}: {
+  client: ClientPage;
+  clientId: string;
+  fresh: boolean;
+}) {
   const t = useTranslations("ClientHub");
   const { kcal } = useFoodWords("full");
   const training = targets.dayType === "training";
@@ -257,19 +258,32 @@ function TargetsCard({ client: { targets } }: { client: ClientPage }) {
   const none = !targets.training && !targets.rest;
   return (
     <Card title={t("nutritionHeading")}>
-      <Text className="text-lg font-semibold text-card-foreground">
-        {none ? t("noTargets") : active ? kcal(active.kcal) : t("noTargetToday")}
-      </Text>
-      {!none && (
-        <Text className="text-base text-muted-foreground">
-          {t(training ? "trainingDay" : "restDay")}
-        </Text>
+      {fresh && (
+        <>
+          <Text className="text-lg font-semibold text-card-foreground">
+            {none ? t("noTargets") : active ? kcal(active.kcal) : t("noTargetToday")}
+          </Text>
+          {!none && (
+            <Text className="text-base text-muted-foreground">
+              {t(training ? "trainingDay" : "restDay")}
+            </Text>
+          )}
+          {active && (
+            <Text className="text-base text-muted-foreground">
+              {t("macros", { protein: active.proteinG, carbs: active.carbsG, fat: active.fatG })}
+            </Text>
+          )}
+        </>
       )}
-      {active && (
-        <Text className="text-base text-muted-foreground">
-          {t("macros", { protein: active.proteinG, carbs: active.carbsG, fat: active.fatG })}
-        </Text>
-      )}
+      <View className="mt-2 flex-row">
+        <Button
+          variant="secondary"
+          label={t("editNutrition")}
+          onPress={() =>
+            router.navigate({ pathname: "/clients/[clientId]/nutrition", params: { clientId } })
+          }
+        />
+      </View>
     </Card>
   );
 }

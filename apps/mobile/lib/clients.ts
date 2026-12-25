@@ -165,3 +165,30 @@ export function useClient(clientId: string) {
     acknowledge,
   };
 }
+
+/** A single-use link for a new client (PRD §14.1), or null when it couldn't be made. */
+export async function createInvite(accountId: string, name: string) {
+  try {
+    const session = await currentSession();
+    if (session?.user.id !== accountId) return null;
+    const clientName = name.trim();
+    const res = await api.invites.$post({ json: clientName ? { clientName } : {} }, as(session));
+    return res.status === 201 ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+export type Invite = NonNullable<Awaited<ReturnType<typeof createInvite>>>;
+
+/** Ends coaching a client, who keeps their history. False when it couldn't be done. */
+export async function endCoaching(accountId: string, clientId: string): Promise<boolean> {
+  try {
+    const session = await currentSession();
+    if (session?.user.id !== accountId) return false;
+    const res = await api.coach.clients[":clientId"].$delete({ param: { clientId } }, as(session));
+    // 403: already not this coach's client, ended elsewhere.
+    return res.ok || res.status === 403;
+  } catch {
+    return false;
+  }
+}
