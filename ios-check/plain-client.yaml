@@ -1,0 +1,26 @@
+appId: com.wndrhive.formfuel.trial
+---
+- runFlow: { file: signin.yaml, env: { EMAIL: "alex@example.com" } }
+- extendedWaitUntil: { visible: "Nutrition.*", timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: a03-today
+- tapOn: "Nutrition.*"
+- extendedWaitUntil: { visible: "Log a meal", timeout: 60000 }
+- scrollUntilVisible: { element: "Edit .*", timeout: 60000, centerElement: true }
+- tapOn: { text: "Edit .*", index: 0 }
+- extendedWaitUntil: { visible: "Save as favorite", timeout: 60000 }
+- takeScreenshot: a10-edit
+- tapOn: "Save as favorite"
+- extendedWaitUntil: { visible: "Save as a meal", timeout: 20000, optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: a11-sheet-to-sheet
+- repeat:
+    times: 4
+    commands:
+      - tapOn: "Close"
+      - waitForAnimationToEnd
+      - tapOn: { text: "Edit .*", index: 0 }
+      - extendedWaitUntil: { visible: "Save as favorite", timeout: 20000 }
+      - tapOn: "Save as favorite"
+      - extendedWaitUntil: { visible: "Save as a meal", timeout: 20000 }
+- takeScreenshot: zz-done
