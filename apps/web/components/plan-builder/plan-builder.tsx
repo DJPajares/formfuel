@@ -3,10 +3,8 @@
 import {
   DESCRIPTION_MAX,
   estimateDayMinutes,
-  isMuscle,
   hardSetCount,
   lightestMuscleGroup,
-  MUSCLE_GROUP_OF,
   moveItem,
   setsCoverOneWeek,
   toLocalDateString,
@@ -28,6 +26,7 @@ import {
   WORKOUT_LIMITS,
   newExerciseEntry,
   insertExercises,
+  suggestedExerciseFor,
 } from "@formfuel/shared";
 import {
   ArrowDown,
@@ -548,15 +547,7 @@ export function PlanBuilder({ planId }: { planId: string }) {
   const lightest = lightestMuscleGroup(weekSets);
   // Only for weekly numbers: whole-plan totals aren't judged against the weekly band.
   if (coversWeek && lightest && activeDay && planHasExercises) {
-    const inDay = new Set(activeDay.exercises.map((e) => e.exerciseId));
-    const candidates = exercises.filter(
-      (ex) =>
-        !ex.isCustom &&
-        ex.category === "strength" &&
-        !inDay.has(ex.id) &&
-        ex.primaryMuscles.some((m) => isMuscle(m) && MUSCLE_GROUP_OF[m] === lightest),
-    );
-    const pick = candidates.find((ex) => ex.category === "strength") ?? candidates[0];
+    const pick = suggestedExerciseFor(lightest, exercises, activeDay.exercises);
     if (pick) {
       suggestion = {
         group: lightest,

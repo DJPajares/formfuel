@@ -1,11 +1,13 @@
 import {
   DEFAULT_SUPERSET_SETUP,
   type ExerciseOption,
+  type GymStatus,
   matchSuperset,
   nameFromQuery,
   parseQuickAdd,
   type QuickAddInput,
   searchExercises,
+  statusAt,
   type SupersetSetup,
   WORKOUT_LIMITS,
 } from "@formfuel/shared";
@@ -16,7 +18,7 @@ import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { type Availability, useClientAvailability } from "../../lib/availability";
+import { type Availability, sortByGym, useClientAvailability } from "../../lib/availability";
 import type { Library } from "../../lib/exercises";
 import { AvailableAtText } from "../available-at";
 import { Button, IconButton } from "../button";
@@ -25,7 +27,7 @@ import { useColors } from "../colors";
 import { INPUT } from "../field";
 import { MuscleThumb } from "../muscle-figure";
 import { Sheet } from "../sheet";
-import { ExerciseFilterFields, NO_FILTERS } from "./exercise-filters";
+import { ExerciseFilterFields, Filter, NO_FILTERS } from "./exercise-filters";
 import { RestChoice } from "./exercise-sheet";
 import { SchemeFields } from "./scheme-fields";
 import { useExerciseWords, usePlanWords } from "./words";
@@ -72,6 +74,8 @@ export function ExercisePicker({
   const [text, setText] = useState("");
   const [mode, setMode] = useState(initialMode);
   const [by, setBy] = useState(NO_FILTERS);
+  const [gymId, setGymId] = useState<string | null>(null);
+  const gym = availability?.gyms.find(({ id }) => id === gymId) ?? null;
   const [filtering, setFiltering] = useState(false);
   /** In the order picked, which is the order they are added in. */
   const [picked, setPicked] = useState<ExerciseOption[]>([]);
@@ -88,10 +92,12 @@ export function ExercisePicker({
   const typed = useMemo(() => parseQuickAdd(text), [text]);
   const typedSets = joining ? null : plan.typed(typed);
   const filters = Object.values(by).filter(Boolean).length;
+  const narrowed = filters + (gym ? 1 : 0);
 
   const rows = useMemo((): Row[] => {
     const list = (section: string, items: readonly ExerciseOption[]) =>
-      items.map((exercise): Row => ({
+      // At a gym: what they can do there first, what they can't last.
+      sortByGym(items, availability, gym).map((exercise): Row => ({
         key: `${section}:${exercise.id}`,
         kind: "exercise",
         exercise,
@@ -124,7 +130,19 @@ export function ExercisePicker({
       { key: "all", kind: "heading", text: t("allExercises") },
       ...list("all", found),
     ];
-  }, [exercises, recentIds, typed.query, by, filters, words, t, canSuperset, room]);
+  }, [
+    exercises,
+    recentIds,
+    typed.query,
+    by,
+    filters,
+    words,
+    t,
+    canSuperset,
+    room,
+    availability,
+    gym,
+  ]);
 
   function toggle(exercise: ExerciseOption) {
     setPicked((last) =>
@@ -190,8 +208,8 @@ export function ExercisePicker({
         />
         <IconButton
           icon={SlidersHorizontal}
-          variant={filtering || filters > 0 ? "secondary" : "ghost"}
-          label={t("filters", { count: filters })}
+          variant={filtering || narrowed > 0 ? "secondary" : "ghost"}
+          label={t("filters", { count: narrowed })}
           onPress={() => setFiltering(!filtering)}
         />
       </View>
@@ -202,14 +220,26 @@ export function ExercisePicker({
             contentContainerClassName="gap-3"
             keyboardShouldPersistTaps="handled"
           >
+            {availability && availability.gyms.length > 0 && (
+              <Filter
+                title={t("gym")}
+                any={t("gymAny")}
+                options={availability.gyms.map(({ id, name }) => ({ value: id, label: name }))}
+                value={gym?.id ?? null}
+                onChange={setGymId}
+              />
+            )}
             <ExerciseFilterFields value={by} onChange={setBy} />
           </ScrollView>
           <View className="flex-row gap-3">
             <Button
               variant="outline"
               label={t("clearFilters")}
-              disabled={filters === 0}
-              onPress={() => setBy(NO_FILTERS)}
+              disabled={narrowed === 0}
+              onPress={() => {
+                setBy(NO_FILTERS);
+                setGymId(null);
+              }}
             />
             <Button label={t("showExercises")} onPress={() => setFiltering(false)} />
           </View>
@@ -223,7 +253,7 @@ export function ExercisePicker({
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             initialNumToRender={12}
-            extraData={[picked, availability]}
+            extraData={[picked, availability, gym]}
             renderItem={({ item: row }) =>
               row.kind === "heading" ? (
                 <Text
@@ -247,6 +277,7 @@ export function ExercisePicker({
                   exercise={row.exercise}
                   about={words.about(row.exercise)}
                   availability={availability}
+                  atGym={gym && statusAt(availability?.of(row.exercise.id), gym.id)}
                   order={picked.findIndex(({ id }) => id === row.exercise.id)}
                   numbered={superset}
                   disabled={full}
@@ -326,6 +357,7 @@ function ExerciseRow({
   exercise,
   about,
   availability,
+  atGym,
   order,
   numbered,
   disabled,
@@ -334,6 +366,8 @@ function ExerciseRow({
   exercise: ExerciseOption;
   about: string;
   availability: Availability | undefined;
+  /** Whether the gym picked has it, null when none is. */
+  atGym: GymStatus | null;
   /** Its place among the ones picked, -1 when it isn't. */
   order: number;
   numbered: boolean;
@@ -374,6 +408,13 @@ function ExerciseRow({
         </Text>
         <AvailableAtText availability={availability} exerciseId={exercise.id} />
       </View>
+      {(atGym === "yes" || atGym === "no") && (
+        <Text
+          className={`text-sm font-medium ${atGym === "yes" ? "text-primary" : "text-warning"}`}
+        >
+          {t(atGym === "yes" ? "gymYes" : "gymNo")}
+        </Text>
+      )}
       {exercise.isCustom && (
         <Text className="text-sm font-medium text-muted-foreground">{t("yours")}</Text>
       )}

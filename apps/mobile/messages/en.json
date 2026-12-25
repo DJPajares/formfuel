@@ -1278,7 +1278,11 @@
     "typedSuperset": "Add superset: {names}",
     "typedSupersetHint": "Done back to back, rest after each round",
     "typedSupersetNoMatch": "Couldn't find “{name}”. Check its spelling.",
-    "typedSupersetNoRoom": "{count, plural, =0 {This workout is full.} one {This workout has room for one more exercise.} other {This workout has room for # more exercises.}}"
+    "typedSupersetNoRoom": "{count, plural, =0 {This workout is full.} one {This workout has room for one more exercise.} other {This workout has room for # more exercises.}}",
+    "gym": "Can do at",
+    "gymAny": "Anywhere",
+    "gymYes": "Can do",
+    "gymNo": "Not there"
   },
   "ExerciseForm": {
     "title": "New exercise",
@@ -1326,7 +1330,19 @@
     "unnamed": "Unnamed client",
     "search": "Search plans",
     "searchPlaceholder": "Search plans or workouts",
-    "noMatches": "No plans match “{query}”."
+    "noMatches": "No plans match “{query}”.",
+    "filterLabel": "Show",
+    "filterAll": "All ({count})",
+    "filterLive": "In use ({count})",
+    "filterIdle": "Not in use ({count})",
+    "noneIdle": "Every plan has someone on it.",
+    "noneLive": "No one is on a plan yet. Open a plan and tap Add to calendar to start.",
+    "nudgeOne": "{name} has no plan from you yet",
+    "nudgeMany": "{count} clients have no plan from you yet",
+    "nudgePicking": "Choosing a plan for {name}. Tap the one that fits.",
+    "nudgePick": "Pick a plan",
+    "nudgeCancel": "Cancel",
+    "addFor": "Add for {name}"
   },
   "Plan": {
     "heading": "Plan",
@@ -1381,7 +1397,10 @@
     "sets": "{sets, plural, one {# set} other {# sets}}",
     "weekExplain": "Hard sets per muscle group each week. {min} to {max} is a common range for muscle growth. Warm-ups never count, and assisting muscles count half.",
     "planExplain": "Hard sets per muscle group across the whole plan. Set times a week to check them against the {min} to {max} sets a week range.",
-    "deleted": "{title} deleted."
+    "deleted": "{title} deleted.",
+    "tip": "{group} is light each week. Add {exercise} to {day}?",
+    "tipAdd": "Add {exercise}",
+    "tipAdded": "{exercise} added to {day}."
   },
   "PlanWorkout": {
     "position": "Workout {position} of {total}",

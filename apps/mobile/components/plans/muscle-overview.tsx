@@ -1,20 +1,31 @@
 import {
+  estimateDayMinutes,
+  insertExercises,
+  lightestMuscleGroup,
   MUSCLE_GROUPS,
   muscleSetsOf,
+  newExerciseEntry,
   type PlanDraft,
+  type PlanExerciseDraft,
   setsCoverOneWeek,
+  suggestedExerciseFor,
   WEEKLY_SETS_BAND,
   weeklySetsState,
+  WORKOUT_LIMITS,
 } from "@formfuel/shared";
+import Plus from "lucide-react-native/icons/plus";
 import { Text, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { Button } from "../button";
 import { Section } from "../section";
+import { usePlanEditing } from "./plan-context";
 
 /** Bars fill to this many sets a week. */
 const WEEK_SCALE = 24;
 
 /** Hard sets per muscle group, each week or across a plan too long for one (PRD §6.1). */
-export function MuscleOverview({ draft }: { draft: PlanDraft }) {
+export function MuscleOverview() {
+  const { draft } = usePlanEditing();
   const t = useTranslations("Plan");
   const tGroup = useTranslations("MuscleGroups");
   const weekly = setsCoverOneWeek(draft.days.length, draft.weeklyTarget);
@@ -47,6 +58,59 @@ export function MuscleOverview({ draft }: { draft: PlanDraft }) {
           </View>
         );
       })}
+      {weekly && <LightGroupTip />}
     </Section>
+  );
+}
+
+const withExercises = (
+  plan: PlanDraft,
+  dayId: string,
+  update: (exercises: PlanExerciseDraft[]) => PlanExerciseDraft[],
+): PlanDraft => ({
+  ...plan,
+  days: plan.days.map((day) =>
+    day.clientId === dayId ? { ...day, exercises: update(day.exercises) } : day,
+  ),
+});
+
+/** An exercise for the lightest muscle group, added with a tap to the shortest workout. */
+function LightGroupTip() {
+  const t = useTranslations("Plan");
+  const tGroup = useTranslations("MuscleGroups");
+  const { draft, library, change, say } = usePlanEditing();
+  const group = lightestMuscleGroup(muscleSetsOf(draft));
+  const [day] = draft.days
+    .filter(({ exercises }) => exercises.length < WORKOUT_LIMITS.exercises)
+    .toSorted((a, b) => estimateDayMinutes(a.exercises) - estimateDayMinutes(b.exercises));
+  const pick = group && day && suggestedExerciseFor(group, library.exercises, day.exercises);
+  if (!pick || !day) return null;
+  const names = { exercise: pick.name, day: day.title.trim() || t("untitledDay") };
+
+  const add = () => {
+    const entry = newExerciseEntry(pick);
+    const { clientId: dayId } = day;
+    // Into its section, not after the cool-down.
+    change((plan) => withExercises(plan, dayId, (list) => insertExercises(list, [entry])));
+    say({
+      text: t("tipAdded", names),
+      undo: () => {
+        change((plan) =>
+          withExercises(plan, dayId, (list) => list.filter(({ id }) => id !== entry.id)),
+        );
+        say(null);
+      },
+    });
+  };
+
+  return (
+    <View className="gap-3 rounded-xl bg-primary/10 p-3">
+      <Text className="text-base text-card-foreground">
+        {t("tip", { group: tGroup(group), ...names })}
+      </Text>
+      <View className="flex-row">
+        <Button icon={Plus} label={t("tipAdd", names)} onPress={add} />
+      </View>
+    </View>
   );
 }

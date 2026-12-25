@@ -17,9 +17,32 @@ const loadPlans = async (session: Session) => {
 };
 export type PlanSummary = Awaited<ReturnType<typeof loadPlans>>[number];
 
+/** The coach's clients, and whether each is on one of their plans. */
+const loadPlanClients = async (session: Session) => {
+  const res = await api.clients.$get({}, as(session));
+  if (!res.ok) throw new Error("clients_failed");
+  return (await res.json()).clients;
+};
+export type PlanClient = Awaited<ReturnType<typeof loadPlanClients>>[number];
+
+const loadPlansPage = async (session: Session) => {
+  const [plans, clients] = await Promise.all([
+    loadPlans(session),
+    // Only for the nudge about clients without a plan: the plans show without it.
+    loadPlanClients(session).catch(() => []),
+  ]);
+  return { plans, clients };
+};
+
 export function usePlans() {
   const { account } = useAccount();
   return useAnswer(null, account.id, loadPlans);
+}
+
+/** The plans with the clients who could be on one. */
+export function usePlansPage() {
+  const { account } = useAccount();
+  return useAnswer(null, account.id, loadPlansPage);
 }
 
 /** Null when it is gone. */

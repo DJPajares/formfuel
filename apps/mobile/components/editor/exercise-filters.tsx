@@ -59,13 +59,16 @@ export function ExerciseFilterFields({
   );
 }
 
-function Filter<T extends string>({
+export function Filter<T extends string>({
   title,
+  any,
   options,
   value,
   onChange,
 }: {
   title: string;
+  /** What none picked is called. */
+  any?: string;
   options: readonly { value: T; label: string }[];
   value: T | null;
   onChange: (value: T | null) => void;
@@ -78,7 +81,7 @@ function Filter<T extends string>({
       </Text>
       <Chips<T | null>
         label={title}
-        options={[{ value: null, label: t("any") }, ...options]}
+        options={[{ value: null, label: any ?? t("any") }, ...options]}
         value={value}
         onChange={onChange}
       />
