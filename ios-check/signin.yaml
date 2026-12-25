@@ -1,6 +1,6 @@
 appId: com.wndrhive.formfuel.trial
 ---
-- launchApp: { clearState: true }
+- launchApp: { clearState: true, clearKeychain: true }
 - extendedWaitUntil: { visible: "Sign in to FormFuel", timeout: 90000 }
 - tapOn: { text: "Email", index: 1 }
 - inputText: ${EMAIL}

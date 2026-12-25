@@ -6,6 +6,9 @@ appId: com.wndrhive.formfuel.trial
 - tapOn: { text: "(Start|Resume)( workout)?", optional: true }
 - extendedWaitUntil: { visible: "Close workout", timeout: 45000, optional: true }
 - waitForAnimationToEnd
+- takeScreenshot: b01-preview
+- tapOn: { text: "Start workout", optional: true }
+- waitForAnimationToEnd
 - takeScreenshot: b02-live
 - scrollUntilVisible: { element: "Complete .*", timeout: 40000, optional: true }
 - extendedWaitUntil: { visible: "Complete .*", timeout: 45000, optional: true }
