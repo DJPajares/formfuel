@@ -23,13 +23,13 @@ const NAMES = [
   "muscle-groove",
 ] as const;
 
-type Name = (typeof NAMES)[number];
+export type Color = (typeof NAMES)[number];
 
 /** The brand colors as values, for the parts that take a color instead of a class. */
-export function useColors(): Record<Name, string> {
+export function useColors(): Record<Color, string> {
   const values = useCSSVariable(NAMES.map((name) => `--color-${name}`));
   return Object.fromEntries(NAMES.map((name, i) => [name, String(values[i])])) as Record<
-    Name,
+    Color,
     string
   >;
 }

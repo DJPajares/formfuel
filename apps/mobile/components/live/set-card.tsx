@@ -54,6 +54,8 @@ export function SetCard({
   onChange: (values: SetValues) => void;
   onUndo: () => void;
   onTimerStart: () => void;
+  /** Logs it as done, once its timer is up. */
+  onLog: () => void;
 }) {
   return active ? <OpenSet {...set} /> : <SetLine {...set} onSelect={onSelect} />;
 }
@@ -127,10 +129,13 @@ function OpenSet({
   onChange,
   onUndo,
   onTimerStart,
+  onLog,
 }: Props & {
   onChange: (values: SetValues) => void;
   onUndo: () => void;
   onTimerStart: () => void;
+  /** Logs it as done, once its timer is up. */
+  onLog: () => void;
 }) {
   const t = useTranslations("Live");
   const words = useWords(unit);
@@ -205,7 +210,9 @@ function OpenSet({
           key={seconds}
           seconds={seconds}
           exerciseName={exercise.name}
+          setName={name}
           onStart={onTimerStart}
+          onLog={onLog}
         />
       )}
 
