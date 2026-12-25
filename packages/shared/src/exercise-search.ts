@@ -1,4 +1,5 @@
 /** Finding exercises by name, muscle, equipment and category. Pure functions. */
+import { splitSupersetQuery } from "./supersets";
 import {
   type EquipmentFilter,
   type ExerciseCategory,
@@ -109,4 +110,24 @@ export function closeMatch<T extends { name: string }>(
           Math.abs(wordsOf(b.name).length - typed.length),
       )[0] ?? null
   );
+}
+
+/**
+ * A superset typed as "incline press + push-up": each name's best match, or the first name that
+ * matches nothing. Null when the query isn't a superset.
+ */
+export function matchSuperset(
+  exercises: readonly ExerciseOption[],
+  query: string,
+  labels: SearchLabels,
+): { exercises: ExerciseOption[]; missing: null } | { exercises: null; missing: string } | null {
+  const names = splitSupersetQuery(query);
+  if (!names) return null;
+  const found: ExerciseOption[] = [];
+  for (const name of names) {
+    const match = searchExercises(exercises, name, labels).find((ex) => !found.includes(ex));
+    if (!match) return { exercises: null, missing: name };
+    found.push(match);
+  }
+  return { exercises: found, missing: null };
 }

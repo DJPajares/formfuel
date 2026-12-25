@@ -1249,7 +1249,7 @@
     "yours": "Yours",
     "create": "Create “{name}”",
     "createNew": "Create your own exercise",
-    "pickHint": "Pick one or more. Type sets with the name to apply them.",
+    "pickHint": "Pick one or more. Type sets with the name to apply them, or “bench + row 4x8” for a superset.",
     "typedEach": "Each gets {sets}.",
     "roomLeft": "{count, plural, one {There is room for one more exercise.} other {There is room for # more exercises.}}",
     "joinHint": "It joins the end of Superset {letter} with the same sets.",
@@ -1257,7 +1257,11 @@
     "supersetShared": "Every exercise gets these rounds and reps. Loads stay each exercise's own.",
     "addCount": "{count, plural, =0 {Add exercises} one {Add 1 exercise} other {Add # exercises}}",
     "addSupersetCount": "{count, plural, =0 {Add superset} other {Add superset of #}}",
-    "createAndAdd": "Save and add"
+    "createAndAdd": "Save and add",
+    "typedSuperset": "Add superset: {names}",
+    "typedSupersetHint": "Done back to back, rest after each round",
+    "typedSupersetNoMatch": "Couldn't find “{name}”. Check its spelling.",
+    "typedSupersetNoRoom": "{count, plural, =0 {This workout is full.} one {This workout has room for one more exercise.} other {This workout has room for # more exercises.}}"
   },
   "ExerciseForm": {
     "title": "New exercise",

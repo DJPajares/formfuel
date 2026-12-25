@@ -1,6 +1,7 @@
 import {
   DEFAULT_SUPERSET_SETUP,
   type ExerciseOption,
+  matchSuperset,
   nameFromQuery,
   parseQuickAdd,
   type QuickAddInput,
@@ -9,6 +10,7 @@ import {
   WORKOUT_LIMITS,
 } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
+import Layers from "lucide-react-native/icons/layers";
 import Plus from "lucide-react-native/icons/plus";
 import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
 import { useMemo, useState } from "react";
@@ -34,7 +36,9 @@ export type PickMode = "single" | "superset";
 type Row =
   | { key: string; kind: "heading"; text: string }
   | { key: string; kind: "exercise"; exercise: ExerciseOption }
-  | { key: string; kind: "create" };
+  | { key: string; kind: "create" }
+  /** Typed as "bench + row". */
+  | { key: string; kind: "superset"; exercises: ExerciseOption[] };
 
 /** Finds exercises and adds several at once, one by one or as a superset (PRD §6.1). */
 export function ExercisePicker({
@@ -92,6 +96,16 @@ export function ExercisePicker({
         kind: "exercise",
         exercise,
       }));
+    const pair = canSuperset ? matchSuperset(exercises, typed.query, words) : null;
+    if (pair) {
+      if (pair.exercises && pair.exercises.length <= room) {
+        return [{ key: "superset", kind: "superset", exercises: pair.exercises }];
+      }
+      const problem = pair.exercises
+        ? t("typedSupersetNoRoom", { count: room })
+        : t("typedSupersetNoMatch", { name: pair.missing });
+      return [{ key: "no-superset", kind: "heading", text: problem }];
+    }
     const found = searchExercises(exercises, typed.query, words, by);
     if (typed.query || filters > 0) {
       return [
@@ -110,7 +124,7 @@ export function ExercisePicker({
       { key: "all", kind: "heading", text: t("allExercises") },
       ...list("all", found),
     ];
-  }, [exercises, recentIds, typed.query, by, filters, words, t]);
+  }, [exercises, recentIds, typed.query, by, filters, words, t, canSuperset, room]);
 
   function toggle(exercise: ExerciseOption) {
     setPicked((last) =>
@@ -223,6 +237,11 @@ export function ExercisePicker({
                   name={nameFromQuery(typed.query)}
                   onPress={() => onCreate(nameFromQuery(typed.query), typed)}
                 />
+              ) : row.kind === "superset" ? (
+                <SupersetRow
+                  names={row.exercises.map(({ name }) => name).join(" + ")}
+                  onPress={() => onAddSuperset(row.exercises, shownSetup)}
+                />
               ) : (
                 <ExerciseRow
                   exercise={row.exercise}
@@ -262,6 +281,27 @@ export function ExercisePicker({
         </>
       )}
     </Sheet>
+  );
+}
+
+/** The exercises typed as one superset, added with a tap. */
+function SupersetRow({ names, onPress }: { names: string; onPress: () => void }) {
+  const t = useTranslations("Editor");
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      className="mt-2 min-h-14 flex-row items-center gap-3 rounded-xl border border-primary/60 bg-primary/10 px-4 py-3 active:opacity-80"
+    >
+      <Layers size={20} color={colors.primary} style={{ flexShrink: 0 }} />
+      <View className="flex-1">
+        <Text className="text-base font-semibold text-foreground">
+          {t("typedSuperset", { names })}
+        </Text>
+        <Text className="text-sm text-muted-foreground">{t("typedSupersetHint")}</Text>
+      </View>
+    </Pressable>
   );
 }
 

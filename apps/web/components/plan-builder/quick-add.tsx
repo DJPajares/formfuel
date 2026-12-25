@@ -5,9 +5,9 @@ import {
   isEquipment,
   isExerciseCategory,
   isMuscle,
+  matchSuperset,
   parseQuickAdd,
   type QuickAddInput,
-  splitSupersetQuery,
   type ExerciseOption,
   nameFromQuery,
   searchExercises,
@@ -89,21 +89,10 @@ export function QuickAdd({
   );
 
   // "a + b": each name's best match, as one superset; the first name not found, if any.
-  const supersetMatch = useMemo(() => {
-    const names = splitSupersetQuery(parsed.query);
-    if (!names) return null;
-    const picks = names.reduce<(ExerciseOption | null)[]>(
-      (list, name) => [
-        ...list,
-        searchExercises(exercises, name.toLowerCase(), labels).find((ex) => !list.includes(ex)) ??
-          null,
-      ],
-      [],
-    );
-    const missingAt = picks.indexOf(null);
-    if (missingAt >= 0) return { exercises: null, missing: names[missingAt] ?? "" };
-    return { exercises: picks.filter((ex) => ex !== null), missing: null };
-  }, [exercises, parsed.query, labels]);
+  const supersetMatch = useMemo(
+    () => matchSuperset(exercises, parsed.query, labels),
+    [exercises, parsed.query, labels],
+  );
 
   const options = useMemo<Option[]>(() => {
     if (!query) return [];
