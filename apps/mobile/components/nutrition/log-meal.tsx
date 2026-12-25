@@ -25,6 +25,7 @@ import { SheetBody } from "../sheet";
 import { EntryForm } from "./entry-form";
 import { MealRow } from "./food-list";
 import { useFoodWords } from "./words";
+import { SpokenText } from "../spoken-text";
 
 type Way = "foods" | "hands" | "numbers";
 const SERVINGS = { 0.5: "half", 1: "one", 1.5: "oneHalf", 2: "two" } as const;
@@ -203,13 +204,12 @@ function Hands({ level, onLog }: Props) {
                 disabled={count === 0}
                 onPress={() => change(portion, -1)}
               />
-              <Text
+              <SpokenText
                 accessibilityLabel={`${name}: ${count}`}
-                accessibilityLiveRegion="polite"
                 className="min-w-9 text-center text-2xl font-bold text-foreground"
               >
                 {words.number(count)}
-              </Text>
+              </SpokenText>
               <IconButton
                 large
                 variant="outline"

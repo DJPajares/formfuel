@@ -25,6 +25,7 @@ import { MonthGrid } from "./month-grid";
 import { PickRow } from "./pick-row";
 import { WeekdayPicker } from "./weekday-picker";
 import { useShortDate } from "./words";
+import { SpokenText } from "../spoken-text";
 
 export type PlanSpread = {
   planId: string;
@@ -218,12 +219,9 @@ function Spread({
             disabled={rounds <= 1}
             onPress={() => setRepeats(rounds - 1)}
           />
-          <Text
-            accessibilityLiveRegion="polite"
-            className="min-w-20 text-center text-base font-semibold text-foreground"
-          >
+          <SpokenText className="min-w-20 text-center text-base font-semibold text-foreground">
             {t("repeats", { count: rounds })}
-          </Text>
+          </SpokenText>
           <IconButton
             icon={Plus}
             variant="outline"
@@ -232,7 +230,7 @@ function Spread({
             onPress={() => setRepeats(rounds + 1)}
           />
         </View>
-        <Text accessibilityLiveRegion="polite" className="text-base text-foreground">
+        <SpokenText className="text-base text-foreground">
           {end === null
             ? t("fillNothing")
             : tooMany
@@ -242,7 +240,7 @@ function Spread({
                   from: shortDate(fill[0]!.localDate),
                   to: shortDate(end),
                 })}
-        </Text>
+        </SpokenText>
         {end !== null && around.entries === null && !around.failed && (
           <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
             {t("overlapChecking")}

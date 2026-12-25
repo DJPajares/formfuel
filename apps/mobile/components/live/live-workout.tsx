@@ -63,6 +63,7 @@ import { RestBar } from "./rest-bar";
 import { SetCard } from "./set-card";
 import { SwapSheet } from "./swap-sheet";
 import { clock, useWords } from "./words";
+import { SpokenText } from "../spoken-text";
 
 /** A second tap this soon was meant for the same set, not for the next one now under it. */
 const DOUBLE_TAP_MS = 500;
@@ -749,9 +750,9 @@ function Question({
   }[ask];
   return (
     <>
-      <Text accessibilityLiveRegion="polite" className="text-base font-medium text-foreground">
+      <SpokenText urgent className="text-base font-medium text-foreground">
         {question}
-      </Text>
+      </SpokenText>
       <View className="flex-row gap-2">
         <Button variant="outline" label={t("keepGoing")} onPress={() => onAsk(null)} />
         {ask === "restart" ? (

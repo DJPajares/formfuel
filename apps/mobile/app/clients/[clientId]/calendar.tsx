@@ -20,6 +20,7 @@ import { useAccount } from "../../../lib/account";
 import { useCalendar } from "../../../lib/calendar";
 import { savedClient } from "../../../lib/clients";
 import { useToday } from "../../../lib/use-today";
+import { SpokenText } from "../../../components/spoken-text";
 
 /** A client's training calendar for the coach who plans it, or their own in solo mode (PRD §8.3). */
 export default function CalendarScreen() {
@@ -187,15 +188,14 @@ function ClientCalendar({
                 />
               </View>
               <View className="gap-3 rounded-2xl border border-border bg-card p-4 md:flex-1">
-                <Text
+                <SpokenText
                   accessibilityRole="header"
-                  accessibilityLiveRegion="polite"
                   className="text-lg font-semibold text-card-foreground"
                 >
                   {selected === today
                     ? t("todayHeading", { date: shortDate(selected) })
                     : shortDate(selected)}
-                </Text>
+                </SpokenText>
                 {!data ? (
                   <LoadState answer={calendar} error={t("loadFailed")} />
                 ) : (
