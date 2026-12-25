@@ -64,9 +64,13 @@ export function PrWall({
                   <Text className="text-lg font-bold text-pr">{value}</Text>
                   <Text className="text-sm text-muted-foreground">
                     {t(
-                      { reps: "bestRepsLabel", e1rm: "bestE1rmLabel", load: "bestLoadLabel" }[
-                        headline
-                      ],
+                      (
+                        {
+                          reps: "bestRepsLabel",
+                          e1rm: "bestE1rmLabel",
+                          load: "bestLoadLabel",
+                        } as const
+                      )[headline],
                     )}
                   </Text>
                 </View>
