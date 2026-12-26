@@ -373,7 +373,13 @@ who were already on it, until their coach adds workouts to their calendar.
   or the library plan. A session the client has started or finished stays as they have it.
 - The coach edits single dates: move, remove, or edit exercises. A date can hold more than one
   workout, shown in order. Tablet and desktop show a month grid; phone shows a week-by-week list.
-  Every action has a non-drag alternative. Only the coach (or a solo user) changes the calendar.
+  Every action has a non-drag alternative. Only the coach (or a solo user) changes the calendar,
+  except for a client moving their own workout:
+- **Client moves a workout:** a client can put a workout that isn't started or done on another day of
+  this week or next, from today on. That covers a workout planned within the last 7 days, so a
+  missed Sunday can be moved on Monday. It shows the day it was moved from to both, the client can
+  undo it, and the coach is notified and can still change it. Its exercises stay the coach's to edit.
+  Moving needs a connection.
 - A copied workout is tidied away once every date it's on is done; logged history keeps its title.
   A missed workout keeps its copy, so it can still be done late.
 - From the Plans list, "Add to calendar" opens the chosen client's calendar with that plan picked.
@@ -384,7 +390,8 @@ who were already on it, until their coach adds workouts to their calendar.
   a rest day and the next scheduled date. The client can still start any workout on their calendar.
 - A scheduled workout counts as done when a session started from it is completed, on any date. A
   past scheduled workout with no completed session shows as **Missed** to the client and the
-  coach; it is never moved automatically. The client can still do it late from the week view.
+  coach; it is never moved automatically. The client can still do it late from the week view,
+  or move it.
 - **This week's progress** is completed out of scheduled for Monday to Sunday ("2 of 3 done").
 - Today works offline: the client's schedule for this week and next is cached on the device.
 - Week-to-week progression (heavier weeks, then a deload) is not part of the calendar.
@@ -749,6 +756,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-23 | Native app (Expo) for coaches and clients, in steps: client screens, everyday coach screens, then plan building        | approved              | User choice: native is needed whatever the iPhone check shows; replaces "native only if the iPhone spike fails"; see ADR 0004 | 1.5, 2.2, 3.1, 3.5, 3.7, 4.3, 17, 20.1, 21, 23 |
 | 2026-12-25 | A client invite is one short code, typed on the web or in the app, and a link that holds the same code                 | approved              | User choice: inviting must not depend on the platform; coaching apps commonly pair a link with a typed code                   | 1, 3.6, 14.1, 14.2                             |
 | 2026-12-26 | A set starts from the plan's new target load, or the next load up after the top of the rep range on every set          | approved              | User choice: a coach's new target was hidden behind last time's load, and progress needs a nudge; one tap goes back           | 9.1                                            |
+| 2026-12-26 | A client can move their own workout to another day of this week or next; the coach is notified and can change it       | approved              | User choice: a missed day was a dead end in the app; exercises stay the coach's                                               | 8.3                                            |
 
 # 23. Delivery Phases and Dependency Guidance
 

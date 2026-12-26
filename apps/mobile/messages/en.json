@@ -127,7 +127,16 @@
     "dayLabelPlain": "{date}{today, select, yes {, today} other {}}",
     "dayNothing": "nothing planned",
     "dayRest": "Nothing planned yet.",
-    "dayNothingPast": "Nothing was planned on this day."
+    "dayNothingPast": "Nothing was planned on this day.",
+    "moveTitle": "Move {title}",
+    "moveFrom": "Now on {date}",
+    "moveThisWeek": "This week",
+    "moveNextWeekTitle": "Next week",
+    "moveDayWith": "{date}, already has {titles}",
+    "moveHint": "A dot marks a day that already has a workout.",
+    "moveStarted": "This workout was already started, so it stays on its day.",
+    "moveOther": "Move to another day",
+    "statusMoved": "{upcoming, select, yes {Moved from {date}} other {{status}, moved from {date}}}"
   },
   "Muscles": {
     "chest": "Chest",
@@ -1033,7 +1042,8 @@
     "hours": "{count, plural, one {# hour ago} other {# hours ago}}",
     "days": "{count, plural, one {# day ago} other {# days ago}}",
     "loading": "Loading…",
-    "failed": "Couldn't load notifications. Check your connection."
+    "failed": "Couldn't load notifications. Check your connection.",
+    "workoutMoved": "{name} moved {title} to {date}"
   },
   "Calendar": {
     "title": "Training calendar",
@@ -1524,7 +1534,9 @@
     "ofTarget": "of {target}",
     "rotation": "In rotation",
     "targetHit": "This week's target hit",
-    "thisWeek": "This week"
+    "thisWeek": "This week",
+    "move": "Move",
+    "backFromMove": "Back to {title}"
   },
   "MuscleZoom": {
     "openFor": "Enlarge {name} muscle map",

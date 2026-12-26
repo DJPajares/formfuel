@@ -39,6 +39,7 @@ import {
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createTokenVerifier } from "./auth/verify-token";
 import {
+  clientMove,
   definedFields,
   endedOnFor,
   MAX_CALENDAR_DAYS,
@@ -164,6 +165,8 @@ export interface MemoryScheduled {
   dayTitle: string;
   localDate: string;
   originalLocalDate?: string | null;
+  clientMovedAt?: Date | null;
+  clientMovedFrom?: string | null;
   /** When it was added; tests set it to put it in the inbox (the database always has one). */
   createdAt?: Date;
 }
@@ -246,6 +249,7 @@ export function memoryStore(
       localDate: row.localDate,
       startedDate: started ? started.localDate : null,
       doneDate: done ? done.localDate : null,
+      movedFrom: row.clientMovedFrom ?? null,
     };
   };
   const scheduledOf = (clientId: string, assignmentId: string | null) =>
@@ -509,6 +513,22 @@ export function memoryStore(
           personName: userName(i.acceptedByUserId),
           title: null,
           count: null,
+        });
+      }
+      for (const row of clientIds.flatMap((clientId) => scheduledOf(clientId, null))) {
+        if (!row.clientMovedAt || row.clientMovedAt < since) continue;
+        const assignment = assignments.find((a) => a.id === row.assignmentId)!;
+        if (plans.get(assignment.planId)?.ownerId !== userId) continue;
+        events.push({
+          id: `workoutMoved:${row.id}`,
+          kind: "workoutMoved",
+          view: "coach",
+          at: row.clientMovedAt,
+          personId: assignment.clientId,
+          personName: userName(assignment.clientId),
+          title: row.dayTitle,
+          count: null,
+          date: row.localDate,
         });
       }
       // Each coach's own calendar, and only what they added since they started coaching.
@@ -1094,6 +1114,24 @@ export function memoryStore(
       if (readScheduled(row).startedDate !== null) return "locked";
       row.localDate = localDate;
       row.originalLocalDate = null;
+      row.clientMovedAt = null;
+      row.clientMovedFrom = null;
+      return "moved";
+    },
+    async moveScheduledByClient(clientId, assignmentId, id, localDate, now) {
+      const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
+      if (!row) return "notFound";
+      const move = clientMove(
+        { localDate: row.localDate, movedFrom: row.clientMovedFrom ?? null },
+        localDate,
+        now,
+      );
+      if (move === null) return "outOfRange";
+      if (readScheduled(row).startedDate !== null) return "locked";
+      row.localDate = localDate;
+      row.originalLocalDate = null;
+      row.clientMovedAt = move.movedFrom === null ? null : now;
+      row.clientMovedFrom = move.movedFrom;
       return "moved";
     },
     async getScheduledSession(clientId, assignmentId, id) {

@@ -117,7 +117,7 @@ async function unsyncedFinished(clientId: string): Promise<FinishedHere[]> {
 }
 
 /** The signed-in client's active plan with Next up and this week's progress (PRD §8). */
-export function useOverview(): [Load<ClientOverview>, () => void] {
+export function useOverview(): [Load<ClientOverview>, () => void, () => void] {
   const { state } = useMe();
   const clientId = state.kind === "ready" ? state.me.id : null;
   // Tagged with the client it belongs to, so a different account never sees another's plan.
@@ -161,8 +161,8 @@ export function useOverview(): [Load<ClientOverview>, () => void] {
     activeClientRef.current = clientId;
   }, [clientId]);
 
-  // Silently refresh the active plan when returning via bfcache or foregrounding the app.
-  useRevalidateOnReturn(() => {
+  /** Reads the plan again without hiding the one that shows. */
+  const refresh = () => {
     if (!clientId) return;
     const reqClientId = clientId;
     void fetchOverview(reqClientId).then((next) => {
@@ -170,12 +170,16 @@ export function useOverview(): [Load<ClientOverview>, () => void] {
         setResult({ clientId: reqClientId, load: next });
       }
     });
-  }, load.kind === "ready");
+  };
+  // Also when returning via bfcache or foregrounding the app.
+  useRevalidateOnReturn(refresh, load.kind === "ready");
 
   const retry = () => setResult(null);
-  if (load.kind !== "ready" || !load.assignment) return [load as Load<ClientOverview>, retry];
+  if (load.kind !== "ready" || !load.assignment) {
+    return [load as Load<ClientOverview>, retry, refresh];
+  }
   const assignment = overviewOnDevice(load.assignment, unsynced ?? [], toLocalDateString());
-  return [{ kind: "ready", assignment }, retry];
+  return [{ kind: "ready", assignment }, retry, refresh];
 }
 
 /** Opens live mode for a plan day; from a calendar date, the workout it marks done (§8.3). */

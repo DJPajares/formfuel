@@ -1,4 +1,5 @@
 import {
+  canClientMove,
   type DeviceOverview,
   entryStatus,
   isMuscle,
@@ -12,12 +13,13 @@ import Check from "lucide-react-native/icons/check";
 import Moon from "lucide-react-native/icons/moon";
 import Play from "lucide-react-native/icons/play";
 import Sparkles from "lucide-react-native/icons/sparkles";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { calendarDate, workoutPath } from "../lib/dates";
 import { Button } from "./button";
 import { type Color, useColors } from "./colors";
+import { type Move, MoveSheet } from "./calendar/move-days";
 import { MuscleZoom } from "./muscle-zoom";
 import { Press } from "./press";
 import { StatusLabel } from "./schedule-status";
@@ -43,17 +45,20 @@ export function TodayHero({
   overview,
   today,
   picked,
+  move,
 }: {
   overview: DeviceOverview;
   today: string;
   /** Today, or another day of this week of the calendar. */
   picked: string;
+  move: Move;
 }) {
   const t = useTranslations("Today");
   const tDay = useTranslations("PlanDay");
   const tSchedule = useTranslations("Schedule");
   const format = useFormatter();
   const router = useRouter();
+  const [moving, setMoving] = useState<ScheduledEntry | null>(null);
   const { calendar, nextUp, nextUpScheduledId, week } = overview;
   const entries = (calendar?.entries ?? []).filter((entry) => entry.localDate === picked);
   const shown =
@@ -75,7 +80,9 @@ export function TodayHero({
         day={day}
         note={
           <>
-            {status !== "today" && <StatusLabel large status={status} />}
+            {(status !== "today" || shown.movedFrom) && (
+              <StatusLabel large status={status} movedFrom={shown.movedFrom} />
+            )}
             {day && status !== "done" && (
               <Note>{tDay("minutes", { minutes: day.estimatedMinutes })}</Note>
             )}
@@ -109,6 +116,9 @@ export function TodayHero({
               />
             </HeroAction>
           )
+        )}
+        {canClientMove(shown, today) && (
+          <Quiet label={tSchedule("moveOther")} onPress={() => setMoving(shown)} />
         )}
       </Workout>
     );
@@ -161,13 +171,7 @@ export function TodayHero({
             onPress={() => router.navigate(workoutPath(nextUp.dayId))}
           />
         </HeroAction>
-        <Press
-          accessibilityRole="link"
-          onPress={() => router.navigate("/plan")}
-          className="-mb-1 min-h-11 items-center justify-center self-center px-3 active:opacity-80"
-        >
-          <Text className="text-sm font-medium text-muted-foreground">{t("pickAnother")}</Text>
-        </Press>
+        <Quiet link label={t("pickAnother")} onPress={() => router.navigate("/plan")} />
       </Workout>
     );
   } else {
@@ -202,6 +206,15 @@ export function TodayHero({
   return (
     <View className={HERO_CARD}>
       {hero}
+      {moving && (
+        <MoveSheet
+          entry={moving}
+          today={today}
+          entries={calendar?.entries ?? []}
+          move={move}
+          onClose={() => setMoving(null)}
+        />
+      )}
       {others.length > 0 && (
         <View className="gap-2">
           {others.map((entry) => (
@@ -306,6 +319,28 @@ function Rest(message: { icon: LucideIcon; color?: Color; title: string; body: s
         onPress={() => router.navigate("/plan")}
       />
     </Message>
+  );
+}
+
+/** What else can be done with the workout, under its button. */
+function Quiet({
+  label,
+  link = false,
+  onPress,
+}: {
+  label: string;
+  /** It opens a page and does nothing else. */
+  link?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Press
+      accessibilityRole={link ? "link" : "button"}
+      onPress={onPress}
+      className="-mb-1 min-h-12 items-center justify-center self-center px-3 active:opacity-80"
+    >
+      <Text className="text-sm font-medium text-muted-foreground">{label}</Text>
+    </Press>
   );
 }
 

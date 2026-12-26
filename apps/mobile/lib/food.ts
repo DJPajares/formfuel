@@ -159,7 +159,7 @@ type Chosen = { localDate: string; dayType: DayType };
 
 /** Today's day type and target (PRD §12.1), and how much detail the coach asks for. */
 export function useNutritionDay(clientId: string, today: string) {
-  const { data, failed, refresh } = useAnswer("nutrition", clientId, loadTargets, {
+  const { data, failed, refresh, renew } = useAnswer("nutrition", clientId, loadTargets, {
     withWorkouts: true,
   });
   const { overview } = useAccount();
@@ -198,6 +198,7 @@ export function useNutritionDay(clientId: string, today: string) {
     loaded: data !== undefined,
     failed,
     refresh,
+    renew,
     level: data?.level ?? DEFAULT_NUTRITION_LEVEL,
     picks: data?.picks ?? [],
     dayType,

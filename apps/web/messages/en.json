@@ -236,7 +236,8 @@
     "restShort": "Rest {time}",
     "restShortActive": "{time} easy between",
     "exerciseRow": "{index}. {name}",
-    "previewRemoved": "This workout was removed from your plan."
+    "previewRemoved": "This workout was removed from your plan.",
+    "move": "Move"
   },
   "Nutrition": {
     "title": "Nutrition",
@@ -1721,7 +1722,16 @@
     "openCalendarLabel": "Open your training calendar",
     "nothingShort": "Nothing planned",
     "doneHistory": "Done on {date}. Its sets are in your workout history.",
-    "clientNoPlan": "You don't have a plan yet. Workouts your coach schedules will show here."
+    "clientNoPlan": "You don't have a plan yet. Workouts your coach schedules will show here.",
+    "moveTitle": "Move {title}",
+    "moveFrom": "Now on {date}",
+    "moveThisWeek": "This week",
+    "moveNextWeekTitle": "Next week",
+    "moveDayWith": "{date}, already has {titles}",
+    "moveHint": "A dot marks a day that already has a workout.",
+    "moveStarted": "This workout was already started, so it stays on its day.",
+    "moveOther": "Move to another day",
+    "statusMoved": "{upcoming, select, yes {Moved from {date}} other {{status}, moved from {date}}}"
   },
   "ClientHub": {
     "cardFailed": "Couldn't load this. Open it to try again.",
@@ -1829,7 +1839,8 @@
     "note": "{name} left a note",
     "inviteAccepted": "{name} accepted your invite",
     "workoutsScheduled": "{name} added {count, plural, one {# workout} other {# workouts}} to your calendar",
-    "meta": "{view} · {time}"
+    "meta": "{view} · {time}",
+    "workoutMoved": "{name} moved {title} to {date}"
   },
   "Settings": {
     "title": "Settings"

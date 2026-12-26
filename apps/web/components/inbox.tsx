@@ -4,21 +4,31 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { clientPageHref, dashboardHref } from "@/components/client-workspace";
 import type { View } from "@/components/me-provider";
 import { Button } from "@/components/ui/button";
 import { PopoverTitle } from "@/components/ui/popover";
 import { api } from "@/lib/api";
+import { useShortDate } from "@/lib/short-date";
 import { cn } from "@/lib/utils";
 
 export interface InboxItem {
   id: string;
-  kind: "workoutFinished" | "painFlag" | "note" | "inviteAccepted" | "workoutsScheduled";
+  kind:
+    | "workoutFinished"
+    | "painFlag"
+    | "note"
+    | "inviteAccepted"
+    | "workoutsScheduled"
+    | "workoutMoved";
   view: View;
   at: string;
   personId: string;
   personName: string;
   title: string | null;
   count: number | null;
+  /** The workout's new date, for workoutMoved. */
+  date: string | null;
   unread: boolean;
 }
 
@@ -87,7 +97,11 @@ export function useInbox() {
 const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
 const hrefFor = (item: InboxItem) =>
-  item.view === "coach" ? `/coach/clients?client=${item.personId}` : "/plan/calendar";
+  item.view === "client"
+    ? "/plan/calendar"
+    : item.kind === "workoutMoved"
+      ? clientPageHref(item.personId, "plan")
+      : dashboardHref(item.personId);
 
 /** The inbox inside the account popover: a back button, then the lines, newest first. */
 export function InboxPanel({
@@ -105,6 +119,7 @@ export function InboxPanel({
   const t = useTranslations("Inbox");
   const tNav = useTranslations("Nav");
   const format = useFormatter();
+  const shortDate = useShortDate();
   const now = useNow({ updateInterval: 60_000 });
 
   return (
@@ -159,6 +174,7 @@ export function InboxPanel({
                         name: item.personName || t("someone"),
                         title: item.title ?? "",
                         count: item.count ?? 0,
+                        date: item.date ? shortDate(item.date) : "",
                       },
                     )}
                   </span>

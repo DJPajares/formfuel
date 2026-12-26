@@ -7,7 +7,14 @@ export const INBOX_LIMIT = 30;
 const InboxItemSchema = z
   .object({
     id: z.string(),
-    kind: z.enum(["workoutFinished", "painFlag", "note", "inviteAccepted", "workoutsScheduled"]),
+    kind: z.enum([
+      "workoutFinished",
+      "painFlag",
+      "note",
+      "inviteAccepted",
+      "workoutsScheduled",
+      "workoutMoved",
+    ]),
     view: z.enum(["coach", "client"]),
     at: z.iso.datetime(),
     // The client (coach view) or the coach (client view) the line is about.
@@ -16,6 +23,8 @@ const InboxItemSchema = z
     // The workout's day title, when there is one. Notes and pain flags never carry their text.
     title: z.string().nullable(),
     count: z.int().min(1).nullable(),
+    // The workout's new date, for workoutMoved.
+    date: z.iso.date().nullable(),
     unread: z.boolean(),
   })
   .openapi("InboxItem");

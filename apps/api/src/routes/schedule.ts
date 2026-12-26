@@ -100,7 +100,10 @@ export const moveScheduledRoute = createRoute({
   path: "/clients/{clientId}/schedule/{scheduledId}",
   tags: ["Schedule"],
   summary: "Move a scheduled workout to another date",
-  description: "A workout the client has started (in progress or done) stays on its date (409).",
+  description:
+    "A workout the client has started (in progress or done) stays on its date (409). The coach moves " +
+    "it to any date. The client moves their own from the last 7 days up to the end of next week, " +
+    "to a day from today up to then, or back to the date it was planned on (422 otherwise).",
   security: [{ bearerAuth: [] }],
   request: {
     params: ScheduledParamSchema,

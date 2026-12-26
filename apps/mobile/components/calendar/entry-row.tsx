@@ -2,10 +2,9 @@ import { entryStatus, type ScheduledEntry, type ScheduledStatus } from "@formfue
 import Check from "lucide-react-native/icons/check";
 import Play from "lucide-react-native/icons/play";
 import { View } from "react-native";
-import { useTranslations } from "use-intl";
 import { useColors } from "../colors";
 import { Press } from "../press";
-import { STATUS_COLOR } from "../schedule-status";
+import { STATUS_COLOR, useStatusText } from "../schedule-status";
 import { Text } from "../text";
 
 const BOX: Record<ScheduledStatus, string> = {
@@ -26,7 +25,7 @@ export function EntryRow({
   today: string;
   onPress: () => void;
 }) {
-  const t = useTranslations("Schedule");
+  const statusText = useStatusText();
   const colors = useColors();
   const status = entryStatus(entry, today);
   return (
@@ -42,7 +41,7 @@ export function EntryRow({
         {status === "done" && <Check size={14} color={colors.success} />}
         {status === "inProgress" && <Play size={14} color={colors.primary} />}
         <Text className={`shrink text-xs font-medium ${STATUS_COLOR[status]}`}>
-          {t(`status_${status}`)}
+          {statusText(status, entry.movedFrom)}
         </Text>
       </View>
     </Press>
