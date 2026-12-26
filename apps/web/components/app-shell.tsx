@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect } from "react";
+import { createContext, type ReactNode, useContext, useEffect } from "react";
 import {
   type Me,
   rememberView,
@@ -52,6 +52,9 @@ const NAV: Record<View, { key: NavKey; href: string; icon: LucideIcon }[]> = {
   ],
 };
 
+/** The phone's account button, which each main page's title carries (the sidebar has its own). */
+const PageAccount = createContext<ReactNode>(null);
+
 /** Where the user may be: `ok`, or where to send them instead. */
 function access(view: View, me: Me): { ok: true } | { ok: false; to: string } {
   const views = viewsFor(me);
@@ -87,7 +90,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
   }, [redirectTo, router, state.kind, view]);
 
   const me = state.kind === "ready" && !redirectTo ? state.me : undefined;
-  // One inbox for both copies of the account menu (header on phone, sidebar from tablet up).
+  // One inbox for both copies of the account menu (page title on phone, sidebar from tablet up).
   const inbox = useInbox();
   // Live workout mode takes the whole screen (PRD §9.1): no navigation, its own header and main.
   const fullscreen = view === "client" && pathname.startsWith("/workout/");
@@ -139,40 +142,16 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         {t("skip")}
       </a>
 
-      <header
-        className={cn(
-          "bg-background/95 sticky top-0 z-20 flex min-h-(--shell-top) items-center justify-between gap-3 border-b ps-4 pe-2 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden",
-          isCoach && "border-b-coach/35",
-        )}
-      >
-        <span className="flex items-center gap-2 font-semibold">
-          <BrandMark className="h-5" />
-          {tApp("name")}
-          {isCoach && (
-            <span className="bg-coach/15 text-coach border-coach/35 inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs leading-none font-bold tracking-wider uppercase">
-              {t("coachLabel")}
-            </span>
-          )}
-        </span>
-        <div className="flex items-center gap-3">
-          <OfflineStatus short />
-          {me && <AccountMenu me={me} view={view} placement="header" inbox={inbox} />}
-        </div>
-      </header>
-
-      {/* From md up there is no header, so this strip keeps page content from scrolling under an
-          installed iPad app's status bar. It is 0 px tall in a browser tab. */}
+      {/* Keeps page content from scrolling under an installed app's status bar. It is 0 px tall in a
+          browser tab. */}
       <div
         aria-hidden="true"
-        className="bg-background/95 fixed top-0 right-0 z-30 hidden h-[env(safe-area-inset-top)] backdrop-blur md:left-24 md:block lg:left-64"
+        className="bg-background/95 fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] backdrop-blur md:left-24 lg:left-64"
       />
 
       <nav
         aria-label={t(isCoach ? "coachLabel" : "clientLabel")}
-        className={cn(
-          "bg-background md:bg-surface fixed inset-x-0 bottom-0 z-20 h-(--shell-bottom) pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:flex-none md:flex-col md:gap-4 md:overflow-y-auto md:border-r md:px-0 md:pt-[calc(1rem+env(safe-area-inset-top))] md:pb-[calc(1rem+env(safe-area-inset-bottom))] lg:w-64 lg:px-3",
-          isCoach && "md:border-r-coach/35",
-        )}
+        className="bg-background fixed inset-x-0 bottom-0 z-20 h-(--shell-bottom) pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:flex-none md:flex-col md:gap-4 md:overflow-y-auto md:px-0 md:pt-[calc(1rem+env(safe-area-inset-top))] md:pb-[calc(1rem+env(safe-area-inset-bottom))] lg:w-64 lg:px-3"
       >
         <div className="hidden flex-col gap-3 md:flex md:px-2 lg:px-3">
           <span className="flex flex-col items-center justify-center gap-1.5 text-lg font-semibold lg:flex-row lg:justify-start lg:gap-2">
@@ -181,7 +160,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
               <span className="hidden lg:inline">{tApp("name")}</span>
             </span>
             {isCoach && (
-              <span className="bg-coach/15 text-coach border-coach/35 inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs leading-none font-bold tracking-wider uppercase">
+              <span className="bg-coach/15 text-coach inline-flex items-center rounded-full px-2.5 py-1 text-sm leading-none font-semibold">
                 {t("coachLabel")}
               </span>
             )}
@@ -201,8 +180,8 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
                     href={href}
                     aria-current={current ? "page" : undefined}
                     className={cn(
-                      "text-muted-foreground focus-visible:ring-ring flex h-16 flex-col items-center justify-center gap-1 rounded-lg text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-inset",
-                      "hover:text-foreground md:hover:bg-surface-raised lg:h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3",
+                      "text-muted-foreground focus-visible:ring-ring flex h-16 flex-col items-center justify-center gap-1 rounded-2xl text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-inset",
+                      "hover:text-foreground md:hover:bg-surface-raised lg:h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-full lg:px-3.5",
                       current && "text-foreground md:bg-surface-raised font-semibold",
                       // The circle stands out above the bar, and is part of the link there too.
                       current &&
@@ -238,13 +217,18 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
       <main
         id="main"
         tabIndex={-1}
-        className="min-w-0 flex-1 px-4 pt-4 pb-[calc(var(--shell-bottom)+2rem)] outline-none md:px-6 md:pt-[calc(1.5rem+env(safe-area-inset-top))] md:pb-6 lg:px-10 lg:pt-[calc(2rem+env(safe-area-inset-top))] lg:pb-8"
+        className="min-w-0 flex-1 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(var(--shell-bottom)+2rem)] outline-none md:px-6 md:pt-[calc(1.5rem+env(safe-area-inset-top))] md:pb-6 lg:px-10 lg:pt-[calc(2rem+env(safe-area-inset-top))] lg:pb-8"
       >
         <PageScrollShadow>
           <div className="isolate mx-auto flex w-full max-w-[1200px] flex-col gap-6">
             {/* Both Profile pages edit the name in place already. */}
             {content === children && !ACCOUNT_PAGES.includes(pathname) && <NamePrompt />}
-            {content}
+            <OfflineStatus className="px-1 md:hidden" />
+            <PageAccount
+              value={me && <AccountMenu me={me} view={view} placement="header" inbox={inbox} />}
+            >
+              {content}
+            </PageAccount>
           </div>
         </PageScrollShadow>
       </main>
@@ -252,12 +236,33 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
   );
 }
 
-/** A screen's title, with an optional one-line description. */
-export function PageHeader({ title, description }: { title: string; description?: string }) {
+/**
+ * A screen's title, with an optional one-line description and its main actions. On a phone the main
+ * pages also carry the account button here; a page you step into has a back link instead, so it
+ * passes `account={false}`.
+ */
+export function PageHeader({
+  title,
+  description,
+  actions,
+  account = true,
+}: {
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+  account?: boolean;
+}) {
+  const accountMenu = useContext(PageAccount);
   return (
-    <div className="flex flex-col gap-1">
-      <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
-      {description && <p className="text-muted-foreground">{description}</p>}
-    </div>
+    <header className="flex flex-col gap-1">
+      <div className="flex min-h-11 items-center justify-between gap-3 px-1 md:px-0">
+        <h1 className="min-w-0 truncate text-3xl font-bold tracking-tight md:text-4xl">{title}</h1>
+        <div className="flex shrink-0 items-center gap-2">
+          {actions}
+          {account && accountMenu && <div className="md:hidden">{accountMenu}</div>}
+        </div>
+      </div>
+      {description && <p className="text-muted-foreground px-1 md:px-0">{description}</p>}
+    </header>
   );
 }

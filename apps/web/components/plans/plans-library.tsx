@@ -4,6 +4,7 @@ import { Copy, Plus, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { PageHeader } from "@/components/app-shell";
 import { toast } from "sonner";
 import { isSolo, useMe } from "@/components/me-provider";
 import { AssignSheet, type AssignCandidate, calendarHref } from "@/components/plans/assign-sheet";
@@ -276,9 +277,7 @@ export function PlansLibrary() {
     pendingDeletes.current.set(plan.id, { timer, toastId });
   }
 
-  const heading = (
-    <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">{t("title")}</h1>
-  );
+  const heading = <PageHeader title={t("title")} />;
   if (load.kind !== "ready") {
     return (
       <div className="flex flex-col gap-5 md:gap-6">
@@ -390,15 +389,16 @@ export function PlansLibrary() {
   return (
     <div className="flex flex-col gap-5 md:gap-6">
       <div className="flex flex-wrap items-end gap-3 md:gap-4">
-        <div className="min-w-48 flex-1">
-          {heading}
-          <p className="text-muted-foreground mt-1.5 text-base">
-            {t("summary", { clients: clientsTraining, plans: plans.length })}
-          </p>
+        <div className="w-full">
+          <PageHeader
+            title={t("title")}
+            description={t("summary", { clients: clientsTraining, plans: plans.length })}
+            actions={hasPlans && newPlanMenu}
+          />
         </div>
         {hasPlans && (
           <>
-            <InputGroup className="order-last h-11 w-full rounded-xl md:order-none md:w-80">
+            <InputGroup className="h-11 w-full rounded-xl md:w-80">
               <InputGroupAddon>
                 <Search aria-hidden="true" />
               </InputGroupAddon>
@@ -436,7 +436,6 @@ export function PlansLibrary() {
                 )}
               </InputGroupAddon>
             </InputGroup>
-            {newPlanMenu}
           </>
         )}
       </div>

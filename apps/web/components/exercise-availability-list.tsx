@@ -169,7 +169,7 @@ export function ExerciseAvailabilityList() {
           <ChevronLeft className="size-5" aria-hidden="true" />
           {t("backToSettings")}
         </Link>
-        <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
+        <PageHeader title={t("pageTitle")} description={t("pageDescription")} account={false} />
       </div>
 
       {!clientId || rows === undefined || availability === undefined ? (

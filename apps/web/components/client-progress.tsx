@@ -92,7 +92,7 @@ export function ClientProgressView() {
           <ChevronLeft className="size-5" aria-hidden="true" />
           {t("backToProfile")}
         </Link>
-        <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
+        <PageHeader title={t("pageTitle")} description={t("pageDescription")} account={false} />
       </div>
 
       {!clientId || load.kind === "loading" ? (

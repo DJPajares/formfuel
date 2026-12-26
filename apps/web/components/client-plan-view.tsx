@@ -7,6 +7,7 @@ import * as m from "motion/react-m";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
+import { PageHeader } from "@/components/app-shell";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { ClientWeekSchedule } from "@/components/client-week-schedule";
 import { CoachSwitch } from "@/components/coach-switch";
@@ -55,6 +56,7 @@ export function ClientPlanView() {
   if (load.kind !== "ready" || !load.assignment || load.assignment.days.length === 0) {
     return (
       <div className="flex w-full flex-col gap-5">
+        <PageHeader title={t("title")} />
         {coachSwitch}
         {states}
       </div>
@@ -104,6 +106,7 @@ export function ClientPlanView() {
       transition={SPRING_GENTLE}
       className="flex w-full flex-col gap-5"
     >
+      <PageHeader title={t("title")} />
       {coachSwitch}
       {/* Resume open workout banner if a session is active on this device */}
       {resume && (
@@ -141,7 +144,7 @@ export function ClientPlanView() {
           <span className="text-primary text-sm font-semibold tracking-wider uppercase">
             {t("activePlan")}
           </span>
-          <h1 className="truncate text-2xl font-bold tracking-tight">{planTitle}</h1>
+          <h2 className="truncate text-2xl font-bold tracking-tight">{planTitle}</h2>
           <p className="text-muted-foreground text-base md:text-sm">
             {t(calendar ? "workoutsSummary" : "splitSummary", { count: dayCount })}
           </p>

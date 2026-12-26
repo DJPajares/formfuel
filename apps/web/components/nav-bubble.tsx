@@ -34,10 +34,7 @@ export function NavBubble({ index, coach }: { index: number; coach: boolean }) {
     <div aria-hidden="true" className="pointer-events-none md:hidden">
       <div className="absolute inset-0 -z-1 rounded-[20px] shadow-[0_8px_24px_-6px_rgb(0_0_0/0.28)]" />
       <div className="absolute inset-0 -z-1 overflow-hidden rounded-[20px] px-5">
-        {layer(NAV_NOTCH.outline, "fill-border")}
-      </div>
-      <div className="absolute inset-px -z-1 overflow-hidden rounded-[19px] px-[19px]">
-        {layer(NAV_NOTCH.surface, "fill-surface")}
+        {layer(NAV_NOTCH.outline, "fill-surface-raised")}
       </div>
       <div className="absolute inset-x-5 -top-[18px] z-1">
         <div className={slide} style={at}>

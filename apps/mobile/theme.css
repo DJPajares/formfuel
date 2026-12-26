@@ -4,11 +4,11 @@
     @variant dark {
       --color-background: oklch(0.18 0.032 266.6);
       --color-foreground: oklch(0.968 0.007 247.9);
-      --color-surface: oklch(0.22 0.042 264.8);
-      --color-surface-raised: oklch(0.269 0.053 266.2);
-      --color-card: oklch(0.22 0.042 264.8);
+      --color-surface: oklch(0.238 0.047 265.2);
+      --color-surface-raised: oklch(0.293 0.058 265.3);
+      --color-card: oklch(0.238 0.047 265.2);
       --color-card-foreground: oklch(0.968 0.007 247.9);
-      --color-popover: oklch(0.269 0.053 266.2);
+      --color-popover: oklch(0.293 0.058 265.3);
       --color-popover-foreground: oklch(0.968 0.007 247.9);
       --color-primary: oklch(0.724 0.147 240.3);
       --color-primary-foreground: oklch(0.191 0.042 249.3);
@@ -17,11 +17,11 @@
       --color-energy-ink: oklch(0.724 0.147 240.3);
       --color-coach: oklch(0.709 0.159 293.5);
       --color-coach-foreground: oklch(0.18 0.032 266.6);
-      --color-secondary: oklch(0.269 0.053 266.2);
+      --color-secondary: oklch(0.293 0.058 265.3);
       --color-secondary-foreground: oklch(0.968 0.007 247.9);
-      --color-muted: oklch(0.269 0.053 266.2);
-      --color-muted-foreground: oklch(0.711 0.035 256.8);
-      --color-accent: oklch(0.269 0.053 266.2);
+      --color-muted: oklch(0.293 0.058 265.3);
+      --color-muted-foreground: oklch(0.73 0.036 257.9);
+      --color-accent: oklch(0.293 0.058 265.3);
       --color-accent-foreground: oklch(0.968 0.007 247.9);
       --color-destructive: oklch(0.711 0.166 22.2);
       --color-danger: oklch(0.711 0.166 22.2);
@@ -32,21 +32,21 @@
       --color-set-working: oklch(0.709 0.159 293.5);
       --color-set-drop: oklch(0.725 0.175 349.8);
       --color-muscle-primary: oklch(0.724 0.147 240.3);
-      --color-muscle-secondary: oklch(0.571 0.113 245.9);
-      --color-muscle-body: oklch(0.269 0.053 266.2);
-      --color-muscle-idle: oklch(0.34 0.07 266.5);
-      --color-muscle-groove: oklch(0.215 0.049 266.8);
+      --color-muscle-secondary: oklch(0.6 0.115 245.9);
+      --color-muscle-body: oklch(0.313 0.059 264.8);
+      --color-muscle-idle: oklch(0.392 0.077 265);
+      --color-muscle-groove: oklch(0.238 0.047 265.2);
       --color-border: oklch(1 0 0 / 12%);
-      --color-input: oklch(0.554 0.041 257.4);
+      --color-input: oklch(0.59 0.041 257.4);
       --color-ring: oklch(0.724 0.147 240.3);
     }
 
     @variant light {
       --color-background: oklch(0.949 0.015 90.2);
       --color-foreground: oklch(0.18 0.032 266.6);
-      --color-surface: oklch(0.967 0.014 93);
+      --color-surface: oklch(0.982 0.009 93.6);
       --color-surface-raised: oklch(0.921 0.02 94.5);
-      --color-card: oklch(0.967 0.014 93);
+      --color-card: oklch(0.982 0.009 93.6);
       --color-card-foreground: oklch(0.18 0.032 266.6);
       --color-popover: oklch(0.921 0.02 94.5);
       --color-popover-foreground: oklch(0.18 0.032 266.6);
