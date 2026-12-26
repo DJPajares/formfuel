@@ -17,6 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { PageHeader } from "@/components/app-shell";
 import {
   CoachProfileCard,
   TakingClientsBadge,
@@ -198,41 +199,43 @@ export function CoachProfilePage() {
   const ready = typeof profile === "object";
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
+      {preview ? (
         <div className="flex min-w-0 items-center gap-1">
-          {preview && (
-            <Button
-              ref={focus === "previewBack" ? focusOnMount : undefined}
-              variant="ghost"
-              size="icon"
-              className="-ml-2 size-11"
-              aria-label={t("previewBack")}
-              onClick={() => {
-                setFocus("seeAsClient");
-                setPreview(false);
-              }}
-            >
-              <ArrowLeft className="size-5" aria-hidden="true" />
-            </Button>
-          )}
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
-            {preview ? t("previewTitle") : t("title")}
-          </h1>
-        </div>
-        {ready && !preview && (
           <Button
-            variant={editing ? "default" : "outline"}
-            className="h-10 rounded-full px-4"
+            ref={focus === "previewBack" ? focusOnMount : undefined}
+            variant="ghost"
+            size="icon"
+            className="-ml-2 size-11"
+            aria-label={t("previewBack")}
             onClick={() => {
-              setEditing(!editing);
-              setOpenSection(null);
-              setFocus(null);
+              setFocus("seeAsClient");
+              setPreview(false);
             }}
           >
-            {editing ? t("done") : t("edit")}
+            <ArrowLeft className="size-5" aria-hidden="true" />
           </Button>
-        )}
-      </div>
+          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{t("previewTitle")}</h1>
+        </div>
+      ) : (
+        <PageHeader
+          title={t("title")}
+          actions={
+            ready && (
+              <Button
+                variant={editing ? "default" : "secondary"}
+                className="h-11 rounded-full px-4"
+                onClick={() => {
+                  setEditing(!editing);
+                  setOpenSection(null);
+                  setFocus(null);
+                }}
+              >
+                {editing ? t("done") : t("edit")}
+              </Button>
+            )
+          }
+        />
+      )}
       {body}
     </>
   );

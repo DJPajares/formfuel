@@ -16,6 +16,7 @@ import { useAlertState } from "../../lib/use-alert-state";
 import { useBuzz } from "../../lib/use-buzz";
 import { useCountdownBeeps } from "../../lib/use-countdown-beeps";
 import { useNow } from "../../lib/use-now";
+import { useBeside } from "../breakpoints";
 import { Button, IconButton } from "../button";
 import { type Color, useColors } from "../colors";
 import { SpokenText } from "../spoken-text";
@@ -62,6 +63,7 @@ export function SetTimer({
 }) {
   const t = useTranslations("Live");
   const colors = useColors();
+  const beside = useBeside();
   const total = seconds * 1000;
   /** When the set started or will, or how much of it was done when it was paused. */
   const [timer, setTimer] = useState<
@@ -95,10 +97,9 @@ export function SetTimer({
 
   if (!timer) {
     return (
-      <View className="flex-row items-center gap-2.5 rounded-xl border border-border bg-surface-raised/60 px-3 py-2.5">
-        <Timer size={20} color={colors["energy-ink"]} style={{ flexShrink: 0 }} />
-        <Text className="flex-1 text-2xl font-bold text-foreground">{clock(seconds)}</Text>
-        <Button fit variant="secondary" icon={Play} label={t("setTimerStart")} onPress={start} />
+      // The set's time already shows above.
+      <View className="flex-row">
+        <Button large variant="secondary" icon={Play} label={t("setTimerStart")} onPress={start} />
       </View>
     );
   }
@@ -124,8 +125,8 @@ export function SetTimer({
 
   return (
     <View
-      className={`gap-3 rounded-xl border px-3 py-2.5 ${
-        phase === "over" ? "border-success/60 bg-success/10" : "border-border bg-surface-raised/60"
+      className={`min-h-18 justify-center rounded-[28px] py-2.5 pr-2.5 pl-5 ${
+        phase === "over" ? "bg-success/15" : "bg-surface"
       }`}
     >
       <View className="flex-row flex-wrap items-center justify-between gap-2.5">
@@ -136,6 +137,9 @@ export function SetTimer({
             style={{ flexShrink: 0 }}
           />
           <Text
+            accessibilityLabel={
+              phase === "paused" ? `${clock(left)}, ${t("setTimerPaused")}` : undefined
+            }
             className={`font-bold ${phase === "ready" ? "text-lg" : "text-2xl"} ${
               phase === "over"
                 ? "text-success"
@@ -150,7 +154,7 @@ export function SetTimer({
                 ? t("setTimerDone")
                 : clock(left)}
           </Text>
-          {phase === "paused" && (
+          {phase === "paused" && beside && (
             <Text className="text-sm font-semibold text-muted-foreground">
               {t("setTimerPaused")}
             </Text>
@@ -158,29 +162,41 @@ export function SetTimer({
         </View>
         <View className="flex-row items-center gap-2">
           <IconButton
-            variant="outline"
+            variant="secondary"
             icon={RotateCcw}
             label={t("setTimerReset")}
             onPress={reset}
           />
           {phase === "running" && (
-            <IconButton variant="outline" icon={Pause} label={t("setTimerPause")} onPress={pause} />
+            <IconButton
+              variant="secondary"
+              icon={Pause}
+              label={t("setTimerPause")}
+              onPress={pause}
+            />
           )}
           {phase === "paused" && (
             <IconButton
-              variant="outline"
+              variant="secondary"
               icon={Play}
               label={t("setTimerResume")}
               onPress={resume}
             />
           )}
-          {phase !== "over" && (
+          {phase === "over" ? null : beside ? (
             <Button
               fit
               variant="secondary"
               icon={Maximize2}
               label={t("setTimerFullScreen")}
               accessibilityLabel={t("setTimerFullScreenLabel")}
+              onPress={() => setFull(true)}
+            />
+          ) : (
+            <IconButton
+              variant="secondary"
+              icon={Maximize2}
+              label={t("setTimerFullScreenLabel")}
               onPress={() => setFull(true)}
             />
           )}
@@ -199,7 +215,7 @@ export function SetTimer({
         >
           {phase === "ready" ? (
             <>
-              <Button large fit variant="outline" label={t("setTimerCancel")} onPress={reset} />
+              <Button large fit variant="secondary" label={t("setTimerCancel")} onPress={reset} />
               <Button
                 large
                 icon={Play}
@@ -211,7 +227,7 @@ export function SetTimer({
             <>
               <IconButton
                 large
-                variant="outline"
+                variant="secondary"
                 icon={RotateCcw}
                 label={t("setTimerRestart")}
                 onPress={start}
@@ -227,7 +243,7 @@ export function SetTimer({
             <>
               <IconButton
                 large
-                variant="outline"
+                variant="secondary"
                 icon={RotateCcw}
                 label={t("setTimerReset")}
                 onPress={reset}
@@ -301,10 +317,7 @@ function FullScreen({
           className={`flex-1 items-center gap-6 ${lying ? "flex-row justify-center" : "flex-col"}`}
         >
           <View className={`items-center justify-center gap-4 ${lying ? "" : "flex-1"}`}>
-            <SpokenText
-              urgent
-              className={`text-center text-sm font-bold tracking-widest uppercase ${KICKER[phase]}`}
-            >
+            <SpokenText urgent className={`text-center text-xl font-semibold ${KICKER[phase]}`}>
               {t(
                 phase === "ready"
                   ? "setTimerGetReady"
@@ -315,7 +328,7 @@ function FullScreen({
                       : "setTimerGo",
               )}
             </SpokenText>
-            <Ring thin share={share} size={size} color={RING[phase]}>
+            <Ring share={share} size={size} color={RING[phase]}>
               {phase === "over" ? (
                 <Check size={size * 0.36} strokeWidth={2.5} color={colors.success} />
               ) : (

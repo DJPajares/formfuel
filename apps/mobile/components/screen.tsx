@@ -57,51 +57,77 @@ export function useScroller(): Scroller {
 /** How wide a page is and what is around it, as on the web: 1200 px of content at most. */
 export const PAGE = "w-full max-w-[1280px] self-center px-4 pt-4 md:px-6 md:pt-6 lg:px-10 lg:pt-8";
 
+/** How far a page with a floating action ends above the bottom. */
+const FLOATING = 64;
+
 /** A scrolling screen inside the phone's safe area, with a readable width on tablets. */
 export function Screen({
   children,
   footer,
+  narrow = false,
   refreshing,
   onRefresh,
   scroller,
+  floating,
 }: {
   children: ReactNode;
   /** Stays at the bottom, in thumb reach. */
   footer?: ReactNode;
+  /** The footer of a workout. */
+  narrow?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
   scroller?: Scroller;
+  /** The page's one action, over its bottom corner. The page ends early enough to clear it. */
+  floating?: ReactNode;
 }) {
   const insets = usePageInsets();
   const colors = useColors();
   const bar = useScrollbar();
   return (
     <Frame>
-      <ScrollView
-        {...bar}
-        {...scroller?.props}
-        className="flex-1"
-        contentContainerClassName={`${PAGE} gap-6`}
-        contentContainerStyle={{ paddingBottom: (footer ? 0 : insets.bottom) + 32 }}
-        keyboardShouldPersistTaps="handled"
-        // Android makes room for the keyboard by itself here; these are for iOS.
-        automaticallyAdjustKeyboardInsets
-        keyboardDismissMode="interactive"
-        refreshControl={
-          onRefresh && (
-            <RefreshControl
-              refreshing={refreshing ?? false}
-              onRefresh={onRefresh}
-              tintColor={colors.primary}
-              colors={[colors.primary]}
-              progressBackgroundColor={colors["surface-raised"]}
-            />
-          )
-        }
-      >
-        {children}
-      </ScrollView>
-      {footer && <Dock bottom={insets.bottom}>{footer}</Dock>}
+      <View className="flex-1">
+        <ScrollView
+          {...bar}
+          {...scroller?.props}
+          className="flex-1"
+          contentContainerClassName={`${PAGE} gap-4 md:gap-6`}
+          contentContainerStyle={{
+            paddingBottom: (footer ? 0 : insets.bottom) + 32 + (floating ? FLOATING : 0),
+          }}
+          keyboardShouldPersistTaps="handled"
+          // Android makes room for the keyboard by itself here; these are for iOS.
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="interactive"
+          refreshControl={
+            onRefresh && (
+              <RefreshControl
+                refreshing={refreshing ?? false}
+                onRefresh={onRefresh}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+                progressBackgroundColor={colors["surface-raised"]}
+              />
+            )
+          }
+        >
+          {children}
+        </ScrollView>
+        {floating && (
+          <View
+            pointerEvents="box-none"
+            className="absolute right-4 md:right-6"
+            style={{ bottom: (footer ? 0 : insets.bottom) + 16 }}
+          >
+            {floating}
+          </View>
+        )}
+      </View>
+      {footer && (
+        <Dock narrow={narrow} bottom={insets.bottom}>
+          {footer}
+        </Dock>
+      )}
     </Frame>
   );
 }
@@ -130,15 +156,18 @@ export function Dock({
   children,
 }: {
   bottom: number;
-  /** As wide as a live workout, not as a page. */
+  /** For a workout: its few actions in the middle, and no line over them. */
   narrow?: boolean;
   children: ReactNode;
 }) {
   return (
-    <View className="border-t border-border bg-background" style={{ paddingBottom: bottom }}>
+    <View
+      className={`bg-background ${narrow ? "" : "border-t border-border"}`}
+      style={{ paddingBottom: bottom }}
+    >
       <View
-        className={`w-full gap-3 self-center px-4 py-3 md:px-6 ${
-          narrow ? "max-w-[1200px]" : "max-w-[1280px] lg:px-10"
+        className={`w-full self-center px-4 md:px-6 ${
+          narrow ? "max-w-2xl gap-2.5 pt-2 pb-3" : "max-w-[1280px] gap-3 py-3 lg:px-10"
         }`}
       >
         {children}

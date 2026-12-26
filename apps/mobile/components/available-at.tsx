@@ -110,6 +110,8 @@ export function AvailableAtLine({
   const sets = availability.of(exerciseId);
   const text = words(gyms, sets);
   const Icon = text ? MapPin : Plus;
+  // The workout asks about gyms once, on its overview: here it only shows what is already known.
+  if (live && !text && !open) return null;
   return (
     <>
       <Press

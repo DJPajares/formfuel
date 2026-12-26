@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useEffect } from "react";
+import { createContext, type ReactNode, useContext, useEffect } from "react";
 import {
   type Me,
   rememberView,
@@ -26,6 +26,7 @@ import {
 import { AccountMenu } from "@/components/account-menu";
 import { BrandMark } from "@/components/brand-mark";
 import { useInbox } from "@/components/inbox";
+import { NavBubble } from "@/components/nav-bubble";
 import { NamePrompt } from "@/components/name-prompt";
 import { ErrorState, LoadingState } from "@/components/states";
 import { OfflineStatus, useOnline } from "@/components/sync-status";
@@ -50,6 +51,9 @@ const NAV: Record<View, { key: NavKey; href: string; icon: LucideIcon }[]> = {
     { key: "profile", href: "/coach/profile", icon: CircleUser },
   ],
 };
+
+/** The phone's account button, which each main page's title carries (the sidebar has its own). */
+const PageAccount = createContext<ReactNode>(null);
 
 /** Where the user may be: `ok`, or where to send them instead. */
 function access(view: View, me: Me): { ok: true } | { ok: false; to: string } {
@@ -86,7 +90,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
   }, [redirectTo, router, state.kind, view]);
 
   const me = state.kind === "ready" && !redirectTo ? state.me : undefined;
-  // One inbox for both copies of the account menu (header on phone, sidebar from tablet up).
+  // One inbox for both copies of the account menu (page title on phone, sidebar from tablet up).
   const inbox = useInbox();
   // Live workout mode takes the whole screen (PRD §9.1): no navigation, its own header and main.
   const fullscreen = view === "client" && pathname.startsWith("/workout/");
@@ -126,6 +130,8 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
   }
 
   const isCoach = view === "coach";
+  const isCurrent = ({ href }: { href: string }) =>
+    pathname === href || pathname.startsWith(`${href}/`);
 
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
@@ -136,40 +142,16 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         {t("skip")}
       </a>
 
-      <header
-        className={cn(
-          "bg-background/95 sticky top-0 z-20 flex min-h-(--shell-top) items-center justify-between gap-3 border-b ps-4 pe-2 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden",
-          isCoach && "border-b-coach/35",
-        )}
-      >
-        <span className="flex items-center gap-2 font-semibold">
-          <BrandMark className="h-5" />
-          {tApp("name")}
-          {isCoach && (
-            <span className="bg-coach/15 text-coach border-coach/35 inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs leading-none font-bold tracking-wider uppercase">
-              {t("coachLabel")}
-            </span>
-          )}
-        </span>
-        <div className="flex items-center gap-3">
-          <OfflineStatus short />
-          {me && <AccountMenu me={me} view={view} placement="header" inbox={inbox} />}
-        </div>
-      </header>
-
-      {/* From md up there is no header, so this strip keeps page content from scrolling under an
-          installed iPad app's status bar. It is 0 px tall in a browser tab. */}
+      {/* Keeps page content from scrolling under an installed app's status bar. It is 0 px tall in a
+          browser tab. */}
       <div
         aria-hidden="true"
-        className="bg-background/95 fixed top-0 right-0 z-30 hidden h-[env(safe-area-inset-top)] backdrop-blur md:left-24 md:block lg:left-64"
+        className="bg-background/95 fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] backdrop-blur md:left-24 lg:left-64"
       />
 
       <nav
         aria-label={t(isCoach ? "coachLabel" : "clientLabel")}
-        className={cn(
-          "bg-surface fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:flex-none md:flex-col md:gap-4 md:overflow-y-auto md:border-t-0 md:border-r md:pt-[calc(1rem+env(safe-area-inset-top))] md:pb-[calc(1rem+env(safe-area-inset-bottom))] lg:w-64 lg:px-3",
-          isCoach && "md:border-r-coach/35",
-        )}
+        className="bg-background fixed inset-x-0 bottom-0 z-20 h-(--shell-bottom) pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:flex-none md:flex-col md:gap-4 md:overflow-y-auto md:px-0 md:pt-[calc(1rem+env(safe-area-inset-top))] md:pb-[calc(1rem+env(safe-area-inset-bottom))] lg:w-64 lg:px-3"
       >
         <div className="hidden flex-col gap-3 md:flex md:px-2 lg:px-3">
           <span className="flex flex-col items-center justify-center gap-1.5 text-lg font-semibold lg:flex-row lg:justify-start lg:gap-2">
@@ -178,40 +160,53 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
               <span className="hidden lg:inline">{tApp("name")}</span>
             </span>
             {isCoach && (
-              <span className="bg-coach/15 text-coach border-coach/35 inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs leading-none font-bold tracking-wider uppercase">
+              <span className="bg-coach/15 text-coach inline-flex items-center rounded-full px-2.5 py-1 text-sm leading-none font-semibold">
                 {t("coachLabel")}
               </span>
             )}
           </span>
           <OfflineStatus className="px-1 lg:px-0" />
         </div>
-        <ul className="grid grid-cols-4 md:flex md:flex-col md:gap-1 md:px-2 lg:px-0">
-          {NAV[view].map(({ key, href, icon: Icon }) => {
-            const current = pathname === href || pathname.startsWith(`${href}/`);
-            return (
-              <li key={key}>
-                <Link
-                  href={href}
-                  aria-current={current ? "page" : undefined}
-                  className={cn(
-                    "text-muted-foreground focus-visible:ring-ring flex h-16 flex-col items-center justify-center gap-1 rounded-lg text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-inset",
-                    "hover:text-foreground md:hover:bg-surface-raised lg:h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3",
-                    current && "text-foreground md:bg-surface-raised font-semibold",
-                  )}
-                >
-                  <Icon
+        <div className="relative isolate mx-auto max-w-md md:mx-0 md:max-w-none">
+          <NavBubble index={NAV[view].findIndex(isCurrent)} coach={isCoach} />
+          <ul className="grid grid-cols-4 px-5 md:flex md:flex-col md:gap-1 md:px-2 lg:px-0">
+            {NAV[view].map((item) => {
+              const { key, href, icon: Icon } = item;
+              const current = isCurrent(item);
+              return (
+                // On phone the current tab's icon sits on the circle; the others pass under it.
+                <li key={key} className={cn(current && "relative z-2")}>
+                  <Link
+                    href={href}
+                    aria-current={current ? "page" : undefined}
                     className={cn(
-                      "size-6 lg:size-5",
-                      current && (isCoach ? "text-coach" : "text-primary"),
+                      "text-muted-foreground focus-visible:ring-ring flex h-16 flex-col items-center justify-center gap-1 rounded-2xl text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-inset",
+                      "hover:text-foreground md:hover:bg-surface-raised lg:h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-full lg:px-3.5",
+                      current && "text-foreground md:bg-surface-raised font-semibold",
+                      // The circle stands out above the bar, and is part of the link there too.
+                      current &&
+                        "before:absolute before:-top-4.5 before:left-1/2 before:size-12 before:-translate-x-1/2 before:rounded-full md:before:hidden",
                     )}
-                    aria-hidden="true"
-                  />
-                  {t(key)}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                  >
+                    <Icon
+                      className={cn(
+                        "ease-nav size-6 transition-[translate,color] duration-[350ms,150ms] md:transition-none lg:size-5",
+                        // Waits for the circle to be under it.
+                        current && "-translate-y-3.5 delay-75 md:translate-y-0",
+                        current &&
+                          (isCoach
+                            ? "text-coach-foreground md:text-coach"
+                            : "text-primary-foreground md:text-primary"),
+                      )}
+                      aria-hidden="true"
+                    />
+                    {t(key)}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
         {me && (
           <div className="hidden md:mt-auto md:flex md:px-2 lg:px-0">
             <AccountMenu me={me} view={view} placement="sidebar" inbox={inbox} />
@@ -222,13 +217,18 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
       <main
         id="main"
         tabIndex={-1}
-        className="min-w-0 flex-1 px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none md:px-6 md:pt-[calc(1.5rem+env(safe-area-inset-top))] md:pb-6 lg:px-10 lg:pt-[calc(2rem+env(safe-area-inset-top))] lg:pb-8"
+        className="min-w-0 flex-1 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(var(--shell-bottom)+2rem)] outline-none md:px-6 md:pt-[calc(1.5rem+env(safe-area-inset-top))] md:pb-6 lg:px-10 lg:pt-[calc(2rem+env(safe-area-inset-top))] lg:pb-8"
       >
         <PageScrollShadow>
           <div className="isolate mx-auto flex w-full max-w-[1200px] flex-col gap-6">
             {/* Both Profile pages edit the name in place already. */}
             {content === children && !ACCOUNT_PAGES.includes(pathname) && <NamePrompt />}
-            {content}
+            <OfflineStatus className="px-1 md:hidden" />
+            <PageAccount
+              value={me && <AccountMenu me={me} view={view} placement="header" inbox={inbox} />}
+            >
+              {content}
+            </PageAccount>
           </div>
         </PageScrollShadow>
       </main>
@@ -236,12 +236,37 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
   );
 }
 
-/** A screen's title, with an optional one-line description. */
-export function PageHeader({ title, description }: { title: string; description?: string }) {
+/**
+ * A screen's title, with an optional one-line description and its main actions. On a phone the main
+ * pages also carry the account button here; a page you step into opens with `SubPageHeader`, or
+ * passes `account={false}`.
+ */
+export function PageHeader({
+  title,
+  description,
+  actions,
+  account = true,
+  level: Heading = "h1",
+}: {
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+  account?: boolean;
+  level?: "h1" | "h2";
+}) {
+  const accountMenu = useContext(PageAccount);
   return (
-    <div className="flex flex-col gap-1">
-      <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
-      {description && <p className="text-muted-foreground">{description}</p>}
-    </div>
+    <header className="flex flex-col gap-1">
+      <div className="flex min-h-11 items-center justify-between gap-3 px-1 md:px-0">
+        <Heading className="min-w-0 truncate text-3xl font-bold tracking-tight md:text-4xl">
+          {title}
+        </Heading>
+        <div className="flex shrink-0 items-center gap-2">
+          {actions}
+          {account && accountMenu && <div className="md:hidden">{accountMenu}</div>}
+        </div>
+      </div>
+      {description && <p className="text-muted-foreground px-1 md:px-0">{description}</p>}
+    </header>
   );
 }

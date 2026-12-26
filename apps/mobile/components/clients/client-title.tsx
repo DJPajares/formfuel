@@ -1,6 +1,7 @@
-import { BackLink, PageTitle } from "../page-title";
+import { useTranslations } from "use-intl";
+import { SubPageTitle } from "../page-title";
 
-/** The top of a page about one client: the way back to them, and what the page is. */
+/** The top of a page about one client: the way back to them, what the page is, and whose. */
 export function ClientTitle({
   clientId,
   name,
@@ -10,14 +11,13 @@ export function ClientTitle({
   name: string;
   title: string;
 }) {
+  const t = useTranslations("Clients");
   return (
-    <>
-      <BackLink
-        look="arrow"
-        label={name}
-        to={{ pathname: "/clients/[clientId]", params: { clientId } }}
-      />
-      <PageTitle strong title={title} />
-    </>
+    <SubPageTitle
+      title={title}
+      description={name}
+      backLabel={t("backTo", { name })}
+      to={{ pathname: "/clients/[clientId]", params: { clientId } }}
+    />
   );
 }

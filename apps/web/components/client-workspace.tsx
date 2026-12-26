@@ -1,12 +1,14 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useState } from "react";
 import { isSolo, useMe } from "@/components/me-provider";
 import { ErrorState, LoadingState } from "@/components/states";
+import { buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 export const CLIENTS_PATH = "/coach/clients";
 
@@ -22,6 +24,8 @@ export const clientPageHref = (
 export interface ClientIdentity {
   clientId: string;
   name: string;
+  /** False when `name` only says that there is none. */
+  named: boolean;
   /** "Coaching since …", or the solo explainer for yourself. */
   since: string;
   /** Solo mode: the coach's own entry (PRD §19). */
@@ -63,6 +67,7 @@ export function useClientIdentity(clientId: string): [IdentityLoad, () => void] 
                 who: {
                   clientId,
                   name: found.name || t("unnamed"),
+                  named: Boolean(found.name),
                   since: t("since", {
                     date: format.dateTime(new Date(found.since), { dateStyle: "medium" }),
                   }),
@@ -84,7 +89,10 @@ export function useClientIdentity(clientId: string): [IdentityLoad, () => void] 
   const retry = () => setAttempt((n) => n + 1);
   if (isSelf) {
     return [
-      { kind: "ready", who: { clientId, name: t("you"), since: t("youDetail"), self: true } },
+      {
+        kind: "ready",
+        who: { clientId, name: t("you"), named: true, since: t("youDetail"), self: true },
+      },
       retry,
     ];
   }
@@ -113,9 +121,60 @@ export function BackLink({
   );
 }
 
+/** The header of a page you step into: a round back button, the title, and its few actions. */
+export function SubPageHeader({
+  title,
+  description,
+  backHref,
+  backLabel,
+  backClassName,
+  actions,
+  headingRef,
+}: {
+  title: string;
+  description?: string;
+  backHref: string;
+  /** Where back goes, for screen readers. */
+  backLabel: string;
+  backClassName?: string;
+  actions?: ReactNode;
+  /** For moving focus to the title. */
+  headingRef?: Ref<HTMLHeadingElement>;
+}) {
+  return (
+    <header className="flex min-h-11 items-center gap-3">
+      <Link
+        href={backHref}
+        aria-label={backLabel}
+        className={buttonVariants({
+          variant: "secondary",
+          size: "icon",
+          className: cn("size-11 rounded-full", backClassName),
+        })}
+      >
+        <ChevronLeft className="size-5.5" aria-hidden="true" />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <h1
+          ref={headingRef}
+          tabIndex={headingRef ? -1 : undefined}
+          className="line-clamp-2 text-2xl leading-tight wrap-break-word font-bold tracking-tight outline-none md:text-3xl"
+        >
+          {title}
+        </h1>
+        {description && (
+          <p className="text-muted-foreground truncate text-base tabular-nums">{description}</p>
+        )}
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+    </header>
+  );
+}
+
 /**
- * A client's sub-page (plan, nutrition, history, digest, coaching): a back link to their
- * dashboard and a title, then the page itself once it's known who the client is.
+ * A client's sub-page (plan, nutrition, history, digest, coaching): its header with the way back to
+ * their dashboard, then the page itself once it's known who the client is. Without a `title` the
+ * page brings its own header.
  */
 export function ClientSubPage({
   clientId,
@@ -123,7 +182,7 @@ export function ClientSubPage({
   children,
 }: {
   clientId: string;
-  title: string;
+  title?: string;
   children: (who: ClientIdentity) => ReactNode;
 }) {
   const t = useTranslations("Clients");
@@ -149,14 +208,14 @@ export function ClientSubPage({
   const { who } = load;
   return (
     <div className="flex w-full flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <BackLink
-          href={dashboardHref(clientId)}
-          label={who.name}
-          ariaLabel={t("backTo", { name: who.name })}
+      {title && (
+        <SubPageHeader
+          title={title}
+          description={who.name}
+          backHref={dashboardHref(clientId)}
+          backLabel={t("backTo", { name: who.name })}
         />
-        <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
-      </div>
+      )}
       {children(who)}
     </div>
   );

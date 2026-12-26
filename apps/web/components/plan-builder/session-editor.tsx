@@ -821,7 +821,7 @@ export function SessionEditor({
         {/* Add bar: above the phone's bottom navigation, at the bottom of the session elsewhere */}
         <div
           data-page-sticky-bottom
-          className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 md:bottom-4"
+          className="sticky bottom-[calc(var(--shell-bottom)+1.5rem)] z-10 md:bottom-4"
         >
           <QuickAdd
             exercises={options}

@@ -1,41 +1,27 @@
 import { type Href, router } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
-import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { Text } from "./text";
+import { AccountMenu } from "./account-menu";
+import { useBeside } from "./breakpoints";
+import { IconButton } from "./button";
 import { useColors } from "./colors";
 import { Press } from "./press";
+import { SpokenText } from "./spoken-text";
 
 /** The way back to the page above this one, for a page that no tab opens. */
-export function BackLink({
-  label,
-  to,
-  look = "chevron",
-}: {
-  label: string;
-  to: Href;
-  /** An arrow above a page about a client; a button above the calendar. */
-  look?: "chevron" | "arrow" | "button";
-}) {
+export function BackLink({ label, to }: { label: string; to: Href }) {
   const colors = useColors();
-  const Icon = look === "chevron" ? ChevronLeft : ArrowLeft;
-  const button = look === "button";
   return (
     <Press
       accessibilityRole="link"
       onPress={() => (router.canGoBack() ? router.back() : router.replace(to))}
-      className={`h-11 flex-row items-center gap-1.5 self-start active:opacity-80 ${
-        button ? "rounded-full bg-surface-raised px-3.5" : "-mt-1 -mb-3 pr-3"
-      }`}
+      className="-mt-1 -mb-3 h-11 flex-row items-center gap-1.5 self-start pr-3 active:opacity-80"
     >
-      <Icon size={16} color={colors[button ? "foreground" : "muted-foreground"]} />
-      <Text
-        className={`text-sm ${button ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}
-      >
-        {label}
-      </Text>
+      <ChevronLeft size={16} color={colors["muted-foreground"]} />
+      <Text className="text-sm font-medium text-muted-foreground">{label}</Text>
     </Press>
   );
 }
@@ -57,50 +43,107 @@ export function BackRow({ label, onPress }: { label: string; onPress: () => void
   );
 }
 
-/** The top of a page: its title, with an optional line under it and an action beside it. */
+/**
+ * The top of a page: its title, with an optional line under it and actions beside it. On a phone a
+ * page without a way back (`main`) also has the account button here; from a tablet up it is at the side.
+ */
 export function PageTitle({
   title,
   description,
-  strong = false,
-  icon: Icon,
+  main = false,
   children,
 }: {
   title: string;
   description?: string;
-  /** Heavier, on a page about a client. */
-  strong?: boolean;
-  icon?: LucideIcon;
+  main?: boolean;
   /** Beside the title. */
   children?: ReactNode;
 }) {
-  const colors = useColors();
+  const beside = useBeside();
   return (
-    <View className="flex-row items-center gap-3">
-      <View className="flex-1 gap-1">
-        <View className="flex-row items-center gap-2">
-          {Icon && <Icon size={24} color={colors.primary} style={{ flexShrink: 0 }} />}
-          <Text
-            accessibilityRole="header"
-            className={`shrink text-2xl tracking-tight text-foreground ${
-              strong ? "font-extrabold" : "font-semibold md:text-3xl"
-            }`}
-          >
-            {title}
-          </Text>
-        </View>
-        {description && <Text className="text-base text-muted-foreground">{description}</Text>}
+    <View className={`gap-1 ${main ? "px-1 md:px-0" : ""}`}>
+      <View className="min-h-11 flex-row items-center justify-between gap-3">
+        <Text
+          accessibilityRole="header"
+          numberOfLines={main ? 1 : undefined}
+          className={`shrink font-bold tracking-tight text-foreground ${
+            main ? "text-3xl md:text-4xl" : "text-2xl md:text-3xl"
+          }`}
+        >
+          {title}
+        </Text>
+        {(children || (main && !beside)) && (
+          <View className="flex-row items-center gap-2">
+            {children}
+            {main && !beside && (
+              <View className="-mr-1.5">
+                <AccountMenu place="header" />
+              </View>
+            )}
+          </View>
+        )}
       </View>
-      {children}
+      {description && <Text className="text-base text-muted-foreground">{description}</Text>}
     </View>
   );
 }
 
-/** A quiet label above a group of cards. */
+/** The top of a page you step into: a round way back, the title, and its few actions. */
+export function SubPageTitle({
+  title,
+  description,
+  backLabel,
+  to,
+  back = true,
+  children,
+}: {
+  title: string;
+  description?: string;
+  /** Where back goes, for screen readers. */
+  backLabel: string;
+  to: Href;
+  /** False where the page above is beside this one. */
+  back?: boolean;
+  /** At the end. */
+  children?: ReactNode;
+}) {
+  return (
+    <View className="min-h-11 flex-row items-center gap-3">
+      {back && (
+        <IconButton
+          icon={ChevronLeft}
+          variant="secondary"
+          label={backLabel}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace(to))}
+        />
+      )}
+      <View className="flex-1">
+        {title !== "" && (
+          <Text
+            accessibilityRole="header"
+            numberOfLines={2}
+            className="text-2xl leading-8 font-bold tracking-tight text-foreground md:text-3xl md:leading-9"
+          >
+            {title}
+          </Text>
+        )}
+        {description && (
+          <SpokenText numberOfLines={1} className="text-base text-muted-foreground">
+            {description}
+          </SpokenText>
+        )}
+      </View>
+      {children && <View className="flex-row items-center gap-2">{children}</View>}
+    </View>
+  );
+}
+
+/** The title of a group of cards. */
 export function GroupLabel({ children }: { children: string }) {
   return (
     <Text
       accessibilityRole="header"
-      className="mx-1 shrink text-sm font-semibold tracking-wider text-muted-foreground uppercase"
+      className="mx-1 shrink text-lg font-semibold tracking-tight text-foreground"
     >
       {children}
     </Text>

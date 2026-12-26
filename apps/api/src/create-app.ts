@@ -494,6 +494,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
                 });
           return {
             clientId: client.clientId,
+            hasPlan: client.hasPlan,
             week: { completed: week.completed, target: week.target },
             lastSessionDate: client.lastSessionDate,
             foodLogDays: client.foodLogDays,

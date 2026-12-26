@@ -37,11 +37,20 @@ function WithUnit({ children }: { children: (unit: LoadUnit) => ReactNode }) {
 }
 
 /** A client's dashboard, the entry point to their sub-pages. */
-export function ClientDashboardPage({ clientId }: { clientId: string }) {
+export function ClientDashboardPage({
+  clientId,
+  onReviewed,
+}: {
+  clientId: string;
+  /** After a pain flag was reviewed, so the list beside it can follow. */
+  onReviewed?: () => void;
+}) {
   const t = useTranslations("Clients");
   const [load, retry] = useClientIdentity(clientId);
   if (load.kind === "loading") return <LoadingState rows={3} />;
-  if (load.kind === "ready") return <ClientDashboard key={clientId} who={load.who} />;
+  if (load.kind === "ready") {
+    return <ClientDashboard key={clientId} who={load.who} onReviewed={onReviewed} />;
+  }
   return (
     <div className="flex flex-col gap-4">
       <BackLink href={CLIENTS_PATH} label={t("back")} />
@@ -78,10 +87,9 @@ export function ClientNutritionPage({ clientId }: { clientId: string }) {
 }
 
 export function ClientDigestPage({ clientId }: { clientId: string }) {
-  const t = useTranslations("ClientHub");
   return (
-    <ClientSubPage clientId={clientId} title={t("pageDigest")}>
-      {() => <WithUnit>{(unit) => <WeeklyDigest clientId={clientId} unit={unit} />}</WithUnit>}
+    <ClientSubPage clientId={clientId}>
+      {(who) => <WithUnit>{(unit) => <WeeklyDigest who={who} unit={unit} />}</WithUnit>}
     </ClientSubPage>
   );
 }

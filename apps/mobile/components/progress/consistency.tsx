@@ -1,16 +1,18 @@
 import Check from "lucide-react-native/icons/check";
-import Flame from "lucide-react-native/icons/flame";
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import { Text } from "../text";
 import { useFormatter, useTranslations } from "use-intl";
 import { calendarDate } from "../../lib/dates";
 import type { ClientProgress } from "../../lib/progress";
+import { useDesktop } from "../breakpoints";
 import { useColors } from "../colors";
+import { Stat } from "../stat";
+import { CardHeading, SUMMARY_CARD, WeekColumns } from "../summary";
+import { Text } from "../text";
 
-/** Streaks and the last 12 weeks as bars. */
+/** Streaks and the last 12 weeks as columns. */
 export function Consistency({
-  progress,
+  progress: { streak, weeks, totalWorkouts },
   current,
 }: {
   progress: ClientProgress;
@@ -20,104 +22,58 @@ export function Consistency({
   const t = useTranslations("Progress");
   const format = useFormatter();
   const colors = useColors();
-  const { streak, weeks } = progress;
-  const most = Math.max(1, ...weeks.map((week) => Math.max(week.completed, week.target ?? 0)));
+  const desktop = useDesktop();
+  // Without a weekly target no week is over or under it.
+  const hasTarget = weeks.some((week) => week.target !== null);
   const dayOf = (localDate: string) =>
     format.dateTime(calendarDate(localDate), { month: "short", day: "numeric", timeZone: "UTC" });
-  const weeksOf = (count: number) => (count > 0 ? t("weeksCount", { count }) : t("streakNone"));
-  const check = <Check size={12} strokeWidth={3} color={colors.background} />;
+  const spoken = weeks.map(({ weekStart, completed, target }) =>
+    target
+      ? t("weekCellTargetLabel", { date: dayOf(weekStart), completed, target })
+      : t("weekCellLabel", { date: dayOf(weekStart), completed }),
+  );
   return (
-    <View className="gap-4 rounded-2xl border border-border bg-card p-5">
-      <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
-        <Text accessibilityRole="header" className="text-lg font-semibold text-card-foreground">
-          {t("consistencyHeading")}
-        </Text>
-        <Text className="text-sm text-muted-foreground">
-          {current
+    <View className={`gap-4 md:p-6 lg:grow ${SUMMARY_CARD}`}>
+      <CardHeading
+        title={t("consistencyHeading")}
+        note={
+          current
             ? t("consistencySubtitle")
-            : t("consistencyUntil", { date: dayOf(weeks.at(-1)?.weekEnd ?? "") })}
-        </Text>
-      </View>
-      <View className="flex-row flex-wrap gap-2.5">
+            : t("consistencyUntil", { date: dayOf(weeks.at(-1)?.weekEnd ?? "") })
+        }
+      />
+      <View className="flex-row gap-2">
         {current && (
           <Stat
-            marked
-            label={t("currentStreakLabel")}
-            value={weeksOf(streak.current)}
-            icon={<Flame size={16} color={colors.primary} />}
+            value={format.number(streak.current)}
+            label={t("currentStreakLabel", { count: streak.current })}
           />
         )}
-        <Stat label={t("bestStreakLabel")} value={weeksOf(streak.best)} />
-        <View className="w-full flex-row md:w-auto md:flex-1">
-          <Stat label={t("totalWorkoutsLabel")} value={format.number(progress.totalWorkouts)} />
+        <Stat
+          value={format.number(streak.best)}
+          label={t("bestStreakLabel", { count: streak.best })}
+        />
+        <Stat
+          value={format.number(totalWorkouts)}
+          label={t("totalWorkoutsLabel", { count: totalWorkouts })}
+        />
+      </View>
+      <View className="gap-3 lg:grow lg:justify-end">
+        <View accessible accessibilityRole="image" accessibilityLabel={spoken.join(", ")}>
+          <WeekColumns weeks={weeks} height={desktop ? 176 : 128} />
         </View>
-      </View>
-      <View className="h-28 flex-row gap-1.5">
-        {weeks.map((week) => {
-          const date = dayOf(week.weekStart);
-          const { completed, target } = week;
-          return (
-            <View
-              key={week.weekStart}
-              accessible
-              accessibilityLabel={
-                target
-                  ? t("weekCellTargetLabel", { date, completed, target })
-                  : t("weekCellLabel", { date, completed })
-              }
-              className="flex-1 items-center gap-1"
-            >
-              <Text className="text-sm font-medium text-muted-foreground">
-                {completed > 0 ? format.number(completed) : ""}
-              </Text>
-              <View className="w-full flex-1 justify-end">
-                <View
-                  className={`w-full items-center rounded-md pt-1 ${barColor(week)}`}
-                  style={{
-                    height: `${completed === 0 ? 10 : Math.max(24, (completed / most) * 100)}%`,
-                  }}
-                >
-                  {week.met && check}
-                </View>
-              </View>
-            </View>
-          );
-        })}
-      </View>
-      <View className="flex-row flex-wrap gap-x-4 gap-y-1">
-        <Legend color="bg-success" label={t("weekLegendMet")}>
-          {check}
-        </Legend>
-        <Legend color="bg-primary/65" label={t("weekLegendActive")} />
-        <Legend color="bg-surface-raised" label={t("weekLegendEmpty")} />
-      </View>
-    </View>
-  );
-}
-
-const barColor = ({ met, completed }: ClientProgress["weeks"][number]) =>
-  met ? "bg-success" : completed > 0 ? "bg-primary/65" : "bg-surface-raised";
-
-export function Stat({
-  label,
-  value,
-  icon,
-  marked = false,
-}: {
-  label: string;
-  value: string;
-  icon?: ReactNode;
-  /** The one to look at first. */
-  marked?: boolean;
-}) {
-  return (
-    <View accessible className="flex-1 justify-between gap-0.5 rounded-xl bg-surface-raised p-3">
-      <Text className="text-sm font-medium text-muted-foreground">{label}</Text>
-      <View className="flex-row items-center gap-1">
-        {icon}
-        <Text className={`shrink text-xl font-bold ${marked ? "text-primary" : "text-foreground"}`}>
-          {value}
-        </Text>
+        {hasTarget && (
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            className="flex-row flex-wrap items-center gap-x-4 gap-y-1"
+          >
+            <Legend color="bg-primary" label={t("weekLegendMet")}>
+              <Check size={12} strokeWidth={3} color={colors["primary-foreground"]} />
+            </Legend>
+            <Legend color="bg-primary/50" label={t("weekLegendUnder")} />
+          </View>
+        )}
       </View>
     </View>
   );

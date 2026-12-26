@@ -28,7 +28,7 @@ export function EmptyState({
       >
         {title}
       </Text>
-      <Text className="max-w-prose text-center text-base text-muted-foreground md:text-sm">
+      <Text className="max-w-xl text-center text-base text-muted-foreground md:text-sm">
         {body}
       </Text>
       {children}

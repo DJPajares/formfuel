@@ -1,49 +1,43 @@
 import { isMuscle } from "@formfuel/shared";
 import { View } from "react-native";
-import { Text } from "../text";
-import { useTranslations } from "use-intl";
-import { Fill } from "../motion";
+import { useFormatter, useTranslations } from "use-intl";
 import type { ClientProgress } from "../../lib/progress";
+import { Grid } from "../grid";
 import { MuscleFigure } from "../muscle-figure";
-import { Section } from "../section";
+import { CardHeading, MeterBar, SUMMARY_CARD } from "../summary";
+import { Text } from "../text";
 
 const SHOWN = 6;
 
-/** This week's working sets for each main muscle. */
+/** This week's working sets for each main muscle, under the body they work. */
 export function MuscleFocus({ muscles }: { muscles: ClientProgress["muscleSetsThisWeek"] }) {
   const t = useTranslations("Progress");
   const tMuscle = useTranslations("Muscles");
+  const format = useFormatter();
   const top = muscles.slice(0, SHOWN);
   const most = Math.max(1, ...top.map(({ sets }) => sets));
   return (
-    <Section title={t("muscleHeading")} body={t("muscleSubtitle")}>
-      {top.length === 0 && (
+    <View className={`gap-4 md:p-6 lg:grow ${SUMMARY_CARD}`}>
+      <CardHeading title={t("muscleHeading")} note={top.length > 0 ? t("muscleSubtitle") : null} />
+      {top.length === 0 ? (
         <Text className="text-base text-muted-foreground">{t("muscleEmpty")}</Text>
-      )}
-      {top.length > 0 && (
-        <View className="flex-row items-center gap-4">
-          <View className="h-[72px] w-24">
-            <MuscleFigure primary={muscles.map(({ muscle }) => muscle)} />
+      ) : (
+        <>
+          <View className="h-[214px] w-[232px] self-center md:h-[251px] md:w-[272px]">
+            <MuscleFigure large primary={muscles.map(({ muscle }) => muscle)} />
           </View>
-          <View className="flex-1 gap-3">
+          <Grid phone={2}>
             {top.map(({ muscle, sets }) => (
-              <View key={muscle} accessible className="gap-1.5">
-                <View className="flex-row justify-between gap-2">
-                  <Text className="shrink text-base font-medium text-card-foreground">
-                    {isMuscle(muscle) ? tMuscle(muscle) : muscle}
-                  </Text>
-                  <Text className="text-base text-muted-foreground">
-                    {t("setsCount", { count: sets })}
-                  </Text>
-                </View>
-                <View className="h-2 overflow-hidden rounded-full bg-surface-raised">
-                  <Fill share={Math.max(0.12, sets / most)} className="bg-primary" />
-                </View>
-              </View>
+              <MeterBar
+                key={muscle}
+                label={isMuscle(muscle) ? tMuscle(muscle) : muscle}
+                note={format.number(sets)}
+                value={sets / most}
+              />
             ))}
-          </View>
-        </View>
+          </Grid>
+        </>
       )}
-    </Section>
+    </View>
   );
 }

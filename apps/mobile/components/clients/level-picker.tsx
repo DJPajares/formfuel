@@ -51,7 +51,7 @@ export function LevelPicker({
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
               onPress={() => void choose(option)}
-              className={`min-h-20 gap-1 rounded-xl border-2 bg-card px-4 py-3 active:opacity-80 md:grow md:basis-[45%] ${
+              className={`min-h-20 gap-1 rounded-xl border-2 bg-card px-4 py-3 active:opacity-80 md:w-[45%] md:grow ${
                 on ? "border-primary bg-primary/10" : "border-border"
               }`}
             >

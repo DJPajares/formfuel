@@ -80,7 +80,7 @@ export function ExerciseJump({
             variant="ghost"
             className={cn(
               // 48 px tall for live mode; the overhang lines the text up with the card's edge.
-              "-mx-2 -my-2 h-12 gap-1 self-start rounded-full px-2 text-sm",
+              "-mx-2 h-12 gap-1 rounded-full px-2 text-base lg:h-12",
               labelClassName ?? "text-muted-foreground font-medium",
             )}
           />
@@ -95,7 +95,7 @@ export function ExerciseJump({
         align="center"
         sideOffset={6}
         initialFocus={currentRef}
-        // After a jump the trigger is gone (the page shows another exercise); the page focuses
+        // After a jump the page shows another exercise and moves focus itself, to
         // the new exercise's name.
         finalFocus={() => !jumped.current && !signalClosed}
         className="bg-card w-80 max-w-[calc(100vw-2rem)] gap-1 rounded-3xl p-2 shadow-xl"

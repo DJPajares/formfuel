@@ -553,7 +553,8 @@ their numbers.
 ## 13.1 Behavior
 
 - Client list with, per client: sessions this week vs target, last session date, open pain flags,
-  food-logging days this week.
+  food-logging days this week. Clients who need the coach come first, with the reason: a pain flag
+  to review, no plan, or no workout for 7 days or more.
 - Client detail: assigned plan, session history with logged sets vs prescribed, PRs, notes and pain
   flags, readiness history, nutrition totals by day.
 - From the client detail the coach can edit the client's plan copy and manage the client's program
@@ -603,12 +604,15 @@ acknowledged.
 
 ## 16.1 Behavior
 
-Before starting a workout, an optional 3-second check: energy (1 to 5) and soreness (1 to 5), each
-one tap, skippable. Stored on the session and charted for the coach.
+On the workout overview, before starting, an optional 3-second check: energy (1 to 5) and soreness
+(1 to 5), each one tap. It shares one card with the optional "Where are you training?" (one of the
+client's gyms, or somewhere else), and never shows between the sets. Stored on the session and
+charted for the coach.
 
 ## 16.2 Acceptance
 
-- The pulse never blocks starting a workout; "Skip" is always visible.
+- The pulse never blocks starting a workout: "Start workout" is always visible, and starting without
+  answering skips it.
 
 # 17. Future Features Register
 
@@ -658,7 +662,8 @@ the client can switch to: it is in effect while they train with their own plan.
   network to confirm a tap.
 - Sync sends batches to an idempotent API endpoint, retries with backoff, and resumes after reload.
 - Conflicts: the latest `updatedAt` wins per record; deletes are soft until synced.
-- A small status indicator shows "Saved on this device" vs "Synced"; no blocking errors offline.
+- A small status indicator shows "Saved on this device" while offline and "Saving…" while a change is
+  pending. Saved is the normal state and shows nothing. No blocking errors offline.
 
 ## 20.2 Internationalization
 

@@ -116,7 +116,7 @@ export function WeekList({
           return (
             <View
               key={date}
-              className={`min-h-12 flex-row items-start gap-2 rounded-xl border bg-card p-2 md:min-h-72 md:flex-1 md:flex-col ${
+              className={`min-h-12 flex-row items-start gap-2 rounded-xl border bg-card p-2 md:min-h-72 md:flex-share md:flex-col ${
                 isToday ? "border-primary/60" : "border-border"
               }`}
             >
@@ -131,7 +131,7 @@ export function WeekList({
               >
                 {shortDate(date)}
               </Text>
-              <View className="flex-1 gap-1 md:w-full">
+              <View className="flex-share gap-1">
                 {onDay.map((entry) => (
                   <EntryRow
                     key={entry.id}

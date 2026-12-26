@@ -7,6 +7,16 @@ client, opens in the web app.
 
 - Screens are files in `app/` (Expo Router). Tabs sit at the bottom on phones and at the side from
   768 px.
+- In a stack that turns into columns (`md:flex-row`), its children take `md:flex-share` or a width with
+  `md:shrink`, never `md:flex-1` or `md:basis-*`: those keep the stack's sizes when a phone unfolds
+  or turns (see `global.css`). The same goes for a `flex-1` that code switches on (`beside ? "flex-1" : ""`).
+- A page's one main action can float over its bottom corner: `Screen`'s `floating`. The page then ends
+  early enough to clear it.
+- The pieces of a summary card (`components/summary.tsx`) are the web's: filled cards without an outline,
+  a sentence-case title, rings, bars, weekly columns and a trend line. A page without a way back starts with
+  `PageTitle main`, which holds the account button on phones; there is no bar with the logo.
+  A page you step into starts with `SubPageTitle`. From 1280 px (`TWO_PANE_WIDTH`) a client opens beside
+  the list (`components/clients/roster.tsx`).
 - Today shows the copy saved on the phone first, then refreshes (`lib/use-answer.ts`). Saved copies
   are removed on sign-out.
 - Coach and client view switch on Profile. Only the client list is saved on the phone: a client's own
@@ -30,7 +40,8 @@ client, opens in the web app.
   exact alarms off by default, so the rest bar offers the setting when alerts could come late.
 - Notes, pain flags and the readiness check are records like sets: saved here first, then synced. The
   phone lists only the notes written on it.
-- Not in live workouts yet: gyms and exercise demos.
+- The gym picked for a workout, and what the workout found out about it (`gymFindings`), stay with its
+  place. Which gyms have an exercise is saved by `lib/gym-sets.ts` and synced.
 - The phone's JavaScript engine (Hermes) lacks some built-ins that Node and browsers have, such as
   `Array.prototype.toSorted` and `Intl.PluralRules`. `index.ts` adds those two. Check a newer built-in
   against Hermes before using it, also in `packages/shared`.

@@ -1,7 +1,15 @@
 import { REST_EXTEND_SECONDS, restSecondsLeft } from "@formfuel/shared";
 import Zap from "lucide-react-native/icons/zap";
-import { useEffect } from "react";
-import { AccessibilityInfo, Linking, Modal, Pressable, ScrollView, View } from "react-native";
+import { useEffect, useRef } from "react";
+import {
+  AccessibilityInfo,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Text } from "../text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
@@ -11,21 +19,24 @@ import { useBuzz } from "../../lib/use-buzz";
 import { useNow } from "../../lib/use-now";
 import { useScrollbar } from "../../lib/use-scrollbar";
 import type { RestTimer } from "../../lib/workouts";
+import { NARROW_WIDTH } from "../breakpoints";
 import { Button } from "../button";
 import { useColors } from "../colors";
 import { Enter, Pulse } from "../motion";
-import { Ring } from "./ring";
+import { Press } from "../press";
 import { clock } from "./words";
 
 /** The set after the rest, in words. */
 export type UpNext = { exercise: string; set: string; reading: string; rir: string | null };
 
-/** The rest timer (PRD §9.1): a countdown with +15 s and skip, and a full screen when it's over. */
+/** The rest timer (PRD §9.1): a filled bar that drains as it runs, with +15 s
+ * and skip, and a full screen when it is over. */
 export function RestBar({
   rest,
   upNext,
   alerts,
   onExtend,
+  onOver,
   onDone,
 }: {
   rest: RestTimer;
@@ -33,64 +44,92 @@ export function RestBar({
   upNext: UpNext | null;
   alerts: AlertState | null;
   onExtend: () => void;
+  /** Its time is up. */
+  onOver: () => void;
   onDone: () => void;
 }) {
   const t = useTranslations("Live");
-  const colors = useColors();
+  const { width } = useWindowDimensions();
   const now = useNow(rest.endsAt);
   const left = restSecondsLeft(rest.endsAt, now);
 
   const over = left === 0;
   useEffect(prepareSounds, []);
   useBuzz(over, rest.endsAt, alerts);
+  const latestOver = useRef(onOver);
+  useEffect(() => {
+    latestOver.current = onOver;
+  });
+  useEffect(() => {
+    if (over) latestOver.current();
+  }, [over]);
 
   if (over) return <RestOver active={rest.active} upNext={upNext} onDone={onDone} />;
+  const next = upNext
+    ? t("upNext", {
+        summary: `${upNext.exercise}, ${t("setSummary", { name: upNext.set, prescription: upNext.reading })}`,
+      })
+    : t("allSetsDone");
+  const long = left >= 600;
   return (
-    <Enter y={16} className="gap-3 rounded-2xl border-2 border-energy/40 bg-surface p-3">
-      <Pulse
-        scale={[1, 1]}
-        opacity={[0.2, 0.9]}
-        style={{ margin: -2, borderWidth: 2, borderRadius: 16, borderColor: colors.energy }}
-      />
-      <View className="gap-3 md:flex-row md:items-center">
-        <View className="flex-row items-center gap-3 md:flex-1">
-          <View>
-            <Pulse
-              scale={[0.94, 1.2]}
-              opacity={[0.05, 0.16]}
-              style={{ borderRadius: 28, backgroundColor: colors.energy }}
-            />
-            <Ring share={left / rest.seconds} size={56}>
-              <Zap size={20} color={colors["energy-ink"]} />
-            </Ring>
-          </View>
-          <View className="flex-1">
-            <Text numberOfLines={1} className="text-sm font-semibold text-energy-ink">
-              {t(rest.active ? "restActive" : "restRecovering")}
+    <Enter y={10} className="gap-2">
+      <View className="min-h-19 flex-row items-center gap-2 overflow-hidden rounded-[28px] bg-energy py-2.5 pr-2.5 pl-4 sm:pl-5">
+        {/* The time that has passed, darkening the bar from the right. */}
+        <View
+          pointerEvents="none"
+          className="absolute inset-y-0 right-0 bg-energy-foreground/15"
+          style={{ width: `${(1 - Math.min(1, left / Math.max(1, rest.seconds))) * 100}%` }}
+        />
+        <View
+          accessible
+          accessibilityLabel={[
+            t("restLabel"),
+            clock(left),
+            ...(rest.active ? [t("restActive")] : []),
+            next,
+          ].join(", ")}
+          className="flex-1"
+        >
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            maxFontSizeMultiplier={1.2}
+            style={{ fontVariant: ["tabular-nums"] }}
+            className={`leading-[1.1] font-bold tracking-tighter text-energy-foreground sm:text-5xl ${
+              long ? "text-3xl" : width < NARROW_WIDTH ? "text-4xl" : "text-5xl"
+            }`}
+          >
+            {clock(left)}
+          </Text>
+          {rest.active && (
+            <Text className="text-sm leading-tight font-medium text-energy-foreground">
+              {t("restActive")}
             </Text>
-            <Text
-              style={{ fontVariant: ["tabular-nums"] }}
-              className="text-5xl leading-none font-bold text-foreground"
-            >
-              {clock(left)}
-            </Text>
-            <Text numberOfLines={1} className="mt-1 text-sm text-muted-foreground">
-              {upNext
-                ? t("upNext", {
-                    summary: `${upNext.exercise}, ${t("setSummary", { name: upNext.set, prescription: upNext.reading })}`,
-                  })
-                : t("allSetsDone")}
-            </Text>
-          </View>
+          )}
+          <Text
+            numberOfLines={1}
+            className="hidden text-sm font-medium text-energy-foreground sm:flex"
+          >
+            {next}
+          </Text>
         </View>
-        <View className="flex-row gap-2 md:w-64">
-          <Button
-            variant="outline"
-            label={t("restExtend", { seconds: REST_EXTEND_SECONDS })}
-            onPress={onExtend}
-          />
-          <Button label={t("restSkip")} accessibilityLabel={t("restSkipLabel")} onPress={onDone} />
-        </View>
+        <Press
+          accessibilityRole="button"
+          onPress={onExtend}
+          className="min-h-14 min-w-14 items-center justify-center rounded-full px-2 active:opacity-80"
+        >
+          <Text className="text-base font-semibold text-energy-foreground">
+            {t("restExtend", { seconds: REST_EXTEND_SECONDS })}
+          </Text>
+        </Press>
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={t("restSkipLabel")}
+          onPress={onDone}
+          className="min-h-14 items-center justify-center rounded-full bg-energy-foreground px-5 active:opacity-80"
+        >
+          <Text className="text-base font-semibold text-energy">{t("restSkip")}</Text>
+        </Press>
       </View>
       {(alerts === "late" || alerts === "off") && <AlertHelp alerts={alerts} />}
     </Enter>
@@ -102,17 +141,16 @@ function AlertHelp({ alerts }: { alerts: "late" | "off" }) {
   const t = useTranslations("Live");
   const off = alerts === "off";
   return (
-    <View className="flex-row items-center gap-3 border-t border-border pt-3">
+    <View className="flex-row items-center gap-2 pl-4">
       <Text className="flex-1 text-sm text-warning">{t(off ? "alertsOff" : "alertsLate")}</Text>
-      <View className="w-48 flex-row">
-        <Button
-          variant="outline"
-          label={t(off ? "alertsOffAllow" : "alertsLateAllow")}
-          onPress={() =>
-            void (off ? Linking.openSettings() : askForExactAlerts()).catch(() => undefined)
-          }
-        />
-      </View>
+      <Button
+        fit
+        variant="quiet"
+        label={t(off ? "alertsOffAllow" : "alertsLateAllow")}
+        onPress={() =>
+          void (off ? Linking.openSettings() : askForExactAlerts()).catch(() => undefined)
+        }
+      />
     </View>
   );
 }
@@ -166,14 +204,14 @@ function RestOver({
               <Zap size={32} color={colors["energy-foreground"]} />
             </View>
           </View>
-          <Text className="text-sm font-bold tracking-widest text-energy-foreground uppercase">
+          <Text className="text-center text-lg font-semibold text-energy-foreground">
             {t(active ? "restOverKickerActive" : "restOverKicker")}
           </Text>
           <Text className="text-center text-3xl font-extrabold text-energy-foreground">
             {upNext ? upNext.exercise : t("allSetsDone")}
           </Text>
           {upNext && (
-            <View className="w-full max-w-sm items-center gap-1 rounded-3xl border border-energy-foreground/20 bg-energy-foreground/10 px-6 py-4">
+            <View className="w-full max-w-sm items-center gap-1 rounded-3xl bg-energy-foreground/12 px-6 py-4">
               <Text className="text-sm font-semibold text-energy-foreground">
                 {upNext.rir ? t("restOverMeta", { set: upNext.set, rir: upNext.rir }) : upNext.set}
               </Text>

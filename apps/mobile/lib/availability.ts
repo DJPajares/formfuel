@@ -76,16 +76,6 @@ export function saveGymSets(
   save(clientId);
 }
 
-/** The gym the client trains at in a workout, or null when that isn't known or somewhere else. */
-export function gymOf(
-  gyms: readonly GymRecord[],
-  picked: string | null | undefined,
-): { gym: GymRecord | null; needsPick: boolean } {
-  if (picked === null) return { gym: null, needsPick: false };
-  const gym = gyms.find(({ id }) => id === picked) ?? (gyms.length === 1 ? gyms[0]! : null);
-  return { gym, needsPick: gym === null && gyms.length > 1 };
-}
-
 /** Exercises to swap to: ones at this gym first, ones known not to be there last. */
 export function sortByGym<T extends { id: string }>(
   options: readonly T[],

@@ -10,11 +10,13 @@ function Chip({
   label,
   accessibilityLabel,
   multi = false,
+  filled = false,
   on,
   onPress,
 }: Omit<Option<unknown>, "value"> & {
   /** Others can be on at the same time. */
   multi?: boolean;
+  filled?: boolean;
   on: boolean;
   onPress: () => void;
 }) {
@@ -26,16 +28,20 @@ function Chip({
       accessibilityState={{ checked: on }}
       onPress={onPress}
       className={`min-h-12 min-w-12 flex-row items-center justify-center gap-1.5 rounded-full border px-4 active:opacity-80 ${
-        !on
-          ? "border-border bg-background dark:border-input dark:bg-input/30"
-          : multi
+        filled
+          ? on
             ? "border-primary bg-primary/15"
-            : "border-primary bg-primary"
+            : "border-transparent bg-surface-raised"
+          : !on
+            ? "border-border bg-background dark:border-input dark:bg-input/30"
+            : multi
+              ? "border-primary bg-primary/15"
+              : "border-primary bg-primary"
       }`}
     >
       {multi && on && <Check size={16} color={colors.primary} />}
       <Text
-        className={`text-sm font-semibold ${on && !multi ? "text-primary-foreground" : "text-foreground"}`}
+        className={`text-sm font-semibold ${on && !multi && !filled ? "text-primary-foreground" : "text-foreground"}`}
       >
         {label}
       </Text>
@@ -46,11 +52,14 @@ function Chip({
 /** Short options that wrap onto as many lines as they need, at most one of them on. */
 export function Chips<T extends string | number | null>({
   label,
+  filled,
   options,
   value,
   onChange,
 }: {
   label: string;
+  /** Without outlines, on a card. */
+  filled?: boolean;
   options: readonly Option<T>[];
   /** Undefined when none is on. */
   value: T | undefined;
@@ -66,6 +75,7 @@ export function Chips<T extends string | number | null>({
         <Chip
           key={String(option)}
           {...chip}
+          filled={filled}
           on={option === value}
           onPress={() => onChange(option)}
         />

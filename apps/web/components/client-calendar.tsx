@@ -1,22 +1,15 @@
 "use client";
 
 import { toLocalDateString } from "@formfuel/shared";
-import { ArrowLeft, CalendarDays } from "lucide-react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
-import { startHref } from "@/components/client-plan";
+import { SubPageHeader } from "@/components/client-workspace";
 import { useMe } from "@/components/me-provider";
-import {
-  type Load,
-  ScheduleCalendar,
-  useCalendarNav,
-  useShortDate,
-} from "@/components/schedule-calendar";
-import { StatusLabel } from "@/components/schedule-status";
+import { type Load, ScheduleCalendar, useCalendarNav } from "@/components/schedule-calendar";
+import { useScheduledPreview } from "@/components/scheduled-preview";
 import { WorkoutPreviewSheet } from "@/components/workout-preview-sheet";
 import { api } from "@/lib/api";
-import { entryStatus, type ScheduledEntry } from "@/lib/schedule";
+import type { ScheduledEntry } from "@/lib/schedule";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 
 interface Schedule {
@@ -47,7 +40,7 @@ async function fetchSchedule(clientId: string, from: string, to: string): Promis
  */
 export function ClientCalendar() {
   const t = useTranslations("Schedule");
-  const shortDate = useShortDate();
+  const previewOf = useScheduledPreview();
   const { state: meState } = useMe();
   const clientId = meState.kind === "ready" ? meState.me.id : null;
   const [today] = useState(() => toLocalDateString());
@@ -82,25 +75,9 @@ export function ClientCalendar() {
   // Without a calendar there are no dates, so no calendar: every day would read as rest.
   const noDates = load.kind === "ready" && load.value.mode !== "calendar" ? load.value.mode : false;
 
-  const status = open ? entryStatus(open, today) : null;
-  const startable = open !== null && open.dayId !== null && status !== "done";
-
   return (
-    <section aria-labelledby="client-calendar" className="flex w-full flex-col gap-4">
-      <Link
-        href="/plan"
-        className="bg-surface-raised text-foreground focus-visible:ring-ring inline-flex h-11 shrink-0 items-center gap-1.5 self-start rounded-full px-3.5 text-sm font-semibold transition-opacity outline-none hover:opacity-85 focus-visible:ring-2 lg:h-10"
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {t("backToPlan")}
-      </Link>
-      <div className="flex flex-col gap-1">
-        <h1 id="client-calendar" className="flex items-center gap-2 text-2xl font-bold">
-          <CalendarDays className="text-primary size-6" aria-hidden="true" />
-          {t("clientTitle")}
-        </h1>
-        <p className="text-muted-foreground text-base md:text-sm">{t("clientIntro")}</p>
-      </div>
+    <div className="flex w-full flex-col gap-4">
+      <SubPageHeader title={t("clientTitle")} backHref="/plan" backLabel={t("backToPlan")} />
 
       {noDates !== false ? (
         <p className="bg-surface-raised text-muted-foreground rounded-xl p-3 text-sm leading-relaxed">
@@ -120,37 +97,11 @@ export function ClientCalendar() {
 
       <WorkoutPreviewSheet
         clientId={clientId}
-        target={
-          open && {
-            dayId: open.dayId,
-            title: open.title,
-            meta: shortDate(open.localDate),
-            status: status && <StatusLabel status={status} />,
-            // A finished workout's day is gone once all its dates are done: it isn't "removed".
-            removedText:
-              status === "done" && open.doneDate
-                ? t("doneHistory", { date: shortDate(open.doneDate) })
-                : undefined,
-            start: startable
-              ? status === "missed"
-                ? {
-                    href: startHref(open.dayId!, open.id),
-                    label: t("doLate"),
-                    ariaLabel: t("doLateLabel", { title: open.title }),
-                  }
-                : {
-                    href: startHref(open.dayId!, open.id),
-                    label: t(status === "inProgress" ? "resumeLabelFor" : "startLabelFor", {
-                      title: open.title,
-                    }),
-                  }
-              : null,
-          }
-        }
+        target={open && previewOf(open, today)}
         onOpenChange={(isOpen) => {
           if (!isOpen) setOpen(null);
         }}
       />
-    </section>
+    </div>
   );
 }

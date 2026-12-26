@@ -290,11 +290,13 @@ export function SetTimer({
     <>
       <div
         className={cn(
-          "bg-surface-raised/60 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5",
-          finished && "border-success/60 bg-success/10",
+          "flex flex-wrap items-center justify-between gap-2.5",
+          phase.kind !== "idle" && "bg-surface min-h-18 rounded-[1.75rem] py-2.5 pr-2.5 pl-5",
+          finished && "bg-success/15",
         )}
       >
-        <div className="flex items-center gap-2.5">
+        {/* Before it starts, the set's time already shows above. */}
+        <div className={cn("flex items-center gap-2.5", phase.kind === "idle" && "sr-only")}>
           <Timer
             className={cn("size-5 shrink-0", finished ? "text-success" : "text-energy-ink")}
             aria-hidden="true"
@@ -310,7 +312,7 @@ export function SetTimer({
             {inlineReadout}
           </span>
           {paused && (
-            <span className="text-muted-foreground text-sm font-semibold">
+            <span className="text-muted-foreground text-sm font-semibold max-sm:hidden">
               {t("setTimerPaused")}
             </span>
           )}
@@ -320,13 +322,13 @@ export function SetTimer({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className={cn("flex items-center gap-2", phase.kind === "idle" && "w-full")}>
           {phase.kind !== "idle" && (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="icon"
-              className="bg-surface size-12 rounded-xl"
+              className="size-12 rounded-full lg:size-12"
               aria-label={t("setTimerReset")}
               onClick={reset}
             >
@@ -336,9 +338,9 @@ export function SetTimer({
           {(phase.kind === "running" || paused) && (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="icon"
-              className="bg-surface size-12 rounded-xl"
+              className="size-12 rounded-full lg:size-12"
               aria-label={paused ? t("setTimerResume") : t("setTimerPause")}
               onClick={paused ? resume : pause}
             >
@@ -353,7 +355,7 @@ export function SetTimer({
             <Button
               type="button"
               variant="secondary"
-              className="h-12 gap-1.5 rounded-xl px-4 font-semibold"
+              className="h-14 w-full gap-2 rounded-full px-5 text-base font-semibold lg:h-14"
               onClick={start}
             >
               <Play className="size-4" aria-hidden="true" />
@@ -363,12 +365,12 @@ export function SetTimer({
             <Button
               type="button"
               variant="secondary"
-              className="h-12 gap-1.5 rounded-xl px-4 font-semibold"
+              className="h-12 min-w-12 gap-2 rounded-full px-4 text-base font-semibold lg:h-12"
               aria-label={t("setTimerFullScreenLabel")}
               onClick={() => update({ open: true })}
             >
               <Maximize2 className="size-4" aria-hidden="true" />
-              {t("setTimerFullScreen")}
+              <span className="max-sm:hidden">{t("setTimerFullScreen")}</span>
             </Button>
           )}
         </div>
@@ -394,7 +396,7 @@ export function SetTimer({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-12 shrink-0 rounded-xl"
+                    className="size-12 shrink-0 rounded-full"
                   />
                 }
               >
@@ -421,7 +423,7 @@ export function SetTimer({
               >
                 <span
                   className={cn(
-                    "text-sm font-bold tracking-widest uppercase sm:text-base",
+                    "text-xl font-semibold",
                     (phase.kind === "ready" || paused) && "text-muted-foreground",
                     phase.kind === "running" && "text-energy-ink",
                     finished && "text-success",
@@ -517,9 +519,9 @@ export function SetTimer({
                 >
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     className={cn(
-                      "h-14 gap-2 rounded-2xl px-5 text-base font-semibold",
+                      "h-14 gap-2 rounded-full px-5 text-base font-semibold",
                       "phone-landscape:order-last",
                     )}
                     aria-label={phase.kind === "ready" ? undefined : side.label}
@@ -535,7 +537,7 @@ export function SetTimer({
                     ref={mainAction}
                     type="button"
                     variant={main.variant === "default" ? "default" : "secondary"}
-                    className="h-14 gap-2 rounded-2xl text-base font-semibold"
+                    className="h-14 gap-2 rounded-full text-base font-semibold"
                     onClick={onMain}
                   >
                     {main.icon === "play" ? (

@@ -22,7 +22,7 @@ export function LinkCard({
     <Press
       accessibilityRole="link"
       onPress={onPress}
-      className="min-h-16 flex-row items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 active:opacity-80"
+      className="min-h-16 flex-row items-center gap-3 rounded-xl bg-card px-4 py-3 active:opacity-80"
     >
       <View className="size-10 items-center justify-center rounded-full bg-primary/15">
         <Icon size={20} color={colors.primary} />

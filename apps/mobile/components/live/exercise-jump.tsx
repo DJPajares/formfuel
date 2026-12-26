@@ -1,14 +1,13 @@
 import { groupWorkoutSections } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
-import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import type { LiveExercise } from "../../lib/live-model";
 import { useColors } from "../colors";
-import { Sheet, SheetBody } from "../sheet";
+import { Popover } from "../popover";
 import { SECTION_TEXT, SectionDot } from "./section-info";
 
 /**
@@ -27,7 +26,6 @@ export function ExerciseJump({
   const t = useTranslations("Live");
   const tSection = useTranslations("WorkoutSections");
   const colors = useColors();
-  const [open, setOpen] = useState(false);
   const groups = groupWorkoutSections(exercises.map((exercise) => exercise.planned));
   const sectioned = groups.length > 1;
   const group = groups.filter(({ start }) => start <= focus).at(-1)!;
@@ -44,56 +42,67 @@ export function ExerciseJump({
       ? t("exerciseOfSuperset", { ...place, tag })
       : t("exerciseOf", place);
   return (
-    <>
-      <View className="flex-row">
+    <Popover
+      width={320}
+      renderButton={(show, open) => (
         <Press
           accessibilityRole="button"
           accessibilityLabel={`${label}${t("jumpOpen")}`}
-          onPress={() => setOpen(true)}
-          className="min-h-12 shrink flex-row items-center gap-1 active:opacity-80"
+          accessibilityState={{ expanded: open }}
+          onPress={show}
+          className="min-h-12 flex-row items-center gap-1 active:opacity-80"
         >
           <Text
-            className={`shrink text-sm font-semibold ${sectioned ? SECTION_TEXT[group.section] : "text-muted-foreground"}`}
+            className={`shrink text-base ${
+              sectioned
+                ? `font-semibold ${SECTION_TEXT[group.section]}`
+                : "font-medium text-muted-foreground"
+            }`}
           >
             {label}
           </Text>
-          <ChevronDown size={18} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
+          <ChevronDown size={16} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
         </Press>
-      </View>
-      {open && (
-        <Sheet title={t("jumpTitle")} closeLabel={t("jumpClose")} onClose={() => setOpen(false)}>
-          <SheetBody>
-            {groups.map(({ section: of, start, items }) => (
-              <View key={start} className="gap-1">
-                {sectioned && (
-                  <View className="flex-row items-center gap-2 px-2.5 py-1">
-                    <SectionDot section={of} />
-                    <Text
-                      accessibilityRole="header"
-                      className="text-sm font-semibold text-muted-foreground"
-                    >
-                      {tSection(of)}
-                    </Text>
-                  </View>
-                )}
-                {exercises.slice(start, start + items.length).map((exercise) => (
-                  <Row
-                    key={exercise.index}
-                    exercise={exercise}
-                    number={exercise.index - (sectioned ? start : 0) + 1}
-                    current={exercise.index === focus}
-                    onPress={() => {
-                      setOpen(false);
-                      if (exercise.index !== focus) onJump(exercise.index);
-                    }}
-                  />
-                ))}
-              </View>
-            ))}
-          </SheetBody>
-        </Sheet>
       )}
-    </>
+    >
+      {(close) => (
+        <View className="gap-0.5 p-2">
+          <Text
+            accessibilityRole="header"
+            className="px-3 pt-2 pb-1 text-sm font-medium text-muted-foreground"
+          >
+            {t("jumpTitle")}
+          </Text>
+          {groups.map(({ section: of, start, items }) => (
+            <View key={start} className="gap-0.5">
+              {sectioned && (
+                <View className="flex-row items-center gap-2 px-3 pt-2 pb-1">
+                  <SectionDot section={of} />
+                  <Text
+                    accessibilityRole="header"
+                    className="text-sm font-semibold text-muted-foreground"
+                  >
+                    {tSection(of)}
+                  </Text>
+                </View>
+              )}
+              {exercises.slice(start, start + items.length).map((exercise) => (
+                <Row
+                  key={exercise.index}
+                  exercise={exercise}
+                  number={exercise.index - (sectioned ? start : 0) + 1}
+                  current={exercise.index === focus}
+                  onPress={() => {
+                    close();
+                    if (exercise.index !== focus) onJump(exercise.index);
+                  }}
+                />
+              ))}
+            </View>
+          ))}
+        </View>
+      )}
+    </Popover>
   );
 }
 
@@ -124,7 +133,7 @@ function Row({
       ].join(", ")}
       onPress={onPress}
       className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-2.5 py-2 active:opacity-80 ${
-        current ? "bg-surface" : ""
+        current ? "bg-surface-raised" : ""
       }`}
     >
       <Text

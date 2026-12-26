@@ -593,6 +593,7 @@ describe("GET /coach/clients/activity", () => {
     expect(clients.map((c) => c.clientId).toSorted()).toEqual([CLIENT_1, CLIENT_2].toSorted());
     expect(clients.find((c) => c.clientId === CLIENT_1)).toEqual({
       clientId: CLIENT_1,
+      hasPlan: true,
       week: { completed: 1, target: 2 },
       lastSessionDate: "2026-11-30",
       foodLogDays: 2,
@@ -600,6 +601,7 @@ describe("GET /coach/clients/activity", () => {
     });
     expect(clients.find((c) => c.clientId === CLIENT_2)).toEqual({
       clientId: CLIENT_2,
+      hasPlan: false,
       week: { completed: 0, target: null },
       lastSessionDate: null,
       foodLogDays: 0,

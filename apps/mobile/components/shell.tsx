@@ -14,12 +14,14 @@ import { Keyboard, ScrollView, useWindowDimensions, View } from "react-native";
 import { Text } from "./text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
+import { NAV_BAR } from "@formfuel/shared";
 import { type View as AccountView, useAccount } from "../lib/account";
 import { PageInsets } from "../lib/page-insets";
 import { AccountMenu } from "./account-menu";
 import { BrandMark } from "./brand-mark";
 import { RAIL_WIDTH, SIDEBAR_WIDTH } from "./breakpoints";
 import { useColors } from "./colors";
+import { NavBar } from "./nav-bar";
 import { Press } from "./press";
 
 type Tab = {
@@ -49,8 +51,8 @@ const isIn = ({ href, pages = [] }: Tab, path: string) =>
   [href, ...pages].some((page) => path === page || (page !== "/" && path.startsWith(`${page}/`)));
 
 /**
- * The signed-in frame, the same as on the web (PRD §4.3): a header and a bottom bar on phones, a
- * rail on tablets and a sidebar on wider screens. It stays in place while pages change.
+ * The signed-in frame, the same as on the web (PRD §4.3): a bottom bar on phones, a rail on tablets
+ * and a sidebar on wider screens. It stays in place while pages change.
  */
 export function Shell({ children }: { children: ReactNode }) {
   const phone = useSafeAreaInsets();
@@ -60,9 +62,10 @@ export function Shell({ children }: { children: ReactNode }) {
   // Live workout mode takes the whole screen (PRD §9.1).
   const bare = usePathname().startsWith("/workout/") || newHere;
   const beside = width >= RAIL_WIDTH;
+  const offline = useOffline();
   return (
     <View className="flex-1 bg-background md:flex-row">
-      {!bare && (beside ? <SideBar wide={width >= SIDEBAR_WIDTH} /> : <Header />)}
+      {!bare && (beside ? <SideBar wide={width >= SIDEBAR_WIDTH} /> : offline && <OfflineLine />)}
       <View className="flex-1">
         <PageInsets
           value={
@@ -70,7 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
               ? phone
               : beside
                 ? { ...phone, left: 0 }
-                : { ...phone, top: 0, ...(!typing && { bottom: 0 }) }
+                : { ...phone, ...(offline && { top: 0 }), ...(!typing && { bottom: NAV_BAR.gap }) }
           }
         >
           {children}
@@ -95,26 +98,15 @@ function useKeyboardOpen(): boolean {
   return open;
 }
 
-function Header() {
-  const t = useTranslations("Nav");
+/** On a phone it is above the page, which has no bar of its own there. */
+function OfflineLine() {
   const insets = useSafeAreaInsets();
-  const coach = useAccount().view === "coach";
   return (
     <View
-      className={`border-b bg-background ${coach ? "border-coach/35" : "border-border"}`}
-      style={{ paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}
+      className="px-5 pt-2"
+      style={{ marginTop: insets.top, marginLeft: insets.left, marginRight: insets.right }}
     >
-      <View className="h-14 flex-row items-center justify-between gap-3 pr-2 pl-4">
-        <View className="flex-row items-center gap-2">
-          <BrandMark height={20} />
-          <Text className="text-base font-semibold text-foreground">{t("appName")}</Text>
-          {coach && <CoachBadge />}
-        </View>
-        <View className="flex-row items-center gap-3">
-          <OfflineStatus short />
-          <AccountMenu place="header" />
-        </View>
-      </View>
+      <OfflineStatus />
     </View>
   );
 }
@@ -122,35 +114,40 @@ function Header() {
 function CoachBadge() {
   const t = useTranslations("Nav");
   return (
-    <View className="rounded-md border border-coach/35 bg-coach/15 px-1.5 py-0.5">
-      <Text className="text-xs font-bold tracking-wider text-coach uppercase">
-        {t("coachLabel")}
-      </Text>
+    <View className="rounded-full bg-coach/15 px-2.5 py-0.5">
+      <Text className="text-sm font-semibold text-coach">{t("coachLabel")}</Text>
     </View>
   );
 }
 
 function BottomBar() {
-  const { bottom, left, right } = useSafeAreaInsets();
+  const t = useTranslations("Nav");
+  const path = usePathname();
+  const { view } = useAccount();
   return (
-    <View
-      className="flex-row border-t border-border bg-surface"
-      style={{ paddingBottom: bottom, paddingLeft: left, paddingRight: right }}
-    >
-      <NavItems className="flex-1" />
-    </View>
+    <NavBar
+      coach={view === "coach"}
+      current={NAV[view].findIndex((tab) => isIn(tab, path))}
+      tabs={NAV[view].map(({ key, icon, href }) => ({
+        key,
+        icon,
+        label: t(key),
+        onPress: () => open(href, path),
+      }))}
+    />
   );
 }
+
+/** Also from a page on top of the tabs, which this closes. */
+const open = (href: Tab["href"], path: string) => path !== href && router.dismissTo(href);
 
 function SideBar({ wide }: { wide: boolean }) {
   const t = useTranslations("Nav");
   const insets = useSafeAreaInsets();
   const coach = useAccount().view === "coach";
+  const offline = useOffline();
   return (
-    <View
-      className={`border-r bg-surface ${coach ? "border-coach/35" : "border-border"}`}
-      style={{ width: (wide ? 256 : 96) + insets.left, paddingLeft: insets.left }}
-    >
+    <View style={{ width: (wide ? 256 : 96) + insets.left, paddingLeft: insets.left }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         alwaysBounceVertical={false}
@@ -169,7 +166,7 @@ function SideBar({ wide }: { wide: boolean }) {
           <BrandMark height={wide ? 24 : 28} />
           {wide && <Text className="text-lg font-semibold text-foreground">{t("appName")}</Text>}
           {coach && <CoachBadge />}
-          <OfflineStatus short={!wide} />
+          {offline && <OfflineStatus short={!wide} />}
         </View>
         <View className="gap-1">
           <NavItems beside={wide} />
@@ -182,7 +179,7 @@ function SideBar({ wide }: { wide: boolean }) {
   );
 }
 
-function NavItems({ beside = false, className = "" }: { beside?: boolean; className?: string }) {
+function NavItems({ beside }: { beside: boolean }) {
   const t = useTranslations("Nav");
   const colors = useColors();
   const path = usePathname();
@@ -191,16 +188,17 @@ function NavItems({ beside = false, className = "" }: { beside?: boolean; classN
     const on = isIn(tab, path);
     const { key, href, icon: Icon } = tab;
     return (
-      <View key={key} className={className}>
+      <View key={key}>
         <Press
           accessibilityRole="tab"
           accessibilityLabel={t(key)}
           accessibilityState={{ selected: on }}
-          // Also from a page on top of the tabs, which this closes.
-          onPress={() => path !== href && router.dismissTo(href)}
-          className={`items-center rounded-lg active:opacity-80 ${
-            beside ? "h-11 flex-row gap-3 px-3" : "h-16 justify-center gap-1"
-          } ${on ? "md:bg-surface-raised" : ""}`}
+          onPress={() => open(href, path)}
+          className={`items-center active:opacity-80 ${
+            beside
+              ? "h-11 flex-row gap-3 rounded-full px-3.5"
+              : "h-16 justify-center gap-1 rounded-2xl"
+          } ${on ? "bg-surface-raised" : ""}`}
         >
           <Icon
             size={beside ? 20 : 24}
@@ -218,12 +216,12 @@ function NavItems({ beside = false, className = "" }: { beside?: boolean; classN
   });
 }
 
+const useOffline = () => useNetworkState().isInternetReachable === false;
+
 /** Offline is not an error: what is logged is saved on the phone and syncs later (PRD §20.1). */
-function OfflineStatus({ short }: { short: boolean }) {
+function OfflineStatus({ short = false }: { short?: boolean }) {
   const t = useTranslations("Nav");
   const colors = useColors();
-  const { isInternetReachable } = useNetworkState();
-  if (isInternetReachable !== false) return null;
   return (
     <View accessible accessibilityLabel={t("offline")} className="flex-row items-center gap-1.5">
       <CloudOff size={14} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />

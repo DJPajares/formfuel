@@ -40,7 +40,7 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 | `muscle-primary`, `muscle-secondary`        | Muscle indicator fills on body diagrams                               |
 | `muscle-body`, `muscle-idle`                | The body diagram's figure and its muscles that aren't worked          |
 | `muscle-groove`                             | The thin lines between muscles on the body diagram                    |
-| `radius`                                    | 12 px cards, 999 px pills                                             |
+| `radius`                                    | 12 px controls, 26 px summary cards, 999 px pills                     |
 
 ## Palette: Cobalt & Cyan
 
@@ -54,10 +54,10 @@ Blue belongs to the brand, so set-type labels use other hues. `globals.css` hold
 | Token                   | Dark      | Light     |
 | ----------------------- | --------- | --------- |
 | `background`            | `#0B1120` | `#F2EEE3` |
-| `surface`               | `#111A2E` | `#F7F4EA` |
-| `surface-raised`        | `#1A2540` | `#E9E5D6` |
+| `surface`               | `#141E35` | `#FBF9F2` |
+| `surface-raised`        | `#1E2B49` | `#E9E5D6` |
 | `foreground`            | `#F1F5F9` | `#0B1120` |
-| `muted-foreground`      | `#94A3B8` | `#5C5648` |
+| `muted-foreground`      | `#9AA9BF` | `#5C5648` |
 | `primary`, `ring`       | `#38B0F8` | `#1D4ED8` |
 | `primary-foreground`    | `#041526` | `#FFFFFF` |
 | `energy`                | `#38B0F8` | `#FF783D` |
@@ -72,11 +72,11 @@ Blue belongs to the brand, so set-type labels use other hues. `globals.css` hold
 | `success`               | `#34D399` | `#04704F` |
 | `danger`                | `#F87171` | `#B91C1C` |
 | `muscle-primary`        | `#38B0F8` | `#1D4ED8` |
-| `muscle-secondary`      | `#367DB6` | `#5079D0` |
-| `muscle-body`           | `#1A2540` | `#E3DECD` |
-| `muscle-idle`           | `#27365C` | `#CFC8B3` |
-| `muscle-groove`         | `#0F1830` | `#B5AD96` |
-| `input`                 | `#64748B` | `#857F6E` |
+| `muscle-secondary`      | `#3E86C0` | `#5079D0` |
+| `muscle-body`           | `#22304F` | `#E3DECD` |
+| `muscle-idle`           | `#31446F` | `#CFC8B3` |
+| `muscle-groove`         | `#141E35` | `#B5AD96` |
+| `input`                 | `#6E7E96` | `#857F6E` |
 
 ## Logo
 
@@ -107,7 +107,8 @@ installed apps only pick up a new icon when its URL changes.
 ## Type
 
 - One sans-serif family with tabular numerals for all weights, reps, timers and macros.
-- Live mode: set values at 28 to 32 px, rest timer at 48 px or more.
+- Live mode: the shown set's values at 60 to 88 px (never below 48 px), rest timer at 48 px
+  or more (36 px on phones under 360 px wide).
 - Body 16 px minimum on mobile; never below 14 px anywhere.
 
 ## Touch targets and layout
@@ -120,8 +121,26 @@ installed apps only pick up a new icon when its URL changes.
   1023 px, desktop 1024 px and up. Tailwind breakpoints: base = phone, `md` (768) = tablet,
   `lg` (1024) = desktop. Use container queries for components that sit in panes of varying width.
 - Navigation: bottom bar (phone), rail (tablet), sidebar (desktop), same destinations everywhere.
+- The phone's bottom bar floats 12 px from the edges, with a notch that holds the current tab in a
+  48 px circle of the role's accent. Its shape and sizes are `NAV_BAR` in `packages/shared`, for the
+  web and the native app alike. Every tab keeps its label.
+- Phones have no top bar. A main page opens with `PageHeader`: its title, its main action and the
+  account button. A page you step into opens with `SubPageHeader`: a round back button and its title.
 - Content max width about 1200 px on desktop; text columns about 70 characters.
 - Client screens start phone-first; coach screens start desktop-first; both must be complete on all three.
+
+## Summary cards
+
+- The numbers that matter sit in summary cards with a ring, bars, weekly columns or a trend line,
+  never in plain text rows. Build them from `components/summary.tsx` in `apps/web` and the
+  `summary-card` utility.
+- Cards are filled, with no outline, gradient or glow. Titles and labels are in sentence case.
+- Give each fact one place on a page: a second copy of it is clutter.
+- A chart is one image with a text label for screen readers, and its values are also written out.
+- A list of workouts is plain rows on the page (date, muscle figure, name); only the one that is up
+  is a filled card, with a round start button.
+- "Saving…" shows only while something is pending. Never announce that everything is saved.
+- `success` marks food and targets met, `primary` marks training, `pr` marks new bests.
 
 ## Controls
 
@@ -148,13 +167,17 @@ installed apps only pick up a new icon when its URL changes.
 ## Motion
 
 - Use `motion` (`motion/react-m` with `LazyMotion` + `domAnimation`, wrapped globally in
-  `<MotionConfig reducedMotion="user">`) for tactile springs, layout transitions, and crisp
-  pulsing glow cues (e.g., 2.2-second pulsing border/aura on the active set card, live rest timer,
-  and "Up Next" spotlight). Keep `tw-animate-css` for shadcn/Base UI primitives.
+  `<MotionConfig reducedMotion="user">`) for tactile springs and layout transitions. No
+  glows or pulsing borders: in live mode the shown set stands out by size, and rest by its fill
+  color. Keep `tw-animate-css` for shadcn/Base UI primitives.
 - Motion confirms an action (set completed, timer done) and stays snappy (150 to 250 ms or crisp
   springs).
 - Respect `prefers-reduced-motion`: replace movement with instant state changes, and disable
   ambient infinite loops when `useReducedMotion()` is true.
+- The muscle figure enlarges like a photo: it grows out of the picture that was tapped (260 ms) and
+  shrinks back into it, readable the whole way. Drawers are for quick choices, not for looking.
+- The bottom bar's circle and notch slide to the new tab (350 ms, transforms only) while the page
+  itself changes at once. Never hold a page back for the bar.
 - The rest timer completion also uses vibration where the platform allows, never motion alone.
 
 ## Imagery

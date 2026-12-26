@@ -4,18 +4,18 @@ import {
   estimateDaySeconds,
   formatDuration,
   formatRepRange,
+  type GymRecord,
   latestSessionSetsFor,
   type LoadUnit,
   type PreviousSet,
-  sectionDurations,
+  statusAt,
   type SwapOption,
-  workoutSectionsOf,
+  type WorkoutSection,
 } from "@formfuel/shared";
-import { ArrowRight, Check, ChevronRight, CirclePlay } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, CirclePlay, MapPin } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useMemo, useRef } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef } from "react";
 import { hasExerciseDemo } from "@/components/exercise-demo";
-import { AvailableAtText } from "@/components/available-at";
 import type { AvailabilityState } from "@/lib/offline/availability";
 import { ExerciseGuide, type GuideExercise, NewBadge } from "@/components/exercise-guide";
 import { restClock } from "@/components/live/rest-bar";
@@ -64,6 +64,8 @@ export function SessionOverview({
   starting = false,
   clientId,
   availability,
+  gym,
+  beforeStart,
 }: {
   day: WorkoutDay;
   unit: LoadUnit;
@@ -90,11 +92,16 @@ export function SessionOverview({
   clientId: string;
   /** The client's gyms and where they can do each exercise. */
   availability: AvailabilityState | undefined;
+  /** The gym the client trains at now, if known. */
+  gym: GymRecord | null;
+  /** The optional questions, under the title. */
+  beforeStart: ReactNode;
 }) {
   const t = useTranslations("Live");
   const tGuide = useTranslations("WorkoutGuide");
   const tPlan = useTranslations("PlanPage");
   const tSection = useTranslations("WorkoutSections");
+  const tAvail = useTranslations("AvailableAt");
 
   const listId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -134,27 +141,12 @@ export function SessionOverview({
     [day.exercises, swaps],
   );
 
-  const durations = useMemo(() => sectionDurations(day.exercises), [day.exercises]);
   const totalMinutes = useMemo(
     () => Math.max(1, Math.round(estimateDaySeconds(day.exercises) / 60)),
     [day.exercises],
   );
   const groups = useMemo(() => workoutGroups(exercises), [exercises]);
   const sectioned = groups.length > 1;
-  const sectionsByIndex = useMemo(() => workoutSectionsOf(day.exercises), [day.exercises]);
-
-  const completedBySection = useMemo(() => {
-    const map = new Map<string, number>();
-    day.exercises.forEach((ex, idx) => {
-      const done = doneCounts[idx] ?? 0;
-      if (ex.sets.length > 0 && done >= ex.sets.length) {
-        const sec = sectionsByIndex[idx] ?? "main";
-        map.set(sec, (map.get(sec) ?? 0) + 1);
-      }
-    });
-    return map;
-  }, [day.exercises, doneCounts, sectionsByIndex]);
-
   const isNew = useMemo(
     () => exercises.map((ex) => !previousSets.some((set) => set.exerciseId === ex.exerciseId)),
     [previousSets, exercises],
@@ -215,31 +207,25 @@ export function SessionOverview({
           onClick={() => openGuide(idx)}
           aria-current={isSelectedInGuide ? "true" : undefined}
           className={cn(
-            "bg-surface hover:bg-surface-raised dark:hover:bg-surface-raised h-auto min-h-14 w-full justify-start gap-3 rounded-xl border border-border p-2.5 text-left font-normal whitespace-normal",
-            isCurrent && "border-primary/60",
-            isSelectedInGuide && "md:border-primary md:bg-surface-raised",
+            "hover:bg-surface-raised dark:hover:bg-surface-raised h-auto min-h-16 w-full justify-start gap-3 rounded-[1.375rem] p-2 text-left font-normal whitespace-normal lg:h-auto",
+            isCurrent && "bg-surface",
+            isSelectedInGuide && "md:bg-surface-raised",
           )}
         >
           <ExerciseThumb
             primary={ex.primaryMuscles}
             secondary={ex.secondaryMuscles}
-            className="h-14 w-[4.5rem] md:h-12 md:w-16"
+            className="h-14 w-[4.5rem] rounded-2xl border-0"
           />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               {tag && <SupersetTag tag={tag} />}
-              <span className="text-base font-semibold break-words md:text-sm">
+              <span className="text-base font-semibold break-words">
                 {tPlan("exerciseRow", { index: idx - start + 1, name: ex.name })}
               </span>
               {isCurrent && (
-                <span className="border-primary/40 bg-surface text-primary shrink-0 rounded-full border px-2 py-px text-sm leading-5 font-semibold">
+                <span className="text-primary shrink-0 text-sm font-semibold">
                   {t("overviewCurrent")}
-                </span>
-              )}
-              {isComplete && (
-                <span className="border-success/40 bg-surface text-success inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-px text-sm leading-5 font-semibold">
-                  <Check className="size-3.5" strokeWidth={2.75} aria-hidden="true" />
-                  {t("overviewDone")}
                 </span>
               )}
               {!isCurrent && !isComplete && isNew[idx] && <NewBadge />}
@@ -267,17 +253,24 @@ export function SessionOverview({
                 </span>
               )}
             </span>
-            {availability && (
-              <AvailableAtText
-                gyms={availability.gyms}
-                sets={availability.byExercise.get(ex.exerciseId)}
-              />
+            {gym && statusAt(availability?.byExercise.get(ex.exerciseId), gym.id) === "no" && (
+              <span className="text-warning flex min-w-0 items-start gap-1.5 text-sm font-semibold">
+                <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">{tAvail("notHere", { gym: gym.name })}</span>
+              </span>
             )}
           </span>
-          <ChevronRight
-            className="text-muted-foreground size-5 shrink-0 md:hidden"
-            aria-hidden="true"
-          />
+          {isComplete ? (
+            <span className="text-success mr-1 shrink-0">
+              <Check className="size-5" strokeWidth={2.75} aria-hidden="true" />
+              <span className="sr-only">{t("overviewDone")}</span>
+            </span>
+          ) : (
+            <ChevronRight
+              className="text-muted-foreground mr-1 size-5 shrink-0 md:hidden"
+              aria-hidden="true"
+            />
+          )}
         </Button>
       </li>
     );
@@ -296,18 +289,34 @@ export function SessionOverview({
 
   return (
     <section aria-labelledby="session-overview-heading" className="flex flex-col gap-4">
-      <div className={cn("flex flex-col gap-1", selected !== null && "max-md:sr-only")}>
-        <p className="text-primary text-sm font-semibold tracking-wider uppercase tabular-nums">
-          {t("overviewMeta", { done: doneSets, total: totalSets, minutes: totalMinutes })}
-        </p>
-        <h2
-          id="session-overview-heading"
-          tabIndex={-1}
-          className="text-xl font-bold tracking-tight outline-none md:text-2xl"
-        >
-          {t("overviewTitle")}
-        </h2>
-      </div>
+      <h1
+        id="session-overview-heading"
+        tabIndex={-1}
+        className={cn(
+          "text-3xl leading-tight font-bold tracking-tight break-words outline-none",
+          selected !== null && "max-md:sr-only",
+        )}
+      >
+        {day.title}
+      </h1>
+
+      <WorkoutProgress
+        minutes={totalMinutes}
+        doneSets={doneSets}
+        totalSets={totalSets}
+        sections={groups.map((group) => ({
+          section: group.section,
+          minutes: group.minutes,
+          sets: group.items.reduce((sum, ex) => sum + ex.sets.length, 0),
+          done: group.items.reduce(
+            (sum, _, offset) => sum + (doneCounts[group.start + offset] ?? 0),
+            0,
+          ),
+        }))}
+        className={cn(selected !== null && "max-md:hidden")}
+      />
+
+      <div className={cn("empty:hidden", selected !== null && "max-md:hidden")}>{beforeStart}</div>
 
       {day.description && (
         <p
@@ -320,69 +329,8 @@ export function SessionOverview({
         </p>
       )}
 
-      {/* Time estimate per category (Warm-up, Main, Cool-down) */}
-      {durations.length > 0 && (
-        <ul
-          aria-label={t("overviewBreakdown")}
-          className={cn(
-            "grid grid-cols-1 gap-2",
-            durations.length === 2 && "sm:grid-cols-2",
-            durations.length >= 3 && "sm:grid-cols-3",
-            selected !== null && "max-md:hidden",
-          )}
-        >
-          {durations.map((item) => {
-            const doneInSection = completedBySection.get(item.section) ?? 0;
-            const sectionComplete = doneInSection >= item.exerciseCount;
-            return (
-              <li
-                key={item.section}
-                className="bg-surface-raised flex min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 sm:flex-col sm:items-stretch sm:gap-1"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={cn("size-2.5 shrink-0 rounded-full", SECTION_DOT[item.section])}
-                  />
-                  <span className="truncate text-sm font-semibold">{tSection(item.section)}</span>
-                </span>
-                <span className="flex shrink-0 items-baseline justify-between gap-2 text-sm tabular-nums">
-                  <span className="text-foreground font-bold">
-                    {t("overviewSectionMinutes", { minutes: item.minutes })}
-                  </span>
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1 text-sm font-medium",
-                      sectionComplete ? "text-success" : "text-muted-foreground",
-                    )}
-                  >
-                    {sectionComplete && (
-                      <Check className="size-3.5" strokeWidth={2.75} aria-hidden="true" />
-                    )}
-                    <span aria-hidden="true">
-                      {t("overviewSectionProgress", {
-                        done: doneInSection,
-                        total: item.exerciseCount,
-                      })}
-                    </span>
-                    <span className="sr-only">
-                      {t("overviewSectionProgressSr", {
-                        done: doneInSection,
-                        total: item.exerciseCount,
-                      })}
-                    </span>
-                  </span>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
       <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:items-start md:gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <div className={cn("flex flex-col gap-3", selected !== null && "max-md:hidden")}>
-          <p className="text-muted-foreground text-sm">{t("overviewHint")}</p>
-
           {sectioned ? (
             groups.map((group) => (
               <section key={group.start} className="flex flex-col gap-2">
@@ -391,13 +339,13 @@ export function SessionOverview({
                   count={group.items.length}
                   minutes={group.minutes}
                 />
-                <ol aria-label={tSection(group.section)} className="flex flex-col gap-2.5">
+                <ol aria-label={tSection(group.section)} className="flex flex-col gap-2">
                   {renderRows(group.start, group.items.length, group.start)}
                 </ol>
               </section>
             ))
           ) : (
-            <ol aria-label={tGuide("exercises")} className="flex flex-col gap-2.5">
+            <ol aria-label={tGuide("exercises")} className="flex flex-col gap-2">
               {renderRows(0, exercises.length, 0)}
             </ol>
           )}
@@ -419,7 +367,7 @@ export function SessionOverview({
               isNew={isNew[guideIndex] ?? false}
               previous={latestSessionSetsFor(previousSets, guideExercise.exerciseId)}
               unit={unit}
-              workoutTitle={t("overviewTitle")}
+              workoutTitle={day.title}
               headingRef={headingRef}
               onBack={backToList}
               onPrevious={() => stepGuide(Math.max(guideIndex - 1, 0))}
@@ -437,9 +385,9 @@ export function SessionOverview({
                 <div className="hidden pt-1 md:block">
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     disabled={starting}
-                    className="border-primary text-primary h-12 w-full gap-2 rounded-full text-base font-semibold lg:h-12"
+                    className="h-12 w-full gap-2 rounded-full text-base font-semibold lg:h-12"
                     onClick={() => onGoToExercise(guideIndex)}
                   >
                     {guideIndex === safeFocus && doneSets > 0 ? (
@@ -458,5 +406,58 @@ export function SessionOverview({
         )}
       </div>
     </section>
+  );
+}
+
+const smallUnit = (chunks: ReactNode) => (
+  <span className="text-muted-foreground text-base font-normal tracking-normal">{chunks}</span>
+);
+
+/** How long the workout takes and how far along it is: one bar, split by section. */
+function WorkoutProgress({
+  minutes,
+  doneSets,
+  totalSets,
+  sections,
+  className,
+}: {
+  minutes: number;
+  doneSets: number;
+  totalSets: number;
+  sections: { section: WorkoutSection; minutes: number; sets: number; done: number }[];
+  className?: string;
+}) {
+  const t = useTranslations("Live");
+  return (
+    <div className={cn("summary-card flex flex-col gap-3.5", className)}>
+      <div className="flex items-end justify-between gap-3">
+        <p className="shrink-0 text-4xl leading-none font-bold tracking-tight tabular-nums">
+          {t.rich("overviewMinutes", {
+            minutes,
+            unit: smallUnit,
+          })}
+        </p>
+        <p className="text-muted-foreground text-right text-base tabular-nums">
+          {t("progress", { done: doneSets, total: totalSets })}
+        </p>
+      </div>
+      <div aria-hidden="true" className="flex gap-1">
+        {sections.map((item, index) => (
+          <span
+            key={index}
+            className="bg-surface-raised h-2.5 overflow-hidden rounded-full"
+            style={{ flexGrow: item.minutes, flexBasis: 0 }}
+          >
+            <span
+              className={cn(
+                "block h-full rounded-full",
+                sections.length > 1 ? SECTION_DOT[item.section] : "bg-primary",
+              )}
+              style={{ width: `${item.sets > 0 ? (item.done / item.sets) * 100 : 0}%` }}
+            />
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }

@@ -52,7 +52,7 @@ export function MuscleOverview({
   const { days, weeklyTarget } = draft;
   return (
     <>
-      <View className="gap-3.5 rounded-3xl border border-border bg-card p-5">
+      <View className="gap-3.5 rounded-4xl bg-card p-5">
         <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
           <Text accessibilityRole="header" className="text-base font-bold text-card-foreground">
             {t(weekly ? "weekHeading" : "planHeading")}
@@ -82,7 +82,7 @@ export function MuscleOverview({
         </Text>
         {weekly && hasExercises(draft) && <LightGroupTip dayId={dayId} onAdded={onAdded} />}
       </View>
-      <View className="gap-3 rounded-3xl border border-border bg-card p-5">
+      <View className="gap-3 rounded-4xl bg-card p-5">
         <Text accessibilityRole="header" className="text-base font-bold text-card-foreground">
           {t("sessionLengthHeading")}
         </Text>
@@ -154,10 +154,10 @@ export function MuscleStrip({ dayId }: { dayId: string }) {
         accessibilityRole="button"
         accessibilityLabel={`${t(weekly ? "weekStripHeading" : "planStripHeading")}: ${summary}`}
         onPress={() => setOpen(true)}
-        className="flex-row items-end gap-2 rounded-2xl border border-border bg-card p-3 active:opacity-80"
+        className="flex-row items-end gap-2 rounded-4xl bg-card p-3 active:opacity-80"
       >
         <View className="mr-1 w-20 self-center md:w-36">
-          <Text className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+          <Text className="text-xs font-bold text-muted-foreground">
             {t(weekly ? "weekStripHeading" : "planStripHeading")}
           </Text>
           <Text className={`text-sm font-semibold ${light ? "text-warning" : "text-foreground"}`}>

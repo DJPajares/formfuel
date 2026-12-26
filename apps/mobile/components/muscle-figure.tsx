@@ -4,16 +4,17 @@ import {
   muscleMapFibres,
   muscleMapPaths,
   MUSCLE_MAP_COMPACT_VIEWBOX,
+  MUSCLE_MAP_SIDE_VIEWBOX,
+  type MuscleMapSide,
 } from "@formfuel/shared";
 import { memo, useMemo } from "react";
 import { View } from "react-native";
 import { Text } from "./text";
 import Svg, { ClipPath, Defs, G, Path } from "react-native-svg";
-import { useTranslations } from "use-intl";
 import { useColors } from "./colors";
 
 /** Cropped close to both figures, hand tip to hand tip. */
-const CLOSE_VIEWBOX = "55 0 290 268";
+export const CLOSE_VIEWBOX = "55 0 290 268";
 
 /**
  * The body from the front and the back with the worked muscles filled in (PRD §4.1). It fills the
@@ -23,21 +24,30 @@ export const MuscleFigure = memo(function MuscleFigure({
   primary,
   secondary = [],
   large = false,
+  side,
 }: {
   primary: readonly string[];
   secondary?: readonly string[];
   /** Cropped close, with the muscle fibres, face, hands and feet, which can't be seen when it is small. */
   large?: boolean;
+  /** Only the front or the back, in a box as wide as that body. */
+  side?: MuscleMapSide;
 }) {
   const colors = useColors();
   const main = primary.join();
   const also = secondary.join();
+  const sides = useMemo(() => (side ? [side] : undefined), [side]);
   const paths = useMemo(
-    () => muscleMapPaths(main.split(",").filter(isMuscle), also.split(",").filter(isMuscle)),
-    [main, also],
+    () => muscleMapPaths(main.split(",").filter(isMuscle), also.split(",").filter(isMuscle), sides),
+    [main, also, sides],
   );
-  const detail = useMemo(() => (large ? muscleMapDetail() : null), [large]);
-  const fibres = useMemo(() => (large ? muscleMapFibres() : []), [large]);
+  const detail = useMemo(() => (large ? muscleMapDetail(sides) : null), [large, sides]);
+  const fibres = useMemo(() => (large ? muscleMapFibres(sides) : []), [large, sides]);
+  const viewBox = side
+    ? MUSCLE_MAP_SIDE_VIEWBOX[side]
+    : large
+      ? CLOSE_VIEWBOX
+      : MUSCLE_MAP_COMPACT_VIEWBOX;
   return (
     <View
       accessibilityElementsHidden
@@ -45,7 +55,7 @@ export const MuscleFigure = memo(function MuscleFigure({
       pointerEvents="none"
       className="size-full"
     >
-      <Svg width="100%" height="100%" viewBox={large ? CLOSE_VIEWBOX : MUSCLE_MAP_COMPACT_VIEWBOX}>
+      <Svg width="100%" height="100%" viewBox={viewBox}>
         <Path d={paths.body} fill={colors["muscle-body"]} />
         <G stroke={colors["muscle-groove"]} strokeWidth={0.4} strokeLinejoin="round">
           <Path d={paths.idle} fill={colors["muscle-idle"]} />
@@ -95,25 +105,6 @@ export function MuscleThumb({
   return (
     <View className="h-12 w-16 overflow-hidden rounded-lg bg-background">
       <MuscleFigure primary={primaryMuscles} secondary={secondaryMuscles} />
-    </View>
-  );
-}
-
-/** What a workout trains, by name. */
-export function MuscleTags({ tags }: { tags: readonly string[] }) {
-  const t = useTranslations("Muscles");
-  const tDay = useTranslations("PlanDay");
-  if (tags.length === 0) return null;
-  const names = tags.map((tag) => (isMuscle(tag) ? t(tag) : tag));
-  return (
-    <View
-      accessible
-      accessibilityLabel={`${tDay("muscles")}: ${names.join(", ")}`}
-      className="flex-row flex-wrap gap-1.5"
-    >
-      {names.map((name) => (
-        <MuscleTag key={name} name={name} />
-      ))}
     </View>
   );
 }

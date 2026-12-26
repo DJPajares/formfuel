@@ -36,7 +36,7 @@ export function DayPanel({
   const colors = useColors();
   const shortDate = useShortDate();
   return (
-    <View className="gap-2.5 rounded-2xl border border-border bg-card p-3 md:p-4 xl:w-80">
+    <View className="gap-2.5 rounded-4xl bg-card p-3 md:p-4 xl:w-80">
       <View className="flex-row items-baseline gap-2">
         <SpokenText
           accessibilityRole="header"

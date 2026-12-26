@@ -641,6 +641,48 @@ const LAYOUTS: Record<MuscleMapLayout, { front: number; back: number; y: number 
   compact: { front: 130, back: 270, y: 7 },
 };
 
+export type MuscleMapSide = "front" | "back";
+const SIDES: readonly MuscleMapSide[] = ["front", "back"];
+
+/** How much of the `compact` layout one body takes, hand tip to hand tip and head to soles. */
+export const MUSCLE_MAP_SIDE = { width: 145, height: 268 };
+/** The `compact` layout cropped close to the front or the back, in an SVG of its own. */
+export const MUSCLE_MAP_SIDE_VIEWBOX: Record<MuscleMapSide, string> = {
+  front: `55 0 ${MUSCLE_MAP_SIDE.width} ${MUSCLE_MAP_SIDE.height}`,
+  back: `200 0 ${MUSCLE_MAP_SIDE.width} ${MUSCLE_MAP_SIDE.height}`,
+};
+
+export interface MuscleMapBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Where one body of a drawn figure is on the screen, as the box its `MUSCLE_MAP_SIDE_VIEWBOX` would
+ * fill there. `box` is the SVG's own place, `viewBox` what it shows, centered as SVG does. Lets a
+ * body grow out of a small figure and shrink back into it, whichever layout that one has.
+ */
+export function muscleMapSideBox(
+  side: MuscleMapSide,
+  box: MuscleMapBox,
+  viewBox: string = MUSCLE_MAP_COMPACT_VIEWBOX,
+  layout: MuscleMapLayout = "compact",
+): MuscleMapBox {
+  const [vx, vy, vw, vh] = viewBox.split(" ").map(Number) as [number, number, number, number];
+  const [cropX, cropY] = MUSCLE_MAP_SIDE_VIEWBOX[side].split(" ").map(Number) as [number, number];
+  const unit = Math.min(box.width / vw, box.height / vh);
+  const { [side]: at, y } = LAYOUTS[layout];
+  const { [side]: compactAt, y: compactY } = LAYOUTS.compact;
+  return {
+    x: box.x + (box.width - unit * vw) / 2 + unit * (cropX + at - compactAt - vx),
+    y: box.y + (box.height - unit * vh) / 2 + unit * (cropY + y - compactY - vy),
+    width: unit * MUSCLE_MAP_SIDE.width,
+    height: unit * MUSCLE_MAP_SIDE.height,
+  };
+}
+
 /**
  * The two figures (front, then back) as SVG markup, coloured by the classes above. Put
  * `muscleMapDefs` with the same options in the same SVG.
@@ -697,13 +739,14 @@ function place(view: View) {
   return cached;
 }
 
-/** Both figures in the `compact` layout, front and back, with every shape of a color in one path. */
+/** The figures in the `compact` layout, front and back, with every shape of a color in one path. */
 export function muscleMapPaths(
   primary: readonly Muscle[],
   secondary: readonly Muscle[],
+  sides: readonly MuscleMapSide[] = SIDES,
 ): MuscleMapPaths {
   const paths: MuscleMapPaths = { body: "", idle: "", secondary: "", primary: "" };
-  for (const view of ["front", "back"] as const) {
+  for (const view of sides) {
     const { body, regions } = place(view);
     paths.body += body;
     for (const [m, d] of regions) {
@@ -720,9 +763,13 @@ export function muscleMapPaths(
 }
 
 /** Face, hand and foot shading to draw over `muscleMapPaths` where the figure is large. */
-export function muscleMapDetail(): { dark: string; light: string; lines: string } {
+export function muscleMapDetail(sides: readonly MuscleMapSide[] = SIDES): {
+  dark: string;
+  light: string;
+  lines: string;
+} {
   const paths: Record<Look, string> = { dk: "", hl: "", ln: "" };
-  for (const view of ["front", "back"] as const) {
+  for (const view of sides) {
     const { [view]: x, y } = LAYOUTS.compact;
     for (const { look, d } of VIEWS[view].detail) paths[look] += bothHalves(d, x, y);
   }
@@ -733,8 +780,10 @@ export function muscleMapDetail(): { dark: string; light: string; lines: string 
  * Muscle-fibre texture to draw over `muscleMapPaths` where the figure is about 200 px wide or more:
  * for each muscle, its dark and light lines and the shape to clip them to.
  */
-export function muscleMapFibres(): { clip: string; dark: string; light: string }[] {
-  return (["front", "back"] as const).flatMap((view) => {
+export function muscleMapFibres(
+  sides: readonly MuscleMapSide[] = SIDES,
+): { clip: string; dark: string; light: string }[] {
+  return sides.flatMap((view) => {
     const { [view]: x, y } = LAYOUTS.compact;
     const { regions } = place(view);
     return fibres(view).map(({ dark, light }, i) => ({

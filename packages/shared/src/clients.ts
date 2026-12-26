@@ -1,4 +1,4 @@
-import { addDays } from "./rotation";
+import { addDays, daysBetween } from "./rotation";
 import type { ScheduleMode } from "./schedule";
 
 // A client as their coach sees them (PRD §13), the same on the web and in the native app.
@@ -92,4 +92,35 @@ export function avatarColorOf(id: string, count: number): number {
   let hash = 0;
   for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return hash % count;
+}
+
+/** Days without a workout after which a client is worth a look. */
+export const IDLE_DAYS = 7;
+
+/** Why a client needs their coach, the most pressing reason first. */
+export type ClientNeed =
+  | { kind: "pain"; count: number }
+  | { kind: "noPlan" }
+  /** `days` since their last workout; null when they never trained. */
+  | { kind: "idle"; days: number | null };
+
+/**
+ * What puts a client in the coach's "need you" group (PRD §13): a pain flag to review, no plan, or
+ * no workout for a week. A client who joined within the week isn't idle yet.
+ */
+export function clientNeed(
+  client: {
+    openPainFlags: number;
+    hasPlan: boolean;
+    lastSessionDate: string | null;
+    /** The coach's calendar date when coaching started. */
+    since: string;
+  },
+  today: string,
+): ClientNeed | null {
+  if (client.openPainFlags > 0) return { kind: "pain", count: client.openPainFlags };
+  if (!client.hasPlan) return { kind: "noPlan" };
+  const days = client.lastSessionDate ? daysBetween(client.lastSessionDate, today) : null;
+  if (days !== null && days < IDLE_DAYS) return null;
+  return daysBetween(client.since, today) < IDLE_DAYS ? null : { kind: "idle", days };
 }

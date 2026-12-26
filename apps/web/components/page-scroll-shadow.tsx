@@ -5,7 +5,7 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 /**
  * ScrollShadow for whole pages, which scroll the window rather than a container: an edge of the
  * page fades into the background only while there is more content above or below. The fades sit
- * just inside the sticky phone header and bottom nav (`--shell-top` / `--shell-bottom`), and cover
+ * just inside the status bar and bottom nav (`--shell-top` / `--shell-bottom`), and cover
  * the main column edge to edge. Wrap the children of `<main>`; the negative margins cancel main's
  * horizontal padding.
  *

@@ -11,15 +11,14 @@ import { useMyStats } from "../lib/me";
 import { IconButton } from "./button";
 import { useColors } from "./colors";
 import { DisplayNameSheet } from "./display-name";
-import { ProfileGlow } from "./glow";
 import { useCount } from "./motion";
 
 /** The profile card, then the rest: under each other on a phone, side by side from tablets up. */
 export function ProfileColumns({ card, children }: { card: ReactNode; children: ReactNode }) {
   return (
     <View className="gap-5 md:flex-row md:items-start lg:gap-6">
-      <View className="md:flex-1 lg:flex-[5]">{card}</View>
-      <View className="gap-6 md:flex-1 lg:flex-[7]">{children}</View>
+      <View className="md:w-1/2 md:shrink lg:w-5/12">{card}</View>
+      <View className="gap-6 md:w-1/2 md:shrink lg:w-7/12">{children}</View>
     </View>
   );
 }
@@ -34,8 +33,7 @@ export function ProfileCard() {
   const name = me.data?.displayName.trim() ?? "";
   const week = stats?.client?.week;
   return (
-    <View className="overflow-hidden rounded-2xl border border-border bg-card">
-      <ProfileGlow />
+    <View className="overflow-hidden rounded-4xl bg-card">
       <View className="items-center gap-4 px-5 pt-6">
         <BigAvatar
           name={name}

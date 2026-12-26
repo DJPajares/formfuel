@@ -1,6 +1,8 @@
 import {
+  type GymRecord,
   groupWorkoutSections,
   setsInShort,
+  statusAt,
   supersetRangeOf,
   supersetSlotsOf,
   type WorkoutDayRecord,
@@ -8,6 +10,7 @@ import {
 } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
+import MapPin from "lucide-react-native/icons/map-pin";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -32,6 +35,7 @@ export function ExerciseRows({
   exercises,
   isNew,
   availability,
+  gym,
   shown,
   doneCounts,
   focus = null,
@@ -43,6 +47,11 @@ export function ExerciseRows({
   /** Which ones the client has never logged, in the same order. */
   isNew: readonly boolean[];
   availability: Availability | undefined;
+  /**
+   * In a workout: the gym the client trains at, or null when that isn't known. Rows then only say
+   * what isn't there. Without it they say where each exercise can be done.
+   */
+  gym?: GymRecord | null;
   /** The one in the guide. */
   shown: number;
   /** Sets done of each, once the workout is open. */
@@ -71,6 +80,7 @@ export function ExerciseRows({
         current={index === focus}
         shown={index === shown}
         availability={availability}
+        gym={gym}
         onPress={() => onOpen(index)}
       />
     );
@@ -111,7 +121,8 @@ export function ExerciseRows({
     return blocks;
   };
 
-  if (groups.length === 1) return <View className="gap-2.5">{rows(0, exercises.length)}</View>;
+  const gap = gym === undefined ? "gap-2.5" : "gap-2";
+  if (groups.length === 1) return <View className={gap}>{rows(0, exercises.length)}</View>;
   return groups.map(({ section, start, items }) => {
     const open = !folded.includes(section);
     return (
@@ -128,7 +139,7 @@ export function ExerciseRows({
             .join(", ")}
           onToggle={onFold && (() => onFold(section))}
         />
-        {open && <View className="gap-2.5">{rows(start, items.length)}</View>}
+        {open && <View className={gap}>{rows(start, items.length)}</View>}
       </View>
     );
   });
@@ -143,6 +154,7 @@ function Row({
   current,
   shown,
   availability,
+  gym,
   onPress,
 }: {
   exercise: RowExercise;
@@ -154,10 +166,12 @@ function Row({
   current: boolean;
   shown: boolean;
   availability: Availability | undefined;
+  gym: GymRecord | null | undefined;
   onPress: () => void;
 }) {
   const t = useTranslations("PlanPage");
   const tLive = useTranslations("Live");
+  const tAvailable = useTranslations("AvailableAt");
   const colors = useColors();
   const beside = useBeside();
   const total = exercise.sets.length;
@@ -172,36 +186,34 @@ function Row({
     doneCount > 0
       ? tLive("overviewSetsProgress", { done: doneCount, total })
       : sets && t("setsShort", sets);
+  /** In a workout it is a plain row on the page. */
+  const live = gym !== undefined;
   return (
     <Press
       accessibilityRole="button"
       accessibilityState={{ selected: beside && shown }}
       onPress={onPress}
-      className={`min-h-14 flex-row items-center gap-3 rounded-xl border p-2.5 active:opacity-80 ${
-        beside && shown
-          ? "border-primary bg-surface-raised"
-          : `bg-surface ${current ? "border-primary/60" : "border-border"}`
+      className={`min-h-14 flex-row items-center gap-3 active:opacity-80 ${
+        live
+          ? `rounded-[22px] p-2 ${beside && shown ? "bg-surface-raised" : current ? "bg-surface" : ""}`
+          : `rounded-xl border p-2.5 ${beside && shown ? "border-primary bg-surface-raised" : "border-border bg-surface"}`
       }`}
     >
-      <View className="h-14 w-18 overflow-hidden rounded-lg bg-background md:h-12 md:w-16">
+      <View
+        className={`h-14 w-18 overflow-hidden bg-background ${live ? "rounded-2xl" : "rounded-lg md:h-12 md:w-16"}`}
+      >
         <MuscleFigure primary={exercise.primaryMuscles} secondary={exercise.secondaryMuscles} />
       </View>
       <View className="flex-1 gap-0.5">
         <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
           {tag && <SupersetTag tag={tag} />}
-          <Text className="shrink text-base font-semibold text-foreground md:text-sm">
+          <Text
+            className={`shrink text-base font-semibold text-foreground${live ? "" : " md:text-sm"}`}
+          >
             {t("exerciseRow", { index: number, name: exercise.name })}
           </Text>
           {current && (
-            <View className="rounded-full border border-primary/40 bg-surface px-2">
-              <Text className="text-sm font-semibold text-primary">{tLive("overviewCurrent")}</Text>
-            </View>
-          )}
-          {complete && (
-            <View className="flex-row items-center gap-1 rounded-full border border-success/40 bg-surface px-2">
-              <Check size={14} strokeWidth={2.75} color={colors.success} />
-              <Text className="text-sm font-semibold text-success">{tLive("overviewDone")}</Text>
-            </View>
+            <Text className="text-sm font-semibold text-primary">{tLive("overviewCurrent")}</Text>
           )}
           {isNew && !current && !complete && <NewBadge />}
         </View>
@@ -210,10 +222,28 @@ function Row({
           {rest && <Text className="text-sm text-muted-foreground">{rest}</Text>}
           <DemoTag exercise={exercise} />
         </View>
-        <AvailableAtText availability={availability} exerciseId={exercise.exerciseId} />
+        {gym === undefined ? (
+          <AvailableAtText availability={availability} exerciseId={exercise.exerciseId} />
+        ) : (
+          gym &&
+          statusAt(availability?.of(exercise.exerciseId), gym.id) === "no" && (
+            <View className="flex-row items-center gap-1.5">
+              <MapPin size={16} color={colors.warning} style={{ flexShrink: 0 }} />
+              <Text className="shrink text-sm font-semibold text-warning">
+                {tAvailable("notHere", { gym: gym.name })}
+              </Text>
+            </View>
+          )
+        )}
       </View>
-      {!beside && (
-        <ChevronRight size={20} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
+      {complete ? (
+        <View accessibilityLabel={tLive("overviewDone")} className="mr-1 shrink-0">
+          <Check size={20} strokeWidth={2.75} color={colors.success} />
+        </View>
+      ) : (
+        !beside && (
+          <ChevronRight size={20} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
+        )
       )}
     </Press>
   );

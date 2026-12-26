@@ -60,6 +60,11 @@ export function addDays(localDate: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** Whole days from one calendar date to another; negative when `to` is earlier. */
+export function daysBetween(from: string, to: string): number {
+  return (parseLocalDate(to).getTime() - parseLocalDate(from).getTime()) / 86_400_000;
+}
+
 /** The Monday-to-Sunday week that contains `localDate` (PRD §8.1). */
 export function weekOf(localDate: string): { start: string; end: string } {
   // getUTCDay: Sunday 0 ... Saturday 6. Days since Monday: Monday 0 ... Sunday 6.

@@ -237,13 +237,13 @@ export function WorkoutEditor({
         <View className={aside ? "flex-row items-start gap-6" : ""}>
           {aside && <View className="w-72 gap-4">{aside}</View>}
           <View
-            className={`gap-4 ${aside ? "flex-1" : ""} ${
+            className={`gap-4 ${aside ? "flex-share" : ""} ${
               top ? "md:rounded-2xl md:border md:border-border md:bg-card md:p-5" : ""
             }`}
           >
             {header}
             {exercises.length === 0 && (
-              <View className="gap-1 rounded-2xl border border-border bg-card p-4">
+              <View className="gap-1 rounded-4xl bg-card p-4">
                 <Text className="text-lg font-semibold text-card-foreground">
                   {t("emptyTitle")}
                 </Text>
@@ -291,7 +291,7 @@ export function WorkoutEditor({
                       {slot?.first && (
                         <View className="min-h-12 flex-row items-center justify-between gap-2">
                           <View className="flex-1">
-                            <Text className="text-xs font-bold tracking-wider text-primary uppercase">
+                            <Text className="text-xs font-bold text-primary">
                               {t("superset", { letter: slot.letter })}
                             </Text>
                             <Text className="text-xs text-muted-foreground">

@@ -1,37 +1,32 @@
 "use client";
 
 import {
-  type ClientPlan,
+  type PlanOverview,
   planStatus,
   toLocalDateString,
   weekMarks,
   weekOf,
 } from "@formfuel/shared";
-import {
-  ArrowRight,
-  CalendarX2,
-  Check,
-  ChevronRight,
-  Heart,
-  ListChecks,
-  Salad,
-  Settings2,
-  Trophy,
-  X,
-} from "lucide-react";
+import { ChevronRight, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { fetchClientProgress } from "@/components/client-progress-data";
 import {
-  BackLink,
   CLIENTS_PATH,
   type ClientIdentity,
   clientPageHref,
+  SubPageHeader,
 } from "@/components/client-workspace";
-import { PlanAvatar } from "@/components/plans/plan-avatar";
+import { MuscleDiagram } from "@/components/muscle-indicator";
+import { PainFlagsReview } from "@/components/pain-flags-review";
 import { LoadingState } from "@/components/states";
+import { CardHeading, MeterBar, Ring, RingNumber, WeekColumns } from "@/components/summary";
+import { buttonVariants } from "@/components/ui/button";
+import { type StripDay, WeekStrip } from "@/components/week-strip";
 import { type Digest, fetchDigest, utcDate } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
+import { useDayWord } from "@/lib/day-word";
 import { formatEnergy } from "@/lib/format";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
@@ -82,7 +77,7 @@ function useLoaded<T>(clientId: string, load: () => Promise<T | null>): Loaded<T
   return current;
 }
 
-type Overview = ClientPlan & { planTitle: string };
+type Overview = PlanOverview;
 
 interface Targets {
   dayType: "training" | "rest";
@@ -106,11 +101,6 @@ async function loadOverview(clientId: string, today: string) {
   return { assignment: assignment as Overview | null };
 }
 
-async function loadFlags(clientId: string) {
-  const res = await api.clients[":clientId"]["pain-flags"].$get({ param: { clientId } });
-  return res.ok ? (await res.json()).flags.length : null;
-}
-
 async function loadTargets(clientId: string, today: string) {
   const res = await api.clients[":clientId"].nutrition.targets.$get({
     param: { clientId },
@@ -131,301 +121,84 @@ async function loadLastWorkout(clientId: string) {
 }
 
 const cardClass =
-  "bg-surface digest-tile focus-visible:ring-ring flex flex-col gap-3 rounded-2xl border p-5 outline-none focus-visible:ring-2";
-
-/** A card's heading; its id names the card's link, so the link isn't read as the whole card. */
-function CardHead({ id, icon, children }: { id: string; icon: ReactNode; children: ReactNode }) {
-  return (
-    <span className="text-muted-foreground flex items-center justify-between gap-2 text-sm font-semibold tracking-wider uppercase">
-      <h2 id={id} className="inline-flex items-center gap-2">
-        {icon}
-        {children}
-      </h2>
-      <ArrowRight className="size-4" aria-hidden="true" />
-    </span>
-  );
-}
+  "summary-card focus-visible:ring-ring flex min-w-0 flex-col outline-none focus-visible:ring-3";
 
 function CardFailed() {
   const t = useTranslations("ClientHub");
-  return <p className="text-muted-foreground text-base md:text-sm">{t("cardFailed")}</p>;
+  return <p className="text-muted-foreground text-base">{t("cardFailed")}</p>;
 }
 
 /**
- * Coach: one client's dashboard (PRD §13). A calm overview with one headline per area, each card
- * opening that area's page; what needs the coach shows first, and only when there is something.
+ * Coach: one client at a glance (PRD §13). A pain flag to review comes first, then their week, their
+ * next workout, food and training, each card opening that area's page.
  */
-export function ClientDashboard({ who }: { who: ClientIdentity }) {
+export function ClientDashboard({
+  who,
+  onReviewed,
+}: {
+  who: ClientIdentity;
+  onReviewed?: () => void;
+}) {
   const t = useTranslations("ClientHub");
   const tClients = useTranslations("Clients");
-  const tUnits = useTranslations("Units");
-  const format = useFormatter();
   const { clientId, self } = who;
   const [today] = useState(() => toLocalDateString());
   const week = weekOf(today);
 
   const overview = useLoaded(clientId, () => loadOverview(clientId, today));
   const digest = useLoaded(clientId, () => fetchDigest(clientId, week.start));
-  const flags = useLoaded(clientId, () => (self ? Promise.resolve(0) : loadFlags(clientId)));
-  const targets = useLoaded(clientId, () => loadTargets(clientId, today));
-  const history = useLoaded(clientId, () => loadLastWorkout(clientId));
-
-  const assignment = overview.kind === "ready" ? overview.value.assignment : null;
-  // With the date: the next workout can be weeks away.
-  const shortDay = (date: string) =>
-    format.dateTime(utcDate(date), {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      timeZone: "UTC",
-    });
-  const modeLabel =
-    assignment && t(assignment.scheduleMode === "calendar" ? "modeCalendar" : "modeRotation");
-  const subtitle = self ? t("selfSubtitle") : who.since;
 
   return (
-    <div className="flex w-full flex-col gap-5">
-      <BackLink href={CLIENTS_PATH} label={tClients("back")} />
-
-      <header className="flex items-center gap-4">
-        <PlanAvatar id={clientId} name={who.name} isSelf={self} className="size-14 text-lg" />
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-extrabold tracking-tight md:text-3xl">
-            {who.name}
-          </h1>
-          <p className="text-muted-foreground text-base md:text-sm">
-            {modeLabel ? t("subtitleWithMode", { subtitle, mode: modeLabel }) : subtitle}
-          </p>
-        </div>
-      </header>
-
-      <NeedsYou clientId={clientId} self={self} flags={flags} digest={digest} />
-
-      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-        <WeekCard
-          clientId={clientId}
-          digest={digest}
-          overview={overview}
-          today={today}
-          weekStart={week.start}
-        />
-
-        {/* Plan & schedule */}
-        <Link
-          href={clientPageHref(clientId, "plan")}
-          aria-labelledby="hub-plan"
-          className={cardClass}
-        >
-          <CardHead id="hub-plan" icon={<ListChecks className="size-4" aria-hidden="true" />}>
-            {t("planHeading")}
-          </CardHead>
-          {overview.kind === "loading" ? (
-            <LoadingState rows={1} />
-          ) : overview.kind === "failed" ? (
-            <CardFailed />
-          ) : !assignment ? (
-            <p className="text-base font-semibold">{t(self ? "noPlanSelf" : "noPlan")}</p>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-lg font-bold">{assignment.planTitle}</p>
-                <span className="bg-primary/15 text-primary rounded-full px-2.5 py-0.5 text-sm font-semibold">
-                  {t(assignment.scheduleMode === "calendar" ? "modeCalendar" : "modeRotation")}
-                </span>
-              </div>
-              <p className="bg-surface-raised rounded-xl px-3.5 py-2.5 text-base md:text-sm">
-                {planLine(t, assignment, today, shortDay)}
-              </p>
-            </>
-          )}
-        </Link>
-
-        {/* Nutrition targets */}
-        <Link
-          href={clientPageHref(clientId, "nutrition")}
-          aria-labelledby="hub-nutrition"
-          className={cardClass}
-        >
-          <CardHead id="hub-nutrition" icon={<Salad className="size-4" aria-hidden="true" />}>
-            {t("nutritionHeading")}
-          </CardHead>
-          {targets.kind === "loading" ? (
-            <LoadingState rows={1} />
-          ) : targets.kind === "failed" ? (
-            <CardFailed />
-          ) : (
-            (() => {
-              const { dayType } = targets.value;
-              const active = dayType === "training" ? targets.value.training : targets.value.rest;
-              if (!targets.value.training && !targets.value.rest) {
-                return (
-                  <p className="text-base font-semibold">
-                    {t(self ? "noTargetsSelf" : "noTargets")}
-                  </p>
-                );
-              }
-              return (
-                <>
-                  <p className="text-2xl font-extrabold tabular-nums">
-                    {active ? formatEnergy(tUnits, active.kcal) : t("noTargetToday")}
-                    <span className="text-muted-foreground ml-2 text-sm font-semibold">
-                      {t(dayType === "training" ? "trainingDay" : "restDay")}
-                    </span>
-                  </p>
-                  {active && (
-                    <p className="text-muted-foreground text-base tabular-nums md:text-sm">
-                      {t("macros", {
-                        protein: active.proteinG,
-                        carbs: active.carbsG,
-                        fat: active.fatG,
-                      })}
-                    </p>
-                  )}
-                  {digest.kind === "ready" && digest.value && (
-                    <p className="text-muted-foreground text-base md:text-sm">
-                      {t("foodDays", { days: digest.value.foodLogDays })}
-                    </p>
-                  )}
-                </>
-              );
-            })()
-          )}
-        </Link>
-
-        {/* Workout history */}
-        <Link
-          href={clientPageHref(clientId, "history")}
-          aria-labelledby="hub-history"
-          className={cn(cardClass, "md:col-span-2 lg:col-span-1")}
-        >
-          <CardHead id="hub-history" icon={<Trophy className="size-4" aria-hidden="true" />}>
-            {t("historyHeading")}
-          </CardHead>
-          {history.kind === "loading" ? (
-            <LoadingState rows={1} />
-          ) : history.kind === "failed" ? (
-            <CardFailed />
-          ) : !history.value.last ? (
-            <p className="text-base font-semibold">{t("noWorkouts")}</p>
-          ) : (
-            <>
-              <p className="text-lg font-bold">
-                {t("lastWorkout", {
-                  title: history.value.last.title ?? t("untitled"),
-                  day: format.dateTime(utcDate(history.value.last.localDate), {
-                    weekday: "short",
-                    day: "numeric",
-                    month: "short",
-                    timeZone: "UTC",
-                  }),
-                })}
-              </p>
-              {history.value.last.prCount > 0 && (
-                <p className="text-pr inline-flex items-center gap-1.5 text-base font-semibold md:text-sm">
-                  <Trophy className="size-4" aria-hidden="true" />
-                  {t("prs", { count: history.value.last.prCount })}
-                </p>
-              )}
-            </>
-          )}
-        </Link>
-      </div>
+    <div className="flex w-full min-w-0 flex-col gap-3">
+      <SubPageHeader
+        title={who.name}
+        backHref={CLIENTS_PATH}
+        backLabel={tClients("back")}
+        // From xl the list is right beside it.
+        backClassName="xl:hidden"
+        actions={
+          !self && (
+            <Link
+              href={clientPageHref(clientId, "coaching")}
+              aria-label={t("coachingHeading")}
+              className={buttonVariants({
+                variant: "secondary",
+                size: "icon",
+                className: "size-11 rounded-full",
+              })}
+            >
+              <Settings2 className="size-5" aria-hidden="true" />
+            </Link>
+          )
+        }
+      />
 
       {!self && (
-        <Link
-          href={clientPageHref(clientId, "coaching")}
-          className="bg-surface focus-visible:ring-ring flex min-h-14 items-center justify-between gap-3 rounded-2xl border px-5 py-3 outline-none focus-visible:ring-2"
-        >
-          <span className="flex items-center gap-3">
-            <Settings2 className="text-muted-foreground size-5" aria-hidden="true" />
-            <span>
-              <span className="block font-semibold">{t("coachingHeading")}</span>
-              <span className="text-muted-foreground block text-sm">{who.since}</span>
-            </span>
-          </span>
-          <ChevronRight className="text-muted-foreground size-5" aria-hidden="true" />
-        </Link>
+        <PainFlagsReview
+          clientId={clientId}
+          onAcknowledged={onReviewed}
+          changeHref={clientPageHref(clientId, "plan")}
+          allHref={clientPageHref(clientId, "history")}
+        />
       )}
+
+      <WeekCard
+        clientId={clientId}
+        digest={digest}
+        overview={overview}
+        today={today}
+        weekStart={week.start}
+      />
+      <PlanCard clientId={clientId} self={self} overview={overview} today={today} />
+      <div className="grid grid-cols-2 gap-3">
+        <FoodCard clientId={clientId} self={self} digest={digest} today={today} />
+        <WorkoutsCard clientId={clientId} today={today} />
+      </div>
     </div>
   );
 }
 
-type Translate = ReturnType<typeof useTranslations<"ClientHub">>;
-
-/** The plan card's one line: today's workout, what's next, or a rest day. */
-function planLine(
-  t: Translate,
-  assignment: Overview,
-  today: string,
-  day: (date: string) => string,
-): string {
-  const status = planStatus(assignment, today);
-  if (status.kind === "noDays") return t("noDays");
-  if (status.kind === "workout") {
-    return t(status.scheduledToday ? "todayLine" : "nextUpLine", {
-      title: status.title,
-      minutes: status.minutes,
-    });
-  }
-  const lead = t(status.doneToday ? "doneToday" : "restToday");
-  return status.next
-    ? t("thenNext", { lead, title: status.next.title, day: day(status.next.localDate) })
-    : t("nothingNext", { lead });
-}
-
-/** What needs the coach: unacknowledged pain flags and missed workouts. A calm line otherwise. */
-function NeedsYou({
-  clientId,
-  self,
-  flags,
-  digest,
-}: {
-  clientId: string;
-  self: boolean;
-  flags: Loaded<number>;
-  digest: Loaded<Digest | null>;
-}) {
-  const t = useTranslations("ClientHub");
-  if (flags.kind === "loading" || digest.kind === "loading") return null;
-  const flagCount = flags.kind === "ready" ? flags.value : 0;
-  const missed = digest.kind === "ready" && digest.value ? digest.value.missed.length : 0;
-  if (flagCount === 0 && missed === 0) {
-    // Yourself (solo) needs no all-clear; nor does a page that couldn't check.
-    if (self || flags.kind === "failed" || digest.kind === "failed") return null;
-    return (
-      <p className="border-success/30 bg-success/10 text-success flex items-center gap-2.5 rounded-xl border px-4 py-3 text-base md:text-sm">
-        <Check className="size-4 shrink-0" aria-hidden="true" />
-        {t("allClear")}
-      </p>
-    );
-  }
-  return (
-    <section aria-label={t("needsYou")} className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-      {flagCount > 0 && (
-        <Link
-          href={clientPageHref(clientId, "history")}
-          className="border-danger/35 bg-danger/10 focus-visible:ring-ring flex min-h-14 items-center gap-3 rounded-2xl border px-4 py-3 outline-none focus-visible:ring-2"
-        >
-          <Heart className="text-danger size-5 shrink-0" aria-hidden="true" />
-          <span className="flex-1 font-semibold">{t("painFlags", { count: flagCount })}</span>
-          <span className="text-danger text-sm font-semibold">{t("review")}</span>
-        </Link>
-      )}
-      {missed > 0 && (
-        <Link
-          href={clientPageHref(clientId, "plan")}
-          className="border-warning/35 bg-warning/10 focus-visible:ring-ring flex min-h-14 items-center gap-3 rounded-2xl border px-4 py-3 outline-none focus-visible:ring-2"
-        >
-          <CalendarX2 className="text-warning size-5 shrink-0" aria-hidden="true" />
-          <span className="flex-1 font-semibold">{t("missed", { count: missed })}</span>
-          <span className="text-warning text-sm font-semibold">{t("openSchedule")}</span>
-        </Link>
-      )}
-    </section>
-  );
-}
-
-/** This week at a glance: done against the target or schedule, each day's mark, and readiness. */
+/** This week: done of target, how they feel, and each day's mark. Opens the weekly summary. */
 function WeekCard({
   clientId,
   digest,
@@ -445,129 +218,286 @@ function WeekCard({
   const value = digest.kind === "ready" ? digest.value : null;
   const calendar = overview.kind === "ready" ? (overview.value.assignment?.calendar ?? null) : null;
 
-  const days = weekMarks({
+  const days: StripDay[] = weekMarks({
     weekStart,
     today,
     workouts: value?.workouts ?? [],
     missed: value?.missed ?? [],
     entries: calendar?.entries ?? [],
-  }).map((day) => ({
-    ...day,
-    narrow: format.dateTime(utcDate(day.date), { weekday: "narrow", timeZone: "UTC" }),
-    long: format.dateTime(utcDate(day.date), { weekday: "long", timeZone: "UTC" }),
-  }));
+  }).map(({ date, mark }) => {
+    const day = format.dateTime(utcDate(date), { weekday: "long", timeZone: "UTC" });
+    const status = mark === "none" ? null : mark === "planned" ? "upcoming" : mark;
+    return {
+      date,
+      status,
+      label: status
+        ? t("dayMark", { day, status: tSchedule(`status_${status}`) })
+        : t("dayNone", { day }),
+    };
+  });
 
-  const pct =
-    value && value.target ? Math.min(1, value.completed / value.target) : value?.completed ? 1 : 0;
-  const R = 34;
-  const C = 2 * Math.PI * R;
+  const readiness = value
+    ? ([
+        ["energy", value.readiness.energy, "primary"],
+        ["soreness", value.readiness.soreness, "warning"],
+      ] as const)
+    : [];
+  const checkedIn = readiness.some(([, score]) => score !== null);
 
   return (
     <Link
       href={clientPageHref(clientId, "digest")}
       aria-labelledby="hub-week"
-      className={cn(cardClass, "md:col-span-2 lg:col-span-3")}
+      className={cn(cardClass, "gap-4")}
     >
-      <CardHead id="hub-week" icon={null}>
-        {t("weekHeading")}
-      </CardHead>
+      <CardHeading id="hub-week" title={t("weekHeading")} note={t("summary")} opens />
       {digest.kind === "loading" ? (
         <LoadingState rows={1} />
       ) : !value ? (
         <CardFailed />
       ) : (
-        <div className="flex flex-wrap items-center gap-5 md:gap-7">
-          <div className="relative flex size-20 shrink-0 items-center justify-center">
-            <svg className="size-20 -rotate-90" viewBox="0 0 80 80" aria-hidden="true">
-              <circle
-                cx="40"
-                cy="40"
-                r={R}
-                fill="none"
-                stroke="var(--surface-raised)"
-                strokeWidth="8"
+        <>
+          <div className="flex items-center gap-5">
+            <Ring
+              value={value.target ? value.completed / value.target : value.completed > 0 ? 1 : 0}
+              tone={
+                value.target !== null && value.completed >= value.target ? "success" : "primary"
+              }
+            >
+              <RingNumber
+                value={format.number(value.completed)}
+                label={
+                  value.target !== null ? t("ofTarget", { target: value.target }) : t("doneLabel")
+                }
               />
-              <circle
-                cx="40"
-                cy="40"
-                r={R}
-                fill="none"
-                stroke="var(--primary)"
-                strokeWidth="8"
-                strokeLinecap="round"
-                strokeDasharray={C.toFixed(1)}
-                strokeDashoffset={(C * (1 - pct)).toFixed(1)}
-                className="digest-ring-progress"
-              />
-            </svg>
-            <span aria-hidden="true" className="absolute text-lg font-extrabold tabular-nums">
-              {value.target !== null
-                ? t("ring", { done: value.completed, target: value.target })
-                : format.number(value.completed)}
-            </span>
-          </div>
-          <div className="flex min-w-0 basis-full flex-col gap-3 sm:flex-1 sm:basis-0">
-            <p className="text-lg font-bold">
-              {value.target !== null
-                ? t("weekDone", { completed: value.completed, target: value.target })
-                : t("weekDoneNoTarget", { count: value.completed })}
-            </p>
-            <ol className="grid max-w-md grid-cols-7 gap-1.5">
-              {days.map((d) => (
-                <li key={d.date} className="flex flex-col items-center gap-1">
-                  <span className="text-muted-foreground text-xs font-semibold" aria-hidden="true">
-                    {d.narrow}
-                  </span>
-                  <span
-                    className={cn(
-                      "flex size-8 items-center justify-center rounded-full text-xs font-bold",
-                      d.mark === "done" && "bg-primary text-primary-foreground",
-                      d.mark === "missed" && "border-warning text-warning border-2",
-                      d.mark === "today" && "border-primary text-primary border-2",
-                      d.mark === "planned" && "border-input border-2 border-dashed",
-                      d.mark === "none" && "bg-surface-raised",
-                    )}
-                  >
-                    {d.mark === "done" && <Check className="size-4" aria-hidden="true" />}
-                    {d.mark === "missed" && <X className="size-4" aria-hidden="true" />}
-                    <span className="sr-only">
-                      {d.mark === "none"
-                        ? t("dayNone", { day: d.long })
-                        : t("dayMark", {
-                            day: d.long,
-                            status:
-                              d.mark === "planned"
-                                ? tSchedule("status_upcoming")
-                                : tSchedule(`status_${d.mark}`),
-                          })}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </div>
-          {(value.readiness.energy !== null || value.readiness.soreness !== null) && (
-            <dl className="flex gap-2.5 md:flex-col">
-              {value.readiness.energy !== null && (
-                <div className="bg-surface-raised rounded-xl px-3.5 py-2">
-                  <dt className="text-muted-foreground text-xs">{t("energy")}</dt>
-                  <dd className="text-base font-bold tabular-nums">
-                    {format.number(value.readiness.energy, { maximumFractionDigits: 1 })}
-                  </dd>
-                </div>
+            </Ring>
+            <div className="flex min-w-0 flex-1 flex-col gap-3.5">
+              {checkedIn ? (
+                readiness.map(
+                  ([key, score, tone]) =>
+                    score !== null && (
+                      <MeterBar
+                        key={key}
+                        label={t(key)}
+                        note={t("ofFive", {
+                          value: format.number(score, { maximumFractionDigits: 1 }),
+                        })}
+                        value={score / 5}
+                        tone={tone}
+                      />
+                    ),
+                )
+              ) : (
+                <p className="text-muted-foreground text-base">{t("noCheckIns")}</p>
               )}
-              {value.readiness.soreness !== null && (
-                <div className="bg-surface-raised rounded-xl px-3.5 py-2">
-                  <dt className="text-muted-foreground text-xs">{t("soreness")}</dt>
-                  <dd className="text-base font-bold tabular-nums">
-                    {format.number(value.readiness.soreness, { maximumFractionDigits: 1 })}
-                  </dd>
-                </div>
-              )}
-            </dl>
-          )}
-        </div>
+            </div>
+          </div>
+          <WeekStrip days={days} selected={today} today={today} label={t("weekHeading")} />
+        </>
       )}
+    </Link>
+  );
+}
+
+/** Where they are in the plan: today's or the next workout, or a day off. Opens the schedule. */
+function PlanCard({
+  clientId,
+  self,
+  overview,
+  today,
+}: {
+  clientId: string;
+  self: boolean;
+  overview: Loaded<{ assignment: Overview | null }>;
+  today: string;
+}) {
+  const t = useTranslations("ClientHub");
+  const format = useFormatter();
+  const assignment = overview.kind === "ready" ? overview.value.assignment : null;
+  const status = assignment && planStatus(assignment, today);
+  const plan = assignment?.planTitle ?? "";
+  const tags = status?.kind === "workout" ? (assignment?.nextUp?.muscleTags ?? []) : [];
+
+  let caption: string | null = null;
+  let title: string;
+  let note: string | null = null;
+  if (!status) {
+    title = t("noPlan");
+    note = t(self ? "noPlanBodySelf" : "noPlanBody");
+  } else if (status.kind === "noDays") {
+    caption = plan;
+    title = t("noDays");
+  } else if (status.kind === "workout") {
+    caption = t(status.scheduledToday ? "planToday" : "planNext", { plan });
+    title = status.title;
+    note = t("minutes", { minutes: status.minutes });
+  } else {
+    caption = plan;
+    title = t(status.doneToday ? "doneToday" : "restToday");
+    // With the date: the next workout can be weeks away.
+    note = status.next
+      ? t("thenNext", {
+          title: status.next.title,
+          day: format.dateTime(utcDate(status.next.localDate), {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            timeZone: "UTC",
+          }),
+        })
+      : t("nothingNext");
+  }
+
+  return (
+    <Link
+      href={clientPageHref(clientId, "plan")}
+      aria-label={t("pagePlan")}
+      aria-describedby="hub-plan"
+      className={cn(cardClass, "min-h-26 flex-row items-center gap-3.5")}
+    >
+      <div id="hub-plan" className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {overview.kind === "loading" ? (
+          <LoadingState rows={1} />
+        ) : overview.kind === "failed" ? (
+          <CardFailed />
+        ) : (
+          <>
+            {caption && (
+              <span className="text-muted-foreground text-base leading-snug">{caption}</span>
+            )}
+            <span className="text-2xl leading-tight font-bold tracking-tight wrap-break-word">
+              {title}
+            </span>
+            {note && <span className="text-muted-foreground text-base leading-snug">{note}</span>}
+          </>
+        )}
+      </div>
+      {tags.length > 0 && <MuscleDiagram tags={tags} className="w-28 sm:w-36" />}
+      <ChevronRight className="text-muted-foreground size-4.5 shrink-0" aria-hidden="true" />
+    </Link>
+  );
+}
+
+/** Food days this week and today's target. Opens the nutrition targets. */
+function FoodCard({
+  clientId,
+  self,
+  digest,
+  today,
+}: {
+  clientId: string;
+  self: boolean;
+  digest: Loaded<Digest | null>;
+  today: string;
+}) {
+  const t = useTranslations("ClientHub");
+  const tUnits = useTranslations("Units");
+  const format = useFormatter();
+  const targets = useLoaded(clientId, () => loadTargets(clientId, today));
+  const days = digest.kind === "ready" ? digest.value?.foodLogDays : undefined;
+
+  let body;
+  if (targets.kind === "loading") body = <LoadingState rows={1} />;
+  else if (targets.kind === "failed") body = <CardFailed />;
+  else {
+    const { dayType, training, rest } = targets.value;
+    const active = dayType === "training" ? training : rest;
+    body = (
+      <>
+        <span className="text-lg leading-snug font-semibold tabular-nums">
+          {active
+            ? formatEnergy(tUnits, active.kcal)
+            : t(training || rest ? "noTargetToday" : self ? "noTargetsSelf" : "noTargets")}
+        </span>
+        {(training || rest) && (
+          <span className="text-muted-foreground text-sm">
+            {t(dayType === "training" ? "trainingDay" : "restDay")}
+          </span>
+        )}
+        {active && (
+          <span className="text-muted-foreground text-sm tabular-nums">
+            {t("macros", {
+              protein: active.proteinG,
+              carbs: active.carbsG,
+              fat: active.fatG,
+            })}
+          </span>
+        )}
+      </>
+    );
+  }
+  return (
+    <Link
+      href={clientPageHref(clientId, "nutrition")}
+      aria-label={t("pageNutrition")}
+      aria-describedby="hub-food"
+      className={cn(cardClass, "gap-3")}
+    >
+      <CardHeading title={t("foodHeading")} opens />
+      <div id="hub-food" className="flex flex-1 flex-col justify-between gap-3.5">
+        {days !== undefined && (
+          <Ring value={days / 7} size={92} stroke={10} tone="success">
+            <RingNumber value={format.number(days)} label={t("ofTarget", { target: 7 })} />
+          </Ring>
+        )}
+        <div className="flex flex-col gap-0.5">{body}</div>
+      </div>
+    </Link>
+  );
+}
+
+/** Workouts over the last 8 weeks and the latest one. Opens the history. */
+function WorkoutsCard({ clientId, today }: { clientId: string; today: string }) {
+  const t = useTranslations("ClientHub");
+  const format = useFormatter();
+  const dayWord = useDayWord();
+  const history = useLoaded(clientId, () => loadLastWorkout(clientId));
+  const progress = useLoaded(clientId, () => fetchClientProgress(clientId, today));
+  const weeks = progress.kind === "ready" ? progress.value.weeks.slice(-8) : [];
+
+  let body;
+  if (history.kind === "loading") body = <LoadingState rows={1} />;
+  else if (history.kind === "failed") body = <CardFailed />;
+  else if (!history.value.last) {
+    body = <span className="text-lg leading-snug font-semibold">{t("noWorkouts")}</span>;
+  } else {
+    const { title, localDate, prCount } = history.value.last;
+    const last = t("lastWorkout", {
+      title: title ?? t("untitled"),
+      day: dayWord(localDate, today),
+    });
+    body =
+      prCount > 0 ? (
+        <>
+          <span className="text-pr text-lg leading-snug font-semibold">
+            {t("newBests", { count: prCount })}
+          </span>
+          <span className="text-muted-foreground text-sm">{last}</span>
+        </>
+      ) : (
+        <span className="text-lg leading-snug font-semibold">{last}</span>
+      );
+  }
+  return (
+    <Link
+      href={clientPageHref(clientId, "history")}
+      aria-label={t("pageHistory")}
+      aria-describedby="hub-workouts"
+      className={cn(cardClass, "gap-3")}
+    >
+      <CardHeading title={t("workoutsHeading")} opens />
+      <div id="hub-workouts" className="flex flex-1 flex-col justify-between gap-3.5">
+        {weeks.length > 0 && (
+          <WeekColumns
+            weeks={weeks}
+            label={t("weeksChartLabel", {
+              counts: format.list(weeks.map((week) => format.number(week.completed))),
+            })}
+            className="h-23 gap-1"
+          />
+        )}
+        <div className="flex flex-col gap-0.5">{body}</div>
+      </div>
     </Link>
   );
 }

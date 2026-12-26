@@ -40,6 +40,7 @@ export function Favorites({
         return (
           <View key={favorite.id} className="flex-row items-center gap-2">
             <MealRow
+              place="sheet"
               label={
                 level === "portions"
                   ? t("addQuick", { name: favorite.name })

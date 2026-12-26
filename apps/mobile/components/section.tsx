@@ -41,7 +41,7 @@ export function Section({
   children?: ReactNode;
 }) {
   return (
-    <View className="gap-3 rounded-2xl border border-border bg-card p-5">
+    <View className="gap-3 rounded-4xl bg-card p-5">
       <Text accessibilityRole="header" className="text-lg font-semibold text-card-foreground">
         {title}
       </Text>

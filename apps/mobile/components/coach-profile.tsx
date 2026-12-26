@@ -16,7 +16,6 @@ import { CoachProfileEditor, type CoachProfilePart } from "./coach-profile-edito
 import { useColors } from "./colors";
 import { DisplayNameSheet } from "./display-name";
 import { FieldError } from "./field";
-import { ProfileGlow } from "./glow";
 import { GroupLabel, PageTitle } from "./page-title";
 import { Press } from "./press";
 import { ProfileColumns, ProfileNumbers } from "./profile-card";
@@ -63,11 +62,10 @@ export function CoachProfile() {
 
   return (
     <Screen>
-      <PageTitle title={tProfile("title")}>
+      <PageTitle main title={tProfile("title")}>
         {profile && (
           <Button
             small
-            round
             fit
             variant={editing ? "primary" : "outline"}
             label={t(editing ? "done" : "edit")}
@@ -183,7 +181,7 @@ function Part({
         <GroupLabel>{title}</GroupLabel>
         {edit && <EditButton label={edit} onPress={onEdit} />}
       </View>
-      <View className="rounded-2xl border border-border bg-card p-4 md:p-5">{children}</View>
+      <View className="rounded-4xl bg-card p-4 md:p-5">{children}</View>
     </View>
   );
 }
@@ -237,8 +235,7 @@ function Intro({
   }
 
   return (
-    <View className="overflow-hidden rounded-2xl border border-border bg-card">
-      <ProfileGlow />
+    <View className="overflow-hidden rounded-4xl bg-card">
       <View className="items-center gap-3 px-5 pt-6">
         <View
           accessible={false}
@@ -299,10 +296,10 @@ function Intro({
         {failed && <FieldError>{t("saveFailed")}</FieldError>}
         {!editing && (
           <View className="w-full gap-2 lg:flex-row">
-            <View className="flex-row lg:flex-1">
+            <View className="flex-row lg:flex-share">
               <Button small icon={UserPlus} label={t("invite")} onPress={onInvite} />
             </View>
-            <View className="flex-row lg:flex-1">
+            <View className="flex-row lg:flex-share">
               <Button
                 small
                 variant="outline"

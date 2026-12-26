@@ -56,7 +56,7 @@ export function Welcome() {
             accessibilityState={{ disabled: saving }}
             disabled={saving}
             onPress={start}
-            className={`min-h-24 justify-center gap-1 rounded-2xl border border-border bg-card p-4 active:opacity-80 lg:flex-1 ${
+            className={`min-h-24 justify-center gap-1 rounded-4xl bg-card p-4 active:opacity-80 lg:flex-share ${
               saving ? "opacity-50" : ""
             }`}
           >
@@ -67,7 +67,7 @@ export function Welcome() {
       </View>
       {step === "failed" && <FieldError>{t("saveFailed")}</FieldError>}
       <View className="gap-1 md:flex-row">
-        <View className="flex-row md:flex-1">
+        <View className="flex-row md:flex-share">
           <Button
             variant="ghost"
             label={t("useAnother")}
@@ -75,7 +75,7 @@ export function Welcome() {
             onPress={() => void signOut().catch(() => Alert.alert(tAccount("signOutFailed")))}
           />
         </View>
-        <View className="flex-row md:flex-1">
+        <View className="flex-row md:flex-share">
           <Button
             variant="ghost"
             label={tDelete("open")}
