@@ -28,7 +28,7 @@ time.sleep(5)
 back=lambda:(adb("input keyevent 4"),time.sleep(1.2))
 has=lambda t:bool(find(t))
 shot("start")
-p=[(n,b) for n,b in nodes() if n.startswith("Increase")]; print("RESULT plus",p[:1])
+p=[(n,b) for n,b in nodes() if n.startswith("More:")]; print("RESULT plus",p[:1])
 b=p[0][1]; adb(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(1); shot("eleven")
 def page(name):
     time.sleep(6); shot(name+"1"); swipe(W//2,int(H*.8),W//2,int(H*.1),600); time.sleep(1); shot(name+"2")
