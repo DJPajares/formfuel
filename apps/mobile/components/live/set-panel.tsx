@@ -349,8 +349,12 @@ function vsLast(
   return mode === "reps" ? null : t("vsLastSame");
 }
 
-/** The height of a value, whatever its size, so nothing moves as it gets a digit more. */
-const VALUE = 84;
+/**
+ * The line height of a value, whatever its size, so nothing moves as it gets a digit more. Not the
+ * height of a box around it: when a line is taller than its box, Android shrinks the text to the
+ * smallest size there is.
+ */
+const VALUE_LINE = 84;
 
 /** One value to set: a very large number between round minus and plus buttons. */
 function Stepper({
@@ -390,14 +394,14 @@ function Stepper({
         />
       </View>
       <View className="flex-1 items-center gap-1">
-        <View className="w-full items-center justify-center" style={{ height: VALUE }}>
+        <View className="w-full items-center">
           <SpokenText
             accessibilityLabel={`${label}: ${value}`}
             numberOfLines={1}
             adjustsFontSizeToFit
             // Sized by the screen, not by the text setting: it is as big as it can be.
             allowFontScaling={false}
-            style={[tabular, { fontSize: size, lineHeight: size * 1.05 }]}
+            style={[tabular, { fontSize: size, lineHeight: VALUE_LINE }]}
             className="text-center font-bold tracking-tighter text-foreground"
           >
             {value}
