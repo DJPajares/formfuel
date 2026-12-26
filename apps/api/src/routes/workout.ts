@@ -243,61 +243,78 @@ const PersonalRecordSchema = z.object({
   previous: z.number(),
 });
 
+const NoteReplySchema = z
+  .object({
+    id: z.uuid(),
+    coachId: z.uuid(),
+    coachName: z.string(),
+    body: z.string(),
+    createdAt: z.iso.datetime(),
+  })
+  .openapi("NoteReply");
+
+const PastSessionSchema = z.object({
+  id: z.uuid(),
+  localDate: z.iso.date(),
+  /** The day's title when the session started. */
+  title: z.string().nullable(),
+  startedAt: z.iso.datetime(),
+  completedAt: z.iso.datetime(),
+  /** Load x reps over working and drop sets (PRD §11). */
+  volumeKg: z.number(),
+  /** The readiness pulse, 1 to 5, or null when skipped (PRD §16). */
+  readinessEnergy: z.int().nullable(),
+  readinessSoreness: z.int().nullable(),
+  /** The client's notes and pain flags, oldest first (PRD §15). */
+  notes: z.array(
+    z.object({
+      id: z.uuid(),
+      /** The exercise's position in the day, or null for a note on the whole session. */
+      exercisePosition: z.int().nullable(),
+      /** The exercise's name (or the workout's title) when the note was written. */
+      subjectName: z.string().nullable(),
+      kind: z.enum(CLIENT_NOTE_KINDS),
+      body: z.string(),
+      createdAt: z.iso.datetime(),
+      /** When the coach acknowledged a pain flag; null until then. */
+      acknowledgedAt: z.iso.datetime().nullable(),
+      /** Their coaches' replies; a coach only gets their own (PRD §15). */
+      replies: z.array(NoteReplySchema),
+    }),
+  ),
+  /** The PRs this session set, against every earlier session. */
+  prs: z.array(PersonalRecordSchema),
+  /** Logged sets with what was prescribed, in workout order. */
+  sets: z.array(
+    z.object({
+      id: z.uuid(),
+      exerciseId: z.uuid(),
+      exerciseName: z.string(),
+      /** The plan's exercise when this one was swapped in. */
+      swappedFromName: z.string().nullable(),
+      exercisePosition: z.int(),
+      position: z.int(),
+      setType: z.enum(SET_TYPES),
+      reps: z.int(),
+      loadKg: z.number(),
+      durationSeconds: z.int().nullable(),
+      prescribedRepMin: z.int().nullable(),
+      prescribedRepMax: z.int().nullable(),
+      prescribedLoadKg: z.number().nullable(),
+      prescribedRir: z.int().nullable(),
+      prescribedDurationSeconds: z.int().nullable(),
+    }),
+  ),
+});
+
+/** One workout, also one that isn't finished. */
+export const SessionDetailSchema = PastSessionSchema.extend({
+  completedAt: z.iso.datetime().nullable(),
+}).openapi("SessionDetail");
+
 export const SessionHistorySchema = z
   .object({
-    sessions: z.array(
-      z.object({
-        id: z.uuid(),
-        localDate: z.iso.date(),
-        /** The day's title when the session started. */
-        title: z.string().nullable(),
-        startedAt: z.iso.datetime(),
-        completedAt: z.iso.datetime(),
-        /** Load x reps over working and drop sets (PRD §11). */
-        volumeKg: z.number(),
-        /** The readiness pulse, 1 to 5, or null when skipped (PRD §16). */
-        readinessEnergy: z.int().nullable(),
-        readinessSoreness: z.int().nullable(),
-        /** The client's notes and pain flags, oldest first (PRD §15). */
-        notes: z.array(
-          z.object({
-            id: z.uuid(),
-            /** The exercise's position in the day, or null for a note on the whole session. */
-            exercisePosition: z.int().nullable(),
-            /** The exercise's name (or the workout's title) when the note was written. */
-            subjectName: z.string().nullable(),
-            kind: z.enum(CLIENT_NOTE_KINDS),
-            body: z.string(),
-            createdAt: z.iso.datetime(),
-            /** When the coach acknowledged a pain flag; null until then. */
-            acknowledgedAt: z.iso.datetime().nullable(),
-          }),
-        ),
-        /** The PRs this session set, against every earlier session. */
-        prs: z.array(PersonalRecordSchema),
-        /** Logged sets with what was prescribed, in workout order. */
-        sets: z.array(
-          z.object({
-            id: z.uuid(),
-            exerciseId: z.uuid(),
-            exerciseName: z.string(),
-            /** The plan's exercise when this one was swapped in. */
-            swappedFromName: z.string().nullable(),
-            exercisePosition: z.int(),
-            position: z.int(),
-            setType: z.enum(SET_TYPES),
-            reps: z.int(),
-            loadKg: z.number(),
-            durationSeconds: z.int().nullable(),
-            prescribedRepMin: z.int().nullable(),
-            prescribedRepMax: z.int().nullable(),
-            prescribedLoadKg: z.number().nullable(),
-            prescribedRir: z.int().nullable(),
-            prescribedDurationSeconds: z.int().nullable(),
-          }),
-        ),
-      }),
-    ),
+    sessions: z.array(PastSessionSchema),
     /** Pass as `before` for the next (older) page; null when there are no more. */
     nextBefore: z.iso.datetime().nullable(),
   })
@@ -476,6 +493,140 @@ export const getClientProgressRoute = createRoute({
     },
     401: errorResponse("Not signed in"),
     403: errorResponse("Not the client or their active coach"),
+    422: errorResponse("The request is not valid"),
+  },
+});
+
+export const getSessionDetailRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/sessions/{sessionId}",
+  tags: ["Workout"],
+  summary: "One of the client's workouts, with its sets, notes and replies",
+  description:
+    "The client themselves or their active coach (PRD §13). Also a workout that isn't finished, " +
+    "so a note on it can be read.",
+  security: [{ bearerAuth: [] }],
+  request: { params: z.object({ clientId: z.uuid(), sessionId: z.uuid() }) },
+  responses: {
+    200: {
+      description: "The workout",
+      content: { "application/json": { schema: SessionDetailSchema } },
+    },
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Not the client or their active coach"),
+    404: errorResponse("No such workout for this client"),
+    422: errorResponse("The request is not valid"),
+  },
+});
+
+const ReplyParamSchema = z.object({ clientId: z.uuid(), noteId: z.uuid() });
+
+export const replyToNoteRoute = createRoute({
+  method: "put",
+  path: "/clients/{clientId}/notes/{noteId}/reply",
+  tags: ["Workout"],
+  summary: "Reply to a client's note or pain flag",
+  description:
+    "The client's active coach (PRD §15). One reply per coach: a new one replaces the last. " +
+    "Replying to a pain flag acknowledges it.",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: ReplyParamSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: z
+            .object({ body: z.string().trim().min(1).max(NOTE_LIMITS.bodyMaxLength) })
+            .strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "The reply",
+      content: {
+        "application/json": {
+          schema: z.object({
+            reply: NoteReplySchema,
+            acknowledgedAt: z.iso.datetime().nullable(),
+          }),
+        },
+      },
+    },
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Not the client's active coach"),
+    404: errorResponse("No such note for this client"),
+    422: errorResponse("The request is not valid"),
+  },
+});
+
+export const removeReplyRoute = createRoute({
+  method: "delete",
+  path: "/clients/{clientId}/notes/{noteId}/reply",
+  tags: ["Workout"],
+  summary: "Take back your reply to a client's note",
+  security: [{ bearerAuth: [] }],
+  request: { params: ReplyParamSchema },
+  responses: {
+    204: { description: "Removed, or already gone" },
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Not the client's active coach"),
+    422: errorResponse("The request is not valid"),
+  },
+});
+
+/** How long a reply waits on the client's Today. */
+export const UNSEEN_REPLY_DAYS = 14;
+
+export const listUnseenRepliesRoute = createRoute({
+  method: "get",
+  path: "/me/replies",
+  tags: ["Workout"],
+  summary: "Your coaches' replies you haven't put away yet, newest first",
+  description: "Only the caller's own, from the last 14 days (PRD §15).",
+  security: [{ bearerAuth: [] }],
+  responses: {
+    200: {
+      description: "The replies",
+      content: {
+        "application/json": {
+          schema: z.object({
+            replies: z.array(
+              NoteReplySchema.extend({
+                note: z.object({
+                  kind: z.enum(CLIENT_NOTE_KINDS),
+                  body: z.string(),
+                  subjectName: z.string().nullable(),
+                  wholeWorkout: z.boolean(),
+                }),
+                session: z.object({
+                  id: z.uuid(),
+                  localDate: z.iso.date(),
+                  title: z.string().nullable(),
+                }),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+    401: errorResponse("Not signed in"),
+  },
+});
+
+export const markReplySeenRoute = createRoute({
+  method: "post",
+  path: "/me/replies/{replyId}/seen",
+  tags: ["Workout"],
+  summary: "Put a coach's reply away",
+  security: [{ bearerAuth: [] }],
+  request: { params: z.object({ replyId: z.uuid() }) },
+  responses: {
+    204: { description: "Put away" },
+    401: errorResponse("Not signed in"),
+    404: errorResponse("No such reply to one of your notes"),
     422: errorResponse("The request is not valid"),
   },
 });

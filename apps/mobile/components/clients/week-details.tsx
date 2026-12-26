@@ -1,5 +1,5 @@
 import { toDisplayLoad } from "@formfuel/shared";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { Text } from "../text";
 import { useFormatter, useTranslations } from "use-intl";
@@ -9,6 +9,8 @@ import { calendarDate } from "../../lib/dates";
 import { useWords } from "../live/words";
 import { Sheet, SheetBody } from "../sheet";
 import { StatTile } from "../stat";
+import { type Notice, NoticeBar } from "../notice-bar";
+import { useNoteReply } from "./note-reply";
 import { PainFlags } from "./pain-flags";
 
 // The parts of a client's week in full, each in a sheet over the overview.
@@ -170,16 +172,44 @@ export function PrsSheet({ digest: { prs }, onClose }: Props) {
 }
 
 export function CareSheet({
+  clientId,
   digest: { flags, painFlags },
   acknowledge,
+  reviewed,
   onClose,
-}: Props & { acknowledge: (noteId: string) => Promise<void> }) {
+}: Props & {
+  clientId: string;
+  acknowledge: (noteId: string) => Promise<void>;
+  /** A flag was answered, so it is reviewed too. */
+  reviewed: (noteId: string) => void;
+}) {
   const t = useTranslations("Digest");
+  const tReply = useTranslations("NoteReply");
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const reply = useNoteReply({ clientId, setNotice, onAnswered: reviewed });
+  if (reply.form) {
+    return (
+      <Sheet
+        title={tReply("title")}
+        back={{ label: tReply("back"), onPress: reply.close }}
+        closeLabel={t("close")}
+        onClose={onClose}
+      >
+        {reply.form}
+      </Sheet>
+    );
+  }
   return (
     <Sheet title={t("careFlags")} closeLabel={t("close")} onClose={onClose}>
       <SheetBody>
         {flags.length > 0 ? (
-          <PainFlags flags={flags} acknowledge={acknowledge} />
+          <PainFlags
+            flags={flags}
+            acknowledge={acknowledge}
+            onReply={(flag) =>
+              reply.review.openFor({ id: flag.id, kind: "pain", body: flag.body, reply: null })
+            }
+          />
         ) : (
           <Text className="text-base text-muted-foreground">
             {painFlags.total > 0
@@ -188,6 +218,7 @@ export function CareSheet({
           </Text>
         )}
       </SheetBody>
+      {notice && <NoticeBar raised notice={notice} onDismiss={() => setNotice(null)} />}
     </Sheet>
   );
 }

@@ -16,6 +16,7 @@ import {
 import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
 import { CoachNutritionTracking } from "@/components/coach-nutrition-tracking";
+import { useNoteReview } from "@/components/note-reply";
 import { NutritionTargetForm } from "@/components/nutrition-target-form";
 import { PainFlagsReview } from "@/components/pain-flags-review";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -105,14 +106,16 @@ export function ClientHistoryPage({ clientId }: { clientId: string }) {
 
 /** Pain flags to review first, then the full workout history. */
 function History({ clientId, name, self }: { clientId: string; name: string; self: boolean }) {
-  // Pain flags acknowledged here, so the workout history marks them too.
-  const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
+  // A pain flag reviewed or answered in one list shows so in the other.
+  const review = useNoteReview(clientId);
   return (
     <div className="flex flex-col gap-6">
       {!self && (
         <PainFlagsReview
           clientId={clientId}
-          onAcknowledged={(noteId) => setAcknowledged((prev) => new Set([...prev, noteId]))}
+          acknowledged={review.acknowledged}
+          onAcknowledged={review.onAcknowledged}
+          onReplied={review.onReplied}
         />
       )}
       <WithUnit>
@@ -122,7 +125,7 @@ function History({ clientId, name, self }: { clientId: string; name: string; sel
             name={name}
             unit={unit}
             self={self}
-            acknowledged={acknowledged}
+            review={self ? undefined : review}
           />
         )}
       </WithUnit>

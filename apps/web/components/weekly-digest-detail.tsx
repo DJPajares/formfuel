@@ -9,6 +9,7 @@ import { createContext, use, useEffect, useRef, useState, useSyncExternalStore }
 import { SubPageHeader } from "@/components/client-workspace";
 import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
+import { useNoteReply } from "@/components/note-reply";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -504,6 +505,30 @@ function CareDetail({
       timeZone: "UTC",
     });
 
+  /** `kept`: false when the client removed the note meanwhile. */
+  function moveToReviewed(flag: PainFlag, kept = true) {
+    setLoaded((prev) => {
+      if (!prev || !prev.flags) return prev;
+      const nextFlags = prev.flags.filter((item) => item.id !== flag.id);
+      const remaining = nextFlags.filter(
+        (f) => f.localDate >= digest.weekStart && f.localDate <= digest.weekEnd,
+      ).length;
+      setStatusMessage(t("careReviewedStatus", { count: remaining }));
+      return { ...prev, flags: nextFlags };
+    });
+    if (kept) setReviewed((prev) => [flag, ...prev.filter((item) => item.id !== flag.id)]);
+  }
+
+  // Answering a flag reviews it too.
+  const { openFor, sheet } = useNoteReply({
+    clientId,
+    finalFocus: headingRef,
+    onReplied: (noteId, reply) => {
+      const flag = flags?.find((item) => item.id === noteId);
+      if (reply && flag) moveToReviewed(flag);
+    },
+  });
+
   async function markReviewed(flag: PainFlag) {
     setBusyIds((prev) => new Set([...prev, flag.id]));
     setFailed(false);
@@ -512,16 +537,7 @@ function CareDetail({
         param: { clientId, noteId: flag.id },
       });
       if (!res.ok && res.status !== 404) throw new Error("acknowledge_failed");
-      setLoaded((prev) => {
-        if (!prev || !prev.flags) return prev;
-        const nextFlags = prev.flags.filter((item) => item.id !== flag.id);
-        const remaining = nextFlags.filter(
-          (f) => f.localDate >= digest.weekStart && f.localDate <= digest.weekEnd,
-        ).length;
-        setStatusMessage(t("careReviewedStatus", { count: remaining }));
-        return { ...prev, flags: nextFlags };
-      });
-      if (res.ok) setReviewed((prev) => [flag, ...prev]);
+      moveToReviewed(flag, res.ok);
       // Move keyboard focus safely back to the page heading since the clicked button is removed.
       headingRef.current?.focus();
     } catch {
@@ -605,10 +621,20 @@ function CareDetail({
                     <p className="text-base leading-relaxed break-words whitespace-pre-line md:text-sm">
                       {flag.body}
                     </p>
-                    <div>
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
-                        className="h-11 rounded-full px-4 text-sm font-semibold lg:h-10"
+                        className="h-11 rounded-full px-5 text-sm font-semibold lg:h-10"
+                        onClick={() =>
+                          openFor({ id: flag.id, kind: "pain", body: flag.body, reply: null })
+                        }
+                      >
+                        {tp("reply")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="bg-surface-raised h-11 rounded-full px-4 text-sm font-semibold lg:h-10"
                         focusableWhenDisabled
                         disabled={busyIds.has(flag.id)}
                         onClick={() => void markReviewed(flag)}
@@ -663,6 +689,7 @@ function CareDetail({
           )}
         </div>
       )}
+      {sheet}
     </>
   );
 }

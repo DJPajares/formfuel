@@ -7,11 +7,13 @@ import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Button } from "../button";
 import { ClientTitle } from "../clients/client-title";
+import { useNoteReply } from "../clients/note-reply";
 import { useColors } from "../colors";
 import { Consistency } from "./consistency";
 import { EmptyState } from "../empty-state";
 import { History } from "./history";
 import { MuscleFocus } from "./muscle-focus";
+import { type Notice, NoticeBar } from "../notice-bar";
 import { SubPageTitle } from "../page-title";
 import { PrWall } from "./pr-wall";
 import { Screen } from "../screen";
@@ -43,6 +45,9 @@ export function ProgressView({
   const finishedHere = useFinishedHere(account.id).length;
   const waiting = client ? 0 : finishedHere;
   const [refreshing, setRefreshing] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const reply = useNoteReply({ clientId: whose.clientId, setNotice });
+  const review = client && reply.review;
   const inCoachView = fromClients || client !== undefined;
   const gone = progress.data === null || history.data === null;
   const { data, failed, refresh: refreshProgress } = progress;
@@ -60,7 +65,11 @@ export function ProgressView({
   }
 
   return (
-    <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
+    <Screen
+      refreshing={refreshing}
+      onRefresh={() => void refresh()}
+      footer={notice && <NoticeBar notice={notice} onDismiss={() => setNotice(null)} />}
+    >
       {inCoachView ? (
         <ClientTitle
           clientId={whose.clientId}
@@ -95,7 +104,7 @@ export function ProgressView({
                 />
               </View>
             </Section>
-            {history.workouts && <History history={history} unit={unit} />}
+            {history.workouts && <History history={history} unit={unit} review={review} />}
           </>
         ) : (
           <ActivityIndicator
@@ -136,9 +145,10 @@ export function ProgressView({
           {(!client || data.exercises.length > 0) && (
             <PrWall exercises={data.exercises} unit={unit} />
           )}
-          <History history={history} unit={unit} />
+          <History history={history} unit={unit} review={review} />
         </View>
       )}
+      {reply.sheet}
     </Screen>
   );
 }

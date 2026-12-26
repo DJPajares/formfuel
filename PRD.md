@@ -258,6 +258,7 @@ in steps (§23, Phase 5) and points to the web for the rest.
 | WorkoutSession    | id (client-generated), clientId, assignmentId?, planDayId?, scheduledWorkoutId?, localDate, startedAt, completedAt?, readiness? | `scheduledWorkoutId` is set when started from a scheduled workout |
 | LoggedSet         | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt              | Records what was done, with prescribed targets copied in          |
 | Note              | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body             |                                                                   |
+| NoteReply         | noteId, authorId (the coach), body, seenAt                                                                                      | One per coach and note                                            |
 | NutritionTarget   | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom                                        |                                                                   |
 | FoodEntry         | id (client-generated), clientId, localDate, name, kcal, proteinG, carbsG, fatG                                                  |                                                                   |
 | FavoriteMeal      | clientId, name, kcal, proteinG, carbsG, fatG                                                                                    |                                                                   |
@@ -609,9 +610,18 @@ Lightweight notes attached to a plan day, a plan exercise, a session or a logged
 note, pain flag, substitution, coach check-in. Pain flags are highlighted for the coach until
 acknowledged.
 
+The coach can answer a client's note or pain flag: one reply per coach, with a tap on a quick reply
+or in their own words, which they can change or take back. Answering a pain flag acknowledges it.
+The newest reply waits at the top of the client's Today for up to 14 days, until they put it away or
+open the workout. It also stays under the note in that workout. A client doesn't answer a reply: it
+isn't a chat (§2.2). Notifications say that there is a note, a pain flag or a reply, never what it
+says, and open the workout it is about.
+
 ## 15.2 Acceptance
 
 - A pain flag added offline mid-session appears on the coach's client list after sync.
+- A coach sees only their own replies. The client sees every coach's.
+- After coaching ends, the coach can't read or write replies; the client keeps them.
 
 # 16. Quick Readiness Pulse — should-have
 
@@ -757,6 +767,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-25 | A client invite is one short code, typed on the web or in the app, and a link that holds the same code                 | approved              | User choice: inviting must not depend on the platform; coaching apps commonly pair a link with a typed code                   | 1, 3.6, 14.1, 14.2                             |
 | 2026-12-26 | A set starts from the plan's new target load, or the next load up after the top of the rep range on every set          | approved              | User choice: a coach's new target was hidden behind last time's load, and progress needs a nudge; one tap goes back           | 9.1                                            |
 | 2026-12-26 | A client can move their own workout to another day of this week or next; the coach is notified and can change it       | approved              | User choice: a missed day was a dead end in the app; exercises stay the coach's                                               | 8.3                                            |
+| 2026-12-26 | A coach can answer a client's note or pain flag, once per note; it shows on the client's Today. Not a chat             | approved              | User choice: a note or pain flag got no answer in the app                                                                     | 15                                             |
 
 # 23. Delivery Phases and Dependency Guidance
 

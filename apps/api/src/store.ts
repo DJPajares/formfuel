@@ -75,7 +75,8 @@ export interface InboxEventRecord {
     | "note"
     | "inviteAccepted"
     | "workoutsScheduled"
-    | "workoutMoved";
+    | "workoutMoved"
+    | "coachReplied";
   /** Which view it belongs to: a coach's client activity, or the client's own plan. */
   view: "coach" | "client";
   at: Date;
@@ -88,6 +89,8 @@ export interface InboxEventRecord {
   count: number | null;
   /** The workout's new date, for workoutMoved. */
   date?: string;
+  /** The workout it is about, to open it. */
+  sessionId?: string | null;
 }
 
 export interface UserUpdate {
@@ -611,7 +614,28 @@ export interface SessionNoteRecord {
   subjectName: string | null;
   createdAt: Date;
   acknowledgedAt: Date | null;
+  /** Their coaches' replies, oldest first; only their own for a coach. */
+  replies: NoteReplyRecord[];
 }
+
+export interface NoteReplyRecord {
+  id: string;
+  coachId: string;
+  coachName: string;
+  body: string;
+  createdAt: Date;
+}
+
+/** A reply the client hasn't put away yet, with what it answers (PRD §15). */
+export interface UnseenReplyRecord extends NoteReplyRecord {
+  note: { kind: WorkoutNoteKind; body: string; subjectName: string | null; wholeWorkout: boolean };
+  session: { id: string; localDate: string; title: string | null };
+}
+
+/** One of the client's workouts, also one in progress, never finished or dropped with a note. */
+export type SessionDetailRecord = Omit<SessionHistoryRecord, "completedAt"> & {
+  completedAt: Date | null;
+};
 
 /** A pain flag the coach hasn't acknowledged, with the workout it was written in (PRD §15). */
 export interface PainFlagRecord {
@@ -1063,6 +1087,23 @@ export interface Store {
    */
   acknowledgePainFlag(clientId: string, noteId: string, now: Date): Promise<Date | null>;
   /**
+   * The coach's reply to a note or pain flag the client wrote, in place of their earlier one. It
+   * acknowledges a pain flag too. Null when the client has no such note.
+   */
+  replyToNote(
+    coachId: string,
+    clientId: string,
+    noteId: string,
+    body: string,
+    now: Date,
+  ): Promise<{ reply: NoteReplyRecord; acknowledgedAt: Date | null } | null>;
+  /** Takes the coach's reply back. Already gone is fine. */
+  removeReply(coachId: string, clientId: string, noteId: string): Promise<void>;
+  /** Replies since `since` the client hasn't put away, newest first. */
+  listUnseenReplies(clientId: string, since: Date): Promise<UnseenReplyRecord[]>;
+  /** The client put a reply away. False when it isn't on one of their notes. */
+  markReplySeen(clientId: string, replyId: string, now: Date): Promise<boolean>;
+  /**
    * The client's pain flags not acknowledged yet, oldest first, from any of their workouts,
    * finished or not (and from one they dropped), so a flag always reaches the coach.
    */
@@ -1089,7 +1130,15 @@ export interface Store {
     clientId: string,
     before: Date | null,
     limit: number,
+    /** Whose replies to the client's notes to include; null for every coach's. */
+    repliesBy: string | null,
   ): Promise<SessionHistoryRecord[]>;
+  /** One workout with its sets and notes. A dropped one only while a note on it stays. */
+  getSessionDetail(
+    clientId: string,
+    sessionId: string,
+    repliesBy: string | null,
+  ): Promise<SessionDetailRecord | null>;
   /**
    * Inbox activity since `since`, newest first: for a coach, their active clients' finished
    * workouts, notes and pain flags, and accepted invites; for a client with an active coach,
@@ -1543,7 +1592,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       const names = new Map(clientLinks.map(({ client }) => [client.id, client.displayName]));
       const clientIds = [...names.keys()];
       const after = { gte: since };
-      const [finished, notes, invites, moved, scheduled] = await Promise.all([
+      const [finished, notes, invites, moved, replies, scheduled] = await Promise.all([
         clientIds.length === 0
           ? []
           : db.workoutSession.findMany({
@@ -1565,7 +1614,13 @@ export function prismaStore(getDb: () => PrismaClient): Store {
               orderBy: { createdAt: "desc" },
               take: limit,
               // Never the note's text or what it is about: the inbox only points to it.
-              select: { id: true, authorId: true, kind: true, createdAt: true },
+              select: {
+                id: true,
+                authorId: true,
+                kind: true,
+                createdAt: true,
+                subjectId: true,
+              },
             }),
         db.invite.findMany({
           where: { coachId: userId, acceptedAt: after, acceptedByUserId: { in: clientIds } },
@@ -1592,6 +1647,22 @@ export function prismaStore(getDb: () => PrismaClient): Store {
                 assignment: { select: { clientId: true } },
               },
             }),
+        db.noteReply.findMany({
+          where: {
+            authorId: { in: [...coachById.keys()] },
+            note: { authorId: userId, deletedAt: null },
+            createdAt: after,
+          },
+          orderBy: { createdAt: "desc" },
+          take: limit,
+          // Never the reply's text, as with notes.
+          select: {
+            id: true,
+            authorId: true,
+            createdAt: true,
+            note: { select: { subjectId: true } },
+          },
+        }),
         // Each coach's own calendar (not a block the client queued while solo), and only what
         // they added since they started coaching, not workouts planned before.
         Promise.all(
@@ -1620,6 +1691,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             personName: names.get(row.clientId) ?? "",
             title: row.planDayTitle,
             count: null,
+            sessionId: row.id,
           })),
           ...notes.map((row) => ({
             id: `${row.kind === "pain" ? "painFlag" : "note"}:${row.id}`,
@@ -1630,6 +1702,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             personName: names.get(row.authorId) ?? "",
             title: null,
             count: null,
+            sessionId: row.subjectId,
           })),
           ...invites.map((row) => ({
             id: `inviteAccepted:${row.id}`,
@@ -1655,6 +1728,17 @@ export function prismaStore(getDb: () => PrismaClient): Store {
               count: null,
               date: fromUtcDate(row.localDate),
             })),
+          ...replies.map((row) => ({
+            id: `coachReplied:${row.id}`,
+            kind: "coachReplied" as const,
+            view: "client" as const,
+            at: row.createdAt,
+            personId: row.authorId,
+            personName: coachById.get(row.authorId)?.displayName ?? "",
+            title: null,
+            count: null,
+            sessionId: row.note.subjectId,
+          })),
           ...scheduled.map((row) => ({
             id: `workoutsScheduled:${row.assignmentId}:${row.createdAt.getTime()}`,
             kind: "workoutsScheduled" as const,
@@ -2516,6 +2600,13 @@ export function mergeInbox(events: InboxEventRecord[], limit: number): InboxEven
     .slice(0, limit);
 }
 
+/** What a client wrote during a workout (add the author). */
+const clientNoteWhere = {
+  kind: { in: [...CLIENT_NOTE_KINDS] },
+  subject: { in: [...CLIENT_NOTE_SUBJECTS] },
+  deletedAt: null,
+};
+
 /** A client's pain flag the coach hasn't acknowledged (add the author). */
 const openPainFlagWhere = {
   kind: "pain" as const,
@@ -2540,11 +2631,88 @@ async function countOpenPainFlags(
   return new Map(rows.map((row) => [row.authorId, row._count._all]));
 }
 
+/** A workout as history shows it, with its logged sets in workout order. */
+const sessionDetailSelect = {
+  id: true,
+  localDate: true,
+  planDayTitle: true,
+  startedAt: true,
+  completedAt: true,
+  readinessEnergy: true,
+  readinessSoreness: true,
+  sets: {
+    where: { deletedAt: null },
+    orderBy: [{ exercisePosition: "asc" }, { position: "asc" }],
+    select: {
+      id: true,
+      exerciseId: true,
+      exercisePosition: true,
+      position: true,
+      setType: true,
+      reps: true,
+      loadKg: true,
+      durationSeconds: true,
+      prescribedRepMin: true,
+      prescribedRepMax: true,
+      prescribedLoadKg: true,
+      prescribedRir: true,
+      prescribedDurationSeconds: true,
+      exercise: { select: { name: true, category: true } },
+      swappedFrom: { select: { name: true } },
+    },
+  },
+} satisfies Prisma.WorkoutSessionSelect;
+
+const toSessionDetail = (
+  row: Prisma.WorkoutSessionGetPayload<{ select: typeof sessionDetailSelect }>,
+  notes: SessionNoteRecord[],
+): SessionDetailRecord => ({
+  id: row.id,
+  localDate: fromUtcDate(row.localDate),
+  title: row.planDayTitle,
+  startedAt: row.startedAt,
+  completedAt: row.completedAt,
+  readinessEnergy: row.readinessEnergy,
+  readinessSoreness: row.readinessSoreness,
+  notes,
+  sets: row.sets.map(({ exercise, swappedFrom, ...set }) => ({
+    ...set,
+    exerciseName: exercise.name,
+    category: exercise.category,
+    swappedFromName: swappedFrom?.name ?? null,
+    loadKg: Number(set.loadKg),
+    prescribedLoadKg: toNumber(set.prescribedLoadKg),
+  })),
+});
+
+const replySelect = {
+  id: true,
+  authorId: true,
+  body: true,
+  createdAt: true,
+  author: { select: { displayName: true } },
+} as const;
+
+const toReplyRecord = (row: {
+  id: string;
+  authorId: string;
+  body: string;
+  createdAt: Date;
+  author: { displayName: string };
+}): NoteReplyRecord => ({
+  id: row.id,
+  coachId: row.authorId,
+  coachName: row.author.displayName,
+  body: row.body,
+  createdAt: row.createdAt,
+});
+
 /** The client's own notes on these sessions and their exercises, by session, oldest first. */
 async function listSessionNotes(
   db: PrismaClient,
   clientId: string,
   sessionIds: readonly string[],
+  repliesBy: string | null,
 ): Promise<Map<string, SessionNoteRecord[]>> {
   if (sessionIds.length === 0) return new Map();
   const rows = await db.note.findMany({
@@ -2566,6 +2734,11 @@ async function listSessionNotes(
       body: true,
       createdAt: true,
       acknowledgedAt: true,
+      replies: {
+        where: repliesBy === null ? {} : { authorId: repliesBy },
+        orderBy: { createdAt: "asc" },
+        select: replySelect,
+      },
     },
   });
   const bySession = new Map<string, SessionNoteRecord[]>();
@@ -2580,6 +2753,7 @@ async function listSessionNotes(
       body: row.body,
       createdAt: row.createdAt,
       acknowledgedAt: row.acknowledgedAt,
+      replies: row.replies.map(toReplyRecord),
     });
     bySession.set(row.subjectId, list);
   }
@@ -3034,6 +3208,7 @@ export function prismaAssignmentStore(
   | "weeklyTargetFor"
   | "listDigestSessions"
   | "listSessionHistory"
+  | "getSessionDetail"
   | "listWorkingSetsBefore"
 > {
   return {
@@ -4108,7 +4283,7 @@ export function prismaAssignmentStore(
       }));
     },
 
-    async listSessionHistory(clientId, before, limit) {
+    async listSessionHistory(clientId, before, limit, repliesBy) {
       const rows = await getDb().workoutSession.findMany({
         where: {
           clientId,
@@ -4117,60 +4292,25 @@ export function prismaAssignmentStore(
         },
         orderBy: [{ completedAt: "desc" }, { id: "desc" }],
         take: limit,
-        select: {
-          id: true,
-          localDate: true,
-          planDayTitle: true,
-          startedAt: true,
-          completedAt: true,
-          readinessEnergy: true,
-          readinessSoreness: true,
-          sets: {
-            where: { deletedAt: null },
-            orderBy: [{ exercisePosition: "asc" }, { position: "asc" }],
-            select: {
-              id: true,
-              exerciseId: true,
-              exercisePosition: true,
-              position: true,
-              setType: true,
-              reps: true,
-              loadKg: true,
-              durationSeconds: true,
-              prescribedRepMin: true,
-              prescribedRepMax: true,
-              prescribedLoadKg: true,
-              prescribedRir: true,
-              prescribedDurationSeconds: true,
-              exercise: { select: { name: true, category: true } },
-              swappedFrom: { select: { name: true } },
-            },
-          },
-        },
+        select: sessionDetailSelect,
       });
-      const notes = await listSessionNotes(
-        getDb(),
-        clientId,
-        rows.map((row) => row.id),
-      );
+      const ids = rows.map((row) => row.id);
+      const notes = await listSessionNotes(getDb(), clientId, ids, repliesBy);
       return rows.map((row) => ({
-        id: row.id,
-        localDate: fromUtcDate(row.localDate),
-        title: row.planDayTitle,
-        startedAt: row.startedAt,
+        ...toSessionDetail(row, notes.get(row.id) ?? []),
         completedAt: row.completedAt!,
-        readinessEnergy: row.readinessEnergy,
-        readinessSoreness: row.readinessSoreness,
-        notes: notes.get(row.id) ?? [],
-        sets: row.sets.map(({ exercise, swappedFrom, ...set }) => ({
-          ...set,
-          exerciseName: exercise.name,
-          category: exercise.category,
-          swappedFromName: swappedFrom?.name ?? null,
-          loadKg: Number(set.loadKg),
-          prescribedLoadKg: toNumber(set.prescribedLoadKg),
-        })),
       }));
+    },
+
+    async getSessionDetail(clientId, sessionId, repliesBy) {
+      const row = await getDb().workoutSession.findFirst({
+        where: { id: sessionId, clientId },
+        select: { ...sessionDetailSelect, deletedAt: true },
+      });
+      if (!row) return null;
+      const notes = (await listSessionNotes(getDb(), clientId, [row.id], repliesBy)).get(row.id);
+      if (row.deletedAt !== null && !notes) return null;
+      return toSessionDetail(row, notes ?? []);
     },
 
     async listWorkingSetsBefore(clientId, exerciseIds, before) {
@@ -4603,6 +4743,10 @@ export function prismaWorkoutStore(
   | "syncLoggedSet"
   | "syncNote"
   | "acknowledgePainFlag"
+  | "replyToNote"
+  | "removeReply"
+  | "listUnseenReplies"
+  | "markReplySeen"
   | "listOpenPainFlags"
 > {
   return {
@@ -5142,6 +5286,87 @@ export function prismaWorkoutStore(
       });
       const row = await db.note.findFirst({ where, select: { acknowledgedAt: true } });
       return row?.acknowledgedAt ?? null;
+    },
+
+    async replyToNote(coachId, clientId, noteId, body, now) {
+      return getDb().$transaction(async (tx) => {
+        const note = await tx.note.findFirst({
+          where: { ...clientNoteWhere, id: noteId, authorId: clientId },
+          select: { kind: true, acknowledgedAt: true },
+        });
+        if (!note) return null;
+        const reply = await tx.noteReply.upsert({
+          where: { noteId_authorId: { noteId, authorId: coachId } },
+          create: { noteId, authorId: coachId, body, createdAt: now },
+          // A changed reply is news again.
+          update: { body, createdAt: now, seenAt: null },
+          select: replySelect,
+        });
+        if (note.kind !== "pain" || note.acknowledgedAt !== null) {
+          return { reply: toReplyRecord(reply), acknowledgedAt: note.acknowledgedAt };
+        }
+        await tx.note.updateMany({
+          where: { id: noteId, acknowledgedAt: null },
+          data: { acknowledgedAt: now },
+        });
+        return { reply: toReplyRecord(reply), acknowledgedAt: now };
+      });
+    },
+
+    async removeReply(coachId, clientId, noteId) {
+      await getDb().noteReply.deleteMany({
+        where: { noteId, authorId: coachId, note: { authorId: clientId } },
+      });
+    },
+
+    async listUnseenReplies(clientId, since) {
+      const db = getDb();
+      const rows = await db.noteReply.findMany({
+        where: {
+          seenAt: null,
+          createdAt: { gte: since },
+          note: { ...clientNoteWhere, authorId: clientId },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: {
+          ...replySelect,
+          note: {
+            select: { kind: true, body: true, subject: true, subjectId: true, subjectName: true },
+          },
+        },
+      });
+      if (rows.length === 0) return [];
+      const sessions = await db.workoutSession.findMany({
+        where: { id: { in: [...new Set(rows.map((row) => row.note.subjectId))] }, clientId },
+        select: { id: true, localDate: true, planDayTitle: true },
+      });
+      return rows.flatMap(({ note, ...row }) => {
+        const session = sessions.find(({ id }) => id === note.subjectId);
+        if (!session) return [];
+        return [
+          {
+            ...toReplyRecord(row),
+            note: {
+              kind: note.kind as WorkoutNoteKind,
+              body: note.body,
+              subjectName: note.subjectName,
+              wholeWorkout: note.subject === "session",
+            },
+            session: {
+              id: session.id,
+              localDate: fromUtcDate(session.localDate),
+              title: session.planDayTitle,
+            },
+          },
+        ];
+      });
+    },
+
+    async markReplySeen(clientId, replyId, now) {
+      const db = getDb();
+      const where = { id: replyId, note: { authorId: clientId } };
+      await db.noteReply.updateMany({ where: { ...where, seenAt: null }, data: { seenAt: now } });
+      return (await db.noteReply.count({ where })) > 0;
     },
 
     async listOpenPainFlags(clientId) {

@@ -8,6 +8,7 @@ import {
 import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
+import CornerDownRight from "lucide-react-native/icons/corner-down-right";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import Trophy from "lucide-react-native/icons/trophy";
 import { useState } from "react";
@@ -16,8 +17,9 @@ import { Text } from "../text";
 import { useFormatter, useTranslations } from "use-intl";
 import { Press } from "../press";
 import { calendarDate } from "../../lib/dates";
-import { type PastWorkout, useHistory } from "../../lib/progress";
+import { type OneWorkout, type PastWorkout, useHistory } from "../../lib/progress";
 import { Button } from "../button";
+import type { NoteReview } from "../clients/note-reply";
 import { useColors } from "../colors";
 import { FieldError } from "../field";
 import { Grid } from "../grid";
@@ -32,9 +34,12 @@ type LoggedSet = PastWorkout["sets"][number];
 export function History({
   history,
   unit,
+  review,
 }: {
   history: ReturnType<typeof useHistory>;
   unit: LoadUnit;
+  /** For their coach, who can answer the notes. */
+  review?: NoteReview;
 }) {
   const t = useTranslations("ClientSessions");
   const tStates = useTranslations("States");
@@ -63,7 +68,7 @@ export function History({
       )}
       <Grid tablet={1} desktop={2}>
         {workouts.map((workout) => (
-          <WorkoutCard key={workout.id} workout={workout} unit={unit} />
+          <WorkoutCard key={workout.id} workout={workout} unit={unit} review={review} />
         ))}
       </Grid>
       {older === "failed" && <FieldError>{t("olderFailed")}</FieldError>}
@@ -83,17 +88,26 @@ export function History({
   );
 }
 
-function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }) {
+export function WorkoutCard({
+  workout,
+  unit,
+  review,
+  alone = false,
+}: {
+  workout: OneWorkout;
+  unit: LoadUnit;
+  review?: NoteReview;
+  /** The only workout on its page: everything shows. */
+  alone?: boolean;
+}) {
   const t = useTranslations("ClientSessions");
   const format = useFormatter();
   const colors = useColors();
   const words = useWords(unit);
-  const [open, setOpen] = useState(false);
+  const [toggled, setToggled] = useState(false);
+  const open = alone || toggled;
   const { notes, prs, sets } = workout;
-  const minutes = Math.max(
-    1,
-    Math.round((Date.parse(workout.completedAt) - Date.parse(workout.startedAt)) / 60_000),
-  );
+  const { completedAt } = workout;
   const { readinessEnergy, readinessSoreness } = workout;
   const energy = readinessEnergy !== null && t("readinessEnergy", { value: readinessEnergy });
   const soreness =
@@ -105,6 +119,7 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
     dateStyle: "medium",
     timeZone: "UTC",
   });
+  const totals = { date, sets: sets.length, volume: words.volume(workout.volumeKg) };
   const toggle = t(open ? "hideSets" : "showSets");
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
@@ -117,12 +132,15 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
           {title}
         </Text>
         <Text className="text-base text-muted-foreground md:text-sm">
-          {t("summary", {
-            date,
-            minutes,
-            sets: sets.length,
-            volume: words.volume(workout.volumeKg),
-          })}
+          {completedAt === null
+            ? t("summaryUnfinished", totals)
+            : t("summary", {
+                ...totals,
+                minutes: Math.max(
+                  1,
+                  Math.round((Date.parse(completedAt) - Date.parse(workout.startedAt)) / 60_000),
+                ),
+              })}
         </Text>
       </View>
       {readiness && (
@@ -131,7 +149,7 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
         </Text>
       )}
       {notes.map((note) => (
-        <Note key={note.id} note={note} sets={sets} />
+        <Note key={note.id} note={note} sets={sets} review={review} />
       ))}
       {prs.length > 0 && (
         <View className="flex-row items-center gap-1.5">
@@ -141,16 +159,18 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
           </Text>
         </View>
       )}
-      <Press
-        accessibilityRole="button"
-        accessibilityLabel={[toggle, title, date].join(", ")}
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(!open)}
-        className="-mb-2 -ml-2 h-11 flex-row items-center gap-1 self-start rounded-full px-3 active:opacity-80"
-      >
-        <Text className="text-sm font-medium text-card-foreground">{toggle}</Text>
-        <Chevron size={16} color={colors.foreground} />
-      </Press>
+      {!alone && (
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={[toggle, title, date].join(", ")}
+          accessibilityState={{ expanded: open }}
+          onPress={() => setToggled(!open)}
+          className="-mb-2 -ml-2 h-11 flex-row items-center gap-1 self-start rounded-full px-3 active:opacity-80"
+        >
+          <Text className="text-sm font-medium text-card-foreground">{toggle}</Text>
+          <Chevron size={16} color={colors.foreground} />
+        </Press>
+      )}
       {open && (
         <View className="gap-4">
           {prs.length > 0 && (
@@ -177,11 +197,23 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
 }
 
 /** What was written during the workout. A pain flag says so in words, not only in color. */
-function Note({ note, sets }: { note: PastWorkout["notes"][number]; sets: readonly LoggedSet[] }) {
+function Note({
+  note,
+  sets,
+  review,
+}: {
+  note: PastWorkout["notes"][number];
+  sets: readonly LoggedSet[];
+  review: NoteReview | undefined;
+}) {
   const t = useTranslations("ClientSessions");
   const colors = useColors();
   const pain = note.kind === "pain";
-  const unread = pain && !note.acknowledgedAt;
+  const unread = pain && !note.acknowledgedAt && !review?.answered.has(note.id);
+  // A copy saved by an earlier version has none.
+  const replies: PastWorkout["notes"][number]["replies"] = note.replies ?? [];
+  const changed = review?.replies.get(note.id);
+  const own = changed === undefined ? (replies[0] ?? null) : changed;
   const about =
     note.exercisePosition === null
       ? t("noteWholeWorkout")
@@ -189,30 +221,68 @@ function Note({ note, sets }: { note: PastWorkout["notes"][number]; sets: readon
         sets.find((set) => set.exercisePosition === note.exercisePosition)?.exerciseName ??
         t("unknownExercise"));
   return (
-    <View
-      accessible
-      className={`gap-1 rounded-2xl p-3.5 ${unread ? "bg-danger/15" : "bg-surface-raised"}`}
-    >
-      <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-        {pain && (
-          <>
-            <TriangleAlert size={16} color={colors[unread ? "danger" : "muted-foreground"]} />
-            <Text
-              className={`text-sm font-medium ${unread ? "text-danger" : "text-muted-foreground"}`}
-            >
-              {t("painFlag")}
-            </Text>
-          </>
-        )}
-        <Text className="text-sm text-muted-foreground">{about}</Text>
-        {pain && !unread && (
-          <View className="flex-row items-center gap-1">
-            <Check size={16} color={colors["muted-foreground"]} />
-            <Text className="text-sm text-muted-foreground">{t("acknowledged")}</Text>
-          </View>
-        )}
+    <View className={`gap-1 rounded-2xl p-3.5 ${unread ? "bg-danger/15" : "bg-surface-raised"}`}>
+      <View accessible className="gap-1">
+        <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+          {pain && (
+            <>
+              <TriangleAlert size={16} color={colors[unread ? "danger" : "muted-foreground"]} />
+              <Text
+                className={`text-sm font-medium ${unread ? "text-danger" : "text-muted-foreground"}`}
+              >
+                {t("painFlag")}
+              </Text>
+            </>
+          )}
+          <Text className="text-sm text-muted-foreground">{about}</Text>
+          {pain && !unread && (
+            <View className="flex-row items-center gap-1">
+              <Check size={16} color={colors["muted-foreground"]} />
+              <Text className="text-sm text-muted-foreground">{t("acknowledged")}</Text>
+            </View>
+          )}
+        </View>
+        <Text className="text-base text-foreground">{note.body}</Text>
       </View>
-      <Text className="text-base text-foreground">{note.body}</Text>
+      {review ? (
+        <>
+          {own && <Reply who={t("youReplied")} body={own.body} />}
+          <Press
+            accessibilityRole="button"
+            onPress={() =>
+              review.openFor({ id: note.id, kind: note.kind, body: note.body, reply: own })
+            }
+            className="-mb-2 -ml-2 h-12 justify-center self-start rounded-full px-3 active:opacity-80"
+          >
+            <Text className="text-base font-medium text-foreground">
+              {t(own ? "changeReply" : "reply")}
+            </Text>
+          </Press>
+        </>
+      ) : (
+        replies.map((reply) => (
+          <Reply
+            key={reply.id}
+            who={t("replyFrom", { name: reply.coachName || t("yourCoach") })}
+            body={reply.body}
+          />
+        ))
+      )}
+    </View>
+  );
+}
+
+function Reply({ who, body }: { who: string; body: string }) {
+  const colors = useColors();
+  return (
+    <View accessible className="mt-1.5 flex-row gap-2">
+      <View className="pt-0.5">
+        <CornerDownRight size={16} color={colors["muted-foreground"]} />
+      </View>
+      <View className="flex-1 gap-0.5">
+        <Text className="text-sm text-muted-foreground">{who}</Text>
+        <Text className="text-base text-foreground">{body}</Text>
+      </View>
     </View>
   );
 }

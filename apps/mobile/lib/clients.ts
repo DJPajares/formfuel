@@ -136,6 +136,8 @@ function useAcknowledge(clientId: string, refresh: () => Promise<void>) {
   /** Acknowledged here: an answer already on its way may still have them. */
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
 
+  const reviewed = (noteId: string) => setSeen((prev) => new Set([...prev, noteId]));
+
   async function acknowledge(noteId: string) {
     const session = await currentSession();
     if (session?.user.id !== account.id) throw new Error("no_session");
@@ -147,9 +149,9 @@ function useAcknowledge(clientId: string, refresh: () => Promise<void>) {
     if (res.status === 403) await refresh();
     // 404: the client removed it meanwhile, so it isn't open either.
     if (!res.ok && res.status !== 404) throw new Error("acknowledge_failed");
-    setSeen((prev) => new Set([...prev, noteId]));
+    reviewed(noteId);
   }
-  return { seen, acknowledge };
+  return { seen, acknowledge, reviewed };
 }
 
 export function useClient(clientId: string) {
@@ -167,11 +169,13 @@ export function useClient(clientId: string) {
       void refresh();
     }, [refresh]),
   );
-  const { seen, acknowledge } = useAcknowledge(clientId, answer.refresh);
+  const { seen, acknowledge, reviewed } = useAcknowledge(clientId, answer.refresh);
   return {
     ...answer,
     flags: (answer.data?.flags ?? []).filter((flag) => !seen.has(flag.id)),
     acknowledge,
+    /** Also reviewed: a flag the coach answered. */
+    reviewed,
   };
 }
 
@@ -205,7 +209,7 @@ export function useClientWeek(clientId: string, week: string) {
     [clientId, week, today],
   );
   const { data, ...answer } = useAnswer(null, account.id, load);
-  const { seen, acknowledge } = useAcknowledge(clientId, answer.refresh);
+  const { seen, acknowledge, reviewed } = useAcknowledge(clientId, answer.refresh);
   return {
     ...answer,
     // Another week's answer stays until this one's arrives.
@@ -214,6 +218,7 @@ export function useClientWeek(clientId: string, week: string) {
         ? { ...data, flags: data.flags.filter((flag) => !seen.has(flag.id)) }
         : data && undefined,
     acknowledge,
+    reviewed,
   };
 }
 

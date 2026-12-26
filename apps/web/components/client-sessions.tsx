@@ -8,10 +8,11 @@ import {
   setsByExercise,
   type SetType,
 } from "@formfuel/shared";
-import { Check, ChevronDown, TriangleAlert, Trophy } from "lucide-react";
+import { Check, ChevronDown, CornerDownRight, TriangleAlert, Trophy } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
+import { type NoteReply, type NoteReview, useNoteReply } from "@/components/note-reply";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -45,14 +46,17 @@ interface SessionNote {
   subjectName: string | null;
   createdAt: string;
   acknowledgedAt: string | null;
+  /** For the client every coach's, for a coach their own. */
+  replies: NoteReply[];
 }
 
-interface Session {
+export interface Session {
   id: string;
   localDate: string;
   title: string | null;
   startedAt: string;
-  completedAt: string;
+  /** Null while the workout isn't finished; the history only has finished ones. */
+  completedAt: string | null;
   volumeKg: number;
   readinessEnergy: number | null;
   readinessSoreness: number | null;
@@ -101,14 +105,14 @@ export function ClientSessions({
   name,
   unit,
   self = false,
-  acknowledged,
+  review,
 }: {
   clientId: string;
   name: string;
   unit: LoadUnit;
   self?: boolean;
-  /** Pain flags acknowledged on this screen since the history loaded. */
-  acknowledged?: ReadonlySet<string>;
+  /** For the client's coach: lets them reply to notes, and follows what they did meanwhile. */
+  review?: NoteReview;
 }) {
   const t = useTranslations("ClientSessions");
   const [load, setLoad] = useState<Load>({ kind: "loading" });
@@ -165,7 +169,7 @@ export function ClientSessions({
         <ul className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 lg:gap-4">
           {load.sessions.map((session) => (
             <li key={session.id}>
-              <SessionCard session={session} unit={unit} acknowledged={acknowledged} />
+              <SessionCard session={session} unit={unit} review={review} />
             </li>
           ))}
         </ul>
@@ -196,26 +200,32 @@ export function ClientSessions({
   );
 }
 
-function SessionCard({
+export function SessionCard({
   session,
   unit,
-  acknowledged,
+  review,
+  alone = false,
 }: {
   session: Session;
   unit: LoadUnit;
-  acknowledged: ReadonlySet<string> | undefined;
+  review: NoteReview | undefined;
+  /** The only workout on its page: everything shows. */
+  alone?: boolean;
 }) {
   const t = useTranslations("ClientSessions");
   const format = useFormatter();
   const localDate = useLocalDate();
-  const [open, setOpen] = useState(false);
+  const [toggled, setToggled] = useState(false);
+  const open = alone || toggled;
+  const Title = alone ? "h2" : "h3";
 
   const title = session.title ?? t("untitled");
   const date = localDate(session.localDate);
-  const minutes = Math.max(
-    1,
-    Math.round((Date.parse(session.completedAt) - Date.parse(session.startedAt)) / 60_000),
-  );
+  const totals = {
+    date,
+    sets: session.sets.length,
+    volume: formatVolume(format, session.volumeKg, unit),
+  };
   const load = (kg: number) => formatLoad(format, kg, unit);
   const nameOf = (exerciseId: string) =>
     session.sets.find((set) => set.exerciseId === exerciseId)?.exerciseName ?? "";
@@ -224,14 +234,19 @@ function SessionCard({
   return (
     <article className="summary-card flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h3 className="text-lg font-semibold tracking-tight">{title}</h3>
+        <Title className="text-lg font-semibold tracking-tight">{title}</Title>
         <p className="text-muted-foreground text-base tabular-nums md:text-sm">
-          {t("summary", {
-            date,
-            minutes,
-            sets: session.sets.length,
-            volume: formatVolume(format, session.volumeKg, unit),
-          })}
+          {session.completedAt === null
+            ? t("summaryUnfinished", totals)
+            : t("summary", {
+                ...totals,
+                minutes: Math.max(
+                  1,
+                  Math.round(
+                    (Date.parse(session.completedAt) - Date.parse(session.startedAt)) / 60_000,
+                  ),
+                ),
+              })}
         </p>
       </div>
 
@@ -253,7 +268,7 @@ function SessionCard({
       {session.notes.length > 0 && (
         <SessionNotes
           notes={session.notes}
-          acknowledged={acknowledged}
+          review={review}
           exerciseName={(position) =>
             session.sets.find((set) => set.exercisePosition === position)?.exerciseName ??
             t("unknownExercise")
@@ -268,23 +283,25 @@ function SessionCard({
         </p>
       )}
 
-      <Button
-        type="button"
-        variant="ghost"
-        className="-mb-2 -ml-2 h-11 gap-1 self-start rounded-full px-3"
-        aria-expanded={open}
-        aria-controls={setsId}
-        onClick={() => setOpen((value) => !value)}
-      >
-        {open ? t("hideSets") : t("showSets")}
-        <ChevronDown
-          className={cn(
-            "size-4 transition-transform motion-reduce:transition-none",
-            open && "rotate-180",
-          )}
-          aria-hidden="true"
-        />
-      </Button>
+      {!alone && (
+        <Button
+          type="button"
+          variant="ghost"
+          className="-mb-2 -ml-2 h-11 gap-1 self-start rounded-full px-3"
+          aria-expanded={open}
+          aria-controls={setsId}
+          onClick={() => setToggled((value) => !value)}
+        >
+          {open ? t("hideSets") : t("showSets")}
+          <ChevronDown
+            className={cn(
+              "size-4 transition-transform motion-reduce:transition-none",
+              open && "rotate-180",
+            )}
+            aria-hidden="true"
+          />
+        </Button>
+      )}
       {/* Always rendered, so the toggle's aria-controls names a real element. */}
       <div id={setsId} hidden={!open} className="flex w-full flex-col gap-4">
         {open && (
@@ -391,15 +408,16 @@ function ExerciseSets({ sets, unit }: { sets: LoggedSet[]; unit: LoadUnit }) {
 
 /**
  * The client's notes and pain flags on a workout (PRD §15). Each pain flag is marked with a word
- * and an icon as well as color; open ones are acknowledged from the review list above.
+ * and an icon as well as color; open ones are acknowledged from the review list above, or by
+ * replying. The coach's reply shows under the note, for both.
  */
 function SessionNotes({
   notes,
-  acknowledged,
+  review,
   exerciseName,
 }: {
   notes: SessionNote[];
-  acknowledged: ReadonlySet<string> | undefined;
+  review: NoteReview | undefined;
   exerciseName: (position: number) => string;
 }) {
   const t = useTranslations("ClientSessions");
@@ -407,7 +425,7 @@ function SessionNotes({
     <ul aria-label={t("notes")} className="flex flex-col gap-2">
       {notes.map((note) => {
         const pain = note.kind === "pain";
-        const open = pain && note.acknowledgedAt === null && !acknowledged?.has(note.id);
+        const open = pain && note.acknowledgedAt === null && !review?.acknowledged.has(note.id);
         // The name kept with the note, else today's: a note from before names were kept.
         const about =
           note.exercisePosition === null
@@ -442,9 +460,57 @@ function SessionNotes({
               )}
             </p>
             <p className="text-base break-words whitespace-pre-line md:text-sm">{note.body}</p>
+            {review ? (
+              <CoachReply note={note} review={review} />
+            ) : (
+              note.replies.map((reply) => (
+                <ReplyLine
+                  key={reply.id}
+                  who={t("replyFrom", { name: reply.coachName || t("yourCoach") })}
+                  body={reply.body}
+                />
+              ))
+            )}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+function ReplyLine({ who, body }: { who: string; body: string }) {
+  return (
+    <div className="mt-1.5 flex gap-2">
+      <CornerDownRight
+        className="text-muted-foreground mt-0.5 size-4 shrink-0"
+        aria-hidden="true"
+      />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="text-muted-foreground text-sm">{who}</p>
+        <p className="text-base break-words whitespace-pre-line md:text-sm">{body}</p>
+      </div>
+    </div>
+  );
+}
+
+/** The coach's own reply under a note, and the way to write or change it. */
+function CoachReply({ note, review }: { note: SessionNote; review: NoteReview }) {
+  const t = useTranslations("ClientSessions");
+  const { openFor, sheet } = useNoteReply(review);
+  const changed = review.replies.get(note.id);
+  const reply = changed === undefined ? (note.replies[0] ?? null) : changed;
+  return (
+    <>
+      {reply && <ReplyLine who={t("youReplied")} body={reply.body} />}
+      <Button
+        type="button"
+        variant="ghost"
+        className="-mb-2 -ml-2 h-11 self-start rounded-full px-3"
+        onClick={() => openFor({ id: note.id, kind: note.kind, body: note.body, reply })}
+      >
+        {reply ? t("changeReply") : t("reply")}
+      </Button>
+      {sheet}
+    </>
   );
 }

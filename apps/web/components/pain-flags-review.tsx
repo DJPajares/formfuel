@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { toLocalDateString } from "@formfuel/shared";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
+import { type NoteReply, useNoteReply } from "@/components/note-reply";
 import { ErrorState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -39,12 +40,18 @@ async function fetchFlags(clientId: string): Promise<PainFlag[] | null> {
 export function PainFlagsReview({
   clientId,
   onAcknowledged,
+  onReplied,
+  acknowledged,
   changeHref,
   allHref,
 }: {
   clientId: string;
   /** After each acknowledgement, with the flag's id. */
   onAcknowledged?: (noteId: string) => void;
+  /** After the coach's reply to a flag changed; null when taken back. */
+  onReplied?: (noteId: string, reply: NoteReply | null) => void;
+  /** Flags reviewed elsewhere on this screen. */
+  acknowledged?: ReadonlySet<string>;
   /** Where the coach adapts the next session; shown beside "Reviewed" when set. */
   changeHref?: string;
   /** Shows only the newest flag, with this link to the others. */
@@ -55,7 +62,8 @@ export function PainFlagsReview({
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   // undefined while loading; null when the load failed.
-  const [flags, setFlags] = useState<PainFlag[] | null | undefined>(undefined);
+  const [loaded, setFlags] = useState<PainFlag[] | null | undefined>(undefined);
+  const flags = acknowledged ? loaded?.filter((flag) => !acknowledged.has(flag.id)) : loaded;
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [status, setStatus] = useState("");
@@ -79,8 +87,29 @@ export function PainFlagsReview({
         if (next) setFlags(next);
       });
     },
-    Boolean(flags) && busy === null,
+    Boolean(loaded) && busy === null,
   );
+
+  // From the latest list, so two quick acknowledgements never bring one back.
+  const drop = (noteId: string) =>
+    setFlags((prev) => {
+      const left = (prev ?? []).filter((flag) => flag.id !== noteId);
+      setStatus(t("acknowledgedStatus", { count: left.length }));
+      return left;
+    });
+
+  // Answering a flag reviews it too.
+  const { openFor, sheet } = useNoteReply({
+    clientId,
+    finalFocus: heading,
+    onReplied: (noteId, reply) => {
+      if (reply) {
+        drop(noteId);
+        onAcknowledged?.(noteId);
+      }
+      onReplied?.(noteId, reply);
+    },
+  });
 
   async function acknowledge(noteId: string) {
     setBusy(noteId);
@@ -91,12 +120,7 @@ export function PainFlagsReview({
       });
       // 404: already gone (removed by the client); either way it's no longer open.
       if (!res.ok && res.status !== 404) throw new Error("acknowledge_failed");
-      // From the latest list, so two quick acknowledgements never bring one back.
-      setFlags((prev) => {
-        const left = (prev ?? []).filter((flag) => flag.id !== noteId);
-        setStatus(t("acknowledgedStatus", { count: left.length }));
-        return left;
-      });
+      drop(noteId);
       onAcknowledged?.(noteId);
       // The pressed button is gone: keep keyboard focus in this section.
       heading.current?.focus();
@@ -107,8 +131,7 @@ export function PainFlagsReview({
     }
   }
 
-  if (flags === undefined) return null;
-  if (flags === null) {
+  if (loaded === null) {
     return (
       <ErrorState
         title={t("loadFailedTitle")}
@@ -117,7 +140,7 @@ export function PainFlagsReview({
       />
     );
   }
-  if (flags.length === 0 && !status) return null;
+  if (!flags || (flags.length === 0 && !status)) return null;
 
   const today = toLocalDateString();
   // Oldest first, as the API sends them.
@@ -161,6 +184,15 @@ export function PainFlagsReview({
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
+                  className="h-11 rounded-full px-5 text-base font-semibold"
+                  onClick={() =>
+                    openFor({ id: flag.id, kind: "pain", body: flag.body, reply: null })
+                  }
+                >
+                  {t("reply")}
+                </Button>
+                <Button
+                  type="button"
                   variant="secondary"
                   className="bg-surface-raised h-11 rounded-full px-5 text-base font-semibold"
                   focusableWhenDisabled
@@ -197,6 +229,7 @@ export function PainFlagsReview({
         </Link>
       )}
       {failed && <ErrorNotice>{t("failed")}</ErrorNotice>}
+      {sheet}
     </section>
   );
 }

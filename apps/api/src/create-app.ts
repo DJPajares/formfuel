@@ -17,7 +17,7 @@ import {
 import { getInboxRoute, INBOX_DAYS, INBOX_LIMIT, markInboxSeenRoute } from "./routes/inbox";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
-import type { SyncStatus } from "./store";
+import type { NoteReplyRecord, SessionDetailRecord, SyncStatus } from "./store";
 import {
   addDays,
   blockFits,
@@ -30,6 +30,7 @@ import {
   isInviteOpen,
   GYM_LIMITS,
   normalizeSupersetGroups,
+  type PersonalRecord,
   personalRecordsBySession,
   programTimeline,
   readinessAverages,
@@ -100,7 +101,13 @@ import {
   listOpenWorkoutsRoute,
   listPainFlagsRoute,
   getWeeklyDigestRoute,
+  getSessionDetailRoute,
   listSessionHistoryRoute,
+  listUnseenRepliesRoute,
+  markReplySeenRoute,
+  removeReplyRoute,
+  replyToNoteRoute,
+  UNSEEN_REPLY_DAYS,
   SESSION_HISTORY_MAX,
 } from "./routes/workout";
 import {
@@ -186,6 +193,29 @@ function safeErrorCode(err: unknown): string | undefined {
   return undefined;
 }
 
+const replyDto = (reply: NoteReplyRecord) => ({
+  ...reply,
+  createdAt: reply.createdAt.toISOString(),
+});
+
+/** A past workout as the API sends it, without when it was finished. */
+const sessionDto = (
+  { completedAt: _completedAt, ...row }: SessionDetailRecord,
+  prs: PersonalRecord[],
+) => ({
+  ...row,
+  startedAt: row.startedAt.toISOString(),
+  volumeKg: sessionVolumeKg(row.sets),
+  prs,
+  sets: row.sets.map(({ category: _category, ...set }) => set),
+  notes: row.notes.map((note) => ({
+    ...note,
+    createdAt: note.createdAt.toISOString(),
+    acknowledgedAt: note.acknowledgedAt?.toISOString() ?? null,
+    replies: note.replies.map(replyDto),
+  })),
+});
+
 export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptions) {
   const app = new OpenAPIHono<AuthEnv>({
     defaultHook: (result, c) => {
@@ -257,6 +287,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   app.use("/me/stats", signedIn);
   app.use("/me/inbox", signedIn);
   app.use("/me/inbox/seen", signedIn);
+  app.use("/me/replies", signedIn);
+  app.use("/me/replies/*", signedIn);
   app.use("/me/gyms", signedIn);
   app.use("/me/gyms/*", signedIn);
   app.use("/invites", signedIn);
@@ -351,6 +383,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const items = events.map((event) => ({
         ...event,
         date: event.date ?? null,
+        sessionId: event.sessionId ?? null,
         at: event.at.toISOString(),
         // `at` is when the server got it (a late offline sync is still new).
         unread: seenAt === null || event.at > seenAt,
@@ -917,13 +950,15 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     })
     .openapi(listSessionHistoryRoute, async (c) => {
       const { clientId } = c.req.valid("param");
-      await requireClientAccess(store, c.get("user"), clientId);
+      const user = c.get("user");
+      const who = await requireClientAccess(store, user, clientId);
       const { before } = c.req.valid("query");
       // One extra, to know whether there is an older page.
       const rows = await store.listSessionHistory(
         clientId,
         before ? new Date(before) : null,
         SESSION_HISTORY_MAX + 1,
+        who === "self" ? null : user.id,
       );
       const page = rows.slice(0, SESSION_HISTORY_MAX);
       // PRs against everything before each session: the earlier sets of these exercises, then
@@ -939,21 +974,37 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       return c.json(
         {
           sessions: page.map((row, index) => ({
-            ...row,
-            startedAt: row.startedAt.toISOString(),
+            ...sessionDto(row, prs[index]!),
             completedAt: row.completedAt.toISOString(),
-            volumeKg: sessionVolumeKg(row.sets),
-            prs: prs[index]!,
-            sets: row.sets.map(({ category: _category, ...set }) => set),
-            notes: row.notes.map((note) => ({
-              ...note,
-              createdAt: note.createdAt.toISOString(),
-              acknowledgedAt: note.acknowledgedAt?.toISOString() ?? null,
-            })),
           })),
           nextBefore:
             rows.length > SESSION_HISTORY_MAX ? page.at(-1)!.completedAt.toISOString() : null,
         },
+        200,
+      );
+    })
+    .openapi(getSessionDetailRoute, async (c) => {
+      const { clientId, sessionId } = c.req.valid("param");
+      const user = c.get("user");
+      const who = await requireClientAccess(store, user, clientId);
+      const row = await store.getSessionDetail(
+        clientId,
+        sessionId,
+        who === "self" ? null : user.id,
+      );
+      if (!row) return c.json(errorBody("not_found", "Workout not found."), 404);
+      const { completedAt } = row;
+      // Only a finished workout sets PRs (PRD §11).
+      const earlier = completedAt
+        ? await store.listWorkingSetsBefore(
+            clientId,
+            [...new Set(row.sets.map((set) => set.exerciseId))],
+            completedAt,
+          )
+        : [];
+      const prs = completedAt ? personalRecordsBySession([row], earlier)[0]! : [];
+      return c.json(
+        { ...sessionDto(row, prs), completedAt: completedAt?.toISOString() ?? null },
         200,
       );
     })
@@ -1147,6 +1198,49 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const acknowledgedAt = await store.acknowledgePainFlag(clientId, noteId, now());
       if (!acknowledgedAt) return c.json(errorBody("not_found", "Pain flag not found."), 404);
       return c.json({ acknowledgedAt: acknowledgedAt.toISOString() }, 200);
+    })
+    .openapi(replyToNoteRoute, async (c) => {
+      const { clientId, noteId } = c.req.valid("param");
+      const user = c.get("user");
+      await requireActiveCoachOf(store, user, clientId);
+      const { body } = c.req.valid("json");
+      const saved = await store.replyToNote(user.id, clientId, noteId, body, now());
+      if (!saved) return c.json(errorBody("not_found", "Note not found."), 404);
+      return c.json(
+        {
+          reply: replyDto(saved.reply),
+          acknowledgedAt: saved.acknowledgedAt?.toISOString() ?? null,
+        },
+        200,
+      );
+    })
+    .openapi(removeReplyRoute, async (c) => {
+      const { clientId, noteId } = c.req.valid("param");
+      const user = c.get("user");
+      await requireActiveCoachOf(store, user, clientId);
+      await store.removeReply(user.id, clientId, noteId);
+      return c.body(null, 204);
+    })
+    .openapi(listUnseenRepliesRoute, async (c) => {
+      // Only the caller's own: no ids in the request (PRD §3.6).
+      const since = new Date(now().getTime() - UNSEEN_REPLY_DAYS * 86_400_000);
+      const replies = await store.listUnseenReplies(c.get("user").id, since);
+      return c.json(
+        {
+          replies: replies.map(({ note, session, ...reply }) => ({
+            ...replyDto(reply),
+            note,
+            session,
+          })),
+        },
+        200,
+      );
+    })
+    .openapi(markReplySeenRoute, async (c) => {
+      const { replyId } = c.req.valid("param");
+      const seen = await store.markReplySeen(c.get("user").id, replyId, now());
+      if (!seen) return c.json(errorBody("not_found", "Reply not found."), 404);
+      return c.body(null, 204);
     })
     .openapi(getAssignmentRoute, async (c) => {
       const { clientId } = c.req.valid("param");
