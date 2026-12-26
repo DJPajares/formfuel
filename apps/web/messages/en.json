@@ -1645,6 +1645,7 @@
     "viewWeek": "Week",
     "goToday": "Today",
     "dayLabel": "{date}{today, select, yes {, today} other {}}: {summary}",
+    "dayLabelPlain": "{date}{today, select, yes {, today} other {}}",
     "dayPlanned": "{count} planned",
     "dayInProgress": "{count} in progress",
     "dayDone": "{count} done",

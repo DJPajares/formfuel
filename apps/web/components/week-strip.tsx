@@ -44,12 +44,14 @@ function Mark({ status, selected }: { status: ScheduledStatus | null; selected: 
 export function WeekStrip({
   days,
   selected,
+  today,
   label,
   onSelect,
   className,
 }: {
   days: readonly StripDay[];
   selected: string;
+  today: string;
   label: string;
   onSelect?: (date: string) => void;
   className?: string;
@@ -68,7 +70,8 @@ export function WeekStrip({
             <span
               className={cn(
                 "text-sm leading-tight font-normal",
-                !current && "text-muted-foreground",
+                !current &&
+                  (day.date === today ? "text-primary font-semibold" : "text-muted-foreground"),
               )}
             >
               {format.dateTime(utcDate(day.date), { weekday: "short", timeZone: "UTC" })}
@@ -80,7 +83,11 @@ export function WeekStrip({
           </>
         );
         return (
-          <li key={day.date} className="min-w-0">
+          <li
+            key={day.date}
+            aria-current={day.date === today ? "date" : undefined}
+            className="min-w-0"
+          >
             {onSelect ? (
               <Button
                 type="button"

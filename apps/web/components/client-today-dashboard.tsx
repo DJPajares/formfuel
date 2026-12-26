@@ -25,7 +25,14 @@ import * as m from "motion/react-m";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
@@ -155,7 +162,7 @@ export function ClientTodayDashboard() {
     void refreshFood(clientId, [today]);
   }, [clientId, today, online]);
 
-  // Unsynced finished workouts on this device so the M–S dots match the Weekly Rhythm ring.
+  // Unsynced finished workouts on this device so the week's ticks match the This week ring.
   const unsyncedWorkoutDates = useLiveQuery(async () => {
     if (!clientId) return [];
     const items = await db.outbox
@@ -291,7 +298,10 @@ export function ClientTodayDashboard() {
   }, Boolean(clientId));
 
   const router = useRouter();
-  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  // A day picked on the strip, kept only for this visit and only until the date changes: coming back
+  // to Today always opens on today (Next hides a page you leave and keeps its state).
+  const [pick, setPick] = useState<{ date: string; madeOn: string } | null>(null);
+  useLayoutEffect(() => () => setPick(null), []);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [resumeAction, setResumeAction] = useState<"restart" | "cancel" | null>(null);
   const [resumeBusy, setResumeBusy] = useState(false);
@@ -378,7 +388,7 @@ export function ClientTodayDashboard() {
     // Several on one day: what's still to do speaks for it.
     const status = calendar
       ? (DAY_STATUS_ORDER.find((s) => statuses.some((e) => e.status === s)) ?? null)
-      : completedDates.has(date)
+      : digest && completedDates.has(date)
         ? "done"
         : null;
     const summary = calendar
@@ -387,26 +397,30 @@ export function ClientTodayDashboard() {
         : tSchedule("dayNothing")
       : status === "done"
         ? tSchedule("status_done")
-        : tSchedule("dayNothing");
+        : null;
+    const dateLabel = {
+      date: format.dateTime(utcDate(date), {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        timeZone: "UTC",
+      }),
+      today: date === today ? "yes" : "no",
+    };
     return {
       date,
       status,
-      label: tSchedule("dayLabel", {
-        date: format.dateTime(utcDate(date), {
-          weekday: "long",
-          month: "long",
-          day: "numeric",
-          timeZone: "UTC",
-        }),
-        today: date === today ? "yes" : "no",
-        summary,
-      }),
+      // A rotation has no dates, and offline the done days aren't known: then only the date is said.
+      label:
+        summary === null
+          ? tSchedule("dayLabelPlain", dateLabel)
+          : tSchedule("dayLabel", { ...dateLabel, summary }),
     };
   });
   // The day the hero shows: today, or another day of this week picked on the strip.
   const picked =
-    calendar && pickedDate && pickedDate >= currentWeek.start && pickedDate <= currentWeek.end
-      ? pickedDate
+    calendar && !resume && pick?.madeOn === today && weekOf(pick.date).start === currentWeek.start
+      ? pick.date
       : today;
   const pickedEntries = weekEntries.filter((e) => e.localDate === picked);
 
@@ -544,11 +558,17 @@ export function ClientTodayDashboard() {
   // The hero's own workout, so the day's others can be listed under it.
   const heroEntry =
     picked === today
-      ? (pickedEntries.find((e) => e.id === nextUpScheduledId) ?? null)
+      ? (pickedEntries.find((e) =>
+          // No Next up while the first one left was deleted from the plan: the next startable one is.
+          nextUp ? e.id === nextUpScheduledId : e.doneDate === null && e.dayId !== null,
+        ) ?? null)
       : (pickedEntries.find((e) => e.doneDate === null) ?? pickedEntries[0] ?? null);
   const otherEntries = resume
     ? []
-    : pickedEntries.filter((e) => e.id !== heroEntry?.id && (picked !== today || nextUp !== null));
+    : pickedEntries.filter(
+        (e) =>
+          e.id !== heroEntry?.id && (picked !== today || nextUp !== null || heroEntry !== null),
+      );
 
   let hero: ReactNode;
   if (resume) {
@@ -650,10 +670,13 @@ export function ClientTodayDashboard() {
         )}
       </div>
     );
+  } else if (heroEntry) {
+    hero = scheduledHero(heroEntry);
   } else if (picked !== today) {
-    hero = heroEntry
-      ? scheduledHero(heroEntry)
-      : restHero(tSchedule("restBadge"), tSchedule(picked < today ? "dayNothingPast" : "dayRest"));
+    hero = restHero(
+      tSchedule("restBadge"),
+      tSchedule(picked < today ? "dayNothingPast" : "dayRest"),
+    );
   } else if (!calendar && nextUp && targetMet && week.target !== null) {
     hero = (
       <div className="flex flex-1 flex-col justify-between gap-8">
@@ -714,7 +737,8 @@ export function ClientTodayDashboard() {
       days={stripDays}
       selected={picked}
       label={t("thisWeekHeading")}
-      onSelect={calendar && !resume ? setPickedDate : undefined}
+      today={today}
+      onSelect={calendar && !resume ? (date) => setPick({ date, madeOn: today }) : undefined}
     />
   );
   const kcalLeft = activeTarget ? activeTarget.kcal - totals.kcal : null;
@@ -781,14 +805,24 @@ export function ClientTodayDashboard() {
                       <Link
                         href={startHref(entry.dayId, entry.id)}
                         aria-label={tSchedule(
-                          status === "missed" ? "doLateLabel" : "startLabelFor",
+                          status === "missed"
+                            ? "doLateLabel"
+                            : status === "inProgress"
+                              ? "resumeLabelFor"
+                              : "startLabelFor",
                           {
                             title: entry.title,
                           },
                         )}
                         className={buttonVariants({ className: "h-11 rounded-full px-4" })}
                       >
-                        {tSchedule(status === "missed" ? "doLate" : "start")}
+                        {tSchedule(
+                          status === "missed"
+                            ? "doLate"
+                            : status === "inProgress"
+                              ? "resume"
+                              : "start",
+                        )}
                       </Link>
                     )}
                   </li>
@@ -911,7 +945,7 @@ export function ClientTodayDashboard() {
                 </Ring>
                 <div className="flex min-w-0 flex-1 flex-col gap-2.5">
                   {macroRows}
-                  {level !== "full" && activeTarget && (
+                  {activeTarget && (
                     <p className="text-muted-foreground text-sm tabular-nums">
                       {tNutrition("eatenOfTarget", {
                         eaten: format.number(totals.kcal, { maximumFractionDigits: 0 }),
@@ -967,7 +1001,7 @@ export function ClientTodayDashboard() {
 }
 
 const HERO_TITLE =
-  "text-[2.75rem] leading-none font-bold tracking-tighter text-balance lg:text-6xl";
+  "text-[2.75rem] leading-none font-bold tracking-tighter text-balance wrap-break-word lg:text-6xl";
 
 const heroLink = (variant: "default" | "secondary") =>
   buttonVariants({
