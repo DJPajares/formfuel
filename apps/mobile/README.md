@@ -60,13 +60,14 @@ Commands:
 
 ## Getting changes onto a phone
 
-- **Update (no reinstall):** `.eas/workflows/publish-update.yml` publishes the app's code to the
+- **Update (no reinstall):** `.github/workflows/publish-update.yml` publishes the app's code to the
   `trial` channel when a change reaches `main`. To try a pull request on a phone first, run the same
   workflow on its branch. The app looks for an update at launch and uses it from the next launch on;
   Profile > App version gets it straight away.
 - **New build (new APK):** needed when the native code changes, such as a new native package, an Expo
   upgrade or a native setting in `app.json`. `runtimeVersion` uses the `fingerprint` policy, so an
   installed app never takes an update that needs native code it doesn't have.
-- `pnpm --filter @formfuel/mobile exec expo-updates runtimeversion:resolve --platform android` shows the
-  current fingerprint. If it differs from the installed build's, that phone needs a new build.
+- `node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform android`, run in
+  `apps/mobile`, shows the current fingerprint. If it differs from the installed build's, that phone
+  needs a new build. Started through `pnpm exec` or `npx expo-updates`, it gives another value.
 - The workflow repeats the public values from `eas.json`; a test checks that they match.
