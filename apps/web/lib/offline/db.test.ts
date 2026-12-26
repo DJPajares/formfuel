@@ -25,7 +25,8 @@ describe("syncedSession", () => {
       swaps: {},
       prs: [],
       milestone: 10,
-      pulseSkipped: true,
+      gymId: "gym",
+      gymFindings: [{ exerciseId: "x", gymId: "gym", said: "yes", was: "unknown" }],
       takenOver: true,
     };
     expect(syncedSession(row)).toEqual(record);

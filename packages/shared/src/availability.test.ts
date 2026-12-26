@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  addGymFinding,
+  asksGym,
   cleanGymSets,
   GYM_LIMITS,
+  gymOf,
   isUnset,
-  learnAvailable,
-  markNotAvailable,
+  moveGymFinding,
   normalizeGymName,
   setGym,
   statusAt,
+  withStatusAt,
 } from "./availability";
 
 const ALL = ["lp", "home", "condo"];
@@ -65,26 +68,81 @@ describe("setGym", () => {
   });
 });
 
-describe("learnAvailable", () => {
-  it("adds the gym, and changes nothing when already known", () => {
-    expect(learnAvailable({ gymIds: [], notGymIds: ["home"] }, "home")).toEqual({
-      gymIds: ["home"],
-      notGymIds: [],
-    });
-    expect(learnAvailable({ gymIds: ["home"], notGymIds: [] }, "home")).toBeNull();
-  });
-
-  it("leaves other gyms unknown", () => {
-    expect(learnAvailable(undefined, "home")).toEqual({ gymIds: ["home"], notGymIds: [] });
+describe("withStatusAt", () => {
+  it("changes only that gym", () => {
+    const sets = { gymIds: ["lp"], notGymIds: ["home"] };
+    expect(withStatusAt(sets, "home", "yes")).toEqual({ gymIds: ["lp", "home"], notGymIds: [] });
+    expect(withStatusAt(sets, "lp", "no")).toEqual({ gymIds: [], notGymIds: ["home", "lp"] });
+    expect(withStatusAt(sets, "lp", "unknown")).toEqual({ gymIds: [], notGymIds: ["home"] });
+    expect(withStatusAt(undefined, "lp", "yes")).toEqual({ gymIds: ["lp"], notGymIds: [] });
   });
 });
 
-describe("markNotAvailable", () => {
-  it("records the gym as not having it", () => {
-    expect(markNotAvailable({ gymIds: ["lp", "home"], notGymIds: [] }, "home")).toEqual({
-      gymIds: ["lp"],
-      notGymIds: ["home"],
+describe("asksGym", () => {
+  it("asks only at a known gym, about equipment, while it isn't known", () => {
+    expect(asksGym(undefined, "lp", "machine")).toBe(true);
+    expect(asksGym(undefined, null, "machine")).toBe(false);
+    expect(asksGym(undefined, "lp", "bodyweight")).toBe(false);
+    expect(asksGym({ gymIds: ["lp"], notGymIds: [] }, "lp", "machine")).toBe(false);
+    expect(asksGym({ gymIds: [], notGymIds: ["lp"] }, "lp", "machine")).toBe(false);
+  });
+});
+
+describe("gym findings", () => {
+  const found = { exerciseId: "hack", gymId: "lp", said: "yes", was: "unknown" } as const;
+
+  it("keeps what was known before the workout when said again", () => {
+    const again = addGymFinding([found], { ...found, was: "yes" });
+    expect(again).toEqual([found]);
+    expect(addGymFinding(again, { ...found, said: "no", was: "yes" })).toEqual([
+      { ...found, said: "no" },
+    ]);
+  });
+
+  it("moves to the gym picked instead, and back", () => {
+    const sets = { gymIds: ["lp"], notGymIds: ["home"] };
+    const moved = moveGymFinding(sets, found, "home");
+    expect(moved.sets).toEqual({ gymIds: ["home"], notGymIds: [] });
+    expect(moved.finding).toEqual({ ...found, gymId: "home", was: "no" });
+    expect(moveGymFinding(moved.sets!, moved.finding, "lp").sets).toEqual(sets);
+  });
+
+  it("is kept while somewhere else is picked", () => {
+    const moved = moveGymFinding({ gymIds: ["lp"], notGymIds: [] }, found, null);
+    expect(moved.sets).toEqual({ gymIds: [], notGymIds: [] });
+    expect(moveGymFinding(moved.sets!, moved.finding, "home").sets).toEqual({
+      gymIds: ["home"],
+      notGymIds: [],
     });
+  });
+
+  it("changes nothing that was already known", () => {
+    const known = { ...found, was: "yes" } as const;
+    const sets = { gymIds: ["lp", "home"], notGymIds: [] };
+    expect(moveGymFinding(sets, known, "home")).toEqual({
+      sets: null,
+      finding: { ...known, gymId: "home" },
+    });
+    expect(moveGymFinding(sets, known, "lp").sets).toBeNull();
+  });
+
+  it("leaves a gym changed by hand since as it is", () => {
+    const moved = moveGymFinding({ gymIds: [], notGymIds: ["lp"] }, found, "home");
+    expect(moved.sets).toEqual({ gymIds: ["home"], notGymIds: ["lp"] });
+  });
+});
+
+describe("gymOf", () => {
+  const gyms = [
+    { id: "lp", name: "Labrador" },
+    { id: "home", name: "Home" },
+  ];
+  it("takes the pick, else the only gym, else asks", () => {
+    expect(gymOf(gyms, "home")).toEqual({ gym: gyms[1], needsPick: false });
+    expect(gymOf(gyms, null)).toEqual({ gym: null, needsPick: false });
+    expect(gymOf(gyms, undefined)).toEqual({ gym: null, needsPick: true });
+    expect(gymOf(gyms.slice(0, 1), undefined)).toEqual({ gym: gyms[0], needsPick: false });
+    expect(gymOf([], undefined)).toEqual({ gym: null, needsPick: false });
   });
 });
 

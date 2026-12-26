@@ -4,18 +4,19 @@ import {
   estimateDaySeconds,
   formatDuration,
   formatRepRange,
+  type GymRecord,
   latestSessionSetsFor,
   type LoadUnit,
   type PreviousSet,
   sectionDurations,
+  statusAt,
   type SwapOption,
   workoutSectionsOf,
 } from "@formfuel/shared";
-import { ArrowRight, Check, ChevronRight, CirclePlay } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, CirclePlay, MapPin } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useMemo, useRef } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef } from "react";
 import { hasExerciseDemo } from "@/components/exercise-demo";
-import { AvailableAtText } from "@/components/available-at";
 import type { AvailabilityState } from "@/lib/offline/availability";
 import { ExerciseGuide, type GuideExercise, NewBadge } from "@/components/exercise-guide";
 import { restClock } from "@/components/live/rest-bar";
@@ -64,6 +65,8 @@ export function SessionOverview({
   starting = false,
   clientId,
   availability,
+  gym,
+  beforeStart,
 }: {
   day: WorkoutDay;
   unit: LoadUnit;
@@ -90,11 +93,16 @@ export function SessionOverview({
   clientId: string;
   /** The client's gyms and where they can do each exercise. */
   availability: AvailabilityState | undefined;
+  /** The gym the client trains at now, if known. */
+  gym: GymRecord | null;
+  /** The optional questions, under the title. */
+  beforeStart: ReactNode;
 }) {
   const t = useTranslations("Live");
   const tGuide = useTranslations("WorkoutGuide");
   const tPlan = useTranslations("PlanPage");
   const tSection = useTranslations("WorkoutSections");
+  const tAvail = useTranslations("AvailableAt");
 
   const listId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -267,11 +275,11 @@ export function SessionOverview({
                 </span>
               )}
             </span>
-            {availability && (
-              <AvailableAtText
-                gyms={availability.gyms}
-                sets={availability.byExercise.get(ex.exerciseId)}
-              />
+            {gym && statusAt(availability?.byExercise.get(ex.exerciseId), gym.id) === "no" && (
+              <span className="text-warning flex min-w-0 items-start gap-1.5 text-sm font-semibold">
+                <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">{tAvail("notHere", { gym: gym.name })}</span>
+              </span>
             )}
           </span>
           <ChevronRight
@@ -308,6 +316,8 @@ export function SessionOverview({
           {t("overviewTitle")}
         </h2>
       </div>
+
+      <div className={cn("empty:hidden", selected !== null && "max-md:hidden")}>{beforeStart}</div>
 
       {day.description && (
         <p

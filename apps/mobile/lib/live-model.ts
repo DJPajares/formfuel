@@ -48,6 +48,8 @@ export type LiveExercise = {
   cues: readonly string[];
   videoUrl: string | null;
   animationClip: string | null;
+  /** Not known for some exercises swapped in. */
+  equipment: string | undefined;
   loadBasis: LoadBasis;
   mode: TrackingMode;
   /** "A1", "A2"… in a superset, otherwise null. */
@@ -86,6 +88,7 @@ export function liveExercises({
     const swap = swaps[planned.position] ?? null;
     const id = swap?.id ?? planned.exerciseId;
     const name = swap?.name ?? planned.name;
+    const equipment = (swap ?? planned).equipment;
     const mode = trackingModeOf(
       planned.sets,
       { category: planned.category, name },
@@ -134,7 +137,8 @@ export function liveExercises({
       cues: swap?.defaultCues ?? planned.cues,
       videoUrl: (swap ?? planned).videoUrl,
       animationClip: (swap ?? planned).animationClip,
-      loadBasis: loadBasisOf(swap ? swap.equipment : planned.equipment),
+      equipment,
+      loadBasis: loadBasisOf(equipment),
       mode,
       tag: supersetRangeOf(day.exercises, index) ? (slots[index]?.tag ?? null) : null,
       sets,

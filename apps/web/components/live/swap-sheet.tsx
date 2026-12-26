@@ -2,11 +2,9 @@
 
 import { type GymStatus, isMuscle, statusAt, type SwapOption } from "@formfuel/shared";
 import { useFormatter, useTranslations } from "next-intl";
-import { useId, useState } from "react";
 import { cn } from "@/lib/utils";
 import { AvailableAtText } from "@/components/available-at";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import type { AvailabilityState } from "@/lib/offline/availability";
 import {
   Sheet,
@@ -28,7 +26,6 @@ export function SwapSheet({
   options,
   availability,
   gym,
-  askNotHere,
   onPick,
 }: {
   open: boolean;
@@ -42,26 +39,12 @@ export function SwapSheet({
   availability?: AvailabilityState | undefined;
   /** The gym the client trains at now, if known. */
   gym?: { id: string; name: string } | null;
-  /**
-   * Offer to remember that the exercise being swapped out isn't at this gym (when that isn't
-   * known yet). The switch starts on.
-   */
-  askNotHere?: { name: string; gymName: string } | null;
-  /** `notHere` is true when the client kept "Remember: it isn't here" on. */
-  onPick: (option: SwapOption | null, notHere: boolean) => void;
+  onPick: (option: SwapOption | null) => void;
 }) {
   const t = useTranslations("Live");
   const tAvail = useTranslations("AvailableAt");
   const tMuscle = useTranslations("Muscles");
   const format = useFormatter();
-  const switchId = useId();
-  const [notHere, setNotHere] = useState(true);
-  // Back on each time the sheet opens (it opens from code, so onOpenChange doesn't see it).
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setNotHere(true);
-  }
   const statusOf = (id: string): GymStatus =>
     gym ? statusAt(availability?.byExercise.get(id), gym.id) : "unknown";
   // Ones available here first, ones known not to be here last; otherwise as suggested.
@@ -81,21 +64,12 @@ export function SwapSheet({
           <SheetDescription>{t("swapDescription")}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-2 px-4">
-          {/* First, so it's seen before an option is tapped. */}
-          {askNotHere && options.length > 0 && (
-            <div className="bg-surface-raised flex min-h-14 items-center gap-3 rounded-xl px-4 py-2">
-              <label htmlFor={switchId} className="flex-1 text-base md:text-sm">
-                {tAvail("rememberNotHere", { name: askNotHere.name, gym: askNotHere.gymName })}
-              </label>
-              <Switch id={switchId} size="lg" checked={notHere} onCheckedChange={setNotHere} />
-            </div>
-          )}
           {current && (
             <Button
               type="button"
               variant="outline"
               className="h-auto min-h-14 justify-start px-4 py-3 text-left"
-              onClick={() => onPick(null, false)}
+              onClick={() => onPick(null)}
             >
               {t("swapBack", { name: planned.name })}
             </Button>
@@ -114,7 +88,7 @@ export function SwapSheet({
                       variant={picked ? "default" : "outline"}
                       aria-pressed={picked}
                       className="h-auto min-h-14 w-full flex-col items-start gap-1 px-4 py-3 text-left"
-                      onClick={() => onPick(option, askNotHere ? notHere : false)}
+                      onClick={() => onPick(option)}
                     >
                       <span className="font-semibold">{option.name}</span>
                       <span className="text-sm font-normal opacity-80">

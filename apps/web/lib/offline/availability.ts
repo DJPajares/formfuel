@@ -8,11 +8,10 @@ import { requestSync, syncUser } from "./sync";
 // Exercise availability by gym (2026-12-12). Each exercise's gyms are saved on the device first
 // and synced in the background, so they change mid-workout with no signal (PRD §20.1). The gym
 // list itself is edited online (Settings › Where you train) and kept on the device for offline
-// reads, with the gym the person is training at now.
+// reads. The gym picked for a workout is kept with that workout (workout.ts).
 
 const rowKey = (clientId: string, exerciseId: string) => `${clientId}:${exerciseId}`;
 const gymsKey = (clientId: string) => `${clientId}:gyms`;
-const hereKey = (clientId: string) => `${clientId}:trainingAt`;
 
 export interface AvailabilityState {
   /** The person's gyms, oldest first. */
@@ -208,64 +207,6 @@ export function renameGym(clientId: string, gymId: string, name: string): Promis
   );
 }
 
-export async function removeGym(clientId: string, gymId: string): Promise<GymEditResult> {
-  const result = await editGyms(clientId, () =>
-    api.me.gyms[":gymId"].$delete({ param: { gymId } }),
-  );
-  if (result === "ok") {
-    const here = await db.cache.get(hereKey(clientId));
-    if ((here?.value as { gymId?: string } | undefined)?.gymId === gymId) {
-      await db.cache.delete(hereKey(clientId));
-    }
-  }
-  return result;
-}
-
-export interface TrainingAt {
-  /** The gym the person trains at now; null when unknown or somewhere else. */
-  gymId: string | null;
-  /** Whether to ask: two or more gyms and none picked for this workout yet. */
-  needsPick: boolean;
-}
-
-interface SavedTrainingAt {
-  gymId: string | null;
-  sessionId: string | null;
-}
-
-/**
- * Where the person is training in this workout, kept on this device (cleared at sign-out). A pick
- * holds for the workout it was made in, so the next workout asks again. With one gym it's that
- * gym unless they picked "somewhere else".
- */
-export function useTrainingAt(
-  clientId: string | null,
-  gyms: readonly GymRecord[],
-  sessionId: string | null,
-): TrainingAt {
-  const saved = useLiveQuery(
-    async () => (clientId ? ((await db.cache.get(hereKey(clientId)))?.value ?? null) : null),
-    [clientId],
-  ) as SavedTrainingAt | null | undefined;
-  if (gyms.length === 0) return { gymId: null, needsPick: false };
-  if (
-    saved &&
-    sessionId !== null &&
-    saved.sessionId === sessionId &&
-    (saved.gymId === null || gyms.some((gym) => gym.id === saved.gymId))
-  ) {
-    return { gymId: saved.gymId, needsPick: false };
-  }
-  if (gyms.length === 1) return { gymId: gyms[0]!.id, needsPick: false };
-  return { gymId: null, needsPick: saved !== undefined };
-}
-
-/** Remembers where the person trains in this workout; null = somewhere else. */
-export async function setTrainingAt(
-  clientId: string,
-  gymId: string | null,
-  sessionId: string | null,
-): Promise<void> {
-  const value: SavedTrainingAt = { gymId, sessionId };
-  await db.cache.put({ key: hereKey(clientId), clientId, value, savedAt: Date.now() });
+export function removeGym(clientId: string, gymId: string): Promise<GymEditResult> {
+  return editGyms(clientId, () => api.me.gyms[":gymId"].$delete({ param: { gymId } }));
 }

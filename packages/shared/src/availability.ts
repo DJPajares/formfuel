@@ -93,24 +93,86 @@ export function setGym(
   });
 }
 
-/**
- * Learned from a workout: the person logged a set of the exercise at this gym, so it's available
- * there. Changes nothing when that's already known (null), so a workout doesn't rewrite it.
- */
-export function learnAvailable(sets: GymSets | undefined, gymId: string): GymSets | null {
-  if (statusAt(sets, gymId) === "yes") return null;
-  const current = sets ?? EMPTY_GYM_SETS;
+/** The gym lists with one gym's status changed, for what a workout finds out about that gym. */
+export function withStatusAt(
+  sets: GymSets | undefined,
+  gymId: string,
+  status: GymStatus,
+): { gymIds: string[]; notGymIds: string[] } {
+  const others = (ids: readonly string[] = []) => ids.filter((id) => id !== gymId);
   return cleanGymSets({
-    gymIds: [...current.gymIds, gymId],
-    notGymIds: current.notGymIds.filter((id) => id !== gymId),
+    gymIds: [...others(sets?.gymIds), ...(status === "yes" ? [gymId] : [])],
+    notGymIds: [...others(sets?.notGymIds), ...(status === "no" ? [gymId] : [])],
   });
 }
 
-/** The person swapped the exercise out and said it isn't at this gym. */
-export function markNotAvailable(sets: GymSets | undefined, gymId: string): GymSets {
-  const current = sets ?? EMPTY_GYM_SETS;
-  return cleanGymSets({
-    gymIds: current.gymIds.filter((id) => id !== gymId),
-    notGymIds: [...current.notGymIds.filter((id) => id !== gymId), gymId],
-  });
+/**
+ * Whether a workout offers the question "Is it at this gym?" for an exercise: only at a known gym,
+ * for one that needs equipment, and while the answer isn't known.
+ */
+export function asksGym(
+  sets: GymSets | undefined,
+  gymId: string | null,
+  equipment: string | null | undefined,
+): boolean {
+  return gymId !== null && equipment !== "bodyweight" && statusAt(sets, gymId) === "unknown";
+}
+
+/**
+ * What a workout found out about an exercise: a logged set or "It's here" says yes, "Not here" says
+ * no. Kept with the workout, so picking another gym can take it back and say it of that one.
+ */
+export interface GymFinding {
+  exerciseId: string;
+  /** The gym it was said of; null when none was picked, or somewhere else. */
+  gymId: string | null;
+  said: "yes" | "no";
+  /** What was known of that gym before the workout. */
+  was: GymStatus;
+}
+
+/** Adds what was just found out. Saying it again, or the opposite, keeps what was known before. */
+export function addGymFinding(
+  findings: readonly GymFinding[],
+  found: GymFinding,
+): readonly GymFinding[] {
+  const before = findings.find(({ exerciseId }) => exerciseId === found.exerciseId);
+  if (!before) return [...findings, found];
+  if (before.said === found.said) return findings;
+  return findings.map((one) => (one === before ? { ...before, said: found.said } : one));
+}
+
+/**
+ * The workout was at another gym than picked: the old gym gets back what was known of it, unless it
+ * was changed by hand since, and the new one gets what was found out. `sets` is null when nothing
+ * changes.
+ */
+export function moveGymFinding(
+  sets: GymSets | undefined,
+  finding: GymFinding,
+  gymId: string | null,
+): { sets: GymSets | null; finding: GymFinding } {
+  if (finding.gymId === gymId) return { sets: null, finding };
+  let next = sets;
+  if (finding.gymId !== null && finding.was !== finding.said) {
+    if (statusAt(sets, finding.gymId) === finding.said) {
+      next = withStatusAt(sets, finding.gymId, finding.was);
+    }
+  }
+  const was = statusAt(next, gymId);
+  if (gymId !== null && was !== finding.said) next = withStatusAt(next, gymId, finding.said);
+  return { sets: next && next !== sets ? next : null, finding: { ...finding, gymId, was } };
+}
+
+/**
+ * The gym a person trains at in a workout: the one they picked, or their only one. Null when that
+ * isn't known or is somewhere else. `picked` is undefined until they pick.
+ */
+export function gymOf(
+  gyms: readonly GymRecord[],
+  picked: string | null | undefined,
+): { gym: GymRecord | null; needsPick: boolean } {
+  if (picked === null) return { gym: null, needsPick: false };
+  const gym = gyms.find(({ id }) => id === picked) ?? (gyms.length === 1 ? gyms[0]! : null);
+  return { gym, needsPick: gym === null && gyms.length > 1 };
 }

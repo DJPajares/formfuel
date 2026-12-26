@@ -1,4 +1,5 @@
 import type {
+  GymFinding,
   PersonalRecord,
   PreviousSet,
   RecordSet,
@@ -8,6 +9,7 @@ import type {
   WorkoutDayRecord,
 } from "@formfuel/shared";
 import {
+  addGymFinding,
   categoriesOf,
   newPersonalRecords,
   REST_EXTEND_SECONDS,
@@ -30,6 +32,14 @@ export interface SessionStart {
   title: string;
   /** The calendar workout it was started from, if any (PRD §8.3). */
   scheduledWorkoutId?: string | null;
+}
+
+/** What the client answered on the overview before starting, all of it optional (PRD §16). */
+export interface BeforeStart {
+  /** The gym picked, null for somewhere else. Not there: not picked. */
+  gymId?: string | null;
+  readinessEnergy: number | null;
+  readinessSoreness: number | null;
 }
 
 /** The planned set a logged set copies its prescription from (PRD §5). */
@@ -73,6 +83,10 @@ export async function startSession(
   day: SessionStart,
   localDate: string,
   initialFocus = 0,
+  { gymId, readinessEnergy, readinessSoreness }: BeforeStart = {
+    readinessEnergy: null,
+    readinessSoreness: null,
+  },
 ): Promise<string> {
   const now = new Date();
   const iso = now.toISOString();
@@ -88,11 +102,12 @@ export async function startSession(
     ...(day.scheduledWorkoutId ? { scheduledWorkoutId: day.scheduledWorkoutId } : {}),
     startedAt: iso,
     completedAt: null,
-    readinessEnergy: null,
-    readinessSoreness: null,
+    readinessEnergy,
+    readinessSoreness,
     updatedAt: iso,
     deletedAt: null,
     focus: initialFocus,
+    ...(gymId !== undefined && { gymId }),
   });
   return id;
 }
@@ -118,9 +133,24 @@ export async function setReadiness(
   requestSync();
 }
 
-/** Hides the readiness pulse for this session. Stays on this device; nothing to sync. */
-export async function skipPulse(sessionId: string): Promise<void> {
-  await db.workoutSessions.update(sessionId, { pulseSkipped: true });
+/** Picks the gym of a session, null for somewhere else. Stays on this device. */
+export async function setSessionGym(
+  sessionId: string,
+  gymId: string | null,
+  gymFindings: readonly GymFinding[],
+): Promise<void> {
+  await db.workoutSessions.update(sessionId, { gymId, gymFindings });
+}
+
+/** Keeps what a session found out about its gym, in case another gym is picked later. */
+export async function keepGymFinding(sessionId: string, finding: GymFinding): Promise<void> {
+  await db.transaction("rw", db.workoutSessions, async () => {
+    const row = await db.workoutSessions.get(sessionId);
+    if (!row) return;
+    await db.workoutSessions.update(sessionId, {
+      gymFindings: addGymFinding(row.gymFindings ?? [], finding),
+    });
+  });
 }
 
 /** Remembers which exercise is showing, so a reload opens on it. Stays on this device. */
@@ -354,6 +384,9 @@ export async function restartSession(
       updatedAt: startIso,
       deletedAt: null,
       focus: 0,
+      // Still at the same gym.
+      gymId: session.gymId,
+      gymFindings: session.gymFindings,
     });
     await enqueue("workoutSession", id, session.clientId);
     newId = id;

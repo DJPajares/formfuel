@@ -603,12 +603,15 @@ acknowledged.
 
 ## 16.1 Behavior
 
-Before starting a workout, an optional 3-second check: energy (1 to 5) and soreness (1 to 5), each
-one tap, skippable. Stored on the session and charted for the coach.
+On the workout overview, before starting, an optional 3-second check: energy (1 to 5) and soreness
+(1 to 5), each one tap. It shares one card with the optional "Where are you training?" (one of the
+client's gyms, or somewhere else), and never shows between the sets. Stored on the session and
+charted for the coach.
 
 ## 16.2 Acceptance
 
-- The pulse never blocks starting a workout; "Skip" is always visible.
+- The pulse never blocks starting a workout: "Start workout" is always visible, and starting without
+  answering skips it.
 
 # 17. Future Features Register
 

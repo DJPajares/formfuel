@@ -139,6 +139,9 @@ export function AvailableAtLine({
     }
   }
 
+  // The workout asks about gyms once, on its overview: here it only shows what is already known.
+  if (live && !summary && !open) return null;
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
