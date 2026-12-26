@@ -1532,6 +1532,7 @@ export function memoryStore(
           );
           return {
             clientId,
+            hasPlan: Boolean(assignment),
             weeklyTarget: (assignment && plans.get(assignment.planId)?.detail.weeklyTarget) ?? null,
             scheduleMode: assignment?.scheduleMode ?? "rotation",
             scheduled:

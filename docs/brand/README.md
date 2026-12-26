@@ -124,7 +124,7 @@ installed apps only pick up a new icon when its URL changes.
   48 px circle of the role's accent. Its shape and sizes are `NAV_BAR` in `packages/shared`, for the
   web and the native app alike. Every tab keeps its label.
 - Phones have no top bar. A main page opens with `PageHeader`: its title, its main action and the
-  account button. A page you step into has a back link instead.
+  account button. A page you step into opens with `SubPageHeader`: a round back button and its title.
 - Content max width about 1200 px on desktop; text columns about 70 characters.
 - Client screens start phone-first; coach screens start desktop-first; both must be complete on all three.
 

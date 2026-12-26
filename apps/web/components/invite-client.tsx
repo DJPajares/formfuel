@@ -32,7 +32,14 @@ const noSubscribe = () => () => undefined;
 
 /** Coach creates a single-use invite (optionally named) inside a calm sheet, then sends its link and
  * code: the link opens on any device, and the code can be typed on the web or in the app. */
-export function InviteClient({ className }: { className?: string }) {
+export function InviteClient({
+  compact = false,
+  className,
+}: {
+  /** One word, for the end of a page title. */
+  compact?: boolean;
+  className?: string;
+}) {
   const t = useTranslations("Invite");
   const format = useFormatter();
   const [step, setStep] = useState<Step>({ kind: "closed" });
@@ -87,10 +94,11 @@ export function InviteClient({ className }: { className?: string }) {
           "h-11 gap-2 rounded-full px-5 text-sm font-semibold motion-safe:active:scale-[0.99]",
           className,
         )}
+        aria-label={compact ? t("start") : undefined}
         onClick={() => setStep({ kind: "form", status: "idle" })}
       >
         <UserPlus className="size-4" aria-hidden="true" />
-        {t("start")}
+        {t(compact ? "startShort" : "start")}
       </Button>
 
       <Sheet

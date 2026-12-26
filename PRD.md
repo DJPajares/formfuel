@@ -553,7 +553,8 @@ their numbers.
 ## 13.1 Behavior
 
 - Client list with, per client: sessions this week vs target, last session date, open pain flags,
-  food-logging days this week.
+  food-logging days this week. Clients who need the coach come first, with the reason: a pain flag
+  to review, no plan, or no workout for 7 days or more.
 - Client detail: assigned plan, session history with logged sets vs prescribed, PRs, notes and pain
   flags, readiness history, nutrition totals by day.
 - From the client detail the coach can edit the client's plan copy and manage the client's program

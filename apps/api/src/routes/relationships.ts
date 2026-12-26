@@ -114,6 +114,8 @@ export const endMyCoachRoute = createRoute({
 export const ClientActivitySchema = z
   .object({
     clientId: z.uuid(),
+    /** Whether the coach has a plan running for them. */
+    hasPlan: z.boolean(),
     /** Finished sessions in the week, and the active plan's weekly target (null: none). */
     week: z.object({ completed: z.int().min(0), target: z.int().nullable() }),
     /** The date of the client's last finished session, or null. */

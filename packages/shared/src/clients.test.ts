@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ClientPlan, initialsOf, planStatus, weekMarks } from "./clients";
+import { type ClientPlan, clientNeed, initialsOf, planStatus, weekMarks } from "./clients";
 
 const today = "2026-12-24"; // A Thursday.
 
@@ -67,4 +67,47 @@ describe("planStatus", () => {
 it("takes the first letters of two words", () => {
   expect(initialsOf("  maria de la cruz ")).toBe("MD");
   expect(initialsOf("")).toBe("");
+});
+
+describe("clientNeed", () => {
+  const client = {
+    openPainFlags: 0,
+    hasPlan: true,
+    lastSessionDate: "2026-12-23",
+    since: "2026-10-01",
+  };
+
+  it("leaves out a client who is on track", () => {
+    expect(clientNeed(client, today)).toBeNull();
+    expect(clientNeed({ ...client, lastSessionDate: "2026-12-18" }, today)).toBeNull();
+  });
+
+  it("names a pain flag before anything else", () => {
+    expect(clientNeed({ ...client, openPainFlags: 2, hasPlan: false }, today)).toEqual({
+      kind: "pain",
+      count: 2,
+    });
+  });
+
+  it("names a missing plan before being idle", () => {
+    expect(clientNeed({ ...client, hasPlan: false, lastSessionDate: null }, today)).toEqual({
+      kind: "noPlan",
+    });
+  });
+
+  it("names a week or more without a workout", () => {
+    expect(clientNeed({ ...client, lastSessionDate: "2026-12-17" }, today)).toEqual({
+      kind: "idle",
+      days: 7,
+    });
+    expect(clientNeed({ ...client, lastSessionDate: null }, today)).toEqual({
+      kind: "idle",
+      days: null,
+    });
+  });
+
+  it("gives a new client a week for their first workout", () => {
+    const joined = { ...client, since: "2026-12-20" };
+    expect(clientNeed({ ...joined, lastSessionDate: null }, today)).toBeNull();
+  });
 });
