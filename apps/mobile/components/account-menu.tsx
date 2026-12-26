@@ -243,7 +243,10 @@ function Menu({ name, onClose }: { name: string; onClose: () => void }) {
         <Press
           accessibilityRole="button"
           accessibilityLabel={t("themeTile", { current: theme })}
-          onPress={() => setTheme(theme === "dark" ? "light" : "dark")}
+          onPress={() => {
+            setTheme(theme === "dark" ? "light" : "dark");
+            onClose();
+          }}
           className="size-11 items-center justify-center rounded-xl bg-surface-raised active:opacity-80"
         >
           <ThemeIcon size={16} color={colors.foreground} />
