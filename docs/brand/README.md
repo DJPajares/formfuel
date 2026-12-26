@@ -136,6 +136,9 @@ installed apps only pick up a new icon when its URL changes.
 - Cards are filled, with no outline, gradient or glow. Titles and labels are in sentence case.
 - Give each fact one place on a page: a second copy of it is clutter.
 - A chart is one image with a text label for screen readers, and its values are also written out.
+- A list of workouts is plain rows on the page (date, muscle figure, name); only the one that is up
+  is a filled card, with a round start button.
+- "Saving…" shows only while something is pending. Never announce that everything is saved.
 - `success` marks food and targets met, `primary` marks training, `pr` marks new bests.
 
 ## Controls
@@ -164,8 +167,8 @@ installed apps only pick up a new icon when its URL changes.
 
 - Use `motion` (`motion/react-m` with `LazyMotion` + `domAnimation`, wrapped globally in
   `<MotionConfig reducedMotion="user">`) for tactile springs, layout transitions, and crisp
-  pulsing glow cues (e.g., 2.2-second pulsing border/aura on the active set card, live rest timer,
-  and "Up Next" spotlight). Keep `tw-animate-css` for shadcn/Base UI primitives.
+  pulsing glow cues (e.g., 2.2-second pulsing border/aura on the active set card and live rest
+  timer). Keep `tw-animate-css` for shadcn/Base UI primitives.
 - Motion confirms an action (set completed, timer done) and stays snappy (150 to 250 ms or crisp
   springs).
 - Respect `prefers-reduced-motion`: replace movement with instant state changes, and disable

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { useFormatter } from "next-intl";
@@ -151,8 +151,8 @@ export interface WeekColumn {
 }
 
 /**
- * Workouts per week as columns, oldest first: full color where the target was met, softer where it
- * wasn't. The count sits over each column, so color is never the only signal.
+ * Workouts per week as columns, oldest first: full color and a check where the target was met, softer
+ * where it wasn't. The count sits over each column.
  */
 export function WeekColumns({
   weeks,
@@ -181,7 +181,7 @@ export function WeekColumns({
               {/* 1.25rem of the height is the number's. */}
               <span
                 className={cn(
-                  "min-h-1.5 w-full rounded-md",
+                  "text-primary-foreground flex min-h-1.5 w-full items-start justify-center overflow-hidden rounded-md",
                   week.completed === 0
                     ? "bg-surface-raised"
                     : week.met
@@ -189,7 +189,11 @@ export function WeekColumns({
                       : "bg-primary/50",
                 )}
                 style={{ height: `calc((100% - 1.25rem) * ${week.completed / top})` }}
-              />
+              >
+                {week.met && week.target !== null && week.completed > 0 && (
+                  <Check className="mt-1 size-3 shrink-0" strokeWidth={3} />
+                )}
+              </span>
             </span>
           </span>
         ))}

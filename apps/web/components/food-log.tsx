@@ -18,10 +18,12 @@ import {
 import { useLiveQuery } from "dexie-react-hooks";
 import { Copy, Plus, Star } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { FavoritesSheet, MacroLine, SaveFavoriteSheet } from "@/components/favorite-meals";
 import { FoodEntrySheet } from "@/components/food-entry-sheet";
 import { LogMealSheet } from "@/components/log-meal-sheet";
+import { Ring, type Tone } from "@/components/summary";
 import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status";
 import { Button } from "@/components/ui/button";
 import { db } from "@/lib/offline/db";
@@ -58,42 +60,52 @@ function useSyncState(clientId: string): SyncState {
   return pending > 0 ? "pending" : "synced";
 }
 
-function Bar({ eaten, target, large }: { eaten: number; target: number; large?: boolean }) {
-  const over = eaten > target;
-  const percent = target > 0 ? Math.min(100, (eaten / target) * 100) : eaten > 0 ? 100 : 0;
+/** A round amount with its unit, "30 g", for the middle of a small ring. */
+function RingAmount({ children }: { children: ReactNode }) {
+  return <span className="text-xl leading-none font-bold tracking-tight">{children}</span>;
+}
+
+/** Three small rings in a row, each with what it counts written under it. */
+function RingRow({
+  rings,
+}: {
+  rings: { key: string; value: number; tone: Tone; amount: string; label: string; note?: string }[];
+}) {
   return (
-    // Decorative: the same numbers are written out next to every bar.
-    <div
-      aria-hidden="true"
-      className={cn("bg-surface-raised w-full overflow-hidden rounded-full", large ? "h-3" : "h-2")}
-    >
-      <div
-        className={cn(
-          "h-full rounded-full motion-safe:transition-[width] motion-safe:duration-300",
-          over ? "bg-warning" : "bg-primary",
-        )}
-        style={{ width: `${percent}%` }}
-      />
-    </div>
+    <ul className="grid grid-cols-3 gap-2">
+      {rings.map(({ key, value, tone, amount, label, note }) => (
+        <li key={key} className="flex min-w-0 flex-col items-center gap-2 text-center">
+          <Ring value={value} size={84} stroke={9} tone={tone}>
+            <RingAmount>{amount}</RingAmount>
+          </Ring>
+          <span className="flex flex-col text-sm leading-snug tabular-nums">
+            <span className="font-medium">{label}</span>
+            {note && <span className="text-muted-foreground">{note}</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
+const shareOf = (eaten: number, target: number) =>
+  target > 0 ? eaten / target : eaten > 0 ? 1 : 0;
+const toneOf = (eaten: number, target: number): Tone => (eaten > target ? "warning" : "success");
+
 /**
- * Remaining kcal and macros against today's target as simple bars (PRD §12.1). Without a target
- * it shows what was eaten. Over the target the bar turns amber and the text says "over"; macros
- * are shown as entered, never adjusted to match kcal.
+ * What is left of today's target (PRD §12.1): calories as one big number over a bar, and a ring for
+ * each macro. Without a target it shows what was eaten. Over the target the color turns amber and
+ * the text says "over"; macros are shown as entered, never adjusted to match kcal.
  */
 export function RemainingSummary({
   clientId,
   localDate,
   target,
-  heading,
   level = "full",
 }: {
   clientId: string;
   localDate: string;
   target: NutritionMacros | null;
-  heading: string;
   /** The client's tracking level (PRD §12.3): hands, calories and protein, or every macro. */
   level?: NutritionLevel;
 }) {
@@ -105,27 +117,8 @@ export function RemainingSummary({
 
   if (level === "portions") return <HandsSummary eaten={eaten} target={target} />;
 
-  if (!target) {
-    return (
-      <section
-        aria-label={t("eatenToday")}
-        className="bg-card flex flex-col gap-2 rounded-xl border p-5"
-      >
-        <h2 className="text-muted-foreground text-sm font-medium">{heading}</h2>
-        <p className="text-3xl font-semibold tracking-tight tabular-nums">
-          {formatEnergy(tUnits, eaten.kcal)}
-        </p>
-        <MacroLine macros={eaten} level={level} />
-        <p className="text-muted-foreground text-sm">{t("noTargetForTotals")}</p>
-      </section>
-    );
-  }
-
-  const left = remainingMacros(target, eaten);
-  const kcalText =
-    left.kcal >= 0
-      ? t("amountLeft", { value: formatEnergy(tUnits, left.kcal) })
-      : t("amountOver", { value: formatEnergy(tUnits, -left.kcal) });
+  const left = target && remainingMacros(target, eaten);
+  const whole = (value: number) => format.number(value, { maximumFractionDigits: 0 });
   const macros = (
     [
       { key: "proteinG", label: t("protein") },
@@ -133,45 +126,84 @@ export function RemainingSummary({
       { key: "fatG", label: t("fat") },
     ] as const
   ).filter(({ key }) => macroFieldsFor(level).includes(key));
+  const ofTarget = (key: "proteinG" | "carbsG" | "fatG") =>
+    t("eatenOfTarget", {
+      eaten: whole(eaten[key]),
+      target: whole(target?.[key] ?? 0),
+    });
+  const labelOf = (label: string, amount: number) =>
+    t(amount < 0 ? "macroOver" : "macroLeft", { macro: label });
 
   return (
     <section
-      aria-label={t("remainingSection")}
-      className="bg-card @container flex flex-col gap-5 rounded-xl border p-5"
+      aria-label={t(target ? "remainingSection" : "eatenToday")}
+      className="summary-card flex flex-col gap-5 md:p-6"
     >
-      <div className="flex flex-col gap-2">
-        <h2 className="text-muted-foreground text-sm font-medium">{heading}</h2>
-        <p className="text-3xl font-semibold tracking-tight tabular-nums md:text-4xl">{kcalText}</p>
-        <Bar large eaten={eaten.kcal} target={target.kcal} />
-        <p className="text-muted-foreground text-sm tabular-nums">
-          {t("eatenOfTarget", {
-            eaten: formatEnergy(tUnits, eaten.kcal),
-            target: formatEnergy(tUnits, target.kcal),
-          })}
+      <div className="flex flex-col gap-4">
+        <p className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2 tabular-nums">
+          <span className="text-6xl leading-[0.85] font-bold tracking-tighter min-[23.4rem]:text-7xl">
+            {whole(Math.abs(left ? left.kcal : eaten.kcal))}
+          </span>
+          <span className="flex flex-col min-[23.4rem]:text-right">
+            <span className="text-lg leading-snug font-semibold">
+              {t(!left ? "kcalEatenToday" : left.kcal < 0 ? "kcalOverToday" : "kcalLeftToday")}
+            </span>
+            {target && (
+              <span className="text-muted-foreground text-sm">
+                {t("eatenOfTarget", {
+                  eaten: whole(eaten.kcal),
+                  target: formatEnergy(tUnits, target.kcal),
+                })}
+              </span>
+            )}
+          </span>
         </p>
+        {target && (
+          <div aria-hidden="true" className="bg-surface-raised h-3.5 overflow-hidden rounded-full">
+            <div
+              className={cn(
+                "h-full rounded-full transition-[width] duration-200",
+                eaten.kcal > target.kcal ? "bg-warning" : "bg-success",
+              )}
+              style={{ width: `${Math.min(1, shareOf(eaten.kcal, target.kcal)) * 100}%` }}
+            />
+          </div>
+        )}
       </div>
-      <div className={cn("grid gap-4", macros.length > 1 && "@lg:grid-cols-3")}>
-        {macros.map(({ key, label }) => {
-          const valueText = t("eatenOfTarget", {
-            eaten: formatGrams(format, eaten[key]),
-            target: formatGrams(format, target[key]),
-          });
-          return (
-            <div key={key} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-sm font-medium">{label}</span>
-                <span className="text-muted-foreground text-sm tabular-nums">
-                  {left[key] >= 0
-                    ? t("amountLeft", { value: formatGrams(format, left[key]) })
-                    : t("amountOver", { value: formatGrams(format, -left[key]) })}
-                </span>
-              </div>
-              <Bar eaten={eaten[key]} target={target[key]} />
-              <span className="text-muted-foreground text-xs tabular-nums">{valueText}</span>
-            </div>
-          );
-        })}
-      </div>
+      {!target || !left ? (
+        <div className="flex flex-col gap-1">
+          <MacroLine macros={eaten} level={level} />
+          <p className="text-muted-foreground text-sm">{t("noTargetForTotals")}</p>
+        </div>
+      ) : macros.length > 1 ? (
+        <RingRow
+          rings={macros.map(({ key, label }) => ({
+            key,
+            value: shareOf(eaten[key], target[key]),
+            tone: toneOf(eaten[key], target[key]),
+            amount: formatGrams(format, Math.abs(left[key])),
+            label: labelOf(label, left[key]),
+            note: ofTarget(key),
+          }))}
+        />
+      ) : (
+        macros.map(({ key, label }) => (
+          <div key={key} className="flex items-center gap-4">
+            <Ring
+              value={shareOf(eaten[key], target[key])}
+              size={84}
+              stroke={9}
+              tone={toneOf(eaten[key], target[key])}
+            >
+              <RingAmount>{formatGrams(format, Math.abs(left[key]))}</RingAmount>
+            </Ring>
+            <p className="flex flex-col tabular-nums">
+              <span className="font-medium">{labelOf(label, left[key])}</span>
+              <span className="text-muted-foreground text-sm">{ofTarget(key)}</span>
+            </p>
+          </div>
+        ))
+      )}
     </section>
   );
 }
@@ -194,38 +226,30 @@ function HandsSummary({
   return (
     <section
       aria-labelledby="hands-summary-heading"
-      className="bg-card flex flex-col gap-4 rounded-xl border p-5"
+      className="summary-card flex flex-col gap-5 md:p-6"
     >
       <div className="flex flex-col gap-0.5">
-        <h2 id="hands-summary-heading" className="text-base font-semibold">
+        <h2 id="hands-summary-heading" className="text-lg font-semibold tracking-tight">
           {t("handsSection")}
         </h2>
         <p className="text-muted-foreground text-sm">
           {t(targetHands ? "handsHint" : "handsHintNoTarget")}
         </p>
       </div>
-      <ul className="flex flex-col gap-3">
-        {(["palm", "cupped", "thumb"] as const).map((portion) => {
+      <RingRow
+        rings={(["palm", "cupped", "thumb"] as const).map((portion) => {
           const value = eatenHands[portion];
           const goal = targetHands?.[portion] ?? 0;
-          return (
-            <li key={portion} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-2 text-sm">
-                <span className="font-medium">{t(`hand_${portion}`)}</span>
-                <span className="text-muted-foreground tabular-nums">
-                  {targetHands
-                    ? t("handsOf", {
-                        eaten: format.number(value),
-                        target: format.number(goal),
-                      })
-                    : format.number(value)}
-                </span>
-              </div>
-              {targetHands && <Bar eaten={value} target={goal} />}
-            </li>
-          );
+          return {
+            key: portion,
+            value: targetHands ? shareOf(value, goal) : 0,
+            tone: targetHands ? toneOf(value, goal) : "success",
+            amount: format.number(value),
+            label: t(`hand_${portion}`),
+            ...(targetHands && { note: t("ofGoal", { target: format.number(goal) }) }),
+          };
         })}
-      </ul>
+      />
     </section>
   );
 }
@@ -264,12 +288,7 @@ function useQuickAdds(
   });
 }
 
-interface Notice {
-  text: string;
-  undo?: (() => void) | undefined;
-  seq: number;
-}
-
+/** Long enough to read and undo a one-tap add. */
 const NOTICE_MS = 8_000;
 
 type Editing = { kind: "closed" } | { kind: "add" } | { kind: "edit"; entry: FoodEntryRecord };
@@ -306,7 +325,6 @@ export function FoodLog({
     entries: NutritionMacros[];
     name: string;
   } | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
   // Hides copy yesterday at once, so a quick second tap can't copy the day twice.
   const [copiedFor, setCopiedFor] = useState<string | null>(null);
   // The day the server was last read for. Until then, today may have entries this device
@@ -334,14 +352,13 @@ export function FoodLog({
     };
   }, [clientId, localDate, yesterday, online]);
 
-  // Each notice is new, so the live region announces a repeat of the same text too.
   const announce = (text: string, undo?: () => void) =>
-    setNotice((prev) => ({ text, undo, seq: (prev?.seq ?? 0) + 1 }));
-  useEffect(() => {
-    if (!notice) return;
-    const timeout = setTimeout(() => setNotice(null), NOTICE_MS);
-    return () => clearTimeout(timeout);
-  }, [notice]);
+    toast(text, {
+      duration: NOTICE_MS,
+      // Correcting a one-tap add is part of quick add: a full 48 px target on phone and tablet.
+      classNames: { actionButton: "h-12! lg:h-9!" },
+      ...(undo && { action: { label: t("undo"), onClick: undo } }),
+    });
 
   function save(input: FoodInput) {
     const current = editing;
@@ -418,60 +435,63 @@ export function FoodLog({
     entries.length === 0 &&
     yesterdayEntries.length > 0;
 
+  const hasQuickAdds = quickAdds.length > 0;
+  // Beside whichever heading comes first.
+  const actions = (
+    <div className="flex items-center gap-2">
+      <Button
+        type="button"
+        variant="secondary"
+        className="h-12 gap-1.5 rounded-full px-4 font-semibold lg:h-11"
+        onClick={() => setFavoritesOpen(true)}
+      >
+        <Star className="size-4" aria-hidden="true" />
+        {t("favorites")}
+      </Button>
+      <Button
+        type="button"
+        className="hidden h-11 gap-1.5 rounded-full px-4 font-semibold lg:inline-flex"
+        onClick={() => setLogOpen(true)}
+      >
+        <Plus className="size-4" aria-hidden="true" />
+        {t("logMeal")}
+      </Button>
+    </div>
+  );
+
   return (
-    <section aria-labelledby="food-log-heading" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="food-log-heading" className="text-lg font-semibold">
-          {t("foodSection")}
-        </h2>
-        <SyncStatus state={syncState} />
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        <Button
-          type="button"
-          className="h-12 gap-2 text-base lg:h-10"
-          onClick={() => setLogOpen(true)}
-        >
-          <Plus className="size-5" aria-hidden="true" />
-          {t("logMeal")}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-12 gap-2 text-base lg:h-10"
-          onClick={() => setFavoritesOpen(true)}
-        >
-          <Star className="size-5" aria-hidden="true" />
-          {t("favorites")}
-        </Button>
-      </div>
-
-      {quickAdds.length > 0 && (
+    <div className="flex flex-col gap-6">
+      {hasQuickAdds && (
         <section aria-labelledby="quick-adds-heading" className="flex flex-col gap-2">
-          <h3 id="quick-adds-heading" className="text-muted-foreground text-sm font-medium">
-            {t("tapToAdd")}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 pl-1">
+            <h2 id="quick-adds-heading" className="text-lg font-semibold tracking-tight">
+              {t("tapToAdd")}
+            </h2>
+            {actions}
+          </div>
           <ul className="flex flex-col gap-2">
             {quickAdds.map((item) => (
               <li key={item.key}>
                 <Button
                   type="button"
-                  variant="outline"
-                  className="h-auto min-h-14 w-full justify-between gap-3 px-4 py-2.5 text-left font-normal"
+                  variant="ghost"
+                  className="bg-surface hover:bg-surface-raised dark:hover:bg-surface-raised group h-auto min-h-15 w-full justify-between gap-3 rounded-[1.25rem] py-2 pr-2 pl-4.5 text-left font-normal"
                   aria-label={t("addQuick", { name: item.name })}
                   onClick={() => addQuick(item)}
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate font-medium">{item.name}</span>
-                    <span className="text-muted-foreground truncate text-sm">
-                      {t(item.source === "usual" ? "usualMeta" : "pickMeta")}
-                      {level !== "portions" && ` · ${formatEnergy(tUnits, item.kcal)}`}
+                    <span className="truncate text-base font-medium">{item.name}</span>
+                    <span className="text-muted-foreground truncate text-sm tabular-nums">
+                      {level === "portions"
+                        ? t(item.source === "usual" ? "usualMeta" : "pickMeta")
+                        : t("quickMeta", {
+                            source: t(item.source === "usual" ? "usualMeta" : "pickMeta"),
+                            kcal: formatEnergy(tUnits, item.kcal),
+                          })}
                     </span>
                   </span>
-                  <span className="text-primary flex shrink-0 items-center gap-1 text-sm font-semibold">
-                    <Plus className="size-4" aria-hidden="true" />
-                    {t("addShort")}
+                  <span className="bg-surface-raised text-foreground group-hover:bg-surface grid size-11 shrink-0 place-items-center rounded-full">
+                    <Plus className="size-5" aria-hidden="true" />
                   </span>
                 </Button>
               </li>
@@ -480,96 +500,98 @@ export function FoodLog({
         </section>
       )}
 
-      {entries === undefined ? null : entries.length === 0 ? (
-        <div className="bg-card flex flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center">
-          <p className="font-semibold">{t("noEntriesTitle")}</p>
-          <p className="text-muted-foreground max-w-prose text-sm">{t("noEntriesBody")}</p>
-          {canCopyYesterday && (
+      <section aria-labelledby="food-log-heading" className="flex flex-col gap-2">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 pl-1">
+          <h2 id="food-log-heading" className="text-lg font-semibold tracking-tight">
+            {t("eatenToday")}
+          </h2>
+          {/* Saved is the normal state, and the page already says when the device is offline. */}
+          {syncState === "pending" && <SyncStatus state={syncState} />}
+          {!hasQuickAdds && actions}
+        </div>
+        {entries === undefined ? null : entries.length === 0 ? (
+          <div className="summary-card flex flex-col items-center gap-2 py-8 text-center">
+            <p className="text-lg font-semibold">{t("noEntriesTitle")}</p>
+            <p className="text-muted-foreground max-w-prose text-sm">{t("noEntriesBody")}</p>
+            {canCopyYesterday && (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="mt-2 h-12 gap-2 rounded-full px-5 font-semibold lg:h-11"
+                  onClick={copyYesterday}
+                >
+                  <Copy className="size-4" aria-hidden="true" />
+                  {t("copyYesterday")}
+                </Button>
+                <p className="text-muted-foreground text-sm tabular-nums">
+                  {t("copyYesterdayHint", {
+                    count: yesterdayEntries.length,
+                    kcal: formatEnergy(tUnits, yesterdayTotals.kcal),
+                  })}
+                </p>
+              </>
+            )}
+          </div>
+        ) : (
+          <>
+            <ul className="summary-card divide-border divide-y p-0">
+              {entries.map((entry) => {
+                const name = entry.name ?? t("unnamedEntry");
+                const kcal = formatEnergy(tUnits, entry.kcal);
+                return (
+                  <li key={entry.id} className="group">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="hover:bg-surface-raised dark:hover:bg-surface-raised h-auto min-h-15 w-full justify-between gap-3 rounded-none px-4.5 py-2.5 text-left font-normal group-first:rounded-t-[1.625rem] group-last:rounded-b-[1.625rem]"
+                      aria-label={t("editEntryLabel", { name, kcal })}
+                      onClick={() => setEditing({ kind: "edit", entry })}
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span
+                          className={cn(
+                            "truncate text-base font-medium",
+                            entry.name === null && "text-muted-foreground",
+                          )}
+                        >
+                          {name}
+                        </span>
+                        <MacroLine macros={entry} level={level} />
+                      </span>
+                      {level !== "portions" && (
+                        <span className="shrink-0 text-base font-semibold tabular-nums">
+                          {kcal}
+                        </span>
+                      )}
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
             <Button
               type="button"
-              variant="secondary"
-              className="mt-2 h-12 gap-2 lg:h-10"
-              onClick={copyYesterday}
+              variant="ghost"
+              className="h-12 gap-2 self-start rounded-full px-3 lg:h-11"
+              onClick={() => setSaveSource({ entries, name: "" })}
             >
-              <Copy className="size-4" aria-hidden="true" />
-              {t("copyYesterday")}
+              <Star className="size-4" aria-hidden="true" />
+              {t("saveDayAsFavorite")}
             </Button>
-          )}
-          {canCopyYesterday && (
-            <p className="text-muted-foreground text-xs tabular-nums">
-              {t("copyYesterdayHint", {
-                count: yesterdayEntries.length,
-                kcal: formatEnergy(tUnits, yesterdayTotals.kcal),
-              })}
-            </p>
-          )}
-        </div>
-      ) : (
-        <>
-          <ul className="bg-card divide-border flex flex-col divide-y rounded-xl border">
-            {entries.map((entry) => {
-              const name = entry.name ?? t("unnamedEntry");
-              const kcal = formatEnergy(tUnits, entry.kcal);
-              return (
-                <li key={entry.id}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="h-auto min-h-14 w-full justify-between gap-3 rounded-none px-4 py-2.5 text-left font-normal first:rounded-t-xl last:rounded-b-xl"
-                    aria-label={t("editEntryLabel", { name, kcal })}
-                    onClick={() => setEditing({ kind: "edit", entry })}
-                  >
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span
-                        className={cn(
-                          "truncate font-medium",
-                          entry.name === null && "text-muted-foreground",
-                        )}
-                      >
-                        {name}
-                      </span>
-                      <MacroLine macros={entry} level={level} />
-                    </span>
-                    {level !== "portions" && (
-                      <span className="shrink-0 font-semibold tabular-nums">{kcal}</span>
-                    )}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-12 gap-2 self-start lg:h-10"
-            onClick={() => setSaveSource({ entries, name: "" })}
-          >
-            <Star className="size-4" aria-hidden="true" />
-            {t("saveDayAsFavorite")}
-          </Button>
-        </>
-      )}
-
-      {/* Visible confirmation, with undo after a delete. Stays mounted so it is announced. */}
-      <div className="flex items-center justify-between gap-3">
-        <output className="text-muted-foreground text-sm">
-          {notice ? `${notice.text}${notice.seq % 2 ? "\u00a0" : ""}` : ""}
-        </output>
-        {notice?.undo && (
-          <Button
-            type="button"
-            variant="outline"
-            className="h-12 shrink-0 lg:h-10"
-            onClick={() => {
-              const undo = notice.undo;
-              setNotice(null);
-              undo?.();
-            }}
-          >
-            {t("undo")}
-          </Button>
+          </>
         )}
-      </div>
+      </section>
+
+      {/* Within the thumb's reach on phone and tablet; on desktop it sits beside the heading. */}
+      <Button
+        type="button"
+        data-page-sticky-bottom="below-lg"
+        className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(var(--shell-bottom)+1.75rem)] z-10 h-14 gap-2 rounded-full pr-6 pl-5 text-lg font-semibold shadow-lg shadow-black/20 md:right-6 md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] lg:hidden"
+        onClick={() => setLogOpen(true)}
+      >
+        <Plus className="size-5.5" strokeWidth={2.5} aria-hidden="true" />
+        {t("logMeal")}
+      </Button>
 
       <LogMealSheet open={logOpen} level={level} onOpenChange={setLogOpen} onLog={logMeal} />
       <FoodEntrySheet
@@ -601,6 +623,6 @@ export function FoodLog({
         }}
         onSave={storeFavorite}
       />
-    </section>
+    </div>
   );
 }

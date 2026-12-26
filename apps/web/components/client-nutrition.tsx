@@ -10,9 +10,10 @@ import {
   resolveDayType,
   toLocalDateString,
 } from "@formfuel/shared";
-import { Apple, Dumbbell, Moon, RotateCcw } from "lucide-react";
+import { Apple, ArrowLeftRight, Dumbbell, Moon, RotateCcw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
+import { PageHeader } from "@/components/app-shell";
 import { EmptyState } from "@/components/empty-state";
 import { FoodLog, RemainingSummary } from "@/components/food-log";
 import { NutritionCheckIn } from "@/components/nutrition-check-in";
@@ -20,7 +21,15 @@ import { cachedScheduledOn } from "@/components/client-plan";
 import { useMe } from "@/components/me-provider";
 import { SoloSetupLink, useIsSolo } from "@/components/solo-setup-link";
 import { ErrorState, LoadingState } from "@/components/states";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { readCache, writeCache } from "@/lib/offline/food";
@@ -91,12 +100,11 @@ function useToday(): string {
 }
 
 /**
- * Client Nutrition tab: today's target with the day-type override, what is left, and the food
+ * Client Nutrition tab: the day type beside the title, what is left of today's target, and the food
  * log. Targets come from the network, or from the copy saved on this device when offline.
  */
 export function ClientNutrition() {
   const t = useTranslations("Nutrition");
-  const tUnits = useTranslations("Units");
   const { state: meState } = useMe();
   const clientId = meState.kind === "ready" ? meState.me.id : null;
   // A solo user sets their own targets (PRD §19).
@@ -163,7 +171,13 @@ export function ClientNutrition() {
     };
   }, [clientId, loadState, today]);
 
-  if (!clientId) return <LoadingState rows={2} />;
+  const page = (content: ReactNode, dayType?: ReactNode) => (
+    <div className="flex w-full flex-col gap-4 md:gap-6">
+      <PageHeader title={t("title")} actions={dayType} />
+      {content}
+    </div>
+  );
+  if (!clientId) return page(<LoadingState rows={2} />);
 
   // The coach's tracking level and picks come with the targets; until they load, or when they
   // can't, the default level applies (PRD §12.3).
@@ -172,22 +186,27 @@ export function ClientNutrition() {
 
   // The food log never waits on the targets: it reads and writes the device's store, so it
   // works while targets load, offline, or when they fail to load (PRD §20.1).
-  const layout = (top: ReactNode, bottom: ReactNode) => (
-    <div className="grid w-full gap-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start">
-      <div className="flex flex-col gap-6 md:col-start-1 md:row-start-1">{top}</div>
-      <div className="md:col-start-2 md:row-span-2 md:row-start-1">
-        <FoodLog clientId={clientId} localDate={today} level={level} picks={picks} />
-      </div>
-      <div className="flex flex-col gap-6 md:col-start-1 md:row-start-2">{bottom}</div>
-    </div>
-  );
+  const layout = (top: ReactNode, bottom: ReactNode, dayType?: ReactNode) =>
+    page(
+      // The room at the end keeps the last row clear of the floating "Log a meal".
+      <div className="grid w-full gap-6 pb-18 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start lg:pb-0">
+        <div className="flex flex-col gap-4 md:col-start-1 md:row-start-1">{top}</div>
+        <div className="md:col-start-2 md:row-span-2 md:row-start-1">
+          <FoodLog clientId={clientId} localDate={today} level={level} picks={picks} />
+        </div>
+        {bottom && (
+          <div className="flex flex-col gap-6 md:col-start-1 md:row-start-2">{bottom}</div>
+        )}
+      </div>,
+      dayType,
+    );
 
   // Check-in only: one card, no food log or numbers.
   if (loadState === "ready" && level === "check_in") {
-    return (
+    return page(
       <div className="w-full max-w-xl">
         <NutritionCheckIn clientId={clientId} localDate={today} />
-      </div>
+      </div>,
     );
   }
 
@@ -195,12 +214,7 @@ export function ClientNutrition() {
   if (loadState === "failed" || !data) {
     return layout(
       <>
-        <RemainingSummary
-          clientId={clientId}
-          localDate={today}
-          target={null}
-          heading={t("eatenToday")}
-        />
+        <RemainingSummary clientId={clientId} localDate={today} target={null} />
         <ErrorState
           title={t("loadFailedTitle")}
           description={t("loadFailedBody")}
@@ -248,30 +262,17 @@ export function ClientNutrition() {
         localDate={loadedFor}
         level={level}
         target={activeTarget}
-        heading={
-          activeTarget
-            ? t("caloriesHeading", { dayType: t(`dayType_${resolved.dayType}`) })
-            : t("eatenToday")
-        }
       />
     </>,
-    <>
-      <DayTypeSection
-        resolvedDayType={resolved.dayType}
-        source={resolved.source}
-        showReset={effectiveOverride !== null}
-        onSelect={selectDayType}
-        onReset={resetOverride}
-      />
-
-      {!hasAnyTarget ? (
+    !activeTarget &&
+      (!hasAnyTarget ? (
         <EmptyState
           icon={Apple}
           title={t("noTargetsTitle")}
           description={t(solo ? "noTargetsBodySolo" : "noTargetsBody")}
           action={<SoloSetupLink to="nutrition" />}
         />
-      ) : !activeTarget ? (
+      ) : (
         <EmptyState
           icon={Apple}
           title={t(`missingTargetTitle_${resolved.dayType}`)}
@@ -283,8 +284,8 @@ export function ClientNutrition() {
                 {otherTarget && (
                   <Button
                     type="button"
-                    variant="outline"
-                    className="h-11 w-full md:w-auto"
+                    variant="secondary"
+                    className="h-11 w-full rounded-full px-5 md:w-auto"
                     onClick={() => selectDayType(otherDayType)}
                   >
                     {t("switchToOtherDay", { dayType: t(`dayType_${otherDayType}`) })}
@@ -294,43 +295,62 @@ export function ClientNutrition() {
             )
           }
         />
-      ) : null}
-
-      {activeTarget && otherTarget && (
-        <p className="text-muted-foreground text-sm tabular-nums">
-          {t("otherTargetSummary", {
-            dayType: t(`dayType_${otherDayType}`),
-            kcal: formatEnergy(tUnits, otherTarget.kcal),
-          })}
-        </p>
-      )}
-    </>,
+      )),
+    <DayTypePicker
+      resolvedDayType={resolved.dayType}
+      source={resolved.source}
+      targets={data}
+      showReset={effectiveOverride !== null}
+      onSelect={selectDayType}
+      onReset={resetOverride}
+    />,
   );
 }
 
-function DayTypeSection({
+/**
+ * Which target today counts against (PRD §12.1), beside the page title: the day type, and in a
+ * popover why it is that, both targets to pick from, and the way back to automatic.
+ */
+function DayTypePicker({
   resolvedDayType,
   source,
+  targets,
   showReset,
   onSelect,
   onReset,
 }: {
   resolvedDayType: DayType;
   source: DayTypeSource;
+  targets: Record<DayType, NutritionTargetDto | null>;
   showReset: boolean;
   onSelect: (next: DayType) => void;
   onReset: () => void;
 }) {
   const t = useTranslations("Nutrition");
+  const tUnits = useTranslations("Units");
   return (
-    <section
-      aria-label={t("dayTypeSection")}
-      className="bg-card flex flex-col gap-3 rounded-xl border p-4"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
-          <h2 className="text-base font-semibold">{t("todayDayType")}</h2>
-          <p className="text-muted-foreground text-sm">
+    <Popover>
+      <PopoverTrigger
+        aria-label={t("changeDayType", { dayType: t(`dayType_${resolvedDayType}`) })}
+        className={buttonVariants({
+          variant: "secondary",
+          className: "h-11 gap-2 rounded-full px-3.5 text-sm font-semibold md:px-4",
+        })}
+      >
+        <ArrowLeftRight className="size-4 max-[23.4rem]:hidden" aria-hidden="true" />
+        <span className="max-[23.4rem]:hidden">{t(`dayType_${resolvedDayType}`)}</span>
+        <span className="min-[23.4rem]:hidden">{t(`dayTypeShort_${resolvedDayType}`)}</span>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        className="bg-card w-80 max-w-[calc(100vw-2rem)] gap-3 rounded-3xl p-4 shadow-xl"
+      >
+        <PopoverHeader>
+          <PopoverTitle className="text-lg font-semibold tracking-tight">
+            {t("todayDayType")}
+          </PopoverTitle>
+          <PopoverDescription>
             {source === "override"
               ? t("sourceOverride")
               : source === "workout"
@@ -338,44 +358,50 @@ function DayTypeSection({
                 : source === "scheduled"
                   ? t("sourceScheduled")
                   : t("sourceRest")}
-          </p>
-        </div>
+          </PopoverDescription>
+        </PopoverHeader>
+        <ToggleGroup
+          aria-label={t("todayDayType")}
+          value={[resolvedDayType]}
+          onValueChange={(groupValue) => {
+            const next = groupValue[0] as DayType | undefined;
+            if (next) onSelect(next);
+          }}
+          className="grid w-full grid-cols-2 gap-2"
+        >
+          {DAY_TYPES.map((type) => {
+            const active = resolvedDayType === type;
+            const Icon = type === "training" ? Dumbbell : Moon;
+            const target = targets[type];
+            return (
+              <ToggleGroupItem
+                key={type}
+                value={type}
+                className="bg-surface-raised text-muted-foreground hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background h-auto min-h-20 flex-col gap-1 rounded-2xl px-3 py-3"
+              >
+                <span className="flex items-center gap-1.5 text-sm font-semibold">
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  {t(`dayType_${type}`)}
+                </span>
+                <span className={cn("text-sm font-normal tabular-nums", active && "opacity-80")}>
+                  {target ? formatEnergy(tUnits, target.kcal) : t("noTargetShort")}
+                </span>
+              </ToggleGroupItem>
+            );
+          })}
+        </ToggleGroup>
         {showReset && (
-          <Button type="button" variant="ghost" className="h-11 gap-1.5 lg:h-9" onClick={onReset}>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 gap-1.5 rounded-full lg:h-9"
+            onClick={onReset}
+          >
             <RotateCcw className="size-4" aria-hidden="true" />
             {t("resetAuto")}
           </Button>
         )}
-      </div>
-
-      <ToggleGroup
-        aria-label={t("todayDayType")}
-        value={[resolvedDayType]}
-        onValueChange={(groupValue) => {
-          const next = groupValue[0] as DayType | undefined;
-          if (next) onSelect(next);
-        }}
-        className="grid w-full grid-cols-2 gap-2"
-      >
-        {DAY_TYPES.map((type) => {
-          const active = resolvedDayType === type;
-          const Icon = type === "training" ? Dumbbell : Moon;
-          return (
-            <ToggleGroupItem
-              key={type}
-              value={type}
-              variant="outline"
-              className="border-border bg-surface-raised/40 text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-foreground h-auto min-h-12 gap-2 px-3"
-            >
-              <Icon
-                className={cn("size-4 shrink-0", active && "text-primary")}
-                aria-hidden="true"
-              />
-              {t(`dayType_${type}`)}
-            </ToggleGroupItem>
-          );
-        })}
-      </ToggleGroup>
-    </section>
+      </PopoverContent>
+    </Popover>
   );
 }
