@@ -30,15 +30,32 @@ export function FloatingAction({
   const [gone, setGone] = useState<Element | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (!anchor || !box.current) return;
-    // The bottom bar reaches almost up to the floating button. Under the bar is out of view too.
-    const covered = (Number.parseFloat(getComputedStyle(box.current).bottom) || 0) - 16;
-    const observer = new IntersectionObserver(
-      ([entry]) => setGone(entry && entry.intersectionRatio < IN_VIEW ? anchor : null),
-      { rootMargin: `0px 0px ${-Math.max(0, covered)}px 0px`, threshold: IN_VIEW },
-    );
-    observer.observe(anchor);
-    return () => observer.disconnect();
+    if (!anchor) return;
+    const phone = matchMedia("(width < 48rem)");
+    let observer: IntersectionObserver | undefined;
+    const watch = () => {
+      observer?.disconnect();
+      if (!phone.matches || !box.current) return;
+      // The bottom bar reaches almost up to the floating button. Under the bar is out of view too.
+      const covered = (Number.parseFloat(getComputedStyle(box.current).bottom) || 0) - 16;
+      observer = new IntersectionObserver(
+        (entries) => {
+          const last = entries.at(-1);
+          setGone(last && last.intersectionRatio < IN_VIEW ? anchor : null);
+        },
+        { rootMargin: `0px 0px ${-Math.max(0, covered)}px 0px`, threshold: IN_VIEW },
+      );
+      observer.observe(anchor);
+    };
+    watch();
+    // A phone that is turned gains or loses its bottom bar.
+    phone.addEventListener("change", watch);
+    return () => {
+      phone.removeEventListener("change", watch);
+      observer?.disconnect();
+      // The page may be hidden and come back at its top.
+      setGone(null);
+    };
   }, [anchor]);
 
   if (!anchor) return null;

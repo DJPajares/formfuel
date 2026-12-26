@@ -14,7 +14,7 @@ import ChevronDown from "lucide-react-native/icons/chevron-down";
 import Library from "lucide-react-native/icons/library";
 import Plus from "lucide-react-native/icons/plus";
 import RotateCcw from "lucide-react-native/icons/rotate-ccw";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, FlatList, useWindowDimensions, View } from "react-native";
 import { Text } from "../../components/text";
 import { useTranslations } from "use-intl";
@@ -66,6 +66,13 @@ export default function ExercisesScreen() {
   const bar = useScrollbar();
   const main = useFloatingAction();
   const columns = width >= SIDEBAR_WIDTH ? 3 : beside ? 2 : 1;
+  // Turning the phone changes the columns, and with them the list starts over.
+  const listed = useRef(columns);
+  useLayoutEffect(() => {
+    if (listed.current === columns) return;
+    listed.current = columns;
+    main.slot.watch.restart();
+  }, [columns, main.slot]);
   const library = useLibrary();
   const { data, refresh, renew } = library;
   const exercises = data?.exercises;

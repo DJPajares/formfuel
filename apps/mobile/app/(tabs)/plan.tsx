@@ -204,11 +204,17 @@ function Weeks({
           isUp(entry) && dayId
             ? {
                 floating:
-                  id === mainId
-                    ? status === "today"
-                      ? t("startWorkout")
-                      : tSchedule("resume")
-                    : undefined,
+                  id !== mainId
+                    ? undefined
+                    : status === "today"
+                      ? {
+                          label: t("startWorkout"),
+                          accessibilityLabel: t("startWorkoutLabel", { title }),
+                        }
+                      : {
+                          label: tSchedule("resume"),
+                          accessibilityLabel: tSchedule("resumeLabelFor", { title }),
+                        },
                 label: tSchedule(status === "today" ? "startLabelFor" : "resumeLabelFor", {
                   title,
                 }),
@@ -271,7 +277,12 @@ function Rotation({
         start={
           next
             ? {
-                floating: resuming ? undefined : t("startWorkout"),
+                floating: resuming
+                  ? undefined
+                  : {
+                      label: t("startWorkout"),
+                      accessibilityLabel: t("startWorkoutLabel", { title: day.title }),
+                    },
                 label: t("startDay", { title: day.title }),
                 onPress: () => router.navigate(workoutPath(day.dayId)),
               }
@@ -338,8 +349,12 @@ function WorkoutRow({
   day: DaySummary | undefined;
   note?: { text: string; shown?: ReactNode };
   onOpen: () => void;
-  /** `floating` is its label over the page, for the plan's one main action. */
-  start?: { label: string; floating: string | undefined; onPress: () => void };
+  /** `floating` is what it says over the page, for the plan's one main action. */
+  start?: {
+    label: string;
+    floating: { label: string; accessibilityLabel: string } | undefined;
+    onPress: () => void;
+  };
 }) {
   const t = useTranslations("PlanPage");
   const tMuscles = useTranslations("Muscles");
@@ -410,13 +425,7 @@ function WorkoutRow({
       {start && (
         <View className="absolute top-0 right-3 bottom-0 justify-center" pointerEvents="box-none">
           {start.floating ? (
-            <MainAction
-              solid
-              icon={Play}
-              label={start.floating}
-              accessibilityLabel={start.label}
-              onPress={start.onPress}
-            >
+            <MainAction solid icon={Play} {...start.floating} onPress={start.onPress}>
               {startButton}
             </MainAction>
           ) : (

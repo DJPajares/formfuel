@@ -97,17 +97,17 @@ export function ClientPlanView() {
           id: todays.id,
           href: startHref(todays.dayId, todays.id),
           label: entryStatus(todays, today) === "today" ? t("startWorkout") : tSchedule("resume"),
-          spoken: tSchedule(
-            entryStatus(todays, today) === "today" ? "startLabelFor" : "resumeLabelFor",
-            { title: todays.title },
-          ),
+          spoken:
+            entryStatus(todays, today) === "today"
+              ? t("startWorkoutLabel", { title: todays.title })
+              : tSchedule("resumeLabelFor", { title: todays.title }),
         }
       : !calendar && nextUp
         ? {
             id: nextUp.dayId,
             href: startHref(nextUp.dayId),
             label: t("startWorkout"),
-            spoken: t("startDay", { title: nextUp.title }),
+            spoken: t("startWorkoutLabel", { title: nextUp.title }),
           }
         : null;
 

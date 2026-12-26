@@ -214,6 +214,7 @@
     "emptyBodySolo": "Assign yourself a plan in Coach view, and its days show here.",
     "dayOf": "Day {position} of {count}",
     "startDay": "Start {title}",
+    "startWorkoutLabel": "Start workout: {title}",
     "startWorkout": "Start workout",
     "thisWeek": "This week",
     "nextWeek": "Next week",

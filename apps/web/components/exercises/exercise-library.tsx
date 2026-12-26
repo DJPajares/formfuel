@@ -17,7 +17,7 @@ import {
 import { Library, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import * as m from "motion/react-m";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FLOATING_ACTION, FloatingAction } from "@/components/floating-action";
 import { PageHeader } from "@/components/app-shell";
 import { EmptyState } from "@/components/empty-state";
@@ -95,6 +95,10 @@ export function ExerciseLibrary() {
 
   const newButtonRef = useRef<HTMLButtonElement | null>(null);
   const [newButton, setNewButton] = useState<HTMLButtonElement | null>(null);
+  const keepNewButton = useCallback((button: HTMLButtonElement | null) => {
+    newButtonRef.current = button;
+    setNewButton(button);
+  }, []);
   // Where focus goes when the form closes: the button that opened it, or New exercise.
   const formOpener = useRef<HTMLButtonElement | null>(null);
   // Elements that unmount while focused (Delete / Keep swap) hand focus to their replacement.
@@ -267,10 +271,7 @@ export function ExerciseLibrary() {
         </div>
 
         <Button
-          ref={(button) => {
-            newButtonRef.current = button;
-            setNewButton(button);
-          }}
+          ref={keepNewButton}
           size="lg"
           className="h-11 lg:h-9 w-full shrink-0 gap-1.5 rounded-full px-5 text-sm font-semibold motion-safe:active:scale-[0.99] sm:w-auto"
           onClick={() => openForm(null)}

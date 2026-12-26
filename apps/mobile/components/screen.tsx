@@ -78,7 +78,8 @@ export function Screen({
   scroller?: Scroller;
   /**
    * The page's one action, always over its bottom corner. The page ends early enough to clear it.
-   * One that also has a button in the page is a MainAction there instead.
+   * One that also has a button in the page is a MainAction there instead (not
+   * together with `scroller`).
    */
   floating?: ReactNode;
 }) {

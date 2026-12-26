@@ -67,6 +67,11 @@ function createWatch(tell: (gone: boolean) => void) {
       else tell(false);
     },
     place,
+    /** The list was made anew, at its top. */
+    restart: () => {
+      offset = 0;
+      check();
+    },
     /** The bottom bar lies over this much of the page. */
     cover: (next: number) => {
       covered = next;
