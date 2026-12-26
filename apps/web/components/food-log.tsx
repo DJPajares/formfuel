@@ -355,6 +355,8 @@ export function FoodLog({
   const announce = (text: string, undo?: () => void) =>
     toast(text, {
       duration: NOTICE_MS,
+      // Correcting a one-tap add is part of quick add: a full 48 px target on phone and tablet.
+      classNames: { actionButton: "h-12! lg:h-9!" },
       ...(undo && { action: { label: t("undo"), onClick: undo } }),
     });
 
@@ -440,7 +442,7 @@ export function FoodLog({
       <Button
         type="button"
         variant="secondary"
-        className="h-11 gap-1.5 rounded-full px-4 font-semibold"
+        className="h-12 gap-1.5 rounded-full px-4 font-semibold lg:h-11"
         onClick={() => setFavoritesOpen(true)}
       >
         <Star className="size-4" aria-hidden="true" />
@@ -458,8 +460,7 @@ export function FoodLog({
   );
 
   return (
-    // The room at the end keeps the last row clear of the floating button.
-    <div className="flex flex-col gap-6 pb-18 lg:pb-0">
+    <div className="flex flex-col gap-6">
       {hasQuickAdds && (
         <section aria-labelledby="quick-adds-heading" className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2 pl-1">
@@ -571,7 +572,7 @@ export function FoodLog({
             <Button
               type="button"
               variant="ghost"
-              className="h-11 gap-2 self-start rounded-full px-3"
+              className="h-12 gap-2 self-start rounded-full px-3 lg:h-11"
               onClick={() => setSaveSource({ entries, name: "" })}
             >
               <Star className="size-4" aria-hidden="true" />
@@ -584,7 +585,7 @@ export function FoodLog({
       {/* Within the thumb's reach on phone and tablet; on desktop it sits beside the heading. */}
       <Button
         type="button"
-        data-page-sticky-bottom
+        data-page-sticky-bottom="below-lg"
         className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(var(--shell-bottom)+1.75rem)] z-10 h-14 gap-2 rounded-full pr-6 pl-5 text-lg font-semibold shadow-lg shadow-black/20 md:right-6 md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] lg:hidden"
         onClick={() => setLogOpen(true)}
       >

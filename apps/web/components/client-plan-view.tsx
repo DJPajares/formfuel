@@ -167,7 +167,17 @@ export function ClientPlanView() {
           <p className="text-muted-foreground">
             {week.target === null
               ? calendar
-                ? tSchedule("clientEmpty")
+                ? calendar.next && nextWeek?.length === 0
+                  ? tSchedule("restNext", {
+                      title: calendar.next.title,
+                      date: format.dateTime(utcDate(calendar.next.localDate), {
+                        weekday: "long",
+                        month: "short",
+                        day: "numeric",
+                        timeZone: "UTC",
+                      }),
+                    })
+                  : tSchedule("clientEmpty")
                 : t("doneThisWeek", { count: week.completed })
               : targetMet
                 ? t("targetHit")

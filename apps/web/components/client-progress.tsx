@@ -1,7 +1,7 @@
 "use client";
 
 import { headlineOf, isMuscle, type LoadUnit, toLocalDateString, trendOf } from "@formfuel/shared";
-import { ArrowRight, Dumbbell, TrendingUp } from "lucide-react";
+import { ArrowRight, Check, Dumbbell, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -149,6 +149,8 @@ function Stat({ value, label }: { value: string; label: string }) {
 function ConsistencyCard({ data }: { data: ClientProgress }) {
   const t = useTranslations("Progress");
   const format = useFormatter();
+  // Without a weekly target no week is over or under it.
+  const hasTarget = data.weeks.some((week) => week.target !== null);
   const weekLabel = (week: ClientProgress["weeks"][number]) => {
     const date = format.dateTime(utcDate(week.weekStart), {
       month: "short",
@@ -171,9 +173,18 @@ function ConsistencyCard({ data }: { data: ClientProgress }) {
         note={t("consistencySubtitle")}
       />
       <dl className="grid grid-cols-3 gap-2">
-        <Stat value={format.number(data.streak.current)} label={t("currentStreakLabel")} />
-        <Stat value={format.number(data.streak.best)} label={t("bestStreakLabel")} />
-        <Stat value={format.number(data.totalWorkouts)} label={t("totalWorkoutsLabel")} />
+        <Stat
+          value={format.number(data.streak.current)}
+          label={t("currentStreakLabel", { count: data.streak.current })}
+        />
+        <Stat
+          value={format.number(data.streak.best)}
+          label={t("bestStreakLabel", { count: data.streak.best })}
+        />
+        <Stat
+          value={format.number(data.totalWorkouts)}
+          label={t("totalWorkoutsLabel", { count: data.totalWorkouts })}
+        />
       </dl>
       <div className="flex flex-1 flex-col justify-end gap-3">
         <WeekColumns
@@ -181,19 +192,23 @@ function ConsistencyCard({ data }: { data: ClientProgress }) {
           label={format.list(data.weeks.map(weekLabel), { type: "unit" })}
           className="h-32 lg:h-44"
         />
-        <div
-          className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
-          aria-hidden="true"
-        >
-          <span className="inline-flex items-center gap-1.5">
-            <span className="bg-primary size-3 rounded-sm" />
-            {t("weekLegendMet")}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="bg-primary/50 size-3 rounded-sm" />
-            {t("weekLegendUnder")}
-          </span>
-        </div>
+        {hasTarget && (
+          <div
+            className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
+            aria-hidden="true"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <span className="bg-primary text-primary-foreground grid size-4 place-items-center rounded-sm">
+                <Check className="size-3" strokeWidth={3} />
+              </span>
+              {t("weekLegendMet")}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="bg-primary/50 size-4 rounded-sm" />
+              {t("weekLegendUnder")}
+            </span>
+          </div>
+        )}
       </div>
     </section>
   );

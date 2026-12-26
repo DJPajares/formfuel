@@ -1073,7 +1073,6 @@
   },
   "PlanDay": {
     "minutes": "About {minutes} min",
-    "week": "{completed} of {target} {target, plural, one {session} other {sessions}} this week",
     "muscles": "Target muscles"
   },
   "WorkoutSections": {
@@ -1691,7 +1690,7 @@
     "filling": "Filling…",
     "fill": "{count, plural, one {Add # workout} other {Add # workouts}}",
     "filled": "{count, plural, one {# workout scheduled.} other {# workouts scheduled.}}",
-    "clientEmpty": "Nothing scheduled this week. You can still start any day of your plan.",
+    "clientEmpty": "Nothing scheduled this week.",
     "start": "Start",
     "startLabelFor": "Start {title}",
     "doLate": "Do it now",
@@ -2242,9 +2241,9 @@
     "startTraining": "Go to Today",
     "consistencyHeading": "Consistency",
     "consistencySubtitle": "Last 12 weeks",
-    "currentStreakLabel": "weeks in a row",
-    "bestStreakLabel": "best run, weeks",
-    "totalWorkoutsLabel": "workouts",
+    "currentStreakLabel": "{count, plural, one {week in a row} other {weeks in a row}}",
+    "bestStreakLabel": "{count, plural, one {best run, week} other {best run, weeks}}",
+    "totalWorkoutsLabel": "{count, plural, one {workout} other {workouts}}",
     "weekCellLabel": "Week of {date}: {completed, plural, one {# workout} other {# workouts}}",
     "weekCellTargetLabel": "Week of {date}: {completed} of {target} workouts",
     "weekLegendMet": "Target hit",

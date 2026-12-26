@@ -5,10 +5,9 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
-import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status";
+import { useOnline } from "@/components/sync-status";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { db } from "@/lib/offline/db";
 import { checkInOn, refreshCheckIns, saveCheckIn } from "@/lib/offline/food";
 import { cn } from "@/lib/utils";
 
@@ -22,8 +21,6 @@ const OPTION =
 export function NutritionCheckIn({ clientId, localDate }: { clientId: string; localDate: string }) {
   const t = useTranslations("Nutrition");
   const online = useOnline();
-  const pending = useLiveQuery(() => db.outbox.where({ clientId }).count(), [clientId]) ?? 0;
-  const syncState: SyncState = !online ? "offline" : pending > 0 ? "pending" : "synced";
   const checkIn = useLiveQuery(() => checkInOn(clientId, localDate), [clientId, localDate]);
   const [saved, setSaved] = useState(0);
 
@@ -48,14 +45,11 @@ export function NutritionCheckIn({ clientId, localDate }: { clientId: string; lo
 
   return (
     <section aria-labelledby="check-in-heading" className="summary-card flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex flex-col gap-1">
-          <h2 id="check-in-heading" className="text-lg font-semibold">
-            {t("checkInTitle")}
-          </h2>
-          <p className="text-muted-foreground max-w-prose text-sm">{t("checkInBody")}</p>
-        </div>
-        {syncState === "pending" && <SyncStatus state={syncState} />}
+      <div className="flex flex-col gap-1">
+        <h2 id="check-in-heading" className="text-lg font-semibold">
+          {t("checkInTitle")}
+        </h2>
+        <p className="text-muted-foreground max-w-prose text-sm">{t("checkInBody")}</p>
       </div>
       <ToggleGroup
         aria-label={t("checkInLabel")}

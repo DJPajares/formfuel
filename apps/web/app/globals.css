@@ -140,8 +140,19 @@
 
 /* A page with its own sticky bottom bar (the plan builder's add bar) drops the bottom page fade,
    so the bar is never washed out. A page left behind stays mounted, hidden: its bar doesn't count. */
-body:has([data-page-sticky-bottom]:not([style*="display: none"] *)) [data-page-fade="end"] {
+body:has(
+    [data-page-sticky-bottom]:not([data-page-sticky-bottom="below-lg"], [style*="display: none"] *)
+  )
+  [data-page-fade="end"] {
   display: none;
+}
+
+/* Nutrition's floating button is there on phone and tablet only. */
+@media (width < 64rem) {
+  body:has([data-page-sticky-bottom="below-lg"]:not([style*="display: none"] *))
+    [data-page-fade="end"] {
+    display: none;
+  }
 }
 
 /* Movement becomes an instant state change (PRD §4.5, brand "Motion"). */

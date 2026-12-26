@@ -662,7 +662,8 @@ the client can switch to: it is in effect while they train with their own plan.
   network to confirm a tap.
 - Sync sends batches to an idempotent API endpoint, retries with backoff, and resumes after reload.
 - Conflicts: the latest `updatedAt` wins per record; deletes are soft until synced.
-- A small status indicator shows "Saved on this device" vs "Synced"; no blocking errors offline.
+- A small status indicator shows "Saved on this device" while offline and "Saving…" while a change is
+  pending. Saved is the normal state and shows nothing. No blocking errors offline.
 
 ## 20.2 Internationalization
 

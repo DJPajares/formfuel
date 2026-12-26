@@ -188,7 +188,8 @@ export function ClientNutrition() {
   // works while targets load, offline, or when they fail to load (PRD §20.1).
   const layout = (top: ReactNode, bottom: ReactNode, dayType?: ReactNode) =>
     page(
-      <div className="grid w-full gap-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start">
+      // The room at the end keeps the last row clear of the floating "Log a meal".
+      <div className="grid w-full gap-6 pb-18 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start lg:pb-0">
         <div className="flex flex-col gap-4 md:col-start-1 md:row-start-1">{top}</div>
         <div className="md:col-start-2 md:row-span-2 md:row-start-1">
           <FoodLog clientId={clientId} localDate={today} level={level} picks={picks} />
