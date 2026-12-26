@@ -53,7 +53,7 @@ export function RestBar({
         style={{ margin: -2, borderWidth: 2, borderRadius: 16, borderColor: colors.energy }}
       />
       <View className="gap-3 md:flex-row md:items-center">
-        <View className="flex-row items-center gap-3 md:flex-1">
+        <View className="flex-row items-center gap-3 md:flex-share">
           <View>
             <Pulse
               scale={[0.94, 1.2]}

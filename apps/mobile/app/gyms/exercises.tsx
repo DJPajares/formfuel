@@ -52,7 +52,7 @@ export default function GymExercisesScreen() {
       {ready && (
         <View className="gap-4">
           <View className="gap-2.5 md:flex-row md:items-center">
-            <View className="flex-row md:flex-1">
+            <View className="flex-row md:flex-share">
               <SearchField
                 round
                 label={t("searchPlaceholder")}

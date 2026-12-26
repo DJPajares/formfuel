@@ -111,7 +111,7 @@ export default function ExercisesScreen() {
   const top = (
     <View className="gap-5 pb-3">
       <Hero className="gap-4 md:flex-row md:items-center md:p-6">
-        <View className="gap-1 md:flex-1">
+        <View className="gap-1 md:flex-share">
           <Text className="text-sm font-semibold tracking-wider text-primary uppercase">
             {t("heroEyebrow")}
           </Text>
@@ -150,7 +150,7 @@ export default function ExercisesScreen() {
       {exercises && (
         <View className="gap-3">
           <View className="gap-2.5 lg:flex-row lg:items-center">
-            <View className="flex-row lg:flex-1">
+            <View className="flex-row lg:flex-share">
               <SearchField
                 round
                 label={tEditor("search")}

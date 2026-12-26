@@ -83,7 +83,7 @@ export default function MyCalendarScreen() {
               )
             ) : (
               <View className="gap-4 xl:flex-row xl:items-start">
-                <View className="rounded-2xl border border-border bg-card p-2 md:p-3 xl:flex-1">
+                <View className="rounded-2xl border border-border bg-card p-2 md:p-3 xl:flex-share">
                   <MonthGrid
                     roomy
                     month={month}

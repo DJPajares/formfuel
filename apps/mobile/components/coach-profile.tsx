@@ -299,10 +299,10 @@ function Intro({
         {failed && <FieldError>{t("saveFailed")}</FieldError>}
         {!editing && (
           <View className="w-full gap-2 lg:flex-row">
-            <View className="flex-row lg:flex-1">
+            <View className="flex-row lg:flex-share">
               <Button small icon={UserPlus} label={t("invite")} onPress={onInvite} />
             </View>
-            <View className="flex-row lg:flex-1">
+            <View className="flex-row lg:flex-share">
               <Button
                 small
                 variant="outline"

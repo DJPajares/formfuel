@@ -18,8 +18,8 @@ import { useCount } from "./motion";
 export function ProfileColumns({ card, children }: { card: ReactNode; children: ReactNode }) {
   return (
     <View className="gap-5 md:flex-row md:items-start lg:gap-6">
-      <View className="md:flex-1 lg:flex-[5]">{card}</View>
-      <View className="gap-6 md:flex-1 lg:flex-[7]">{children}</View>
+      <View className="md:w-1/2 md:shrink lg:w-5/12">{card}</View>
+      <View className="gap-6 md:w-1/2 md:shrink lg:w-7/12">{children}</View>
     </View>
   );
 }

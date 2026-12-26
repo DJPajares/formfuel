@@ -182,7 +182,7 @@ function Breakdown({ exercises }: { exercises: readonly LiveExercise[] }) {
               time,
               t("overviewSectionProgressSr", { done, total }),
             ].join(", ")}
-            className="flex-row items-center justify-between gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2.5 sm:flex-1 sm:flex-col sm:items-stretch sm:gap-1"
+            className="flex-row items-center justify-between gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2.5 sm:flex-share sm:flex-col sm:items-stretch sm:gap-1"
           >
             <View className="shrink flex-row items-center gap-2">
               <SectionDot section={section} />

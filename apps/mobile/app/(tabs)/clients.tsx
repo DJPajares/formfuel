@@ -57,7 +57,7 @@ export default function ClientsScreen() {
         tone={allHit ? "celebrate" : "steady"}
         className="gap-4 md:flex-row md:items-center md:p-6"
       >
-        <View className="flex-row items-center gap-4 md:flex-1">
+        <View className="flex-row items-center gap-4 md:flex-share">
           {current && all.length > 0 && (
             <View
               accessible
