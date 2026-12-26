@@ -203,6 +203,7 @@ export function AccountMenu({ place }: { place: Place }) {
 function Menu({ name, onClose }: { name: string; onClose: () => void }) {
   const t = useTranslations("AccountMenu");
   const tAccount = useTranslations("Account");
+  const tTheme = useTranslations("ThemeSection");
   const format = useFormatter();
   const colors = useColors();
   const { view, canSwitch, inbox } = useAccount();
@@ -243,7 +244,12 @@ function Menu({ name, onClose }: { name: string; onClose: () => void }) {
         <Press
           accessibilityRole="button"
           accessibilityLabel={t("themeTile", { current: theme })}
-          onPress={() => setTheme(theme === "dark" ? "light" : "dark")}
+          onPress={() => {
+            const next = theme === "dark" ? "light" : "dark";
+            setTheme(next);
+            onClose();
+            AccessibilityInfo.announceForAccessibility(tTheme(next));
+          }}
           className="size-11 items-center justify-center rounded-xl bg-surface-raised active:opacity-80"
         >
           <ThemeIcon size={16} color={colors.foreground} />

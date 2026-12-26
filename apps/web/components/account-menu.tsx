@@ -230,7 +230,10 @@ export function AccountMenu({
                 size="icon"
                 className="size-11 shrink-0 rounded-xl lg:size-9"
                 aria-label={t("themeTile", { current: theme })}
-                onClick={() => setThemePref(nextTheme)}
+                onClick={() => {
+                  setThemePref(nextTheme);
+                  setOpen(false);
+                }}
               >
                 {theme === "dark" ? (
                   <Moon className="size-4" aria-hidden="true" />
