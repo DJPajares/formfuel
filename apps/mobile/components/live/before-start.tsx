@@ -8,6 +8,7 @@ import { Button } from "../button";
 import { Chips } from "../chips";
 import { Choices } from "../choices";
 import { useColors } from "../colors";
+import { SUMMARY_CARD } from "../summary";
 import { Text } from "../text";
 
 type ReadinessField = "readinessEnergy" | "readinessSoreness";
@@ -48,7 +49,7 @@ export function BeforeStart({
   return (
     <View
       accessibilityLabel={t("beforeStart")}
-      className="gap-3 rounded-2xl border border-border bg-surface p-3.5 md:flex-row md:gap-6 md:p-4"
+      className={`gap-3 md:flex-row md:gap-6 ${SUMMARY_CARD}`}
     >
       {asksGym && (
         <GymPick gyms={gyms} gym={gym} needsPick={needsPick} missing={missing} onPick={onGym} />
@@ -83,6 +84,7 @@ function GymPick({
           <Title>{t("whereAsk")}</Title>
         </View>
         <Chips
+          filled
           label={t("whereAsk")}
           options={[
             ...gyms.map(({ id, name }) => ({ value: id, label: name })),

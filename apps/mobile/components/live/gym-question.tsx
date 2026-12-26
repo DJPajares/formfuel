@@ -54,8 +54,8 @@ export function GymQuestion({
                 {t("isItHereTitle", { name, gym })}
               </Text>
               <View className="flex-row gap-2">
-                <Button variant="outline" label={t("itsHere")} onPress={() => answer(true)} />
-                <Button variant="outline" label={t("itsNotHere")} onPress={() => answer(false)} />
+                <Button variant="secondary" label={t("itsHere")} onPress={() => answer(true)} />
+                <Button variant="secondary" label={t("itsNotHere")} onPress={() => answer(false)} />
               </View>
             </View>
           );

@@ -1,8 +1,10 @@
 import {
   addGymFinding,
   asksGym,
+  formatDuration,
   gymOf,
   groupWorkoutSections,
+  loadBasisOf,
   isMuscle,
   latestSetsByExercise,
   type LoadUnit,
@@ -39,7 +41,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AccessibilityInfo, BackHandler, Pressable, ScrollView, View } from "react-native";
+import { AccessibilityInfo, BackHandler, ScrollView, View } from "react-native";
 import { Text } from "../text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
@@ -76,22 +78,22 @@ import type { BeforeStart as BeforeStartAnswers, Workout } from "../../lib/worko
 import { useGymWords } from "../available-at";
 import { useBeside } from "../breakpoints";
 import { Button, IconButton } from "../button";
-import { Pill } from "../pill";
 import { SyncLine } from "../nutrition/sync-line";
 import { useColors } from "../colors";
+import { SUMMARY_CARD } from "../summary";
 import { hasDemo, InlineDemo, PlayDemo } from "../exercise-demo";
-import { TopFade } from "../glow";
 import { MuscleFigure } from "../muscle-figure";
 import { MuscleZoom } from "../muscle-zoom";
 import { Dock } from "../screen";
 import { BeforeStart } from "./before-start";
+import { CuesSheet } from "./cues-sheet";
 import { ExerciseJump } from "./exercise-jump";
 import { GymQuestion } from "./gym-question";
 import { EMPTY_NOTE, type NoteDraft, NoteSheet } from "./note-sheet";
 import { RestBar } from "./rest-bar";
 import { EnteringSection, minutesOf } from "./section-info";
 import { SessionOverview } from "./session-overview";
-import { SetCard } from "./set-card";
+import { SetPanel, SetStrip } from "./set-panel";
 import { SupersetCard } from "./superset-card";
 import { SwapSheet } from "./swap-sheet";
 import { useWords } from "./words";
@@ -125,6 +127,7 @@ export function LiveWorkout({
   const t = useTranslations("Live");
   const tSection = useTranslations("WorkoutSections");
   const words = useWords(unit);
+  const colors = useColors();
   const insets = useSafeAreaInsets();
   const bar = useScrollbar();
   const beside = useBeside();
@@ -147,6 +150,8 @@ export function LiveWorkout({
   /** The superset member to go into without rest, until the next tap. */
   const [straightInto, setStraightInto] = useState<number | null>(null);
   const lastLogged = useRef(0);
+  /** Rests that ran out here: each closes the exercise list, which would cover the rest screen. */
+  const [restsOver, setRestsOver] = useState(0);
   /** The exercise open in the overview's guide. */
   const [selected, setSelected] = useState<number | null>(null);
   const availability = useAvailability();
@@ -220,6 +225,8 @@ export function LiveWorkout({
   if (came.focus !== focus) setCame({ focus, turn: focus > came.focus ? 1 : -1 });
   const { turn } = came;
 
+  const [scroller, showPanel, arriveAt] = useScrollTo(focus, listOpen);
+
   const openExercise = (index: number) => {
     setPicked(null);
     setStraightInto(null);
@@ -256,6 +263,12 @@ export function LiveWorkout({
     };
     if (!completeSet(clientId, sessionId, performed, set.planned, set.values)) return;
     lastLogged.current = Date.now();
+    const range = supersetRangeOf(
+      exercises.map(({ planned }) => planned),
+      focus,
+    );
+    const inSuperset = range && step.focus >= range.start && step.focus <= range.end;
+    if (step.focus !== focus && inSuperset) arriveAt("panel");
     noteGym("yes");
     setPicked(null);
     setStraightInto(step.straightInto ? step.focus : null);
@@ -271,6 +284,8 @@ export function LiveWorkout({
             }
           : null,
     });
+    // The rest bar takes room from the values.
+    if (step.focus === focus) showPanel();
     if (step.restSeconds === 0) cancelRestAlert();
     AccessibilityInfo.announceForAccessibility(
       [
@@ -358,30 +373,44 @@ export function LiveWorkout({
     return () => back.remove();
   }, []);
 
+  /** What the Log button saves: a time, reps only, or load × reps. */
+  const logAction = ({ values }: LiveSet) =>
+    exercise.mode === "duration"
+      ? t("logSetDuration", { duration: formatDuration(values.durationSeconds ?? 0) })
+      : exercise.mode === "reps" || values.loadKg <= 0
+        ? t("logSetReps", { reps: values.reps })
+        : t("logSet", {
+            // Never split between a load and its unit.
+            load: words.load(values.loadKg).replaceAll(" ", "\u00a0"),
+            reps: values.reps,
+          });
+
   /** The guide shows another exercise than the one being done. */
   const elsewhere = selected !== null && selected !== focus;
-  const [scroller, showSet] = useScrollTo(focus, listOpen);
-  const activeKey = activeSet?.key;
-  useEffect(() => {
-    if (activeKey) showSet(activeKey);
-  }, [activeKey, showSet]);
+  /** The exercise a set was done as before a swap, when it isn't this one. */
+  const noteOf = ({ done: row }: LiveSet) =>
+    row && row.exerciseId !== exercise.id
+      ? t("doneAs", { name: optionOf(day, swaps, row.exerciseId)?.name ?? t("untitled") })
+      : null;
+  /** What its load counts, by the equipment it was done with. */
+  const basisOf = ({ done: row }: LiveSet) => {
+    const as = row && row.exerciseId !== exercise.id && optionOf(day, swaps, row.exerciseId);
+    return as ? loadBasisOf(as.equipment) : exercise.loadBasis;
+  };
 
   return (
     <View
       className="flex-1 bg-background"
       style={{ paddingLeft: insets.left, paddingRight: insets.right }}
     >
-      <TopFade opacity={0.1} className="absolute inset-x-0 top-0 h-56" />
       <Header
         clientId={clientId}
-        title={day.title}
         exercises={exercises}
         focus={workout ? focus : null}
         done={done}
         total={total}
         refused={workout?.refused ?? false}
         onClose={close}
-        onList={workout && !listOpen ? () => setListOpen(true) : null}
         onFinish={workout ? () => (allDone ? finish() : setAsk("finish")) : null}
       />
 
@@ -391,10 +420,11 @@ export function LiveWorkout({
           ref={scroller.view}
           onScroll={scroller.onScroll}
           scrollEventThrottle={32}
-          contentContainerClassName="w-full max-w-[1200px] gap-4 self-center p-4 md:px-6"
+          contentContainerClassName="w-full max-w-[1200px] gap-4 self-center px-4 pt-2 pb-6 md:px-6"
         >
           {listOpen ? (
             <SessionOverview
+              title={day.title}
               description={day.description}
               exercises={exercises}
               previousSets={previousSets}
@@ -426,6 +456,36 @@ export function LiveWorkout({
             />
           ) : (
             <>
+              {/* Where we are: a tap lists every exercise; next to it, the whole workout. */}
+              <View className="-mb-3 flex-row items-center justify-between gap-2">
+                <View className="shrink">
+                  <ExerciseJump
+                    key={restsOver}
+                    exercises={exercises}
+                    focus={focus}
+                    onJump={openExercise}
+                  />
+                </View>
+                <View className="-mr-3">
+                  {beside ? (
+                    <Button
+                      fit
+                      variant="muted"
+                      icon={LayoutList}
+                      label={t("overview")}
+                      accessibilityLabel={t("overviewOpen")}
+                      onPress={() => setListOpen(true)}
+                    />
+                  ) : (
+                    <IconButton
+                      variant="muted"
+                      icon={LayoutList}
+                      label={t("overviewOpen")}
+                      onPress={() => setListOpen(true)}
+                    />
+                  )}
+                </View>
+              </View>
               {sectionStart && exercise.doneCount === 0 && focus > 0 && (
                 <EnteringSection
                   section={sectionStart.section}
@@ -437,77 +497,88 @@ export function LiveWorkout({
                 exercises={exercises}
                 focus={focus}
                 unit={unit}
-                onOpen={(index, set) => {
-                  if (index !== focus) openExercise(index);
-                  setPicked(set?.key ?? null);
+                onOpen={(index) => {
+                  if (index === focus) return;
+                  arriveAt("stay");
+                  openExercise(index);
                 }}
               />
-              <Enter key={focus} x={turn * 24} y={0} className="gap-4 md:flex-row md:gap-6">
-                <View className="gap-3 rounded-2xl border border-border bg-surface p-3.5 md:w-2/5 md:shrink md:rounded-none md:border-0 md:bg-transparent md:p-0">
-                  <ExerciseJump exercises={exercises} focus={focus} onJump={openExercise} />
-                  <ExerciseCard exercise={exercise}>
-                    {/* Known to be here, or no gym picked: nothing to say. */}
-                    {gym && asksGym(availability?.of(exercise.id), gym.id, exercise.equipment) && (
-                      <GymQuestion
-                        key={exercise.id}
-                        name={exercise.name}
-                        gym={gym.name}
-                        onAnswer={(here) => noteGym(here ? "yes" : "no")}
-                      />
+              <Enter key={focus} x={turn * 24} y={0}>
+                <View className="gap-4 md:flex-row md:gap-6">
+                  <View className="gap-3 pt-1 md:w-2/5 md:shrink">
+                    <ExerciseCard exercise={exercise}>
+                      {/* Known to be here, or no gym picked: nothing to say. */}
+                      {gym &&
+                        asksGym(availability?.of(exercise.id), gym.id, exercise.equipment) && (
+                          <GymQuestion
+                            key={exercise.id}
+                            name={exercise.name}
+                            gym={gym.name}
+                            onAnswer={(here) => noteGym(here ? "yes" : "no")}
+                          />
+                        )}
+                      {gym && availability && (
+                        <NotHere
+                          availability={availability}
+                          exerciseId={exercise.id}
+                          gym={gym}
+                          onSwap={() => setSwapOpen(true)}
+                        />
+                      )}
+                    </ExerciseCard>
+                  </View>
+                  {/* The sets, the shown one's values, then swap and notes in thumb reach. */}
+                  <View className="gap-6 md:w-3/5 md:shrink md:pt-1">
+                    <SetStrip
+                      key={exercise.id}
+                      exercise={exercise}
+                      unit={unit}
+                      activeKey={activeSet?.key}
+                      noteOf={noteOf}
+                      onSelect={(set) => {
+                        setPicked(set.key);
+                        showPanel();
+                      }}
+                    />
+                    {activeSet && (
+                      <View ref={scroller.panel} collapsable={false}>
+                        <SetPanel
+                          // Another set starts its own timer.
+                          key={activeSet.key}
+                          exercise={exercise}
+                          set={activeSet}
+                          loadBasis={basisOf(activeSet)}
+                          unit={unit}
+                          note={noteOf(activeSet)}
+                          onChange={(values) => change(activeSet, values)}
+                          onUndo={() => activeSet.done && undoSet(clientId, activeSet.done)}
+                          onTimerStart={() => rest && sessionId && clearRest(sessionId)}
+                          onLog={() => complete(activeSet)}
+                        />
+                      </View>
                     )}
-                    {gym && availability && (
-                      <NotHere
-                        availability={availability}
-                        exerciseId={exercise.id}
-                        gym={gym}
-                        onSwap={() => setSwapOpen(true)}
+                    <View className="flex-row flex-wrap justify-center gap-2">
+                      <Button
+                        fit
+                        variant="muted"
+                        icon={ArrowLeftRight}
+                        label={t(exercise.swap ? "swapAgain" : "swap")}
+                        accessibilityLabel={t("swapButtonLabel", { name: exercise.name })}
+                        onPress={() => setSwapOpen(true)}
                       />
-                    )}
-                  </ExerciseCard>
-                </View>
-                <View className="gap-2.5 md:w-3/5 md:shrink">
-                  {exercise.sets.map((set) => (
-                    <View key={set.key} ref={scroller.row(set.key)} collapsable={false}>
-                      <SetCard
-                        exercise={exercise}
-                        set={set}
-                        unit={unit}
-                        active={set.key === activeKey}
-                        note={
-                          set.done && set.done.exerciseId !== exercise.id
-                            ? t("doneAs", {
-                                name: nameOf(day, swaps, set.done.exerciseId) ?? t("untitled"),
-                              })
-                            : null
-                        }
-                        onSelect={() => setPicked(set.key)}
-                        onChange={(values) => change(set, values)}
-                        onUndo={() => set.done && undoSet(clientId, set.done)}
-                        onTimerStart={() => rest && sessionId && clearRest(sessionId)}
-                        onLog={() => complete(set)}
+                      <Button
+                        fit
+                        variant="muted"
+                        icon={pain ? TriangleAlert : MessageSquarePlus}
+                        iconColor={pain ? "danger" : undefined}
+                        label={t("noteButton", { count: notes.length })}
+                        accessibilityLabel={[
+                          t("noteButtonLabel", { name: exercise.name, count: notes.length }),
+                          ...(pain ? [t("painFlag")] : []),
+                        ].join(", ")}
+                        onPress={() => setNoteOpen(noteKey)}
                       />
                     </View>
-                  ))}
-                  <View className="flex-row gap-2">
-                    <Button
-                      variant="outline"
-                      fit={beside}
-                      icon={ArrowLeftRight}
-                      label={t(exercise.swap ? "swapAgain" : "swap")}
-                      accessibilityLabel={t("swapButtonLabel", { name: exercise.name })}
-                      onPress={() => setSwapOpen(true)}
-                    />
-                    <Button
-                      fit={beside}
-                      variant={pain ? "danger" : "outline"}
-                      icon={pain ? TriangleAlert : MessageSquarePlus}
-                      label={t("noteButton", { count: notes.length })}
-                      accessibilityLabel={[
-                        t("noteButtonLabel", { name: exercise.name, count: notes.length }),
-                        ...(pain ? [t("painFlag")] : []),
-                      ].join(", ")}
-                      onPress={() => setNoteOpen(noteKey)}
-                    />
                   </View>
                 </View>
               </Enter>
@@ -523,18 +594,25 @@ export function LiveWorkout({
             upNext={upNext}
             alerts={alerts}
             onExtend={() => extendRest(sessionId)}
+            onOver={() => setRestsOver((count) => count + 1)}
             onDone={() => clearRest(sessionId)}
           />
         )}
         {straightInto === focus && !rest && !ask && !listOpen && (
           <View
+            accessible
             accessibilityLiveRegion="polite"
-            className="rounded-2xl border border-primary/50 bg-primary/10 px-4 py-3"
+            className="flex-row items-center gap-3 rounded-3xl bg-primary/15 p-3"
           >
-            <Text className="text-base font-bold text-foreground">
-              {t("supersetStraightInto", { name: exercise.name })}
-            </Text>
-            <Text className="text-sm text-muted-foreground">{t("supersetStraightIntoHint")}</Text>
+            <View className="size-10 shrink-0 items-center justify-center rounded-full bg-primary">
+              <ArrowRight size={20} color={colors["primary-foreground"]} />
+            </View>
+            <View className="flex-1">
+              <Text className="text-base leading-tight font-bold text-foreground">
+                {t("supersetStraightInto", { name: exercise.name })}
+              </Text>
+              <Text className="text-sm text-muted-foreground">{t("supersetStraightIntoHint")}</Text>
+            </View>
           </View>
         )}
         {ask ? (
@@ -566,7 +644,7 @@ export function LiveWorkout({
                 <Button
                   large
                   fit
-                  variant="outline"
+                  variant="secondary"
                   label={t(elsewhere ? "overviewGoToExercise" : "overviewBackToSets")}
                   onPress={() => openExercise(selected ?? focus)}
                 />
@@ -591,43 +669,37 @@ export function LiveWorkout({
           </View>
         ) : (
           <View className="flex-row items-center gap-2">
-            {beside ? (
-              <Button
-                large
-                fit
-                variant="outline"
-                icon={ChevronLeft}
-                label={t("previous")}
-                accessibilityLabel={t("previousExercise")}
-                disabled={focus === 0}
-                onPress={() => openExercise(focus - 1)}
-              />
-            ) : (
-              <IconButton
-                large
-                variant="outline"
-                icon={ChevronLeft}
-                label={t("previousExercise")}
-                disabled={focus === 0}
-                onPress={() => openExercise(focus - 1)}
-              />
-            )}
+            <IconButton
+              large
+              variant="secondary"
+              icon={ChevronLeft}
+              label={t("previousExercise")}
+              disabled={focus === 0}
+              onPress={() => openExercise(focus - 1)}
+            />
             {allDone ? (
-              <Button large icon={Check} label={t("finish")} onPress={finish} />
+              <Button huge icon={Check} label={t("finish")} onPress={finish} />
             ) : ctaSet ? (
               <Button
-                large
+                huge
+                // Quieter while resting, when the timer is what matters.
+                variant={rest ? "secondary" : "primary"}
                 icon={Check}
-                label={t("completeSet", {
-                  // Never split inside "Warm-up", or between a load and its unit.
-                  name: words.taggedSet(exercise, ctaSet).replaceAll("-", "\u2011"),
-                  reading: words.reading(exercise.mode, ctaSet.values).replaceAll(" ", "\u00a0"),
+                // Names the set only when another one is shown.
+                label={(ctaSet === activeSet
+                  ? logAction(ctaSet)
+                  : t("logSetNamed", { action: logAction(ctaSet), name: words.setName(ctaSet) })
+                ).replaceAll("-", "\u2011")}
+                accessibilityLabel={t("logSetNamed", {
+                  action: logAction(ctaSet),
+                  name: words.taggedSet(exercise, ctaSet),
                 })}
                 onPress={() => complete(ctaSet)}
               />
             ) : (
               <Button
-                large
+                huge
+                iconAfter={ChevronRight}
                 label={
                   nextGroup.start > focus
                     ? tSection("startSection", { section: nextGroup.section })
@@ -636,27 +708,14 @@ export function LiveWorkout({
                 onPress={() => openExercise(nextOpen)}
               />
             )}
-            {beside ? (
-              <Button
-                large
-                fit
-                variant="outline"
-                iconAfter={ChevronRight}
-                label={t("next")}
-                accessibilityLabel={t("nextExercise")}
-                disabled={focus === exercises.length - 1}
-                onPress={() => openExercise(focus + 1)}
-              />
-            ) : (
-              <IconButton
-                large
-                variant="outline"
-                icon={ChevronRight}
-                label={t("nextExercise")}
-                disabled={focus === exercises.length - 1}
-                onPress={() => openExercise(focus + 1)}
-              />
-            )}
+            <IconButton
+              large
+              variant="secondary"
+              icon={ChevronRight}
+              label={t("nextExercise")}
+              disabled={focus === exercises.length - 1}
+              onPress={() => openExercise(focus + 1)}
+            />
           </View>
         )}
       </Dock>
@@ -685,41 +744,43 @@ export function LiveWorkout({
   );
 }
 
-/** The name of an exercise a set may have been logged as: planned, or swapped in. */
-const nameOf = (
+/** An exercise a set may have been logged as: planned, or swapped in. */
+const optionOf = (
   day: WorkoutDayRecord,
   swaps: Readonly<Record<number, SwapOption>>,
   id: string,
-): string | undefined =>
-  day.exercises.find((exercise) => exercise.exerciseId === id)?.name ??
+): { name: string; equipment?: string } | undefined =>
+  day.exercises.find((exercise) => exercise.exerciseId === id) ??
   [...Object.values(swaps), ...day.exercises.flatMap((ex) => ex.alternatives)].find(
     (option) => option.id === id,
-  )?.name;
+  );
 
-/** Keeps the open set in view, and starts each exercise at the top. */
+/** What comes into view when another exercise opens. */
+type Arrival = "top" | "panel" | "stay";
+
+/** Brings the shown set into view, and starts each exercise at the top unless told otherwise. */
 function useScrollTo(focus: number, listOpen: boolean) {
   const view = useRef<ComponentRef<typeof ScrollView>>(null);
   const frame = useRef<ComponentRef<typeof View>>(null);
-  const rows = useRef(new Map<string, ComponentRef<typeof View>>());
+  const panel = useRef<ComponentRef<typeof View>>(null);
   const offset = useRef(0);
+  /** For the next exercise to open only. */
+  const nextShow = useRef<Arrival>("top");
   const [refs] = useState(() => ({
     view,
     frame,
+    panel,
     toTop: () => view.current?.scrollTo({ y: 0, animated: false }),
     onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => {
       offset.current = event.nativeEvent.contentOffset.y;
     },
-    row: (key: string) => (row: ComponentRef<typeof View> | null) => {
-      if (row) rows.current.set(key, row);
-      else rows.current.delete(key);
-    },
   }));
-  const show = useCallback((key: string) => {
-    // After the card has opened, so its full height counts.
+  const show = useCallback(() => {
+    // After it shows the picked set, so its full height counts.
     requestAnimationFrame(() =>
       frame.current?.measureInWindow((_x, top, _w, height) =>
-        rows.current.get(key)?.measureInWindow((_rx, y, _rw, rowHeight) => {
-          const below = y + rowHeight - (top + height);
+        panel.current?.measureInWindow((_px, y, _pw, tall) => {
+          const below = y + tall - (top + height);
           const above = y - top;
           const by = above < 0 ? above : Math.min(above, Math.max(0, below));
           if (by === 0) return;
@@ -730,103 +791,63 @@ function useScrollTo(focus: number, listOpen: boolean) {
       ),
     );
   }, []);
+  const arriveAt = useCallback((arrival: Arrival) => {
+    nextShow.current = arrival;
+  }, []);
   const shown = listOpen ? "list" : focus;
   const last = useRef(shown);
   useEffect(() => {
     if (last.current === shown) return;
     last.current = shown;
-    view.current?.scrollTo({ y: 0, animated: false });
-  }, [shown]);
-  return [refs, show] as const;
+    const arrival = nextShow.current;
+    nextShow.current = "top";
+    if (arrival === "panel") show();
+    else if (arrival === "top") view.current?.scrollTo({ y: 0, animated: false });
+  }, [shown, show]);
+  return [refs, show, arriveAt] as const;
 }
 
+/** Close, how far along each exercise is, and Finish. */
 function Header({
   clientId,
-  title,
   exercises,
   focus,
   done,
   total,
   refused,
   onClose,
-  onList,
   onFinish,
 }: {
   clientId: string;
-  title: string;
   exercises: readonly LiveExercise[];
   focus: number | null;
   done: number;
   total: number;
   refused: boolean;
   onClose: () => void;
-  onList: (() => void) | null;
   onFinish: (() => void) | null;
 }) {
-  const colors = useColors();
   const t = useTranslations("Live");
-  const tSection = useTranslations("WorkoutSections");
   const planned = exercises.map((exercise) => exercise.planned);
   const groups = groupWorkoutSections(planned);
-  const sectioned = groups.length > 1;
-  const current = focus === null ? null : groups.filter(({ start }) => start <= focus).at(-1);
   const { top } = useSafeAreaInsets();
   return (
-    // Behind the status bar too, so the light over the page doesn't show as a band there.
-    <View className="border-b border-border bg-background/90" style={{ paddingTop: top }}>
-      <View className="w-full max-w-[1200px] gap-2 self-center px-3 py-2 md:px-6">
-        <View className="flex-row items-center gap-1">
-          {/* The sides are as wide as each other, so the title stays in the middle. */}
-          <View className="min-w-25 flex-1 flex-row items-center gap-1 sm:min-w-44">
-            <IconButton icon={X} label={t("close")} onPress={onClose} />
-            {onList && (
-              <Press
-                accessibilityRole="button"
-                accessibilityLabel={t("overviewOpen")}
-                onPress={onList}
-                className="h-12 min-w-12 flex-row items-center justify-center gap-1.5 rounded-full px-3 active:opacity-80"
+    <View style={{ paddingTop: top }}>
+      <View className="w-full max-w-[1200px] flex-row items-center gap-3 self-center px-4 py-2 md:px-6">
+        <IconButton variant="secondary" icon={X} label={t("close")} onPress={onClose} />
+        <View className="h-12 flex-1 justify-center">
+          <View
+            accessible
+            accessibilityLabel={t("progress", { done, total })}
+            className={`flex-row ${groups.length > 1 ? "gap-2.5 md:gap-4" : "gap-1 md:gap-1.5"}`}
+          >
+            {groups.map(({ start, items }) => (
+              <View
+                key={start}
+                className="flex-row gap-1 md:gap-1.5"
+                style={{ flexGrow: items.length, flexBasis: 0 }}
               >
-                <LayoutList size={20} color={colors.foreground} style={{ flexShrink: 0 }} />
-                <Text className="hidden text-sm font-semibold text-foreground sm:flex">
-                  {t("overview")}
-                </Text>
-              </Press>
-            )}
-          </View>
-          <View className="shrink items-center">
-            <Text
-              accessibilityRole="header"
-              numberOfLines={1}
-              className="text-sm font-semibold text-primary"
-            >
-              {title}
-            </Text>
-            <SyncLine clientId={clientId} refused={refused} />
-          </View>
-          <View className="min-w-25 flex-1 flex-row justify-end sm:min-w-44">
-            {onFinish && (
-              <Button
-                fit
-                variant={done === total ? "primary" : "outline"}
-                label={t("finishShort")}
-                onPress={onFinish}
-              />
-            )}
-          </View>
-        </View>
-        <View
-          accessible
-          accessibilityLabel={t("progress", { done, total })}
-          className={`flex-row ${sectioned ? "gap-3" : "gap-1.5"}`}
-        >
-          {groups.map((group) => (
-            <View
-              key={group.start}
-              className="gap-1"
-              style={{ flexGrow: Math.max(group.items.length, 2), flexBasis: 0 }}
-            >
-              <View className="h-2 flex-row items-center gap-1.5">
-                {runsOf(planned, group.start, group.items.length).map(({ from, to }) => (
+                {runsOf(planned, start, items.length).map(({ from, to }) => (
                   <Segment
                     key={from}
                     exercises={exercises.slice(from, to + 1)}
@@ -834,19 +855,21 @@ function Header({
                   />
                 ))}
               </View>
-              {sectioned && (
-                <Text
-                  numberOfLines={1}
-                  className={`text-xs ${
-                    group === current ? "font-semibold text-foreground" : "text-muted-foreground"
-                  }`}
-                >
-                  {tSection(group.section)}
-                </Text>
-              )}
-            </View>
-          ))}
+            ))}
+          </View>
+          {/* Under the bar, so it comes and goes without moving anything. */}
+          <View pointerEvents="none" className="absolute -inset-x-6 -bottom-1 items-center">
+            <SyncLine oneLine clientId={clientId} refused={refused} />
+          </View>
         </View>
+        {onFinish && (
+          <Button
+            fit
+            variant={done === total ? "primary" : "ghost"}
+            label={t("finishShort")}
+            onPress={onFinish}
+          />
+        )}
       </View>
     </View>
   );
@@ -869,8 +892,8 @@ function Segment({ exercises, current }: { exercises: readonly LiveExercise[]; c
   const done = exercises.reduce((sum, { doneCount }) => sum + doneCount, 0);
   return (
     <View
-      className={`overflow-hidden rounded-full bg-surface-raised ${
-        current ? "h-2 border border-primary/50" : "h-1.5"
+      className={`h-1.5 overflow-hidden rounded-full ${
+        current ? "bg-primary/35" : "bg-surface-raised"
       }`}
       style={{ flexGrow: exercises.length, flexBasis: 0 }}
     >
@@ -899,95 +922,131 @@ function ExerciseCard({
   const { id, swap, planned, name, cues, primaryMuscles, secondaryMuscles } = exercise;
   /** The exercise whose demo plays: another one starts closed. */
   const [playing, setPlaying] = useState<string | null>(null);
+  const [cuesOpen, setCuesOpen] = useState(false);
+  // Unfolded, every cue is on the page: folding back must not open the sheet again.
+  if (beside && cuesOpen) setCuesOpen(false);
   const demo = hasDemo(exercise);
   const open = playing === id;
   const zoom = { name, primary: primaryMuscles, secondary: secondaryMuscles };
+  const muscles = primaryMuscles
+    .slice(0, 2)
+    .map((tag) => (isMuscle(tag) ? tMuscle(tag) : tag))
+    .join(", ");
   return (
     <>
-      <View className="flex-row items-center gap-3">
+      <View className="flex-row items-center gap-4">
+        <View className="flex-1 gap-1">
+          <Text
+            accessibilityRole="header"
+            className="text-3xl leading-[1.1] font-bold tracking-tight text-foreground"
+          >
+            {name}
+          </Text>
+          {swap && (
+            <Text className="text-base text-muted-foreground">
+              {t("swappedFrom", { name: planned.name })}
+            </Text>
+          )}
+          {/* On a phone the figure shows them, and the cue is what helps mid-set. */}
+          {muscles !== "" && (beside || cues.length === 0) && (
+            <Text
+              accessibilityLabel={`${t("targetMuscles")} ${muscles}`}
+              className="text-base text-muted-foreground"
+            >
+              {muscles}
+            </Text>
+          )}
+          {!beside && cues.length > 0 && (
+            <Press
+              accessibilityRole="button"
+              accessibilityLabel={`${t("cuePreview")}: ${cues[0]}`}
+              onPress={() => setCuesOpen(true)}
+              className="min-h-12 flex-row items-center gap-1 py-1 active:opacity-80"
+            >
+              <Text
+                numberOfLines={2}
+                className="shrink text-base leading-snug text-muted-foreground"
+              >
+                {cues[0]}
+              </Text>
+              <ChevronRight
+                size={16}
+                color={colors["muted-foreground"]}
+                style={{ flexShrink: 0 }}
+              />
+            </Press>
+          )}
+        </View>
         {!beside &&
           (demo ? (
             <Press
               accessibilityRole="button"
               accessibilityLabel={tDemo(open ? "hideFor" : "playFor", { name })}
               onPress={() => setPlaying(open ? null : id)}
-              className="active:opacity-80"
+              className="size-24 shrink-0 items-center justify-center rounded-3xl bg-surface active:opacity-80"
             >
-              <View className="h-14 w-[75px] overflow-hidden rounded-xl border border-border bg-background">
+              <View className="h-[60px] w-20">
                 <MuscleFigure primary={primaryMuscles} secondary={secondaryMuscles} />
               </View>
-              <View className="absolute -right-1.5 -bottom-1.5 size-7 items-center justify-center rounded-full border-3 border-surface bg-primary">
-                <Play
-                  size={12}
-                  color={colors["primary-foreground"]}
-                  fill={colors["primary-foreground"]}
-                />
+              <View className="absolute right-1.5 bottom-1.5 size-8 items-center justify-center rounded-full bg-primary">
+                {open ? (
+                  <X size={16} color={colors["primary-foreground"]} />
+                ) : (
+                  <Play
+                    size={14}
+                    color={colors["primary-foreground"]}
+                    fill={colors["primary-foreground"]}
+                  />
+                )}
               </View>
             </Press>
           ) : (
-            <MuscleZoom key={id} {...zoom} className="h-14 w-[75px]" />
+            <MuscleZoom
+              key={id}
+              {...zoom}
+              className="size-24 justify-center rounded-3xl bg-surface px-2 py-[18px]"
+            />
           ))}
-        <View className="flex-1 gap-1.5">
-          <Text
-            accessibilityRole="header"
-            className="text-xl font-bold text-foreground md:text-2xl"
-          >
-            {name}
-          </Text>
-          {swap && (
-            <Text className="text-sm text-muted-foreground">
-              {t("swappedFrom", { name: planned.name })}
-            </Text>
-          )}
-          {primaryMuscles.length > 0 && (
-            <View className="flex-row flex-wrap gap-1.5">
-              {primaryMuscles.slice(0, 2).map((tag) => (
-                <Pill key={tag} small label={isMuscle(tag) ? tMuscle(tag) : tag} />
-              ))}
-            </View>
-          )}
-        </View>
       </View>
       {children}
       {open && <InlineDemo exercise={exercise} onClose={() => setPlaying(null)} />}
-      {beside ? (
-        <>
-          {!open && (
-            <View>
-              <MuscleZoom
-                key={id}
-                {...zoom}
-                large
-                className="aspect-[4/3] w-full border border-border bg-surface p-2"
-              />
-              {demo && (
-                <View className="absolute right-3 bottom-3">
-                  <PlayDemo filled name={name} onPress={() => setPlaying(id)} />
-                </View>
-              )}
+      {beside && !open && (
+        <View>
+          <MuscleZoom
+            key={id}
+            {...zoom}
+            large
+            className="aspect-[4/3] w-full rounded-[26px] bg-surface p-3"
+          />
+          {demo && (
+            <View className="absolute right-3 bottom-3">
+              <PlayDemo filled name={name} onPress={() => setPlaying(id)} />
             </View>
           )}
-          {cues.length > 0 && (
-            <View
-              accessibilityLabel={t("cues")}
-              className="gap-2 rounded-2xl border border-border bg-surface p-3.5"
-            >
-              {cues.map((cue, i) => (
-                <View key={`${i}:${cue}`} accessible className="flex-row gap-2">
-                  <Text className="text-sm font-semibold text-primary">{i + 1}</Text>
-                  <Text className="flex-1 text-sm text-muted-foreground">{cue}</Text>
-                </View>
-              ))}
+        </View>
+      )}
+      {beside && cues.length > 0 && (
+        <View accessibilityLabel={t("cues")} className={`gap-2 ${SUMMARY_CARD}`}>
+          {cues.map((cue, i) => (
+            <View key={`${i}:${cue}`} accessible className="flex-row gap-2">
+              <Text className="text-base font-semibold text-primary lg:text-sm">{i + 1}</Text>
+              <Text className="flex-1 text-base text-muted-foreground lg:text-sm">{cue}</Text>
             </View>
-          )}
-        </>
-      ) : (
-        // By place too: another set of the same exercise starts closed.
-        <HowTo
-          key={`${exercise.index}:${id}`}
-          name={name}
-          cues={cues}
-          onPlay={demo && !open ? () => setPlaying(id) : null}
+          ))}
+        </View>
+      )}
+      {cuesOpen && !beside && (
+        <CuesSheet
+          exercise={exercise}
+          onPlay={
+            demo
+              ? () => {
+                  setCuesOpen(false);
+                  setPlaying(id);
+                }
+              : null
+          }
+          onClose={() => setCuesOpen(false)}
         />
       )}
     </>
@@ -1011,7 +1070,7 @@ function NotHere({
   const sets = of(exerciseId);
   if (statusAt(sets, gym.id) !== "no") return null;
   return (
-    <View className="flex-row items-center gap-3 rounded-xl border border-warning/40 bg-warning/10 py-2 pr-2 pl-4">
+    <View className="flex-row items-center gap-3 rounded-3xl bg-warning/10 py-2 pr-2 pl-4">
       <View className="flex-1">
         <Text className="text-base font-semibold text-warning">
           {t("notHere", { gym: gym.name })}
@@ -1022,60 +1081,7 @@ function NotHere({
           </Text>
         )}
       </View>
-      <Button fit variant="outline" label={t("swap")} onPress={onSwap} />
-    </View>
-  );
-}
-
-/** One tap from the demo, beside the first cue while they are closed (PRD §7). */
-function HowTo({
-  name,
-  cues,
-  onPlay,
-}: {
-  name: string;
-  cues: readonly string[];
-  /** Null without a demo, or while it plays. */
-  onPlay: (() => void) | null;
-}) {
-  const t = useTranslations("Live");
-  const colors = useColors();
-  const [open, setOpen] = useState(false);
-  if (!onPlay && cues.length === 0) return null;
-  return (
-    <View className={open ? "gap-2" : "flex-row gap-2"}>
-      {onPlay && (
-        <View className="flex-row">
-          <PlayDemo filled name={name} onPress={onPlay} />
-        </View>
-      )}
-      {cues.length > 0 && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${t("cues")}: ${(open ? cues : cues.slice(0, 1)).join(". ")}`}
-          accessibilityState={{ expanded: open }}
-          onPress={() => setOpen(!open)}
-          className={`${open ? "" : "flex-share"} min-h-12 flex-row items-center gap-2 rounded-xl bg-surface-raised/70 px-3 py-2.5`}
-        >
-          <Text className={`text-sm font-semibold text-primary ${open ? "self-start" : ""}`}>
-            {t("cuePreview")}
-          </Text>
-          <View className="flex-1 gap-1.5">
-            {(open ? cues : cues.slice(0, 1)).map((cue) => (
-              <Text
-                key={cue}
-                numberOfLines={open ? undefined : 1}
-                className="text-sm text-muted-foreground"
-              >
-                {cue}
-              </Text>
-            ))}
-          </View>
-          <View style={{ transform: [{ rotate: open ? "-90deg" : "90deg" }] }}>
-            <ChevronRight size={20} color={colors["muted-foreground"]} />
-          </View>
-        </Pressable>
-      )}
+      <Button fit variant="warning" label={t("swap")} onPress={onSwap} />
     </View>
   );
 }
@@ -1113,19 +1119,19 @@ function Question({
         {question}
       </SpokenText>
       <View className="flex-row gap-2">
-        <Button variant="outline" label={t("keepGoing")} onPress={() => onAsk(null)} />
+        <Button large variant="secondary" label={t("keepGoing")} onPress={() => onAsk(null)} />
         {ask === "restart" ? (
-          <Button variant="danger" label={t("restartWorkout")} onPress={onRestart} />
+          <Button large variant="danger" label={t("restartWorkout")} onPress={onRestart} />
         ) : ask === "cancel" ? (
-          <Button variant="danger" label={t("cancelWorkout")} onPress={onCancel} />
+          <Button large variant="danger" label={t("cancelWorkout")} onPress={onCancel} />
         ) : (
-          <Button label={t("finishAnyway")} onPress={onFinish} />
+          <Button large label={t("finishAnyway")} onPress={onFinish} />
         )}
       </View>
       {ask === "leave" && (
         <>
           <View className="flex-row">
-            <Button variant="secondary" label={t("leaveForNow")} onPress={onLeave} />
+            <Button large variant="ghost" label={t("leaveForNow")} onPress={onLeave} />
           </View>
           <View className="flex-row gap-2">
             <Button
@@ -1135,7 +1141,7 @@ function Question({
               onPress={() => onAsk("restart")}
             />
             <Button
-              variant="ghost"
+              variant="quietDanger"
               icon={Trash2}
               label={t("cancelWorkout")}
               onPress={() => onAsk("cancel")}

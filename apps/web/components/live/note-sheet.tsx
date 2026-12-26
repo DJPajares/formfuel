@@ -154,7 +154,7 @@ export function NoteSheet({
                 variant="outline"
                 pressed={pain}
                 onPressedChange={setPain}
-                className="aria-pressed:border-danger aria-pressed:bg-danger/20 aria-pressed:text-danger aria-pressed:hover:text-danger bg-surface h-12 justify-center gap-2 rounded-full border-transparent px-5 text-base lg:h-12"
+                className="aria-pressed:border-danger aria-pressed:bg-danger/20 aria-pressed:text-foreground aria-pressed:hover:text-foreground aria-pressed:[&_svg]:text-danger bg-surface h-12 justify-center gap-2 rounded-full border-transparent px-5 text-base lg:h-12"
               >
                 {pain ? (
                   <Check className="size-5" aria-hidden="true" />
