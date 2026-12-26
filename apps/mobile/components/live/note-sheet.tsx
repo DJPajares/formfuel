@@ -130,9 +130,7 @@ export function NoteSheet({
           ) : (
             <TriangleAlert size={20} color={colors["muted-foreground"]} />
           )}
-          <Text
-            className={`shrink text-base font-semibold ${pain ? "text-danger" : "text-foreground"}`}
-          >
+          <Text className="shrink text-base font-semibold text-foreground">
             {t(pain ? "notePainOn" : "notePain")}
           </Text>
         </Press>

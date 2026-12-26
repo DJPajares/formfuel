@@ -237,7 +237,7 @@ function Row({
         )}
       </View>
       {complete ? (
-        <View accessible accessibilityLabel={tLive("overviewDone")} className="mr-1 shrink-0">
+        <View accessibilityLabel={tLive("overviewDone")} className="mr-1 shrink-0">
           <Check size={20} strokeWidth={2.75} color={colors.success} />
         </View>
       ) : (

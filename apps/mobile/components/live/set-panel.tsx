@@ -2,6 +2,7 @@ import {
   formatDuration,
   formatRepRange,
   isUpFromLast,
+  type LoadBasis,
   type LoadUnit,
   SET_LIMITS,
   type SetType,
@@ -76,18 +77,18 @@ export function SetStrip({
   onSelect: (set: LiveSet) => void;
 }) {
   const t = useTranslations("Live");
-  const words = useWords(unit);
   const { width, fontScale } = useWindowDimensions();
   const { sets } = exercise;
-  // A name or a value too wide for a quarter of a phone ("Drop set 3", "102.5 × 10").
-  const long =
-    width < SMALL ||
-    fontScale > 1.15 ||
+  // A name or a value too wide for a quarter of a phone ("Drop set 3", "102.5 × 10"). Decided once
+  // for the exercise, so stepping a value never moves its own buttons; the text shrinks to fit.
+  const [wide] = useState(() =>
     sets.some(
       ({ planned, values }) =>
         planned.setType === "drop" ||
-        `${words.number(toDisplayLoad(values.loadKg, unit))}${values.reps}`.length > 6,
-    );
+        `${Math.trunc(toDisplayLoad(values.loadKg, unit))}${values.reps}`.length > 4,
+    ),
+  );
+  const long = wide || width < SMALL || fontScale > 1.15;
   const columns = columnsFor(sets.length, long, width);
   const rows = Array.from({ length: Math.ceil(sets.length / columns) }, (_, row) =>
     sets.slice(row * columns, (row + 1) * columns),
@@ -202,6 +203,7 @@ function SetChip({
 export function SetPanel({
   exercise,
   set,
+  loadBasis,
   unit,
   note,
   onChange,
@@ -209,6 +211,7 @@ export function SetPanel({
   onTimerStart,
   onLog,
 }: Shown & {
+  loadBasis: LoadBasis;
   onChange: (values: SetValues) => void;
   onUndo: () => void;
   onTimerStart: () => void;
@@ -219,7 +222,7 @@ export function SetPanel({
   const words = useWords(unit);
   const colors = useColors();
   const { planned, values, previous } = set;
-  const { mode, loadBasis } = exercise;
+  const { mode } = exercise;
   const done = set.done !== null;
   const name = words.setName(set);
   const seconds = values.durationSeconds ?? 30;

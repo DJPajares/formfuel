@@ -70,11 +70,7 @@ export function SwapSheet({
             >
               <MuscleThumb exercise={option} />
               <View className="flex-1 gap-0.5">
-                <Text
-                  className={`text-base font-semibold ${picked ? "text-primary" : "text-foreground"}`}
-                >
-                  {option.name}
-                </Text>
+                <Text className="text-base font-semibold text-foreground">{option.name}</Text>
                 <Text className="text-sm text-muted-foreground">
                   {option.primaryMuscles
                     .map((muscle) => (isMuscle(muscle) ? tMuscle(muscle) : muscle))

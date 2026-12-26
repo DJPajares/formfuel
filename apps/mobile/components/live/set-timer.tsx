@@ -137,6 +137,9 @@ export function SetTimer({
             style={{ flexShrink: 0 }}
           />
           <Text
+            accessibilityLabel={
+              phase === "paused" ? `${clock(left)}, ${t("setTimerPaused")}` : undefined
+            }
             className={`font-bold ${phase === "ready" ? "text-lg" : "text-2xl"} ${
               phase === "over"
                 ? "text-success"

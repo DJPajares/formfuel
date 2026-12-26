@@ -34,6 +34,7 @@ export function SyncLine({
       <Icon size={14} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
       <Text
         numberOfLines={oneLine ? 1 : undefined}
+        maxFontSizeMultiplier={oneLine ? 1.2 : undefined}
         className="shrink text-sm text-muted-foreground"
       >
         {t(refused ? "refused" : short ? "saving" : "savedHere")}

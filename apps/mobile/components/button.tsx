@@ -22,7 +22,8 @@ const VARIANTS = {
   ghost: { box: "", text: "text-foreground", icon: "foreground" },
   quiet: { box: "", text: "text-primary", icon: "primary" },
   quietDanger: { box: "", text: "text-danger", icon: "danger" },
-  danger: { box: "bg-danger/15", text: "text-danger", icon: "danger" },
+  /** Its label stays neutral: red on the tint is too faint to read. */
+  danger: { box: "bg-danger/15", text: "text-foreground", icon: "danger" },
   /** Beside the page's own actions: there when it is needed. */
   muted: { box: "", text: "text-muted-foreground", icon: "muted-foreground" },
   /** On a warning. */

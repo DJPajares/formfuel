@@ -358,8 +358,6 @@
     "setTimerFullScreenLabel": "Show timer full screen",
     "restOverMeta": "{set} · {rir}",
     "summaryMilestoneBadge": "{count, plural, =1 {First workout} other {Workout '#'#}}",
-    "previous": "Previous",
-    "next": "Next",
     "cuePreview": "Cue",
     "overview": "Overview",
     "overviewGoToExercise": "Go to exercise",

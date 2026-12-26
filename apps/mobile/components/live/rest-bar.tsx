@@ -1,6 +1,6 @@
 import { REST_EXTEND_SECONDS, restSecondsLeft } from "@formfuel/shared";
 import Zap from "lucide-react-native/icons/zap";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   AccessibilityInfo,
   Linking,
@@ -36,6 +36,7 @@ export function RestBar({
   upNext,
   alerts,
   onExtend,
+  onOver,
   onDone,
 }: {
   rest: RestTimer;
@@ -43,6 +44,8 @@ export function RestBar({
   upNext: UpNext | null;
   alerts: AlertState | null;
   onExtend: () => void;
+  /** Its time is up. */
+  onOver: () => void;
   onDone: () => void;
 }) {
   const t = useTranslations("Live");
@@ -53,6 +56,13 @@ export function RestBar({
   const over = left === 0;
   useEffect(prepareSounds, []);
   useBuzz(over, rest.endsAt, alerts);
+  const latestOver = useRef(onOver);
+  useEffect(() => {
+    latestOver.current = onOver;
+  });
+  useEffect(() => {
+    if (over) latestOver.current();
+  }, [over]);
 
   if (over) return <RestOver active={rest.active} upNext={upNext} onDone={onDone} />;
   const next = upNext

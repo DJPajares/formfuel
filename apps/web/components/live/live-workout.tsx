@@ -1687,8 +1687,9 @@ function Session({
                   count={exercise.sets.length}
                   long={exercise.sets.some((planned) => {
                     const { loadKg, reps } = valuesFor(planned);
-                    const load = Math.round(toDisplayLoad(loadKg, unit) * 10) / 10;
-                    return planned.setType === "drop" || `${load}${reps}`.length > 6;
+                    // Without the decimal, so a half step never moves the buttons being tapped.
+                    const load = Math.trunc(toDisplayLoad(loadKg, unit));
+                    return planned.setType === "drop" || `${load}${reps}`.length > 4;
                   })}
                 >
                   {exercise.sets.map((planned, index) => {

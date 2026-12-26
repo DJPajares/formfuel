@@ -135,9 +135,7 @@ export function SessionOverview({
       <WorkoutProgress exercises={exercises} />
       {beforeStart}
       {description && (
-        <Text className="max-w-prose text-base text-muted-foreground md:text-sm">
-          {description}
-        </Text>
+        <Text className="max-w-2xl text-base text-muted-foreground md:text-sm">{description}</Text>
       )}
       {beside ? (
         <View className="flex-row gap-6">

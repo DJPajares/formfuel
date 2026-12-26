@@ -4,6 +4,7 @@ import {
   formatDuration,
   gymOf,
   groupWorkoutSections,
+  loadBasisOf,
   isMuscle,
   latestSetsByExercise,
   type LoadUnit,
@@ -149,6 +150,8 @@ export function LiveWorkout({
   /** The superset member to go into without rest, until the next tap. */
   const [straightInto, setStraightInto] = useState<number | null>(null);
   const lastLogged = useRef(0);
+  /** Rests that ran out here: each closes the exercise list, which would cover the rest screen. */
+  const [restsOver, setRestsOver] = useState(0);
   /** The exercise open in the overview's guide. */
   const [selected, setSelected] = useState<number | null>(null);
   const availability = useAvailability();
@@ -222,6 +225,8 @@ export function LiveWorkout({
   if (came.focus !== focus) setCame({ focus, turn: focus > came.focus ? 1 : -1 });
   const { turn } = came;
 
+  const [scroller, showPanel, arriveAt] = useScrollTo(focus, listOpen);
+
   const openExercise = (index: number) => {
     setPicked(null);
     setStraightInto(null);
@@ -258,6 +263,12 @@ export function LiveWorkout({
     };
     if (!completeSet(clientId, sessionId, performed, set.planned, set.values)) return;
     lastLogged.current = Date.now();
+    const range = supersetRangeOf(
+      exercises.map(({ planned }) => planned),
+      focus,
+    );
+    const inSuperset = range && step.focus >= range.start && step.focus <= range.end;
+    if (step.focus !== focus && inSuperset) arriveAt("panel");
     noteGym("yes");
     setPicked(null);
     setStraightInto(step.straightInto ? step.focus : null);
@@ -273,6 +284,8 @@ export function LiveWorkout({
             }
           : null,
     });
+    // The rest bar takes room from the values.
+    if (step.focus === focus) showPanel();
     if (step.restSeconds === 0) cancelRestAlert();
     AccessibilityInfo.announceForAccessibility(
       [
@@ -374,12 +387,16 @@ export function LiveWorkout({
 
   /** The guide shows another exercise than the one being done. */
   const elsewhere = selected !== null && selected !== focus;
-  const [scroller, showPanel] = useScrollTo(focus, listOpen);
   /** The exercise a set was done as before a swap, when it isn't this one. */
   const noteOf = ({ done: row }: LiveSet) =>
     row && row.exerciseId !== exercise.id
-      ? t("doneAs", { name: nameOf(day, swaps, row.exerciseId) ?? t("untitled") })
+      ? t("doneAs", { name: optionOf(day, swaps, row.exerciseId)?.name ?? t("untitled") })
       : null;
+  /** What its load counts, by the equipment it was done with. */
+  const basisOf = ({ done: row }: LiveSet) => {
+    const as = row && row.exerciseId !== exercise.id && optionOf(day, swaps, row.exerciseId);
+    return as ? loadBasisOf(as.equipment) : exercise.loadBasis;
+  };
 
   return (
     <View
@@ -442,7 +459,12 @@ export function LiveWorkout({
               {/* Where we are: a tap lists every exercise; next to it, the whole workout. */}
               <View className="-mb-3 flex-row items-center justify-between gap-2">
                 <View className="shrink">
-                  <ExerciseJump exercises={exercises} focus={focus} onJump={openExercise} />
+                  <ExerciseJump
+                    key={restsOver}
+                    exercises={exercises}
+                    focus={focus}
+                    onJump={openExercise}
+                  />
                 </View>
                 <View className="-mr-3">
                   {beside ? (
@@ -475,7 +497,11 @@ export function LiveWorkout({
                 exercises={exercises}
                 focus={focus}
                 unit={unit}
-                onOpen={(index) => index !== focus && openExercise(index)}
+                onOpen={(index) => {
+                  if (index === focus) return;
+                  arriveAt("stay");
+                  openExercise(index);
+                }}
               />
               <Enter key={focus} x={turn * 24} y={0}>
                 <View className="gap-4 md:flex-row md:gap-6">
@@ -504,6 +530,7 @@ export function LiveWorkout({
                   {/* The sets, the shown one's values, then swap and notes in thumb reach. */}
                   <View className="gap-6 md:w-3/5 md:shrink md:pt-1">
                     <SetStrip
+                      key={exercise.id}
                       exercise={exercise}
                       unit={unit}
                       activeKey={activeSet?.key}
@@ -520,6 +547,7 @@ export function LiveWorkout({
                           key={activeSet.key}
                           exercise={exercise}
                           set={activeSet}
+                          loadBasis={basisOf(activeSet)}
                           unit={unit}
                           note={noteOf(activeSet)}
                           onChange={(values) => change(activeSet, values)}
@@ -566,6 +594,7 @@ export function LiveWorkout({
             upNext={upNext}
             alerts={alerts}
             onExtend={() => extendRest(sessionId)}
+            onOver={() => setRestsOver((count) => count + 1)}
             onDone={() => clearRest(sessionId)}
           />
         )}
@@ -715,23 +744,28 @@ export function LiveWorkout({
   );
 }
 
-/** The name of an exercise a set may have been logged as: planned, or swapped in. */
-const nameOf = (
+/** An exercise a set may have been logged as: planned, or swapped in. */
+const optionOf = (
   day: WorkoutDayRecord,
   swaps: Readonly<Record<number, SwapOption>>,
   id: string,
-): string | undefined =>
-  day.exercises.find((exercise) => exercise.exerciseId === id)?.name ??
+): { name: string; equipment?: string } | undefined =>
+  day.exercises.find((exercise) => exercise.exerciseId === id) ??
   [...Object.values(swaps), ...day.exercises.flatMap((ex) => ex.alternatives)].find(
     (option) => option.id === id,
-  )?.name;
+  );
 
-/** Brings the shown set into view, and starts each exercise at the top. */
+/** What comes into view when another exercise opens. */
+type Arrival = "top" | "panel" | "stay";
+
+/** Brings the shown set into view, and starts each exercise at the top unless told otherwise. */
 function useScrollTo(focus: number, listOpen: boolean) {
   const view = useRef<ComponentRef<typeof ScrollView>>(null);
   const frame = useRef<ComponentRef<typeof View>>(null);
   const panel = useRef<ComponentRef<typeof View>>(null);
   const offset = useRef(0);
+  /** For the next exercise to open only. */
+  const nextShow = useRef<Arrival>("top");
   const [refs] = useState(() => ({
     view,
     frame,
@@ -757,14 +791,20 @@ function useScrollTo(focus: number, listOpen: boolean) {
       ),
     );
   }, []);
+  const arriveAt = useCallback((arrival: Arrival) => {
+    nextShow.current = arrival;
+  }, []);
   const shown = listOpen ? "list" : focus;
   const last = useRef(shown);
   useEffect(() => {
     if (last.current === shown) return;
     last.current = shown;
-    view.current?.scrollTo({ y: 0, animated: false });
-  }, [shown]);
-  return [refs, show] as const;
+    const arrival = nextShow.current;
+    nextShow.current = "top";
+    if (arrival === "panel") show();
+    else if (arrival === "top") view.current?.scrollTo({ y: 0, animated: false });
+  }, [shown, show]);
+  return [refs, show, arriveAt] as const;
 }
 
 /** Close, how far along each exercise is, and Finish. */
@@ -883,6 +923,8 @@ function ExerciseCard({
   /** The exercise whose demo plays: another one starts closed. */
   const [playing, setPlaying] = useState<string | null>(null);
   const [cuesOpen, setCuesOpen] = useState(false);
+  // Unfolded, every cue is on the page: folding back must not open the sheet again.
+  if (beside && cuesOpen) setCuesOpen(false);
   const demo = hasDemo(exercise);
   const open = playing === id;
   const zoom = { name, primary: primaryMuscles, secondary: secondaryMuscles };
