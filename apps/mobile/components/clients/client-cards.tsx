@@ -4,11 +4,10 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
-import { useAccount } from "../../lib/account";
 import type { ClientPage } from "../../lib/clients";
 import { calendarDate } from "../../lib/dates";
 import { useDayWord } from "../../lib/day-word";
-import { useHistory, useProgress } from "../../lib/progress";
+import type { ClientProgress, useHistory } from "../../lib/progress";
 import { useColors } from "../colors";
 import { MuscleFigure } from "../muscle-figure";
 import { useFoodWords } from "../nutrition/words";
@@ -73,9 +72,18 @@ export function WeekCard({
       ["soreness", readiness.soreness, "warning"],
     ] as const
   ).flatMap(([key, score, tone]) => (score === null ? [] : [{ key, score, tone }]));
+  const outOfFive = (score: number) =>
+    t("ofFive", { value: format.number(score, { maximumFractionDigits: 1 }) });
   return (
     <Press
       accessibilityRole="link"
+      // In full: iOS reads only the strip's own label when it puts one together itself.
+      accessibilityLabel={[
+        t("weekHeading"),
+        `${format.number(completed)} ${target === null ? t("doneLabel") : t("ofTarget", { target })}`,
+        ...feelings.map(({ key, score }) => `${t(key)}, ${outOfFive(score)}`),
+        ...days.map(({ label }) => label),
+      ].join(", ")}
       onPress={() =>
         router.navigate({ pathname: "/clients/[clientId]/week", params: { clientId } })
       }
@@ -94,7 +102,7 @@ export function WeekCard({
             <MeterBar
               key={key}
               label={t(key)}
-              note={t("ofFive", { value: format.number(score, { maximumFractionDigits: 1 }) })}
+              note={outOfFive(score)}
               value={score / 5}
               tone={tone}
             />
@@ -224,11 +232,14 @@ export function FoodCard({
   clientId,
   self,
   fresh,
+  thisWeek,
 }: {
   client: ClientPage;
   clientId: string;
   self: boolean;
   fresh: boolean;
+  /** False once the week they were asked for is over. */
+  thisWeek: boolean;
 }) {
   const t = useTranslations("ClientHub");
   const format = useFormatter();
@@ -244,13 +255,15 @@ export function FoodCard({
         router.navigate({ pathname: "/clients/[clientId]/nutrition", params: { clientId } })
       }
       picture={
-        <Ring
-          size={92}
-          tone="success"
-          value={week.foodLogDays / 7}
-          label={format.number(week.foodLogDays)}
-          under={t("ofTarget", { target: 7 })}
-        />
+        thisWeek && (
+          <Ring
+            size={92}
+            tone="success"
+            value={week.foodLogDays / 7}
+            label={format.number(week.foodLogDays)}
+            under={t("ofTarget", { target: 7 })}
+          />
+        )
       }
     >
       {!some && <Lead>{t(self ? "noTargetsSelf" : "noTargets")}</Lead>}
@@ -270,14 +283,21 @@ export function FoodCard({
 }
 
 /** Workouts over the last weeks and the latest one. Opens the history. */
-export function WorkoutsCard({ clientId, today }: { clientId: string; today: string }) {
+export function WorkoutsCard({
+  clientId,
+  today,
+  history: { workouts, failed },
+  weeks: all,
+}: {
+  clientId: string;
+  today: string;
+  history: Pick<ReturnType<typeof useHistory>, "workouts" | "failed">;
+  weeks: ClientProgress["weeks"];
+}) {
   const t = useTranslations("ClientHub");
   const format = useFormatter();
   const dayWord = useDayWord();
-  const { account } = useAccount();
-  const whose = { accountId: account.id, clientId };
-  const { workouts, failed } = useHistory(whose);
-  const weeks = useProgress(whose).data?.weeks.slice(-WEEKS) ?? [];
+  const weeks = all.slice(-WEEKS);
   const last = workouts?.[0];
   const line =
     last &&

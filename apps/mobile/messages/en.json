@@ -942,10 +942,7 @@
     "endFailed": "We couldn't end coaching. Check your connection and try again.",
     "ended": "Coaching ended.",
     "close": "Close",
-    "filterLabel": "Filter clients",
-    "filterAll": "All ({count})",
     "youHint": "Your own plan and nutrition targets",
-    "cardMeta": "{last} · {days}/7d fuel",
     "listLabel": "Your clients",
     "backTo": "Back to {name}",
     "rosterHeading": "Workouts done this week",
@@ -969,7 +966,6 @@
     "inviteLabel": "Invite a client"
   },
   "ClientHub": {
-    "planHeading": "Plan & schedule",
     "noTargetToday": "No target today",
     "trainingDay": "Training day",
     "restDay": "Rest day",
@@ -980,7 +976,6 @@
     "thenNext": "Next: {title}, {day}",
     "nothingNext": "Nothing else scheduled",
     "weekHeading": "This week",
-    "weekDone": "{completed} of {target} {target, plural, one {session} other {sessions}} done",
     "dayNone": "{day}: nothing scheduled",
     "dayMark": "{day}: {status}",
     "energy": "Energy",
@@ -992,7 +987,6 @@
     "outOfFive": "{value} of 5",
     "none": "–",
     "noTargetsSelf": "No targets yet. Set your own",
-    "foodDays": "{days, plural, =0 {No food logged this week} one {Food logged # day this week} other {Food logged # days this week}}",
     "noWorkouts": "No workouts yet",
     "lastWorkout": "{title}, {day}",
     "untitled": "Workout",
@@ -1869,7 +1863,6 @@
     "emptyAction": "Add your details"
   },
   "Digest": {
-    "heading": "Weekly pulse",
     "previousWeek": "Previous week",
     "nextWeek": "Next week",
     "loadFailedTitle": "Couldn't load the week",
@@ -1912,7 +1905,6 @@
     "close": "Close",
     "range": "{from} – {to}",
     "dayRest": "{day}: no workout",
-    "noTarget": "No weekly target",
     "energyShortLabel": "Energy",
     "noValueDash": "—",
     "outOfFive": "/ 5",

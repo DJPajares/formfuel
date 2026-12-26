@@ -80,7 +80,7 @@ export function useClients() {
   const today = useToday();
   const solo = me.data !== undefined && isSolo(me.data);
   const load = useCallback((session: Session) => loadClients(session, solo, today), [solo, today]);
-  const { data, failed, refresh } = useAnswer("clients", account.id, load);
+  const { data, failed, refresh, renew } = useAnswer("clients", account.id, load);
   // Also on coming back from a client, whose pain flags may have been acknowledged.
   useFocusEffect(
     useCallback(() => {
@@ -93,6 +93,7 @@ export function useClients() {
     current: data?.weekStart === weekOf(today).start,
     failed,
     refresh,
+    renew,
   };
 }
 

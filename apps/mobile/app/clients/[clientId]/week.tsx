@@ -100,6 +100,11 @@ export default function ClientWeekScreen() {
             onPress={() => go(7)}
           />
         </SubPageTitle>
+        {data && failed && (
+          <Text accessibilityLiveRegion="polite" className="px-1 text-sm text-muted-foreground">
+            {tStates("earlierCopy")}
+          </Text>
+        )}
         {data ? (
           <Week
             key={week}

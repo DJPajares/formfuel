@@ -20,8 +20,8 @@ export function BackLink({
 }: {
   label: string;
   to: Href;
-  /** An arrow above a page about a client; a button above the calendar. */
-  look?: "chevron" | "arrow" | "button";
+  /** A button above the calendar. */
+  look?: "chevron" | "button";
 }) {
   const colors = useColors();
   const Icon = look === "chevron" ? ChevronLeft : ArrowLeft;
@@ -142,13 +142,15 @@ export function SubPageTitle({
         />
       )}
       <View className="flex-1">
-        <Text
-          accessibilityRole="header"
-          numberOfLines={2}
-          className="text-2xl leading-8 font-bold tracking-tight text-foreground md:text-3xl md:leading-9"
-        >
-          {title}
-        </Text>
+        {title !== "" && (
+          <Text
+            accessibilityRole="header"
+            numberOfLines={2}
+            className="text-2xl leading-8 font-bold tracking-tight text-foreground md:text-3xl md:leading-9"
+          >
+            {title}
+          </Text>
+        )}
         {description && (
           <SpokenText numberOfLines={1} className="text-base text-muted-foreground">
             {description}

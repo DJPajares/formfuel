@@ -1,7 +1,7 @@
 import { weekOf } from "@formfuel/shared";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import Settings2 from "lucide-react-native/icons/settings-2";
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useCallback, useImperativeHandle, useRef, useState } from "react";
 import { ActivityIndicator, useWindowDimensions, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { TWO_PANE_WIDTH } from "../../../components/breakpoints";
@@ -17,14 +17,16 @@ import { PainFlags } from "../../../components/clients/pain-flags";
 import { Roster } from "../../../components/clients/roster";
 import { useColors } from "../../../components/colors";
 import { SubPageTitle } from "../../../components/page-title";
-import { Screen } from "../../../components/screen";
+import { Screen, useScroller } from "../../../components/screen";
 import { Section } from "../../../components/section";
 import { Text } from "../../../components/text";
 import { useAccount } from "../../../lib/account";
 import { savedClient, useClient, useClients } from "../../../lib/clients";
+import { useHistory, useProgress } from "../../../lib/progress";
 import { useToday } from "../../../lib/use-today";
 
 type Refresh = { refresh: () => Promise<void> };
+type Renew = { renew: () => Promise<void> };
 
 /**
  * One client for their coach (PRD §13): a pain flag first, then their week, plan, food and workouts.
@@ -35,7 +37,8 @@ export default function ClientScreen() {
   const wide = useWindowDimensions().width >= TWO_PANE_WIDTH;
   const [refreshing, setRefreshing] = useState(false);
   const client = useRef<Refresh>(null);
-  const list = useRef<Refresh>(null);
+  const list = useRef<Refresh & Renew>(null);
+  const scroller = useScroller();
 
   async function pull() {
     setRefreshing(true);
@@ -44,11 +47,19 @@ export default function ClientScreen() {
   }
 
   return (
-    <Screen refreshing={refreshing} onRefresh={() => void pull()}>
+    <Screen scroller={scroller} refreshing={refreshing} onRefresh={() => void pull()}>
       <View className={wide ? "flex-row items-start gap-8" : ""}>
         {wide && (
           <View key="list" className="w-[45%]">
-            <List ref={list} clientId={clientId} />
+            <List
+              ref={list}
+              clientId={clientId}
+              onOpen={(next) => {
+                router.setParams({ clientId: next });
+                // They start at the top, however far down the list the tap was.
+                scroller.by(-scroller.offset());
+              }}
+            />
           </View>
         )}
         <View key="client" className={wide ? "flex-share" : "w-full"}>
@@ -57,7 +68,7 @@ export default function ClientScreen() {
             ref={client}
             clientId={clientId}
             beside={wide}
-            onReviewed={() => void list.current?.refresh()}
+            onReviewed={() => void list.current?.renew()}
           />
         </View>
       </View>
@@ -66,16 +77,19 @@ export default function ClientScreen() {
 }
 
 /** The list beside the client: picking another one shows them in place. */
-function List({ clientId, ref }: { clientId: string; ref: Ref<Refresh> }) {
+function List({
+  clientId,
+  onOpen,
+  ref,
+}: {
+  clientId: string;
+  onOpen: (clientId: string) => void;
+  ref: Ref<Refresh & Renew>;
+}) {
   const roster = useClients();
-  useImperativeHandle(ref, () => ({ refresh: roster.refresh }), [roster.refresh]);
-  return (
-    <Roster
-      roster={roster}
-      selectedId={clientId}
-      onOpen={(next) => router.setParams({ clientId: next })}
-    />
-  );
+  const { refresh, renew } = roster;
+  useImperativeHandle(ref, () => ({ refresh, renew }), [refresh, renew]);
+  return <Roster roster={roster} selectedId={clientId} onOpen={onOpen} />;
 }
 
 function Client({
@@ -97,7 +111,21 @@ function Client({
   const today = useToday();
   const { account, me } = useAccount();
   const { data, failed, flags, acknowledge, refresh } = useClient(clientId);
-  useImperativeHandle(ref, () => ({ refresh }), [refresh]);
+  const whose = { accountId: account.id, clientId };
+  const history = useHistory(whose);
+  const progress = useProgress(whose);
+  const { refresh: refreshHistory } = history;
+  const { refresh: refreshProgress } = progress;
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refresh(), refreshHistory(), refreshProgress()]);
+  }, [refresh, refreshHistory, refreshProgress]);
+  useImperativeHandle(ref, () => ({ refresh: refreshAll }), [refreshAll]);
+  useFocusEffect(
+    useCallback(() => {
+      void refreshHistory();
+      void refreshProgress();
+    }, [refreshHistory, refreshProgress]),
+  );
   const [retrying, setRetrying] = useState(false);
   const [coaching, setCoaching] = useState(false);
   const self = clientId === account.id;
@@ -105,15 +133,16 @@ function Client({
   const known = data === null ? null : (data ?? savedClient(account.id, clientId));
   const name = self
     ? me.data?.displayName.trim() || tClients("you")
-    : known?.name || (known ? tClients("unnamed") : "");
+    : known?.name || (known === undefined ? "" : tClients("unnamed"));
 
   // A page left open past midnight without a connection can't speak for today.
   const fresh = data?.date === today;
+  const thisWeek = data?.week.weekStart === weekOf(today).start;
   const page = { clientId, self, today, fresh };
 
   async function retry() {
     setRetrying(true);
-    await refresh();
+    await refreshAll();
     setRetrying(false);
   }
 
@@ -149,11 +178,16 @@ function Client({
               router.navigate({ pathname: "/clients/[clientId]/calendar", params: { clientId } })
             }
           />
-          {data.week.weekStart === weekOf(today).start && <WeekCard client={data} {...page} />}
+          {thisWeek && <WeekCard client={data} {...page} />}
           <PlanCard client={data} {...page} />
           <View className="flex-row gap-3">
-            <FoodCard client={data} {...page} />
-            <WorkoutsCard clientId={clientId} today={today} />
+            <FoodCard client={data} {...page} thisWeek={thisWeek} />
+            <WorkoutsCard
+              clientId={clientId}
+              today={today}
+              history={history}
+              weeks={progress.data?.weeks ?? []}
+            />
           </View>
         </>
       ) : failed ? (
