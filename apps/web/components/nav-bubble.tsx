@@ -1,4 +1,5 @@
 import { NAV_NOTCH } from "@formfuel/shared";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -8,9 +9,12 @@ import { cn } from "@/lib/utils";
  */
 export function NavBubble({ index, coach }: { index: number; coach: boolean }) {
   const none = index < 0;
+  // With no current tab it closes, and opens again, where it was.
+  const [last, setLast] = useState(Math.max(0, index));
+  if (!none && index !== last) setLast(index);
   // As wide as one tab, so a whole step is 100%.
   const slide = "ease-nav w-1/4 transition-transform duration-350";
-  const at = { transform: `translateX(${Math.max(0, index) * 100}%)` };
+  const at = { transform: `translateX(${last * 100}%)` };
 
   const layer = (path: string, fill: string) => (
     <div className={slide} style={at}>
@@ -39,7 +43,7 @@ export function NavBubble({ index, coach }: { index: number; coach: boolean }) {
         <div className={slide} style={at}>
           <div className={cn("transition-transform duration-200", none && "scale-0")}>
             <div
-              key={index}
+              key={last}
               className={cn(
                 "mx-auto size-12 rounded-full motion-safe:animate-[nav-pop_350ms_ease-out]",
                 coach ? "bg-coach" : "bg-primary",

@@ -19,8 +19,8 @@ export const NAV_BAR = {
 
 const NOTCH_GAP = 6;
 const SHOULDER = 12;
-const HALF = 800;
-const TALL = 160;
+const HALF = 480;
+const TALL = 136;
 
 const round = (value: number) => Math.round(value * 100) / 100;
 

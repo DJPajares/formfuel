@@ -204,11 +204,14 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
                       "text-muted-foreground focus-visible:ring-ring flex h-16 flex-col items-center justify-center gap-1 rounded-lg text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-inset",
                       "hover:text-foreground md:hover:bg-surface-raised lg:h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3",
                       current && "text-foreground md:bg-surface-raised font-semibold",
+                      // The circle stands out above the bar, and is part of the link there too.
+                      current &&
+                        "before:absolute before:-top-4.5 before:left-1/2 before:size-12 before:-translate-x-1/2 before:rounded-full md:before:hidden",
                     )}
                   >
                     <Icon
                       className={cn(
-                        "ease-nav size-6 transition-[transform,color] duration-[350ms,150ms] md:transition-none lg:size-5",
+                        "ease-nav size-6 transition-[translate,color] duration-[350ms,150ms] md:transition-none lg:size-5",
                         // Waits for the circle to be under it.
                         current && "-translate-y-3.5 delay-75 md:translate-y-0",
                         current &&

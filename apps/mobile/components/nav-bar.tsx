@@ -35,7 +35,9 @@ export function NavBar({
   const step = (width - 2 * NAV_BAR.padding) / tabs.length;
 
   const none = current < 0;
-  const index = Math.max(0, current);
+  // With no current tab it closes, and opens again, where it was.
+  const [index, setIndex] = useState(Math.max(0, current));
+  if (!none && current !== index) setIndex(current);
   const at = useSpring(index);
   const shown = useSpring(none ? 0 : 1);
   const hop = useHop(index);
@@ -88,8 +90,11 @@ export function NavBar({
       style={{
         paddingLeft: left,
         paddingRight: right,
-        // Just over the home indicator, not a whole safe area higher.
-        paddingBottom: Math.max(NAV_BAR.gap, insets.bottom - 8),
+        // Just over the home indicator, but clear of Android's row of three buttons.
+        paddingBottom:
+          insets.bottom > 40
+            ? insets.bottom + NAV_BAR.gap
+            : Math.max(NAV_BAR.gap, insets.bottom - 8),
       }}
     >
       <View accessibilityRole="tablist" style={{ width, height: NAV_BAR.height }}>
@@ -125,11 +130,11 @@ export function NavBar({
             backgroundColor: colors[coach ? "coach" : "primary"],
             transform: [
               { translateX: middle },
-              { translateY: hop.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }) },
+              { translateY: hop.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 8, 0] }) },
               {
                 scale: Animated.multiply(
                   shown,
-                  hop.interpolate({ inputRange: [0, 1], outputRange: [1, 0.8] }),
+                  hop.interpolate({ inputRange: [0, 0.35, 1], outputRange: [1, 0.8, 1] }),
                 ),
               },
             ],
@@ -156,8 +161,7 @@ export function NavBar({
 
 function Item({ tab, on, coach }: { tab: NavTab; on: boolean; coach: boolean }) {
   const colors = useColors();
-  // Waits for the circle to be under it.
-  const up = useSpring(on ? 1 : 0, on ? 75 : 0);
+  const up = useSpring(on ? 1 : 0);
   const Icon = tab.icon;
   return (
     <Press
@@ -165,13 +169,19 @@ function Item({ tab, on, coach }: { tab: NavTab; on: boolean; coach: boolean }) 
       accessibilityLabel={tab.label}
       accessibilityState={{ selected: on }}
       onPress={tab.onPress}
+      // The circle stands out above the bar, and is part of the tab there too.
+      hitSlop={on ? { top: NAV_BAR.rise } : undefined}
       className="h-16 items-center justify-center gap-1 rounded-lg active:opacity-80"
     >
       <Animated.View
         style={{
           transform: [
             {
-              translateY: up.interpolate({ inputRange: [0, 1], outputRange: [0, -NAV_BAR.lift] }),
+              translateY: up.interpolate({
+                // Sets off a little later, when the circle is about to be under it.
+                inputRange: [0, 0.3, 1],
+                outputRange: [0, 0, -NAV_BAR.lift],
+              }),
             },
           ],
         }}
@@ -197,7 +207,7 @@ function Item({ tab, on, coach }: { tab: NavTab; on: boolean; coach: boolean }) 
 }
 
 /** Follows `to` with a small bounce, or at once with reduced motion. */
-function useSpring(to: number, delay = 0): Animated.Value {
+function useSpring(to: number): Animated.Value {
   const still = useReducedMotion();
   const [value] = useState(() => new Animated.Value(to));
   useEffect(() => {
@@ -206,16 +216,18 @@ function useSpring(to: number, delay = 0): Animated.Value {
       toValue: to,
       speed: 18,
       bounciness: 5,
-      delay,
       useNativeDriver: true,
     });
     move.start();
     return () => move.stop();
-  }, [still, value, to, delay]);
+  }, [still, value, to]);
   return value;
 }
 
-/** Goes to 1 and back each time `index` changes: the circle ducks into the bar and pops up again. */
+/**
+ * Runs from 0 to 1 each time `index` changes: the circle ducks into the bar and pops up again. One
+ * animation, not a sequence, whose second step would wait for the JavaScript thread.
+ */
 function useHop(index: number): Animated.Value {
   const still = useReducedMotion();
   const [value] = useState(() => new Animated.Value(0));
@@ -224,10 +236,8 @@ function useHop(index: number): Animated.Value {
     if (last.current === index) return;
     last.current = index;
     if (still) return value.setValue(0);
-    const move = Animated.sequence([
-      Animated.timing(value, { toValue: 1, duration: 110, useNativeDriver: true }),
-      Animated.spring(value, { toValue: 0, speed: 16, bounciness: 9, useNativeDriver: true }),
-    ]);
+    value.setValue(0);
+    const move = Animated.timing(value, { toValue: 1, duration: 350, useNativeDriver: true });
     move.start();
     return () => move.stop();
   }, [index, still, value]);
