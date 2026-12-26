@@ -17,28 +17,18 @@ export interface SupersetCardMember {
   doneThisRound: boolean;
   /** This member's set is the one to do now. */
   upNow: boolean;
-}
-
-export interface SupersetCardCell {
-  key: string;
-  /** done: logged; next: the set to do now; todo: later; none: this member has no set here. */
-  state: "done" | "next" | "todo" | "none";
-  /** The logged values ("22.5 kg × 10"), for a done set. */
-  value: string | null;
-  /** What a screen reader hears for the cell: round, member and value or status. */
-  label: string;
-  onSelect: () => void;
+  /** Its logged sets so far ("22.5 × 10"), in order. */
+  logged: string[];
 }
 
 /**
- * A superset in live mode (PRD §9.1): its members done back to back as A1, A2..., the round in
- * progress, and a table of rounds by member. Tapping a member or a round's set shows it below.
+ * A superset in live mode (PRD §9.1): its members done back to back as A1, A2..., with what's
+ * logged of each, and the rounds done. Tapping a member shows its sets below.
  */
 export function SupersetCard({
   letter,
   rest,
   round,
-  roundCount,
   members,
   rounds,
   onSelectMember,
@@ -48,172 +38,95 @@ export function SupersetCard({
   rest: string | null;
   /** Current round, from 0, or null when every round is done. */
   round: number | null;
-  roundCount: number;
   members: SupersetCardMember[];
-  /** One row per round, one cell per member in member order. */
-  rounds: { complete: boolean; cells: SupersetCardCell[] }[];
+  /** Whether each round is done by every member. */
+  rounds: boolean[];
   onSelectMember: (index: number) => void;
 }) {
   const t = useTranslations("Live");
   return (
     <section
       aria-labelledby="superset-title"
-      className="bg-surface flex flex-col gap-3 rounded-2xl border p-3.5 md:grid md:grid-cols-2 md:gap-x-6 md:p-4"
+      className="summary-card flex flex-col gap-2 px-3 pb-3 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-8 md:px-4 md:pb-4"
     >
-      <div className="flex items-start justify-between gap-3 md:col-span-2">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 id="superset-title" className="text-lg leading-tight font-bold md:text-xl">
+      <div className="flex flex-col gap-1 px-1.5">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="superset-title" className="text-lg leading-tight font-semibold">
             {t("supersetTitle", { letter })}
           </h2>
-          <p className="text-muted-foreground text-sm">
-            {rest ? t("supersetHintRest", { time: rest }) : t("supersetHintNoRest")}
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
-          <span className="text-sm font-bold tabular-nums">
+          <span className="text-base font-semibold tabular-nums">
             {round === null
               ? t("supersetRoundsDone")
-              : t("supersetRound", { number: round + 1, count: roundCount })}
-          </span>
-          <span aria-hidden="true" className="flex gap-1">
-            {rounds.map((r, index) => (
-              <span
-                key={index}
-                className={cn(
-                  "h-1.5 w-4 rounded-full",
-                  r.complete ? "bg-success" : index === round ? "bg-primary" : "bg-surface-raised",
-                )}
-              />
-            ))}
+              : t("supersetRound", { number: round + 1, count: rounds.length })}
           </span>
         </div>
+        <span aria-hidden="true" className="flex gap-1 py-1">
+          {rounds.map((complete, index) => (
+            <span
+              key={index}
+              className={cn(
+                "h-1.5 flex-1 rounded-full",
+                complete ? "bg-success" : index === round ? "bg-primary/35" : "bg-surface-raised",
+              )}
+            />
+          ))}
+        </span>
+        <p className="text-muted-foreground text-sm">
+          {rest ? t("supersetHintRest", { time: rest }) : t("supersetHintNoRest")}
+        </p>
       </div>
 
-      {/* Members on a rail: done back to back, in this order. */}
-      <ol
-        aria-label={t("supersetMembers", { letter })}
-        className="relative flex flex-col md:self-start"
-      >
-        <span
-          aria-hidden="true"
-          className="bg-primary/40 absolute top-6 bottom-6 left-[1.375rem] w-0.5"
-        />
-        {members.map((member) => {
-          const upNow = member.upNow;
-          return (
-            <li key={member.index} className="relative">
-              <Button
-                type="button"
-                variant="ghost"
-                aria-current={member.shown ? "step" : undefined}
+      <ol aria-label={t("supersetMembers", { letter })} className="flex flex-col gap-2">
+        {members.map((member) => (
+          <li key={member.index}>
+            <Button
+              type="button"
+              variant="ghost"
+              aria-current={member.shown ? "step" : undefined}
+              className={cn(
+                "h-auto min-h-12 w-full justify-start gap-3 rounded-2xl px-2 py-2 text-left font-normal whitespace-normal lg:h-auto",
+                member.shown && "bg-surface-raised",
+              )}
+              onClick={() => onSelectMember(member.index)}
+            >
+              <span
                 className={cn(
-                  "h-auto min-h-12 w-full justify-start gap-3 rounded-xl px-1.5 py-1.5 text-left font-normal whitespace-normal",
-                  member.shown && "bg-surface-raised/70",
+                  "grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold",
+                  member.doneThisRound
+                    ? "bg-success/15"
+                    : member.upNow
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-surface-raised text-muted-foreground",
                 )}
-                onClick={() => onSelectMember(member.index)}
               >
-                <span
-                  className={cn(
-                    "ring-surface relative grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ring-4",
-                    member.doneThisRound
-                      ? "bg-success/15 text-success"
-                      : upNow
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-surface-raised text-muted-foreground",
-                  )}
-                >
-                  {member.tag}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span
-                    className={cn(
-                      "text-base leading-tight font-semibold",
-                      member.doneThisRound && !member.shown && "text-muted-foreground",
-                    )}
-                  >
-                    {member.name}
+                {member.tag}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-base leading-tight font-semibold">{member.name}</span>
+                {member.logged.length > 0 && (
+                  <span className="text-muted-foreground flex flex-wrap gap-x-3 text-sm tabular-nums">
+                    {member.logged.map((value, index) => (
+                      <span key={index}>{value}</span>
+                    ))}
                   </span>
-                  {(upNow || member.doneThisRound) && round !== null && (
-                    <span
-                      className={cn(
-                        "text-sm",
-                        member.doneThisRound ? "text-success" : "text-primary font-medium",
-                      )}
-                    >
-                      {member.doneThisRound ? t("supersetDoneThisRound") : t("supersetUpNow")}
-                    </span>
-                  )}
+                )}
+              </span>
+              {round !== null && member.doneThisRound ? (
+                <span className="text-success shrink-0">
+                  <Check className="size-5" aria-hidden="true" />
+                  <span className="sr-only">{t("supersetDoneThisRound")}</span>
                 </span>
-                {member.doneThisRound && round !== null && (
-                  <Check className="text-success size-5 shrink-0" aria-hidden="true" />
-                )}
-              </Button>
-            </li>
-          );
-        })}
+              ) : (
+                member.upNow && (
+                  <span className="text-primary shrink-0 text-sm font-semibold">
+                    {t("supersetUpNow")}
+                  </span>
+                )
+              )}
+            </Button>
+          </li>
+        ))}
       </ol>
-
-      {/* Rounds by member: what's logged, and which set is up now. */}
-      <table className="w-full table-fixed border-separate border-spacing-2 border-t pt-1.5 text-sm md:border-t-0 md:border-l md:pt-0 md:pl-4">
-        <thead>
-          <tr className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-            <th scope="col" className="w-16 text-left font-semibold">
-              {t("supersetRoundHeading")}
-            </th>
-            {members.map((member) => (
-              <th key={member.index} scope="col" className="text-left font-semibold">
-                <span className="sr-only">{member.name}</span>
-                <span aria-hidden="true">{member.tag}</span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rounds.map((r, index) => (
-            <tr key={index}>
-              <th
-                scope="row"
-                className={cn(
-                  "text-left font-semibold tabular-nums",
-                  index === round ? "text-primary" : "text-muted-foreground",
-                )}
-              >
-                {index + 1}
-              </th>
-              {r.cells.map((cell) => (
-                <td key={cell.key} className="p-0">
-                  {cell.state === "none" ? (
-                    <span className="sr-only">{t("supersetNoSet")}</span>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className={cn(
-                        "h-auto min-h-12 w-full justify-start rounded-lg px-2 py-1 text-left text-sm leading-tight font-semibold whitespace-normal tabular-nums",
-                        cell.state === "done" &&
-                          "bg-success/10 text-success hover:bg-success/15 hover:text-success",
-                        cell.state === "next" &&
-                          "bg-surface-raised text-primary ring-primary hover:text-primary ring-1 ring-inset",
-                        cell.state === "todo" && "bg-surface-raised/60 text-muted-foreground",
-                      )}
-                      aria-label={cell.label}
-                      onClick={cell.onSelect}
-                    >
-                      <span className="break-words">
-                        {cell.state === "done"
-                          ? cell.value
-                          : cell.state === "next"
-                            ? t("supersetUpNow")
-                            : t("supersetNotYet")}
-                      </span>
-                    </Button>
-                  )}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </section>
   );
 }

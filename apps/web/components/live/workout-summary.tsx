@@ -10,7 +10,7 @@ import {
   withCategories,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Check, MessageSquarePlus, Sparkles, TrendingUp, Trophy } from "lucide-react";
+import { MessageSquarePlus, Sparkles, TrendingUp, Trophy } from "lucide-react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
@@ -18,9 +18,10 @@ import { useCallback, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { NoteSheet } from "@/components/live/note-sheet";
 import { LoadingState } from "@/components/states";
+import { Ring, RingNumber } from "@/components/summary";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatLoad, formatVolume } from "@/lib/format";
-import { FADE_UP_ITEM, SPRING_POP, STAGGER_CONTAINER } from "@/lib/motion";
+import { FADE_UP_ITEM, STAGGER_CONTAINER } from "@/lib/motion";
 import { db } from "@/lib/offline/db";
 import { localPreviousSets } from "@/lib/offline/workout";
 import type { WorkoutDay } from "@/lib/workout-day";
@@ -187,11 +188,6 @@ export function WorkoutSummary({
   const stats = [
     { label: t("summaryDuration"), value: duration, highlight: false },
     {
-      label: t("summarySets"),
-      value: t("summarySetsValue", { done: sets.length, total: planned }),
-      highlight: false,
-    },
-    {
       label: t("summaryPrsStat"),
       value: canCompare ? format.number(records.length) : t("summaryPrsUnavailable"),
       highlight: canCompare && records.length > 0,
@@ -200,122 +196,98 @@ export function WorkoutSummary({
 
   return (
     <div className="relative flex min-h-dvh flex-col">
-      <div
-        aria-hidden="true"
-        className="from-primary/10 via-success/5 pointer-events-none fixed inset-x-0 top-0 h-56 bg-gradient-to-b to-transparent"
-      />
       <m.main
         id="main"
         variants={STAGGER_CONTAINER}
         initial="hidden"
         animate="visible"
-        className="relative z-10 mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-6 p-4 pt-[calc(1.5rem+env(safe-area-inset-top))] md:px-6 md:pb-6"
+        className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4 pt-[calc(1.5rem+env(safe-area-inset-top))] md:px-6 md:pb-6"
       >
-        <m.header variants={FADE_UP_ITEM} className="flex flex-col items-start gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <m.span
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={SPRING_POP}
-              className="bg-surface border-success/50 text-success inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold"
-            >
-              <Check className="size-4" strokeWidth={2.75} aria-hidden="true" />
-              {t("summaryCompleteBadge")}
-            </m.span>
-            {milestoneCount !== null && milestoneCount !== undefined && (
-              <span className="bg-pr/15 text-pr inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold tabular-nums">
-                <Sparkles className="size-4" aria-hidden="true" />
-                {t("summaryMilestoneBadge", { count: milestoneCount })}
-              </span>
-            )}
-          </div>
+        <m.header variants={FADE_UP_ITEM} className="flex flex-col items-start gap-1 pb-2">
           <h1
             id="summary-title"
             tabIndex={-1}
             ref={focusTitle}
-            className="text-3xl font-bold tracking-tight outline-none"
+            className="text-4xl leading-tight font-bold tracking-tight outline-none"
           >
             {t("summaryTitle")}
           </h1>
-          <p className="text-muted-foreground text-base md:text-sm">{day.title}</p>
+          <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-base">
+            {day.title}
+            {milestoneCount !== null && (
+              <span className="text-pr inline-flex items-center gap-1.5 font-semibold tabular-nums">
+                <Sparkles className="size-4" aria-hidden="true" />
+                {t("summaryMilestoneBadge", { count: milestoneCount })}
+              </span>
+            )}
+          </p>
         </m.header>
 
-        {/* Hero Volume Card */}
         <m.section
           variants={FADE_UP_ITEM}
-          aria-label={t("summaryVolume")}
-          className="from-primary/10 to-surface border-primary/40 flex flex-col items-center gap-1.5 rounded-2xl border-2 bg-gradient-to-b p-5 text-center"
+          aria-label={t("summaryStats")}
+          className="summary-card flex flex-wrap items-center gap-x-6 gap-y-4 md:p-6"
         >
-          <span className="text-primary text-sm font-semibold tracking-wide uppercase">
-            {t("summaryVolumeLabel")}
-          </span>
-          <span className="text-4xl font-bold tracking-tight tabular-nums md:text-5xl">
-            {volume}
-          </span>
-          {comparison && comparison.previousVolumeKg > 0 && (
-            <span
-              className={
-                comparison.volumeDeltaKg > 0
-                  ? "bg-success/15 text-success inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-sm font-semibold tabular-nums"
-                  : "text-muted-foreground text-sm font-medium tabular-nums"
-              }
-            >
-              {comparison.volumeDeltaKg > 0
-                ? comparison.volumeDeltaPercent !== null
-                  ? t("summaryVolumeUp", {
-                      delta: formatVolume(format, comparison.volumeDeltaKg, unit),
-                      percent: format.number(comparison.volumeDeltaPercent, {
-                        maximumFractionDigits: 1,
-                      }),
-                    })
-                  : t("summaryVolumeUpNoPercent", {
-                      delta: formatVolume(format, comparison.volumeDeltaKg, unit),
-                    })
-                : comparison.volumeDeltaKg === 0
-                  ? t("summaryVolumeMatched")
-                  : t("summaryVolumeLighter")}
+          <Ring value={planned > 0 ? sets.length / planned : 0} size={120} tone="success">
+            <RingNumber
+              value={format.number(sets.length)}
+              label={t("summarySetsOf", { total: planned })}
+            />
+          </Ring>
+          <div className="flex min-w-0 flex-1 basis-40 flex-col items-start gap-1">
+            <span className="text-4xl leading-none font-bold tracking-tight tabular-nums md:text-5xl">
+              {volume}
             </span>
-          )}
-          <span className="text-muted-foreground text-sm">{t("summaryVolumeNote")}</span>
-          {comparison && comparison.progressedExercises > 0 && (
-            <span className="bg-surface text-foreground mt-1 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium tabular-nums">
-              <TrendingUp className="text-success size-4" aria-hidden="true" />
-              {t("summaryProgressed", {
-                progressed: comparison.progressedExercises,
-                total: comparison.comparedExercises,
-              })}
-            </span>
-          )}
+            <span className="text-muted-foreground text-base">{t("summaryVolumeLabel")}</span>
+            {comparison && comparison.previousVolumeKg > 0 && (
+              <span
+                className={
+                  comparison.volumeDeltaKg > 0
+                    ? "text-success text-base font-semibold tabular-nums"
+                    : "text-muted-foreground text-base tabular-nums"
+                }
+              >
+                {comparison.volumeDeltaKg > 0
+                  ? comparison.volumeDeltaPercent !== null
+                    ? t("summaryVolumeUp", {
+                        delta: formatVolume(format, comparison.volumeDeltaKg, unit),
+                        percent: format.number(comparison.volumeDeltaPercent, {
+                          maximumFractionDigits: 1,
+                        }),
+                      })
+                    : t("summaryVolumeUpNoPercent", {
+                        delta: formatVolume(format, comparison.volumeDeltaKg, unit),
+                      })
+                  : comparison.volumeDeltaKg === 0
+                    ? t("summaryVolumeMatched")
+                    : t("summaryVolumeLighter")}
+              </span>
+            )}
+            {comparison && comparison.progressedExercises > 0 && (
+              <span className="inline-flex items-start gap-1.5 text-base tabular-nums">
+                <TrendingUp className="text-success mt-1 size-4 shrink-0" aria-hidden="true" />
+                {t("summaryProgressed", {
+                  progressed: comparison.progressedExercises,
+                  total: comparison.comparedExercises,
+                })}
+              </span>
+            )}
+          </div>
         </m.section>
 
-        <m.dl
-          variants={FADE_UP_ITEM}
-          aria-label={t("summaryStats")}
-          className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4"
-        >
+        <m.dl variants={FADE_UP_ITEM} className="grid grid-cols-2 gap-3">
           {stats.map((stat) => (
-            <div
-              key={stat.label}
-              className={
-                stat.highlight
-                  ? "bg-surface border-pr/50 flex flex-col gap-1 rounded-2xl border-2 p-3.5 last:col-span-2 sm:last:col-span-1 md:p-4"
-                  : "bg-surface flex flex-col gap-1 rounded-2xl border p-3.5 last:col-span-2 sm:last:col-span-1 md:p-4"
-              }
-            >
+            <div key={stat.label} className="summary-card flex flex-col gap-1">
               <dt
-                className={
-                  stat.highlight
-                    ? "text-pr text-sm font-semibold"
-                    : "text-muted-foreground text-sm font-semibold"
-                }
+                className={stat.highlight ? "text-pr text-base" : "text-muted-foreground text-base"}
               >
                 {stat.label}
               </dt>
               <dd
                 className={
                   stat.highlight
-                    ? "text-pr text-xl font-bold tabular-nums md:text-2xl"
-                    : "text-xl font-bold tabular-nums md:text-2xl"
+                    ? "text-pr text-3xl leading-tight font-bold tracking-tight tabular-nums"
+                    : "text-3xl leading-tight font-bold tracking-tight tabular-nums"
                 }
               >
                 {stat.value}
@@ -328,8 +300,8 @@ export function WorkoutSummary({
         <m.div variants={FADE_UP_ITEM}>
           <Button
             type="button"
-            variant="outline"
-            className="h-12 w-full gap-2 rounded-xl md:w-auto md:px-4"
+            variant="secondary"
+            className="h-12 w-full gap-2 rounded-full text-base md:w-auto md:px-6 lg:h-12"
             onClick={() => setNoteOpen(true)}
           >
             <MessageSquarePlus className="size-5" aria-hidden="true" />
@@ -347,16 +319,13 @@ export function WorkoutSummary({
             {t("prsTitle")}
           </h2>
           {records.length === 0 ? (
-            <p className="text-muted-foreground text-base md:text-sm">
+            <p className="text-muted-foreground text-base">
               {t(canCompare ? "prsNone" : "prsUnavailable")}
             </p>
           ) : (
             <ul className="grid gap-3 md:grid-cols-2">
               {[...byExercise].map(([exerciseId, list]) => (
-                <li
-                  key={exerciseId}
-                  className="bg-surface border-pr/50 flex flex-col gap-2 rounded-2xl border-2 p-4"
-                >
+                <li key={exerciseId} className="summary-card flex flex-col gap-2">
                   <h3 className="font-semibold">{exerciseName(exerciseId)}</h3>
                   <ul className="flex flex-col gap-2">
                     {list.map((record) => {
@@ -366,15 +335,15 @@ export function WorkoutSummary({
                           key={`${record.kind}:${record.loadKg}`}
                           className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4"
                         >
-                          <span className="text-base md:text-sm">{line.label}</span>
+                          <span className="text-base">{line.label}</span>
                           <span className="flex flex-col items-end text-right">
                             <span className="text-pr font-semibold tabular-nums">{line.value}</span>
                             {line.detail && (
-                              <span className="text-muted-foreground text-base tabular-nums md:text-sm">
+                              <span className="text-muted-foreground text-base tabular-nums">
                                 {line.detail}
                               </span>
                             )}
-                            <span className="text-muted-foreground text-base tabular-nums md:text-sm">
+                            <span className="text-muted-foreground text-base tabular-nums">
                               {t("prPrevious", { value: line.previous })}
                             </span>
                           </span>
@@ -390,13 +359,13 @@ export function WorkoutSummary({
       </m.main>
 
       {/* Thumb zone, like live mode. */}
-      <div className="bg-background/90 sticky bottom-0 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-[1200px] px-4 py-3 md:justify-end md:px-6">
+      <div className="bg-background/90 sticky bottom-0 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-3xl px-4 pt-2 pb-3 md:px-6">
           <Link
             href={todayHref}
             replace
             className={buttonVariants({
-              className: "h-14 w-full rounded-2xl text-base font-bold md:w-auto md:px-8",
+              className: "h-16 w-full rounded-full text-lg font-semibold lg:h-16",
             })}
           >
             {t("summaryDone")}

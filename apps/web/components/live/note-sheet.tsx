@@ -89,7 +89,7 @@ export function NoteSheet({
               {notes.map((note) => (
                 <li
                   key={note.id}
-                  className="bg-surface flex items-start gap-3 rounded-lg border p-3"
+                  className="bg-surface flex items-start gap-3 rounded-3xl p-3 pl-4"
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     {note.noteKind === "pain" && (
@@ -121,7 +121,7 @@ export function NoteSheet({
           {removed && (
             <div
               aria-live="polite"
-              className="bg-surface flex items-center justify-between gap-3 rounded-lg border p-3"
+              className="bg-surface flex items-center justify-between gap-3 rounded-3xl p-3 pl-4"
             >
               <span className="text-base md:text-sm">{t("noteRemoved")}</span>
               <Button
@@ -154,7 +154,7 @@ export function NoteSheet({
                 variant="outline"
                 pressed={pain}
                 onPressedChange={setPain}
-                className="aria-pressed:border-danger aria-pressed:bg-danger/20 aria-pressed:text-danger aria-pressed:hover:text-danger h-12 justify-start gap-2 px-4 text-base md:text-sm lg:h-12"
+                className="aria-pressed:border-danger aria-pressed:bg-danger/20 aria-pressed:text-danger aria-pressed:hover:text-danger bg-surface h-12 justify-center gap-2 rounded-full border-transparent px-5 text-base lg:h-12"
               >
                 {pain ? (
                   <Check className="size-5" aria-hidden="true" />
@@ -163,7 +163,11 @@ export function NoteSheet({
                 )}
                 {pain ? t("notePainOn") : t("notePain")}
               </Toggle>
-              <Button type="submit" className="h-12 md:px-6" disabled={!text}>
+              <Button
+                type="submit"
+                className="h-12 rounded-full text-base md:px-6 lg:h-12"
+                disabled={!text}
+              >
                 {pain ? t("noteSavePain") : t("noteSave")}
               </Button>
             </div>

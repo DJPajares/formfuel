@@ -67,8 +67,8 @@ export function SwapSheet({
           {current && (
             <Button
               type="button"
-              variant="outline"
-              className="h-auto min-h-14 justify-start px-4 py-3 text-left"
+              variant="ghost"
+              className="bg-surface h-auto min-h-14 justify-start rounded-3xl px-4 py-3 text-left text-base whitespace-normal lg:h-auto"
               onClick={() => onPick(null)}
             >
               {t("swapBack", { name: planned.name })}
@@ -85,9 +85,12 @@ export function SwapSheet({
                   <li key={option.id}>
                     <Button
                       type="button"
-                      variant={picked ? "default" : "outline"}
+                      variant={picked ? "default" : "ghost"}
                       aria-pressed={picked}
-                      className="h-auto min-h-14 w-full flex-col items-start gap-1 px-4 py-3 text-left"
+                      className={cn(
+                        "h-auto min-h-14 w-full flex-col items-start gap-0.5 rounded-3xl px-4 py-3 text-left text-base whitespace-normal lg:h-auto",
+                        !picked && "bg-surface",
+                      )}
                       onClick={() => onPick(option)}
                     >
                       <span className="font-semibold">{option.name}</span>
