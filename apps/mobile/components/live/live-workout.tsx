@@ -1056,7 +1056,7 @@ function HowTo({
           accessibilityLabel={`${t("cues")}: ${(open ? cues : cues.slice(0, 1)).join(". ")}`}
           accessibilityState={{ expanded: open }}
           onPress={() => setOpen(!open)}
-          className={`${open ? "" : "flex-1"} min-h-12 flex-row items-center gap-2 rounded-xl bg-surface-raised/70 px-3 py-2.5`}
+          className={`${open ? "" : "flex-share"} min-h-12 flex-row items-center gap-2 rounded-xl bg-surface-raised/70 px-3 py-2.5`}
         >
           <Text className={`text-sm font-semibold text-primary ${open ? "self-start" : ""}`}>
             {t("cuePreview")}

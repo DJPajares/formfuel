@@ -9,7 +9,7 @@ client, opens in the web app.
   768 px.
 - In a stack that turns into columns (`md:flex-row`), its children take `md:flex-share` or a width with
   `md:shrink`, never `md:flex-1` or `md:basis-*`: those keep the stack's sizes when a phone unfolds
-  or turns (see `global.css`).
+  or turns (see `global.css`). The same goes for a `flex-1` that code switches on (`beside ? "flex-1" : ""`).
 - Today shows the copy saved on the phone first, then refreshes (`lib/use-answer.ts`). Saved copies
   are removed on sign-out.
 - Coach and client view switch on Profile. Only the client list is saved on the phone: a client's own
