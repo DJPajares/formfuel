@@ -346,7 +346,7 @@ export function SetPanel({
  * and back. It never logs or changes anything by itself.
  */
 function StartReason({
-  set: { start, values, planned },
+  set: { start, values },
   previous,
   words,
   onChange,
@@ -368,7 +368,7 @@ function StartReason({
         <Text style={tabular} className="text-sm leading-snug text-muted-foreground">
           {target
             ? t("startTargetLast", { load: words.load(previous.loadKg), reps: previous.reps })
-            : t("startStepUpWhy", { reps: planned.repMax })}
+            : t("startStepUpWhy")}
         </Text>
       </View>
       <Button

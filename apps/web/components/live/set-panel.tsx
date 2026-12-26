@@ -390,7 +390,6 @@ export function SetPanel({
           start={start.values}
           previous={previous}
           values={values}
-          repMax={planned.repMax}
           unit={unit}
           onChange={onChange}
         />
@@ -437,7 +436,6 @@ function StartReason({
   start,
   previous,
   values,
-  repMax,
   unit,
   onChange,
 }: {
@@ -445,7 +443,6 @@ function StartReason({
   start: SetValues;
   previous: SetValues;
   values: SetValues;
-  repMax: number;
   unit: LoadUnit;
   onChange: (values: SetValues) => void;
 }) {
@@ -462,7 +459,7 @@ function StartReason({
         <span className="text-muted-foreground text-sm">
           {reason === "target"
             ? t("startTargetLast", { load: load(previous.loadKg), reps: previous.reps })
-            : t("startStepUpWhy", { reps: repMax })}
+            : t("startStepUpWhy")}
         </span>
       </p>
       <Button

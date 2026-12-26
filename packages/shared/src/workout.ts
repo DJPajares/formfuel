@@ -161,8 +161,13 @@ export interface SetValues {
 
 /** A set as it was done last time, with what decides whether today's differs from it. */
 export interface LastSet extends SetValues {
-  /** Undefined when what the plan asked for then isn't known. */
-  prescribed?: { loadKg: number | null; repMin: number | null; repMax: number | null };
+  /** Missing means a working set, as on days a device saved before set types were sent. */
+  setType?: SetType;
+  /**
+   * Undefined when what the plan asked for then isn't known; so is the load alone when the
+   * exercise was swapped in, because the plan's load was for another one.
+   */
+  prescribed?: { loadKg?: number | null; repMin: number | null; repMax: number | null };
   pain?: boolean;
 }
 
@@ -189,9 +194,10 @@ export function latestSetsByExercise(
       reps: set.reps,
       loadKg: set.loadKg,
       ...(set.durationSeconds != null ? { durationSeconds: set.durationSeconds } : {}),
+      setType: set.setType ?? "working",
       ...(set.prescribedLoadKg !== undefined && {
         prescribed: {
-          loadKg: set.swappedFromExerciseId ? null : set.prescribedLoadKg,
+          ...(!set.swappedFromExerciseId && { loadKg: set.prescribedLoadKg }),
           repMin: set.prescribedRepMin ?? null,
           repMax: set.prescribedRepMax ?? null,
         },
@@ -277,12 +283,21 @@ const sameKg = (a: number, b: number) => Math.round(a * 1000) === Math.round(b *
 const isTimed = (target: { targetDurationSeconds?: number | null }) =>
   (target.targetDurationSeconds ?? 0) > 0;
 
+/** Whether the same position held the same type of set last time, so the two compare. */
+const isSameType = (target: PrefillTarget, last: LastSet) =>
+  (last.setType ?? "working") === target.setType;
+
 /** Whether the plan asks for a load it didn't ask for last time. Unknown counts as no. */
 function hasNewTarget(target: PrefillTarget, last: LastSet | undefined): boolean {
-  if (target.targetLoadKg === null || isTimed(target) || !last?.prescribed) return false;
-  const before = last.prescribed.loadKg;
-  return before === null || !sameKg(before, target.targetLoadKg);
+  if (target.targetLoadKg === null || isTimed(target)) return false;
+  if (!last || last.durationSeconds != null || !isSameType(target, last)) return false;
+  const before = last.prescribed?.loadKg;
+  return before !== undefined && (before === null || !sameKg(before, target.targetLoadKg));
 }
+
+/** Whether a set of last time reached the top of the rep range it had then. */
+const reachedTop = ({ reps, prescribed }: LastSet) =>
+  prescribed?.repMax != null && reps >= prescribed.repMax;
 
 /**
  * Whether the exercise is ready for the next load up: last time every working set was done with the
@@ -295,19 +310,22 @@ function isReadyToStepUp(
   unit: LoadUnit,
 ): boolean {
   const working = sets.filter((set) => set.setType === "working");
+  // Also the sets the plan has dropped since: a failed last set still counts.
+  const done = [...(last?.values() ?? [])].filter(
+    (set) => (set.setType ?? "working") === "working",
+  );
   return (
     working.length > 0 &&
+    done.every(reachedTop) &&
     working.every((set) => {
       const before = last?.get(set.position);
+      if (before && !isSameType(set, before)) return false;
       if (isTimed(set) || !before?.prescribed || before.pain || before.loadKg <= 0) return false;
       if (set.targetLoadKg !== null && set.repMin === set.repMax) return false;
       const { repMin, repMax } = before.prescribed;
       const step = stepLoadKg(before.loadKg, unit, 1) - before.loadKg;
       return (
-        repMin === set.repMin &&
-        repMax === set.repMax &&
-        before.reps >= set.repMax &&
-        step <= before.loadKg * STEP_UP_MAX_SHARE
+        repMin === set.repMin && repMax === set.repMax && step <= before.loadKg * STEP_UP_MAX_SHARE
       );
     })
   );
@@ -342,10 +360,15 @@ export function startOfSet(
       previousByPosition,
       unit,
     );
+  const shown = (kg: number) => toDisplayLoad(kg, unit);
   const startOf = (set: PrefillTarget): SetStart => {
     const last = previousByPosition?.get(set.position);
+    // Another type of set was here, such as a warm-up since removed: its load says little.
+    if (last && !isSameType(set, last) && !swapped && set.targetLoadKg !== null) {
+      return { values: prefillSet(set, undefined), reason: null };
+    }
     // A target the client already lifted last time is no change: they keep last time's reps.
-    if (newTarget(set) && !(last && sameKg(last.loadKg, set.targetLoadKg!))) {
+    if (newTarget(set) && !(last && shown(last.loadKg) === shown(set.targetLoadKg!))) {
       return { values: { reps: set.repMin, loadKg: set.targetLoadKg! }, reason: "target" };
     }
     if (stepUp && last && set.setType === "working") {
@@ -359,23 +382,21 @@ export function startOfSet(
 
   const base = startOf(target);
   if (isTimed(target)) return base;
-  const shown = (kg: number) => toDisplayLoad(kg, unit);
   for (let i = index - 1; i >= 0; i--) {
     const before = sets[i]!;
     if (before.setType !== target.setType) continue;
     const logged = completedByPosition.get(before.position);
     if (!logged || shown(logged.loadKg) === shown(startOf(before).values.loadKg)) return base;
-    // Back at last time's load: last time's reps go with it, not the fewer of a heavier one.
+    // Back at that set's load of last time: this one goes back to its own, which may differ.
+    const lastBefore = previousByPosition?.get(before.position);
     const last = previousByPosition?.get(target.position);
-    const reps = last && shown(last.loadKg) === shown(logged.loadKg) ? last.reps : base.values.reps;
-    return { values: { reps, loadKg: logged.loadKg }, reason: null };
+    if (lastBefore && last && shown(lastBefore.loadKg) === shown(logged.loadKg)) {
+      return { values: prefillSet(target, last), reason: null };
+    }
+    return { values: { reps: base.values.reps, loadKg: logged.loadKg }, reason: null };
   }
   return base;
 }
-
-/** The values of `startOfSet`. */
-export const prefillSetForSession = (...args: Parameters<typeof startOfSet>): SetValues =>
-  startOfSet(...args).values;
 
 /** An exercise in live mode, as moving between exercises needs it. */
 export interface FocusExercise {

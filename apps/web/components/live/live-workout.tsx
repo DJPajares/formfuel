@@ -1725,7 +1725,10 @@ function Session({
                     start={startFor(activePlanned)}
                     // The plan's load isn't meant for an exercise done in its place.
                     targetLoadKg={
-                      swap || loggedAs(activePlanned) ? null : activePlanned.targetLoadKg
+                      (loggedAs(activePlanned) ?? exercise.exerciseId) ===
+                      plannedExercise.exerciseId
+                        ? activePlanned.targetLoadKg
+                        : null
                     }
                     onChange={(values) => change(activePlanned, values)}
                     onToggle={() => void toggle(activePlanned)}

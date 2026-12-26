@@ -467,7 +467,8 @@ On hold with §8.5.
 - Each set row is pre-filled with the client's last logged reps and load for that exercise and set
   position; if none, with the plan's target. Values are editable with large steppers.
 - **Next weight:** two things come before last time's load, each with its reason shown and one tap
-  back to last time's load. First, a target load that the plan newly asks for. Otherwise, the next
+  back to last time's load. First, a target load that differs from what the plan asked for the
+  last time the exercise was done. Otherwise, the next
   load up when every working set reached the top of its rep range last time, unless pain was
   flagged that time, the plan sets a load for an exact number of reps, or the step is large for the
   load. Nothing is logged until the client completes the set.

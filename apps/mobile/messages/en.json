@@ -377,7 +377,7 @@
     "startTarget": "Target today: {load}",
     "startTargetLast": "Last time: {load} × {reps}",
     "startStepUp": "Time to go up",
-    "startStepUpWhy": "You reached {reps, plural, one {# rep} other {# reps}} on every set",
+    "startStepUpWhy": "Every set hit the top of its rep range",
     "startUse": "Use {load}",
     "loadCaptionTarget": "{caption}, aim for {load}",
     "logSet": "Log {load} × {reps}",
