@@ -80,7 +80,7 @@ export function ExerciseJump({
             variant="ghost"
             className={cn(
               // 48 px tall for live mode; the overhang lines the text up with the card's edge.
-              "-mx-2 -my-2 h-12 gap-1 self-start rounded-full px-2 text-sm",
+              "-mx-2 h-12 gap-1 rounded-full px-2 text-base lg:h-12",
               labelClassName ?? "text-muted-foreground font-medium",
             )}
           />

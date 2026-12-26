@@ -19,8 +19,6 @@ import {
 
 /** An alert only when rest ends while live mode is open, not long after (a reload, a locked phone). */
 const ALERT_WINDOW_MS = 10_000;
-const RING_RADIUS = 20;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 /** "1:30" for 90 seconds. */
 export const restClock = (seconds: number) =>
@@ -59,8 +57,8 @@ export interface RestNextSet {
 }
 
 /**
- * The rest timer in live mode (PRD §9.1): a radial countdown in the bottom dock with an "Up next"
- * preview, +15 s and skip. At zero it fills the screen, so it's seen from a bench, and plays a
+ * The rest timer in live mode (PRD §9.1): a countdown in the bottom bar that drains as rest
+ * runs, with +15 s and skip. At zero it fills the screen, so it's seen from a bench, and plays a
  * sound or vibrates where the platform allows (#6 spike). A tap anywhere closes it.
  */
 export function RestBar({
@@ -142,8 +140,6 @@ export function RestBar({
   }, [over]);
 
   const progress = rest.seconds > 0 ? Math.min(1, left / rest.seconds) : 0;
-  // Past one full turn, so the ring empties clockwise from the top.
-  const dashOffset = RING_CIRCUMFERENCE * (1 + progress);
   const subtitle = nextSet
     ? t("upNext", { summary: nextSet.summary })
     : allDone
@@ -199,7 +195,7 @@ export function RestBar({
                       <Zap className="size-8" />
                     </span>
                   </span>
-                  <span className="text-sm font-bold tracking-widest uppercase opacity-90">
+                  <span className="text-lg font-semibold">
                     {rest.active ? t("restOverKickerActive") : t("restOverKicker")}
                   </span>
                 </span>
@@ -209,7 +205,7 @@ export function RestBar({
                     <span className="max-w-full text-3xl leading-tight font-extrabold tracking-tight wrap-break-word sm:text-4xl">
                       {nextSet.exerciseName}
                     </span>
-                    <span className="bg-energy-foreground/12 border-energy-foreground/20 flex w-full flex-col items-center gap-1 rounded-3xl border px-6 py-4">
+                    <span className="bg-energy-foreground/12 flex w-full flex-col items-center gap-1 rounded-3xl px-6 py-4">
                       <span className="text-sm font-semibold">
                         {nextSet.rir
                           ? t("restOverMeta", { set: nextSet.setLabel, rir: nextSet.rir })
@@ -240,100 +236,55 @@ export function RestBar({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={SPRING_SNAPPY}
-          className="bg-surface border-energy/40 relative flex flex-col gap-2.5 rounded-2xl border-2 p-3 sm:flex-row sm:items-center"
+          className="bg-energy text-energy-foreground relative flex min-h-19 items-center gap-1 overflow-hidden rounded-[1.75rem] py-2.5 pr-2.5 pl-5 max-[359px]:pl-4"
         >
-          {/* Crisp pulsing border & glow while resting between sets */}
-          {reducedMotion === false && (
-            <m.span
+          {/* The time that has passed, darkening the bar from the right. */}
+          <span
+            aria-hidden="true"
+            className="bg-energy-foreground/15 absolute inset-y-0 right-0 transition-[width] duration-250 ease-linear motion-reduce:transition-none"
+            style={{ width: `${(1 - progress) * 100}%` }}
+          />
+          <div className="relative flex min-w-0 flex-1 flex-col">
+            {/* The clock isn't read out every second; the start and the end are. */}
+            <span
+              className="text-5xl leading-none font-bold tracking-tighter tabular-nums max-[359px]:text-4xl"
               aria-hidden="true"
-              className="border-energy/70 pointer-events-none absolute -inset-[2px] rounded-2xl border-2"
-              style={{
-                boxShadow: "0 0 22px -2px color-mix(in oklch, var(--energy) 38%, transparent)",
-              }}
-              animate={{ opacity: [0.2, 0.9, 0.2] }}
-              transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-            />
-          )}
-          <div className="relative flex min-w-0 flex-1 items-center gap-3">
-            <div className="relative flex size-14 shrink-0 items-center justify-center">
-              {reducedMotion === false && (
-                <m.span
-                  aria-hidden="true"
-                  className="bg-energy/25 pointer-events-none absolute inset-0 rounded-full"
-                  animate={{ scale: [0.94, 1.2, 0.94], opacity: [0.2, 0.65, 0.2] }}
-                  transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-                />
-              )}
-              <svg className="relative size-14 -rotate-90" viewBox="0 0 48 48" aria-hidden="true">
-                <circle
-                  cx="24"
-                  cy="24"
-                  r={RING_RADIUS}
-                  fill="none"
-                  className="stroke-surface-raised"
-                  strokeWidth="4"
-                />
-                <m.circle
-                  cx="24"
-                  cy="24"
-                  r={RING_RADIUS}
-                  fill="none"
-                  className="stroke-energy-ink"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeDasharray={RING_CIRCUMFERENCE}
-                  initial={false}
-                  animate={{ strokeDashoffset: dashOffset }}
-                  transition={
-                    reducedMotion !== false ? { duration: 0 } : { duration: 0.25, ease: "linear" }
-                  }
-                />
-              </svg>
-              <Zap className="text-energy-ink absolute size-5" aria-hidden="true" />
-            </div>
-
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="text-energy-ink text-sm font-semibold">
-                {rest.active ? t("restActive") : t("restRecovering")}
-              </span>
-              {/* The clock isn't read out every second; the start and the end are. */}
-              <span className="text-5xl leading-none font-bold tabular-nums" aria-hidden="true">
-                {restClock(left)}
-              </span>
-              <span className="text-muted-foreground mt-1 truncate text-sm">{subtitle}</span>
-            </div>
-          </div>
-
-          <div className="relative grid shrink-0 grid-cols-2 gap-2 sm:flex sm:items-center">
-            {canOffer && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="col-span-2 h-12 rounded-xl px-4 font-semibold"
-                aria-label={t("restNotifyLabel")}
-                onClick={allowNotifications}
-              >
-                <Bell aria-hidden="true" />
-                {t("restNotify")}
-              </Button>
+            >
+              {restClock(left)}
+            </span>
+            {rest.active && (
+              <span className="mt-1 text-sm leading-tight font-medium">{t("restActive")}</span>
             )}
-            <Button
-              type="button"
-              variant="outline"
-              className="h-12 rounded-xl px-4 font-semibold"
-              onClick={onExtend}
-            >
-              {t("restExtend", { seconds: REST_EXTEND_SECONDS })}
-            </Button>
-            <Button
-              type="button"
-              className="h-12 rounded-xl px-4 font-semibold"
-              aria-label={t("restSkipLabel")}
-              onClick={onDone}
-            >
-              {t("restSkip")}
-            </Button>
+            <span className="mt-1 truncate text-sm font-medium max-sm:sr-only">{subtitle}</span>
           </div>
+          {canOffer && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="hover:bg-energy-foreground/10 dark:hover:bg-energy-foreground/10 relative size-12 shrink-0 rounded-full text-inherit hover:text-inherit lg:size-12"
+              aria-label={t("restNotifyLabel")}
+              onClick={allowNotifications}
+            >
+              <Bell className="size-5" aria-hidden="true" />
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            className="hover:bg-energy-foreground/10 dark:hover:bg-energy-foreground/10 relative h-14 shrink-0 rounded-full px-3 text-base font-semibold text-inherit hover:text-inherit lg:h-14"
+            onClick={onExtend}
+          >
+            {t("restExtend", { seconds: REST_EXTEND_SECONDS })}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            className="bg-energy-foreground text-energy hover:bg-energy-foreground/90 hover:text-energy dark:hover:bg-energy-foreground/90 relative h-14 shrink-0 rounded-full px-5 text-base font-semibold max-[359px]:px-4 lg:h-14"
+            aria-label={t("restSkipLabel")}
+            onClick={onDone}
+          >
+            {t("restSkip")}
+          </Button>
         </m.section>
       )}
     </>

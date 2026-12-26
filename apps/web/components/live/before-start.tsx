@@ -14,9 +14,9 @@ export type ReadinessField = "readinessEnergy" | "readinessSoreness";
 const ELSEWHERE = "elsewhere";
 
 const SCORE_CLASS =
-  "h-12 min-w-0 flex-1 text-base tabular-nums lg:h-12 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
+  "bg-surface-raised h-12 min-w-0 flex-1 rounded-2xl border-transparent text-base tabular-nums lg:h-12 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
 const GYM_CLASS =
-  "h-12 max-w-full min-w-0 rounded-full px-4 text-base md:text-sm lg:h-12 aria-pressed:border-primary aria-pressed:bg-primary/15";
+  "bg-surface-raised h-12 max-w-full min-w-0 rounded-full border-transparent px-4 text-base md:text-sm lg:h-12 aria-pressed:border-primary aria-pressed:bg-primary/15";
 
 /**
  * The optional questions on the workout overview: where the client trains today and how they feel
@@ -53,7 +53,7 @@ export function BeforeStart({
   return (
     <section
       aria-label={t("beforeStart")}
-      className="bg-surface flex flex-col gap-3 rounded-2xl border p-3.5 md:flex-row md:gap-6 md:p-4"
+      className="summary-card flex flex-col gap-3 md:flex-row md:gap-6"
     >
       {gyms.length > 0 && (
         <GymQuestion gyms={gyms} gym={gym} needsPick={needsPick} missing={missing} onPick={onGym} />

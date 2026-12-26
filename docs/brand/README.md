@@ -107,7 +107,8 @@ installed apps only pick up a new icon when its URL changes.
 ## Type
 
 - One sans-serif family with tabular numerals for all weights, reps, timers and macros.
-- Live mode: set values at 28 to 32 px, rest timer at 48 px or more.
+- Live mode: the shown set's values at 60 to 88 px (never below 48 px), rest timer at 48 px
+  or more (36 px on phones under 360 px wide).
 - Body 16 px minimum on mobile; never below 14 px anywhere.
 
 ## Touch targets and layout
@@ -166,9 +167,9 @@ installed apps only pick up a new icon when its URL changes.
 ## Motion
 
 - Use `motion` (`motion/react-m` with `LazyMotion` + `domAnimation`, wrapped globally in
-  `<MotionConfig reducedMotion="user">`) for tactile springs, layout transitions, and crisp
-  pulsing glow cues (e.g., 2.2-second pulsing border/aura on the active set card and live rest
-  timer). Keep `tw-animate-css` for shadcn/Base UI primitives.
+  `<MotionConfig reducedMotion="user">`) for tactile springs and layout transitions. No
+  glows or pulsing borders: in live mode the shown set stands out by size, and rest by its fill
+  color. Keep `tw-animate-css` for shadcn/Base UI primitives.
 - Motion confirms an action (set completed, timer done) and stays snappy (150 to 250 ms or crisp
   springs).
 - Respect `prefers-reduced-motion`: replace movement with instant state changes, and disable
