@@ -2056,6 +2056,11 @@ export function memoryStore(
               reps,
               loadKg,
               durationSeconds,
+              exercisePosition,
+              prescribedLoadKg,
+              prescribedRepMin,
+              prescribedRepMax,
+              swappedFromExerciseId,
               completedAt,
             }) => ({
               exerciseId,
@@ -2065,6 +2070,18 @@ export function memoryStore(
               reps,
               loadKg,
               durationSeconds: durationSeconds ?? null,
+              prescribedLoadKg,
+              prescribedRepMin,
+              prescribedRepMax,
+              swappedFromExerciseId,
+              pain: [...notes.values()].some(
+                (note) =>
+                  note.authorId === clientId &&
+                  note.noteKind === "pain" &&
+                  !note.deletedAt &&
+                  note.subjectId === sessionId &&
+                  (note.subjectPosition === null || note.subjectPosition === exercisePosition),
+              ),
               completedAt,
             }),
           );

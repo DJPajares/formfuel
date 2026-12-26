@@ -6,7 +6,9 @@ import {
   isUpFromLast,
   type LoadBasis,
   type LoadUnit,
+  type PrefillReason,
   SET_LIMITS,
+  type SetStart,
   type SetType,
   type SetValues,
   stepDurationSeconds,
@@ -244,6 +246,8 @@ export function SetPanel({
   note,
   unit,
   loadBasis = "default",
+  start,
+  targetLoadKg,
   onChange,
   onToggle,
 }: {
@@ -259,6 +263,10 @@ export function SetPanel({
   unit: LoadUnit;
   /** How load is read off the exercise's equipment (PRD §9.1). */
   loadBasis?: LoadBasis;
+  /** What it starts from, and why when that isn't last time's values. */
+  start: SetStart;
+  /** The load the plan asks for, or null. */
+  targetLoadKg: number | null;
   onChange: (values: SetValues) => void;
   onToggle: () => void;
 }) {
@@ -289,6 +297,9 @@ export function SetPanel({
     }
     return repDiff === 0 ? t("vsLastSame") : byReps();
   })();
+
+  const loadCaption = t(`loadCaption_${loadBasis}`, { unit });
+  const reason = done || !previous || mode !== "reps_load" ? null : start.reason;
 
   const reps = (
     <Stepper
@@ -348,7 +359,16 @@ export function SetPanel({
       ) : (
         <div className="grid gap-5 xl:grid-cols-2 xl:gap-10">
           <Stepper
-            caption={t(`loadCaption_${loadBasis}`, { unit })}
+            caption={
+              targetLoadKg === null
+                ? loadCaption
+                : t("loadCaptionTarget", {
+                    caption: loadCaption,
+                    load: format.number(toDisplayLoad(targetLoadKg, unit), {
+                      maximumFractionDigits: 1,
+                    }),
+                  })
+            }
             label={t(`loadLabel_${loadBasis}`, { name })}
             value={format.number(toDisplayLoad(values.loadKg, unit), { maximumFractionDigits: 1 })}
             canDecrease={values.loadKg > 0}
@@ -364,9 +384,21 @@ export function SetPanel({
         </div>
       )}
 
-      {(comparison || note || done) && (
+      {reason && previous && (
+        <StartReason
+          reason={reason}
+          start={start.values}
+          previous={previous}
+          values={values}
+          repMax={planned.repMax}
+          unit={unit}
+          onChange={onChange}
+        />
+      )}
+
+      {((comparison && !reason) || note || done) && (
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center">
-          {comparison && (
+          {comparison && !reason && (
             <span
               className={cn(
                 "inline-flex items-center gap-1.5 text-base",
@@ -393,5 +425,54 @@ export function SetPanel({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Why the set starts from another load than last time (PRD §9.1), with one tap to last time's load
+ * and back. It never logs or changes anything by itself.
+ */
+function StartReason({
+  reason,
+  start,
+  previous,
+  values,
+  repMax,
+  unit,
+  onChange,
+}: {
+  reason: PrefillReason;
+  start: SetValues;
+  previous: SetValues;
+  values: SetValues;
+  repMax: number;
+  unit: LoadUnit;
+  onChange: (values: SetValues) => void;
+}) {
+  const t = useTranslations("Live");
+  const format = useFormatter();
+  const load = (kg: number) => formatLoad(format, kg, unit);
+  const other = load(values.loadKg) === load(previous.loadKg) ? start : previous;
+  return (
+    <div className="bg-surface mx-auto flex w-full max-w-md items-center gap-2 rounded-[1.375rem] py-2 pr-2 pl-4">
+      <p className="flex min-w-0 flex-1 flex-col text-base leading-snug tabular-nums">
+        <span className="font-semibold">
+          {reason === "target" ? t("startTarget", { load: load(start.loadKg) }) : t("startStepUp")}
+        </span>
+        <span className="text-muted-foreground text-sm">
+          {reason === "target"
+            ? t("startTargetLast", { load: load(previous.loadKg), reps: previous.reps })
+            : t("startStepUpWhy", { reps: repMax })}
+        </span>
+      </p>
+      <Button
+        type="button"
+        variant="secondary"
+        className="h-12 shrink-0 rounded-full px-4 text-base font-semibold lg:h-12"
+        onClick={() => onChange({ reps: other.reps, loadKg: other.loadKg })}
+      >
+        {t("startUse", { load: load(other.loadKg) })}
+      </Button>
+    </div>
   );
 }

@@ -4579,7 +4579,7 @@ export function prismaWorkoutStore(
             select: { sessionId: true },
           });
           if (!latest) return [];
-          return db.loggedSet.findMany({
+          const setsQuery = db.loggedSet.findMany({
             where: { exerciseId, sessionId: latest.sessionId, ...logged },
             select: {
               exerciseId: true,
@@ -4589,9 +4589,33 @@ export function prismaWorkoutStore(
               reps: true,
               loadKg: true,
               durationSeconds: true,
+              exercisePosition: true,
+              prescribedLoadKg: true,
+              prescribedRepMin: true,
+              prescribedRepMax: true,
+              swappedFromExerciseId: true,
               completedAt: true,
             },
           });
+          // Pain that time holds back a heavier suggestion. Only where it was, never its text.
+          const painQuery = db.note.findMany({
+            where: {
+              authorId: clientId,
+              kind: "pain",
+              subject: { in: [...CLIENT_NOTE_SUBJECTS] },
+              subjectId: latest.sessionId,
+              deletedAt: null,
+            },
+            select: { subjectPosition: true },
+          });
+          const [sets, flags] = await Promise.all([setsQuery, painQuery]);
+          return sets.map(({ exercisePosition, ...set }) => ({
+            ...set,
+            pain: flags.some(
+              ({ subjectPosition }) =>
+                subjectPosition === null || subjectPosition === exercisePosition,
+            ),
+          }));
         }),
       );
 
@@ -4667,6 +4691,7 @@ export function prismaWorkoutStore(
         previousSets: previous.flat().map((set) => ({
           ...set,
           loadKg: Number(set.loadKg),
+          prescribedLoadKg: toNumber(set.prescribedLoadKg),
           completedAt: set.completedAt.toISOString(),
         })),
         recordSets: [...recordSets.values()],

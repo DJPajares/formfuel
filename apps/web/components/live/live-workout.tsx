@@ -8,7 +8,7 @@ import {
   statusAt,
   latestSetsByExercise,
   loadBasisOf,
-  prefillSetForSession,
+  startOfSet,
   toDisplayLoad,
   setNumbersOf,
   type SetValues,
@@ -777,6 +777,17 @@ function Session({
     }
   }
 
+  /** What a set starts from, and why when that isn't last time's values. */
+  const startFor = (planned: (typeof exercise.sets)[number]) =>
+    startOfSet(
+      exercise.sets,
+      planned.position,
+      previous.get(exercise.exerciseId),
+      completedInExercise,
+      unit,
+      swap !== null,
+    );
+
   const valuesFor = (planned: (typeof exercise.sets)[number]): SetValues => {
     const row = doneRow(exercise.position, planned.position);
     if (row) {
@@ -787,15 +798,7 @@ function Session({
       };
     }
     // A swapped-in exercise with no history starts from the plan's target, like any other.
-    const raw =
-      drafts[setKey(exercise.position, planned.position)] ??
-      prefillSetForSession(
-        exercise.sets,
-        planned.position,
-        previous.get(exercise.exerciseId),
-        completedInExercise,
-        unit,
-      );
+    const raw = drafts[setKey(exercise.position, planned.position)] ?? startFor(planned).values;
     return valuesForMode(raw, exerciseMode, planned.targetDurationSeconds);
   };
 
@@ -1102,13 +1105,14 @@ function Session({
       }
       vals =
         drafts[setKey(targetPlanned.position, nextSet.position)] ??
-        prefillSetForSession(
+        startOfSet(
           targetPlanned.sets,
           nextSet.position,
           previous.get(targetExerciseId),
           completedInTarget,
           unit,
-        );
+          targetSwap !== null,
+        ).values;
       const num = targetPlanned.sets
         .slice(0, nextIdx + 1)
         .filter((s) => s.setType !== "warmup").length;
@@ -1718,6 +1722,11 @@ function Session({
                     name={setLabel(activePlanned, activeIndex)}
                     planned={activePlanned}
                     loadBasis={loadBasisFor(activePlanned)}
+                    start={startFor(activePlanned)}
+                    // The plan's load isn't meant for an exercise done in its place.
+                    targetLoadKg={
+                      swap || loggedAs(activePlanned) ? null : activePlanned.targetLoadKg
+                    }
                     onChange={(values) => change(activePlanned, values)}
                     onToggle={() => void toggle(activePlanned)}
                     {...setProps(activePlanned)}

@@ -6,7 +6,7 @@
 import { DURATION_MAX_SECONDS, formatDuration, type TrackingMode } from "./muscles";
 import { formatRepRange, type SetType } from "./plans";
 import type { WorkoutSection } from "./sections";
-import { type LoadUnit, toDisplayLoad } from "./units";
+import { type LoadUnit, stepLoadKg, toDisplayLoad } from "./units";
 
 /** Input limits for one logged set, shared by the steppers and the sync API. */
 export const SET_LIMITS = {
@@ -80,6 +80,14 @@ export interface PreviousSet {
   reps: number;
   loadKg: number;
   durationSeconds?: number | null;
+  /** What the plan asked for then. Undefined on days a device saved before these were sent. */
+  prescribedLoadKg?: number | null;
+  prescribedRepMin?: number | null;
+  prescribedRepMax?: number | null;
+  /** The plan's exercise when this one was swapped in: the prescribed load was for that one. */
+  swappedFromExerciseId?: string | null;
+  /** The client flagged pain on this exercise, or on the whole workout, that time. */
+  pain?: boolean;
   completedAt: string;
 }
 
@@ -124,7 +132,7 @@ export interface WorkoutDayRecord {
     }[];
   }[];
   /** For each exercise, the sets of the last finished session that logged it. */
-  previousSets: (PreviousSet & { durationSeconds: number | null })[];
+  previousSets: Required<PreviousSet>[];
   /**
    * The best working sets of the day's exercises and their swap options, from finished sessions:
    * the most reps at each load, and the most within the estimated-1RM range. What PRs are measured
@@ -151,13 +159,20 @@ export interface SetValues {
   durationSeconds?: number | null;
 }
 
+/** A set as it was done last time, with what decides whether today's differs from it. */
+export interface LastSet extends SetValues {
+  /** Undefined when what the plan asked for then isn't known. */
+  prescribed?: { loadKg: number | null; repMin: number | null; repMax: number | null };
+  pain?: boolean;
+}
+
 /**
  * The last time each exercise was done: for every exercise, the sets of the most recent session
  * that logged it, by set position.
  */
 export function latestSetsByExercise(
   sets: readonly PreviousSet[],
-): Map<string, Map<number, SetValues>> {
+): Map<string, Map<number, LastSet>> {
   const latestSession = new Map<string, { sessionId: string; time: number }>();
   for (const set of sets) {
     const time = Date.parse(set.completedAt);
@@ -165,7 +180,7 @@ export function latestSetsByExercise(
     if (!best || time > best.time)
       latestSession.set(set.exerciseId, { sessionId: set.sessionId, time });
   }
-  const result = new Map<string, Map<number, SetValues>>();
+  const result = new Map<string, Map<number, LastSet>>();
   for (const set of sets) {
     if (latestSession.get(set.exerciseId)?.sessionId !== set.sessionId) continue;
     let byPosition = result.get(set.exerciseId);
@@ -174,6 +189,15 @@ export function latestSetsByExercise(
       reps: set.reps,
       loadKg: set.loadKg,
       ...(set.durationSeconds != null ? { durationSeconds: set.durationSeconds } : {}),
+      ...(set.prescribedLoadKg !== undefined && {
+        prescribed: {
+          loadKg: set.swappedFromExerciseId ? null : set.prescribedLoadKg,
+          repMin: set.prescribedRepMin ?? null,
+          repMax: set.prescribedRepMax ?? null,
+        },
+      }),
+      // The server and the device may each have a copy, and only one may know of the pain flag.
+      ...((set.pain || byPosition.get(set.position)?.pain) && { pain: true }),
     });
   }
   return result;
@@ -225,45 +249,133 @@ export function prefillSet(
   return { reps: target.repMin, loadKg: target.targetLoadKg ?? 0 };
 }
 
+/** A planned set, as pre-fill needs it. */
+export interface PrefillTarget {
+  position: number;
+  setType: SetType;
+  repMin: number;
+  repMax: number;
+  targetLoadKg: number | null;
+  targetDurationSeconds?: number | null;
+}
+
+/** Why a set starts from another load than last time (PRD §9.1). */
+export type PrefillReason = "target" | "stepUp";
+
+/** What a set starts from, and why when that isn't last time's values. */
+export interface SetStart {
+  values: SetValues;
+  reason: PrefillReason | null;
+}
+
+/** The largest step up to suggest, as a share of the load: 2.5 kg is too much on a 5 kg raise. */
+const STEP_UP_MAX_SHARE = 0.25;
+
+/** Loads compare as the server stores them, with 3 decimals. */
+const sameKg = (a: number, b: number) => Math.round(a * 1000) === Math.round(b * 1000);
+
+const isTimed = (target: { targetDurationSeconds?: number | null }) =>
+  (target.targetDurationSeconds ?? 0) > 0;
+
+/** Whether the plan asks for a load it didn't ask for last time. Unknown counts as no. */
+function hasNewTarget(target: PrefillTarget, last: LastSet | undefined): boolean {
+  if (target.targetLoadKg === null || isTimed(target) || !last?.prescribed) return false;
+  const before = last.prescribed.loadKg;
+  return before === null || !sameKg(before, target.targetLoadKg);
+}
+
 /**
- * Session-aware pre-fill (PRD §9.1): starts from `prefillSet`, and if the immediately preceding
- * planned set of the same `setType` was already completed in this session for the same exercise
- * with a load different from its own pre-fill, carries that load forward to `targetPosition`
- * (keeping `targetPosition`'s own pre-filled reps). Never crosses exercises, set types, or
- * sessions.
+ * Whether the exercise is ready for the next load up: last time every working set was done with the
+ * same rep range as today and reached its top. Never after a pain flag, never over a load the plan
+ * sets for an exact number of reps, and never when the step is large for the load.
  */
-export function prefillSetForSession(
-  sets: readonly {
-    position: number;
-    setType: SetType;
-    repMin: number;
-    targetLoadKg: number | null;
-    targetDurationSeconds?: number | null;
-  }[],
+function isReadyToStepUp(
+  sets: readonly PrefillTarget[],
+  last: ReadonlyMap<number, LastSet> | undefined,
+  unit: LoadUnit,
+): boolean {
+  const working = sets.filter((set) => set.setType === "working");
+  return (
+    working.length > 0 &&
+    working.every((set) => {
+      const before = last?.get(set.position);
+      if (isTimed(set) || !before?.prescribed || before.pain || before.loadKg <= 0) return false;
+      if (set.targetLoadKg !== null && set.repMin === set.repMax) return false;
+      const { repMin, repMax } = before.prescribed;
+      const step = stepLoadKg(before.loadKg, unit, 1) - before.loadKg;
+      return (
+        repMin === set.repMin &&
+        repMax === set.repMax &&
+        before.reps >= set.repMax &&
+        step <= before.loadKg * STEP_UP_MAX_SHARE
+      );
+    })
+  );
+}
+
+/**
+ * What a set starts from (PRD §9.1), in this order: a load the plan newly asks for, the next load up
+ * once every working set reached the top of its rep range, last time's values, the plan's target.
+ *
+ * A load changed on the set before, of the same type and in this session, carries over. `completed`
+ * holds only sets of the same exercise, so nothing crosses exercises, set types or sessions.
+ */
+export function startOfSet(
+  sets: readonly PrefillTarget[],
   targetPosition: number,
-  previousByPosition: ReadonlyMap<number, SetValues> | undefined,
+  previousByPosition: ReadonlyMap<number, LastSet> | undefined,
   completedByPosition: ReadonlyMap<number, SetValues>,
   unit: LoadUnit = "kg",
-): SetValues {
+  /** Another exercise is done in its place, so the plan's loads aren't meant for it. */
+  swapped = false,
+): SetStart {
   const index = sets.findIndex((s) => s.position === targetPosition);
   const target = sets[index];
-  if (!target) return { reps: 0, loadKg: 0 };
-  const base = prefillSet(target, previousByPosition?.get(target.position));
-  if (target.targetDurationSeconds != null && target.targetDurationSeconds > 0) return base;
+  if (!target) return { values: { reps: 0, loadKg: 0 }, reason: null };
 
-  for (let i = index - 1; i >= 0; i--) {
-    const prevPlanned = sets[i]!;
-    if (prevPlanned.setType !== target.setType) continue;
-    const logged = completedByPosition.get(prevPlanned.position);
-    if (!logged) return base;
-    const prevBase = prefillSet(prevPlanned, previousByPosition?.get(prevPlanned.position));
-    if (toDisplayLoad(logged.loadKg, unit) !== toDisplayLoad(prevBase.loadKg, unit)) {
-      return { reps: base.reps, loadKg: logged.loadKg };
+  const newTarget = (set: PrefillTarget) =>
+    !swapped && hasNewTarget(set, previousByPosition?.get(set.position));
+  const stepUp =
+    !sets.some((set) => set.setType === "working" && newTarget(set)) &&
+    isReadyToStepUp(
+      swapped ? sets.map((set) => ({ ...set, targetLoadKg: null })) : sets,
+      previousByPosition,
+      unit,
+    );
+  const startOf = (set: PrefillTarget): SetStart => {
+    const last = previousByPosition?.get(set.position);
+    // A target the client already lifted last time is no change: they keep last time's reps.
+    if (newTarget(set) && !(last && sameKg(last.loadKg, set.targetLoadKg!))) {
+      return { values: { reps: set.repMin, loadKg: set.targetLoadKg! }, reason: "target" };
     }
-    return base;
+    if (stepUp && last && set.setType === "working") {
+      return {
+        values: { reps: set.repMin, loadKg: stepLoadKg(last.loadKg, unit, 1) },
+        reason: "stepUp",
+      };
+    }
+    return { values: prefillSet(set, last), reason: null };
+  };
+
+  const base = startOf(target);
+  if (isTimed(target)) return base;
+  const shown = (kg: number) => toDisplayLoad(kg, unit);
+  for (let i = index - 1; i >= 0; i--) {
+    const before = sets[i]!;
+    if (before.setType !== target.setType) continue;
+    const logged = completedByPosition.get(before.position);
+    if (!logged || shown(logged.loadKg) === shown(startOf(before).values.loadKg)) return base;
+    // Back at last time's load: last time's reps go with it, not the fewer of a heavier one.
+    const last = previousByPosition?.get(target.position);
+    const reps = last && shown(last.loadKg) === shown(logged.loadKg) ? last.reps : base.values.reps;
+    return { values: { reps, loadKg: logged.loadKg }, reason: null };
   }
   return base;
 }
+
+/** The values of `startOfSet`. */
+export const prefillSetForSession = (...args: Parameters<typeof startOfSet>): SetValues =>
+  startOfSet(...args).values;
 
 /** An exercise in live mode, as moving between exercises needs it. */
 export interface FocusExercise {

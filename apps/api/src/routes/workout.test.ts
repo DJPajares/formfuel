@@ -141,6 +141,12 @@ beforeEach(async () => {
 
 const dayPath = (clientId: string, dayId: string) => `/clients/${clientId}/workout-days/${dayId}`;
 
+/** What Client 1's workout day says of last time. */
+const lastSets = async () => {
+  const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
+  return ((await res.json()) as { previousSets: object[] }).previousSets;
+};
+
 function session(overrides: Record<string, unknown> = {}) {
   return {
     kind: "workoutSession",
@@ -262,6 +268,23 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
     expect(previousSets.map((set) => set.reps).toSorted()).toEqual([7, 8]);
     // The guide's "best set last time" skips warm-ups, so each set carries its type.
     expect(previousSets.every((set) => typeof set.setType === "string")).toBe(true);
+  });
+
+  it("sends what the plan asked for last time, and whether pain was flagged there", async () => {
+    const done = "2026-11-30T01:40:00.000Z";
+    await sync(CLIENT_1, [session({ completedAt: done, updatedAt: done }), loggedSet(1)]);
+    expect(await lastSets()).toMatchObject([
+      { prescribedLoadKg: 40, prescribedRepMin: 6, prescribedRepMax: 8, pain: false },
+    ]);
+
+    // Pain on another exercise, and a plain note, say nothing about this one.
+    await sync(CLIENT_1, [painFlag({ subjectPosition: 1 }), note({ id: uuidv7() })]);
+    expect(await lastSets()).toMatchObject([{ pain: false }]);
+    await sync(CLIENT_1, [painFlag({ id: uuidv7() })]);
+    const sets = await lastSets();
+    expect(sets).toMatchObject([{ pain: true }]);
+    // Only that there was pain, never what the client wrote.
+    expect(JSON.stringify(sets)).not.toContain("shoulder");
   });
 
   it("returns the best working sets of finished sessions, for PRs", async () => {

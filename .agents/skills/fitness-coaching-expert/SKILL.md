@@ -29,7 +29,9 @@ Source of truth is `PRD.md`; this skill links to it rather than copying it.
 - Store loads in kg; convert at display. Round display to 0.5 kg or 1 lb.
 - Rotation: Next up = the day after the most recently completed day in plan order, wrapping. Never calendar dates.
 - Estimated duration and all of the above live in `packages/shared` with unit tests.
-- Pre-fill = last logged reps and load for the same exercise and set position; else plan targets.
+- Pre-fill (`startOfSet`) = a target load the plan newly asks for; else the next load up after every
+  working set reached the top of its rep range (never after a pain flag); else last logged reps and
+  load for the same exercise and set position; else plan targets.
 
 ## Edge cases
 

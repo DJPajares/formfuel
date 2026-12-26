@@ -466,6 +466,11 @@ On hold with §8.5.
   and its sets.
 - Each set row is pre-filled with the client's last logged reps and load for that exercise and set
   position; if none, with the plan's target. Values are editable with large steppers.
+- **Next weight:** two things come before last time's load, each with its reason shown and one tap
+  back to last time's load. First, a target load that the plan newly asks for. Otherwise, the next
+  load up when every working set reached the top of its rep range last time, unless pain was
+  flagged that time, the plan sets a load for an exact number of reps, or the step is large for the
+  load. Nothing is logged until the client completes the set.
 - **Load logging standard:** clients and coaches log what they read off the equipment, labeled
   right on the load field: total weight (bar + plates) for barbells, EZ-bars and trap bars; weight
   of one bell (`each`) for dumbbells and kettlebells; stack weight for pin-loaded machines and
@@ -742,6 +747,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-18 | Drop templates: every plan is reusable, Duplicate replaces Save as template; Schedule replaces Rotation in the builder | approved              | User choice: adding a plan to a calendar already copies it, so templates added nothing                                        | 1.3, 6, 8.3                                    |
 | 2026-12-23 | Native app (Expo) for coaches and clients, in steps: client screens, everyday coach screens, then plan building        | approved              | User choice: native is needed whatever the iPhone check shows; replaces "native only if the iPhone spike fails"; see ADR 0004 | 1.5, 2.2, 3.1, 3.5, 3.7, 4.3, 17, 20.1, 21, 23 |
 | 2026-12-25 | A client invite is one short code, typed on the web or in the app, and a link that holds the same code                 | approved              | User choice: inviting must not depend on the platform; coaching apps commonly pair a link with a typed code                   | 1, 3.6, 14.1, 14.2                             |
+| 2026-12-26 | A set starts from the plan's new target load, or the next load up after the top of the rep range on every set          | approved              | User choice: a coach's new target was hidden behind last time's load, and progress needs a nudge; one tap goes back           | 9.1                                            |
 
 # 23. Delivery Phases and Dependency Guidance
 
