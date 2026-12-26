@@ -232,4 +232,15 @@ describe("workouts on the phone", () => {
     workouts.restart(ME, id, "2026-12-24");
     expect(open().session).toMatchObject({ readinessEnergy: null, readinessSoreness: null });
   });
+
+  it("starts with what was answered before, and restarts at the same gym", () => {
+    const before = { gymId: "home", readinessEnergy: 4, readinessSoreness: null };
+    workouts.start(ME, DAY, { ...START, before });
+    expect(open()).toMatchObject({
+      session: { readinessEnergy: 4, readinessSoreness: null },
+      place: { gymId: "home" },
+    });
+    workouts.restart(ME, open().session.id, "2026-12-24");
+    expect(open()).toMatchObject({ session: { readinessEnergy: null }, place: { gymId: "home" } });
+  });
 });

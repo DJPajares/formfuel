@@ -1,6 +1,7 @@
 import {
   type FavoriteMealRecord,
   type FoodEntryRecord,
+  type GymFinding,
   type LoggedSetRecord,
   type NutritionCheckInRecord,
   type PersonalRecord,
@@ -57,8 +58,10 @@ export type LocalWorkoutSession = WorkoutSessionRecord & {
   prs?: PersonalRecord[] | null;
   /** Workout milestone hit when finishing this session (snapshotted so sync never clears it). */
   milestone?: number | null;
-  /** The readiness pulse was skipped (PRD §16), so it stays hidden. */
-  pulseSkipped?: boolean;
+  /** The gym picked for this workout, null for somewhere else. Not there: not picked. */
+  gymId?: string | null;
+  /** What this workout found out about its gym, to correct it when another gym is picked. */
+  gymFindings?: readonly GymFinding[];
   /** It was started on another device. */
   takenOver?: boolean;
 };

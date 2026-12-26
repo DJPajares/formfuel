@@ -30,7 +30,8 @@ client, opens in the web app.
   exact alarms off by default, so the rest bar offers the setting when alerts could come late.
 - Notes, pain flags and the readiness check are records like sets: saved here first, then synced. The
   phone lists only the notes written on it.
-- Not in live workouts yet: gyms and exercise demos.
+- The gym picked for a workout, and what the workout found out about it (`gymFindings`), stay with its
+  place. Which gyms have an exercise is saved by `lib/gym-sets.ts` and synced.
 - The phone's JavaScript engine (Hermes) lacks some built-ins that Node and browsers have, such as
   `Array.prototype.toSorted` and `Intl.PluralRules`. `index.ts` adds those two. Check a newer built-in
   against Hermes before using it, also in `packages/shared`.

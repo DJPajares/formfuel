@@ -1,6 +1,7 @@
 import {
   categoriesOf,
   type FinishedHere,
+  type GymFinding,
   lastExerciseOf,
   type LoggedSetRecord,
   mergeWorkout,
@@ -47,10 +48,16 @@ export type Place = {
   milestone?: number | null;
   /** It was started on another device. */
   takenOver?: boolean;
-  /** The readiness check was skipped (PRD §16). */
-  pulseSkipped?: boolean;
   /** The gym picked for this workout, null for somewhere else. Not there: not picked. */
   gymId?: string | null;
+  /** What this workout found out about its gym, to correct if the gym picked was wrong. */
+  gymFindings?: readonly GymFinding[];
+};
+
+/** What can be answered before a workout starts; all of it is optional. */
+export type BeforeStart = Pick<Place, "gymId"> & {
+  readinessEnergy: number | null;
+  readinessSoreness: number | null;
 };
 
 export type Workout = {
@@ -264,17 +271,19 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
         localDate,
         scheduledId,
         focus,
+        before: { gymId, ...readiness } = { readinessEnergy: null, readinessSoreness: null },
       }: {
         localDate: string;
         /** The calendar workout it was started from, if any (PRD §8.3). */
         scheduledId: string | null;
         focus: number;
+        before?: BeforeStart;
       },
     ): void {
       if (openSession(clientId)) return;
       const now = new Date();
       const id = uuidv7(now.getTime());
-      setPlace(id, { focus });
+      setPlace(id, { focus, gymId });
       outbox.save(clientId, [
         sessionRecord({
           id,
@@ -285,6 +294,7 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
           // Only a calendar start carries the link, so other syncs never touch it on the server.
           ...(scheduledId ? { scheduledWorkoutId: scheduledId } : {}),
           startedAt: now.toISOString(),
+          ...readiness,
           completedAt: null,
           updatedAt: now.toISOString(),
           deletedAt: null,
@@ -451,17 +461,20 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
       return true;
     },
 
-    /** Removes an unfinished workout and starts the same day again, in one step. */
+    /** Removes an unfinished workout and starts the same day again at the same gym, in one step. */
     restart(clientId: string, sessionId: string, localDate: string): void {
       const session = unfinished(clientId, sessionId);
       if (!session) return;
       const removed = deleted(clientId, session);
       const at = after(removed[0]!.updatedAt);
+      const id = uuidv7(Date.parse(at));
+      const { gymId, gymFindings } = placeOf(sessionId);
+      setPlace(id, { gymId, gymFindings });
       outbox.save(clientId, [
         ...removed,
         sessionRecord({
           ...session,
-          id: uuidv7(Date.parse(at)),
+          id,
           localDate,
           startedAt: at,
           readinessEnergy: null,

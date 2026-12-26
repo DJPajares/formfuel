@@ -1,6 +1,12 @@
-import { type PreviousSet, sectionDurations, workoutSectionsOf } from "@formfuel/shared";
+import {
+  type GymRecord,
+  type PreviousSet,
+  sectionDurations,
+  workoutSectionsOf,
+} from "@formfuel/shared";
 import ArrowRight from "lucide-react-native/icons/arrow-right";
 import Check from "lucide-react-native/icons/check";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTranslations } from "use-intl";
 import type { Availability } from "../../lib/availability";
@@ -38,6 +44,8 @@ export function SessionOverview({
   focus,
   selected,
   availability,
+  gym,
+  beforeStart,
   onSelect,
   onTop,
   onGo,
@@ -51,6 +59,10 @@ export function SessionOverview({
   /** The exercise open in the guide, or null for the list alone on a phone. */
   selected: number | null;
   availability: Availability | undefined;
+  /** The gym the client trains at now, if known. */
+  gym: GymRecord | null;
+  /** The optional questions, under the title. */
+  beforeStart: ReactNode;
   onSelect: (index: number | null) => void;
   /** Scrolls up to where the guide starts. */
   onTop: () => void;
@@ -108,6 +120,7 @@ export function SessionOverview({
         exercises={rows}
         isNew={isNew}
         availability={availability}
+        gym={gym}
         shown={shown}
         doneCounts={exercises.map(({ doneCount }) => doneCount)}
         focus={started ? focus : null}
@@ -129,6 +142,7 @@ export function SessionOverview({
           {t("overviewTitle")}
         </Text>
       </View>
+      {beforeStart}
       {description && (
         <Text className="text-base text-muted-foreground md:text-sm">{description}</Text>
       )}

@@ -1,6 +1,8 @@
 import {
+  type GymRecord,
   groupWorkoutSections,
   setsInShort,
+  statusAt,
   supersetRangeOf,
   supersetSlotsOf,
   type WorkoutDayRecord,
@@ -8,6 +10,7 @@ import {
 } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
+import MapPin from "lucide-react-native/icons/map-pin";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -32,6 +35,7 @@ export function ExerciseRows({
   exercises,
   isNew,
   availability,
+  gym,
   shown,
   doneCounts,
   focus = null,
@@ -43,6 +47,11 @@ export function ExerciseRows({
   /** Which ones the client has never logged, in the same order. */
   isNew: readonly boolean[];
   availability: Availability | undefined;
+  /**
+   * In a workout: the gym the client trains at, or null when that isn't known. Rows then only say
+   * what isn't there. Without it they say where each exercise can be done.
+   */
+  gym?: GymRecord | null;
   /** The one in the guide. */
   shown: number;
   /** Sets done of each, once the workout is open. */
@@ -71,6 +80,7 @@ export function ExerciseRows({
         current={index === focus}
         shown={index === shown}
         availability={availability}
+        gym={gym}
         onPress={() => onOpen(index)}
       />
     );
@@ -143,6 +153,7 @@ function Row({
   current,
   shown,
   availability,
+  gym,
   onPress,
 }: {
   exercise: RowExercise;
@@ -154,10 +165,12 @@ function Row({
   current: boolean;
   shown: boolean;
   availability: Availability | undefined;
+  gym: GymRecord | null | undefined;
   onPress: () => void;
 }) {
   const t = useTranslations("PlanPage");
   const tLive = useTranslations("Live");
+  const tAvailable = useTranslations("AvailableAt");
   const colors = useColors();
   const beside = useBeside();
   const total = exercise.sets.length;
@@ -210,7 +223,19 @@ function Row({
           {rest && <Text className="text-sm text-muted-foreground">{rest}</Text>}
           <DemoTag exercise={exercise} />
         </View>
-        <AvailableAtText availability={availability} exerciseId={exercise.exerciseId} />
+        {gym === undefined ? (
+          <AvailableAtText availability={availability} exerciseId={exercise.exerciseId} />
+        ) : (
+          gym &&
+          statusAt(availability?.of(exercise.exerciseId), gym.id) === "no" && (
+            <View className="flex-row items-center gap-1.5">
+              <MapPin size={16} color={colors.warning} style={{ flexShrink: 0 }} />
+              <Text className="shrink text-sm font-semibold text-warning">
+                {tAvailable("notHere", { gym: gym.name })}
+              </Text>
+            </View>
+          )
+        )}
       </View>
       {!beside && (
         <ChevronRight size={20} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
