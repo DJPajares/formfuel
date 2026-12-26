@@ -8,7 +8,7 @@ import { Text } from "../components/text";
 const V = ["10", "8", "62.5", "102.5", "1002.5", "1:30"];
 export default function I() {
   const [n, setN] = useState(10);
-  const [e] = useState(() => new Date(Date.now() + 600000).toISOString());
+  const [e] = useState(() => Date.now() + 640000);
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-1 px-4 pt-12 pb-10">
       <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false} style={{ fontSize: 88, lineHeight: 92.4, height: 84 }} className="text-center font-bold text-foreground">OLD</Text>
