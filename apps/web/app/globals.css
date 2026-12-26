@@ -244,6 +244,10 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
   .muscle-map .p {
     fill: var(--muscle-primary);
   }
+  /* Its bodies are in the enlarged view (MuscleZoom), and come back when that closes. */
+  .muscle-map[data-away] > * {
+    visibility: hidden;
+  }
 }
 
 /* Weekly Pulse ambient gradients & subtle tactile animations (respects prefers-reduced-motion above). */

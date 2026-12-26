@@ -155,6 +155,8 @@ installed apps only pick up a new icon when its URL changes.
   springs).
 - Respect `prefers-reduced-motion`: replace movement with instant state changes, and disable
   ambient infinite loops when `useReducedMotion()` is true.
+- The muscle figure enlarges like a photo: it grows out of the picture that was tapped (260 ms) and
+  shrinks back into it, readable the whole way. Drawers are for quick choices, not for looking.
 - The rest timer completion also uses vibration where the platform allows, never motion alone.
 
 ## Imagery

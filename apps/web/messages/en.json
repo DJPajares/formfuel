@@ -1996,6 +1996,8 @@
     "main": "Main",
     "also": "Also",
     "targets": "Targets",
+    "both": "Both",
+    "side": "Side of the body",
     "close": "Close"
   },
   "FoodCatalog": {
