@@ -2,9 +2,11 @@ import {
   type LoadBasis,
   loadBasisOf,
   type LoggedSetRecord,
-  prefillSetForSession,
+  type LastSet,
   setNumbersOf,
+  type SetStart,
   type SetValues,
+  startOfSet,
   supersetRangeOf,
   supersetSlotsOf,
   swapsIn,
@@ -32,6 +34,8 @@ export type LiveSet = {
   values: SetValues;
   /** Last time's values at this position. */
   previous: SetValues | null;
+  /** What it starts from, and why when that isn't last time's values. */
+  start: SetStart;
 };
 
 export type LiveExercise = {
@@ -77,7 +81,7 @@ export function liveExercises({
   day: WorkoutDayRecord;
   workout: Workout | null;
   /** Last time's sets by exercise and position (`latestSetsByExercise`). */
-  previous: ReadonlyMap<string, ReadonlyMap<number, SetValues>>;
+  previous: ReadonlyMap<string, ReadonlyMap<number, LastSet>>;
   /** Values changed on sets not done yet, by set key. */
   drafts: Readonly<Record<string, SetValues>>;
   unit: LoadUnit;
@@ -109,14 +113,17 @@ export function liveExercises({
     const sets = planned.sets.map((set, i): LiveSet => {
       const key = setKeyOf(planned.position, set.position);
       const done = logged.get(set.position) ?? null;
+      const start = startOfSet(
+        planned.sets,
+        set.position,
+        previous.get(id),
+        completed,
+        unit,
+        swap !== null,
+      );
       const values = done
         ? valuesOf(done)
-        : valuesForMode(
-            drafts[key] ??
-              prefillSetForSession(planned.sets, set.position, previous.get(id), completed, unit),
-            mode,
-            set.targetDurationSeconds,
-          );
+        : valuesForMode(drafts[key] ?? start.values, mode, set.targetDurationSeconds);
       return {
         key,
         planned: set,
@@ -124,6 +131,7 @@ export function liveExercises({
         done,
         values,
         previous: previous.get(done?.exerciseId ?? id)?.get(set.position) ?? null,
+        start,
       };
     });
     return {

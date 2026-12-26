@@ -4589,11 +4589,37 @@ export function prismaWorkoutStore(
               reps: true,
               loadKg: true,
               durationSeconds: true,
+              exercisePosition: true,
+              prescribedLoadKg: true,
+              prescribedRepMin: true,
+              prescribedRepMax: true,
+              swappedFromExerciseId: true,
               completedAt: true,
             },
           });
         }),
-      );
+      ).then(async (groups) => {
+        const sets = groups.flat();
+        // Pain that time holds back a heavier suggestion. Only where it was, never its text.
+        const flags = await db.note.findMany({
+          where: {
+            authorId: clientId,
+            kind: "pain",
+            subject: { in: [...CLIENT_NOTE_SUBJECTS] },
+            subjectId: { in: [...new Set(sets.map((set) => set.sessionId))] },
+            deletedAt: null,
+          },
+          select: { subjectId: true, subjectPosition: true },
+        });
+        return sets.map(({ exercisePosition, ...set }) => ({
+          ...set,
+          pain: flags.some(
+            ({ subjectId, subjectPosition }) =>
+              subjectId === set.sessionId &&
+              (subjectPosition === null || subjectPosition === exercisePosition),
+          ),
+        }));
+      });
 
       // For PRs (PRD §11): the client's best working sets of the day's exercises and of the swap
       // candidates, from finished sessions. Only what a PR can be measured against is sent: the
@@ -4664,9 +4690,10 @@ export function prismaWorkoutStore(
           alternatives: alternatives[index]!,
           sets: pe.sets.map((set) => ({ ...set, targetLoadKg: toNumber(set.targetLoadKg) })),
         })),
-        previousSets: previous.flat().map((set) => ({
+        previousSets: previous.map((set) => ({
           ...set,
           loadKg: Number(set.loadKg),
+          prescribedLoadKg: toNumber(set.prescribedLoadKg),
           completedAt: set.completedAt.toISOString(),
         })),
         recordSets: [...recordSets.values()],

@@ -159,6 +159,12 @@ export const WorkoutDaySchema = z
         reps: z.int().min(0),
         loadKg: z.number(),
         durationSeconds: z.int().min(0).nullable(),
+        prescribedLoadKg: z.number().nullable(),
+        prescribedRepMin: z.int().nullable(),
+        prescribedRepMax: z.int().nullable(),
+        swappedFromExerciseId: z.uuid().nullable(),
+        /** Pain was flagged on the exercise or the whole workout that time (sensitive, §20.3). */
+        pain: z.boolean(),
         completedAt: z.iso.datetime(),
       }),
     ),

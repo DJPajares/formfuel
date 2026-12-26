@@ -226,7 +226,12 @@ export function SetPanel({
   const done = set.done !== null;
   const name = words.setName(set);
   const seconds = values.durationSeconds ?? 30;
-  const last = previous && vsLast(t, words, exercise, set, previous, unit);
+  const reason = done || !previous || mode !== "reps_load" ? null : set.start.reason;
+  const loadCaption = t(`loadCaption_${loadBasis}`, { unit });
+  // The plan's load isn't meant for an exercise done in its place.
+  const swapped = (set.done?.exerciseId ?? exercise.id) !== exercise.planned.exerciseId;
+  const targetLoadKg = swapped ? null : planned.targetLoadKg;
+  const last = previous && !reason && vsLast(t, words, exercise, set, previous, unit);
   const up = isUpFromLast(mode, planned.setType, values, previous);
   const range = formatRepRange(planned.repMin, planned.repMax);
   return (
@@ -261,7 +266,14 @@ export function SetPanel({
           {mode === "reps_load" && (
             <View className="xl:flex-share">
               <Stepper
-                caption={t(`loadCaption_${loadBasis}`, { unit })}
+                caption={
+                  targetLoadKg === null
+                    ? loadCaption
+                    : t("loadCaptionTarget", {
+                        caption: loadCaption,
+                        load: words.number(toDisplayLoad(targetLoadKg, unit)),
+                      })
+                }
                 label={t(`loadLabel_${loadBasis}`, { name })}
                 value={words.number(toDisplayLoad(values.loadKg, unit))}
                 canLower={values.loadKg > 0}
@@ -290,6 +302,10 @@ export function SetPanel({
             />
           </View>
         </View>
+      )}
+
+      {reason && previous && (
+        <StartReason set={set} previous={previous} words={words} onChange={onChange} />
       )}
 
       {(last || note || done) && (
@@ -321,6 +337,46 @@ export function SetPanel({
           )}
         </View>
       )}
+    </View>
+  );
+}
+
+/**
+ * Why the set starts from another load than last time (PRD §9.1), with one tap to last time's load
+ * and back. It never logs or changes anything by itself.
+ */
+function StartReason({
+  set: { start, values },
+  previous,
+  words,
+  onChange,
+}: {
+  set: LiveSet;
+  previous: SetValues;
+  words: Words;
+  onChange: (values: SetValues) => void;
+}) {
+  const t = useTranslations("Live");
+  const target = start.reason === "target";
+  const other = words.load(values.loadKg) === words.load(previous.loadKg) ? start.values : previous;
+  return (
+    <View className="w-full max-w-md flex-row items-center gap-2 self-center rounded-[22px] bg-surface py-2 pr-2 pl-4">
+      <View className="flex-share">
+        <Text style={tabular} className="text-base leading-snug font-semibold text-foreground">
+          {target ? t("startTarget", { load: words.load(start.values.loadKg) }) : t("startStepUp")}
+        </Text>
+        <Text style={tabular} className="text-sm leading-snug text-muted-foreground">
+          {target
+            ? t("startTargetLast", { load: words.load(previous.loadKg), reps: previous.reps })
+            : t("startStepUpWhy")}
+        </Text>
+      </View>
+      <Button
+        fit
+        variant="secondary"
+        label={t("startUse", { load: words.load(other.loadKg) })}
+        onPress={() => onChange({ reps: other.reps, loadKg: other.loadKg })}
+      />
     </View>
   );
 }
