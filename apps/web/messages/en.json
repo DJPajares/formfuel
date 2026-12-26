@@ -1400,7 +1400,17 @@
     "painFlag": "Pain flag",
     "acknowledged": "Acknowledged",
     "readinessEnergy": "energy {value} of 5 (5 is high)",
-    "readinessSoreness": "soreness {value} of 5 (5 is very sore)"
+    "readinessSoreness": "soreness {value} of 5 (5 is very sore)",
+    "summaryUnfinished": "{date} · {sets, plural, one {# set} other {# sets}} · {volume} · not finished",
+    "workoutPage": "Workout",
+    "workoutGone": "This workout isn't here anymore.",
+    "replyFrom": "{name} replied",
+    "yourCoach": "Your coach",
+    "youReplied": "You replied",
+    "reply": "Reply",
+    "changeReply": "Change reply",
+    "replyTo": "Reply, {about}",
+    "changeReplyTo": "Change reply, {about}"
   },
   "Equipment": {
     "barbell": "Barbell",
@@ -1438,7 +1448,8 @@
     "quote": "“{text}”",
     "from": "Pain flag from {workout}, {day}. {about}.",
     "changeNext": "Change next session",
-    "seeAll": "See all {count}"
+    "seeAll": "See all {count}",
+    "reply": "Reply"
   },
   "Digest": {
     "heading": "Weekly summary",
@@ -1841,7 +1852,8 @@
     "inviteAccepted": "{name} accepted your invite",
     "workoutsScheduled": "{name} added {count, plural, one {# workout} other {# workouts}} to your calendar",
     "meta": "{view} · {time}",
-    "workoutMoved": "{name} moved {title} to {date}"
+    "workoutMoved": "{name} moved {title} to {date}",
+    "coachReplied": "{name} replied to your note"
   },
   "Settings": {
     "title": "Settings"
@@ -2264,5 +2276,36 @@
   "DayWord": {
     "today": "today",
     "yesterday": "yesterday"
+  },
+  "NoteReply": {
+    "title": "Reply",
+    "changeTitle": "Change your reply",
+    "close": "Close",
+    "quote": "“{text}”",
+    "quickReplies": "Quick replies",
+    "quickNote1": "Got it, thanks",
+    "quickNote2": "Great work!",
+    "quickNote3": "I'll change it in your plan",
+    "quickPain1": "Thanks for telling me. Skip it next time.",
+    "quickPain2": "Go lighter next time",
+    "quickPain3": "Let's talk about it",
+    "ownWords": "Or in your own words",
+    "yourReply": "Your reply",
+    "send": "Send",
+    "sending": "Sending…",
+    "change": "Change",
+    "remove": "Remove reply",
+    "sent": "Reply sent",
+    "removed": "Reply removed",
+    "undo": "Undo",
+    "undoFailed": "That couldn't be undone. Check your connection and try again.",
+    "failed": "We couldn't save that. Check your connection and try again.",
+    "gone": "This note was removed, so there's nothing to reply to.",
+    "fromCoach": "{more, plural, =0 {{name} replied} other {{name} replied, and # more}}",
+    "yourCoach": "Your coach",
+    "youWrote": "To your note: “{text}”",
+    "gotIt": "Got it",
+    "seeWorkout": "See workout",
+    "putAway": "Reply put away"
   }
 }

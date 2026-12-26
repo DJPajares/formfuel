@@ -13,9 +13,11 @@ import {
   WorkoutsCard,
 } from "../../../components/clients/client-cards";
 import { EndCoachingSheet } from "../../../components/clients/end-coaching";
+import { useNoteReply } from "../../../components/clients/note-reply";
 import { PainFlags } from "../../../components/clients/pain-flags";
 import { Roster } from "../../../components/clients/roster";
 import { useColors } from "../../../components/colors";
+import { type Notice, NoticeBar } from "../../../components/notice-bar";
 import { SubPageTitle } from "../../../components/page-title";
 import { Screen, useScroller } from "../../../components/screen";
 import { Section } from "../../../components/section";
@@ -36,6 +38,7 @@ export default function ClientScreen() {
   const { clientId } = useLocalSearchParams<{ clientId: string }>();
   const wide = useWindowDimensions().width >= TWO_PANE_WIDTH;
   const [refreshing, setRefreshing] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const client = useRef<Refresh>(null);
   const list = useRef<Refresh & Renew>(null);
   const scroller = useScroller();
@@ -47,7 +50,12 @@ export default function ClientScreen() {
   }
 
   return (
-    <Screen scroller={scroller} refreshing={refreshing} onRefresh={() => void pull()}>
+    <Screen
+      scroller={scroller}
+      refreshing={refreshing}
+      onRefresh={() => void pull()}
+      footer={notice && <NoticeBar notice={notice} onDismiss={() => setNotice(null)} />}
+    >
       <View className={wide ? "flex-row items-start gap-8" : ""}>
         {wide && (
           <View key="list" className="w-[45%]">
@@ -69,6 +77,7 @@ export default function ClientScreen() {
             clientId={clientId}
             beside={wide}
             onReviewed={() => void list.current?.renew()}
+            setNotice={setNotice}
           />
         </View>
       </View>
@@ -96,12 +105,14 @@ function Client({
   clientId,
   beside,
   onReviewed,
+  setNotice,
   ref,
 }: {
   clientId: string;
   /** The list is beside them. */
   beside: boolean;
   onReviewed: () => void;
+  setNotice: (notice: Notice | null) => void;
   ref: Ref<Refresh>;
 }) {
   const t = useTranslations("ClientHub");
@@ -110,7 +121,15 @@ function Client({
   const colors = useColors();
   const today = useToday();
   const { account, me } = useAccount();
-  const { data, failed, flags, acknowledge, refresh } = useClient(clientId);
+  const { data, failed, flags, acknowledge, setReviewed, refresh } = useClient(clientId);
+  const reply = useNoteReply({
+    clientId,
+    setNotice,
+    onReviewed: (noteId, reviewed) => {
+      setReviewed(noteId, reviewed);
+      onReviewed();
+    },
+  });
   const whose = { accountId: account.id, clientId };
   const history = useHistory(whose);
   const progress = useProgress(whose);
@@ -174,6 +193,17 @@ function Client({
               await acknowledge(noteId);
               onReviewed();
             }}
+            onReply={
+              self
+                ? undefined
+                : (flag) =>
+                    reply.review.openFor({
+                      id: flag.id,
+                      kind: "pain",
+                      body: flag.body,
+                      reply: null,
+                    })
+            }
             onChangePlan={() =>
               router.navigate({ pathname: "/clients/[clientId]/calendar", params: { clientId } })
             }
@@ -204,6 +234,7 @@ function Client({
           color={colors.primary}
         />
       )}
+      {reply.sheet}
       {coaching && (
         <EndCoachingSheet
           clientId={clientId}

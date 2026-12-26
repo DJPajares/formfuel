@@ -8,6 +8,7 @@ export function ClientTitle({
   title,
 }: {
   clientId: string;
+  /** Empty while it isn't known yet. */
   name: string;
   title: string;
 }) {
@@ -15,7 +16,7 @@ export function ClientTitle({
   return (
     <SubPageTitle
       title={title}
-      description={name}
+      description={name || undefined}
       backLabel={t("backTo", { name })}
       to={{ pathname: "/clients/[clientId]", params: { clientId } }}
     />

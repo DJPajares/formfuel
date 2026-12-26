@@ -45,6 +45,27 @@ export function useProgress({ accountId, clientId }: Whose) {
   });
 }
 
+const loadWorkout = async (session: Session, clientId: string, sessionId: string) => {
+  const res = await api.clients[":clientId"].sessions[":sessionId"].$get(
+    { param: { clientId, sessionId } },
+    as(session),
+  );
+  if (res.status === 404 || isGone(res.status, session, clientId)) return null;
+  if (!res.ok) throw new Error("workout_failed");
+  return res.json();
+};
+/** One workout, which may not be finished. */
+export type OneWorkout = NonNullable<Awaited<ReturnType<typeof loadWorkout>>>;
+
+/** One workout with its notes and replies. Null: it isn't there, or isn't theirs to see. */
+export function useWorkout({ accountId, clientId }: Whose, sessionId: string) {
+  const load = useCallback(
+    (session: Session) => loadWorkout(session, clientId, sessionId),
+    [clientId, sessionId],
+  );
+  return useAnswer(null, accountId, load, { withWorkouts: true });
+}
+
 /** The finished workouts, newest first. Of their own, the first page is kept on the phone. */
 export function useHistory({ accountId, clientId }: Whose) {
   const load = useCallback((session: Session) => loadPage(session, clientId), [clientId]);

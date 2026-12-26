@@ -19,6 +19,7 @@ import {
   SubPageHeader,
 } from "@/components/client-workspace";
 import { MuscleDiagram } from "@/components/muscle-indicator";
+import { useNoteReview } from "@/components/note-reply";
 import { PainFlagsReview } from "@/components/pain-flags-review";
 import { LoadingState } from "@/components/states";
 import { CardHeading, MeterBar, Ring, RingNumber, WeekColumns } from "@/components/summary";
@@ -147,6 +148,7 @@ export function ClientDashboard({
 
   const overview = useLoaded(clientId, () => loadOverview(clientId, today));
   const digest = useLoaded(clientId, () => fetchDigest(clientId, week.start));
+  const review = useNoteReview(clientId);
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-3">
@@ -176,7 +178,17 @@ export function ClientDashboard({
       {!self && (
         <PainFlagsReview
           clientId={clientId}
-          onAcknowledged={onReviewed}
+          review={{
+            ...review,
+            onAcknowledged: (noteId) => {
+              review.onAcknowledged(noteId);
+              onReviewed?.();
+            },
+            onReplied: (...change) => {
+              review.onReplied(...change);
+              onReviewed?.();
+            },
+          }}
           changeHref={clientPageHref(clientId, "plan")}
           allHref={clientPageHref(clientId, "history")}
         />

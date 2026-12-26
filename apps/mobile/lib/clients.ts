@@ -131,10 +131,22 @@ export type ClientPage = NonNullable<Awaited<ReturnType<typeof loadClient>>>;
 export type PainFlag = ClientPage["flags"][number];
 
 /** Marks pain flags as seen by the coach (PRD §15). It throws when that can't be saved. */
-function useAcknowledge(clientId: string, refresh: () => Promise<void>) {
+function useAcknowledge(
+  clientId: string,
+  { refresh, renew }: { refresh: () => Promise<void>; renew: () => Promise<void> },
+) {
   const { account } = useAccount();
   /** Acknowledged here: an answer already on its way may still have them. */
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+
+  function setReviewed(noteId: string, reviewed: boolean) {
+    setSeen(
+      (prev) =>
+        new Set([...[...prev].filter((id) => id !== noteId), ...(reviewed ? [noteId] : [])]),
+    );
+    // The last answer may have been without it.
+    if (!reviewed) void renew();
+  }
 
   async function acknowledge(noteId: string) {
     const session = await currentSession();
@@ -147,9 +159,9 @@ function useAcknowledge(clientId: string, refresh: () => Promise<void>) {
     if (res.status === 403) await refresh();
     // 404: the client removed it meanwhile, so it isn't open either.
     if (!res.ok && res.status !== 404) throw new Error("acknowledge_failed");
-    setSeen((prev) => new Set([...prev, noteId]));
+    setReviewed(noteId, true);
   }
-  return { seen, acknowledge };
+  return { seen, acknowledge, setReviewed };
 }
 
 export function useClient(clientId: string) {
@@ -167,11 +179,13 @@ export function useClient(clientId: string) {
       void refresh();
     }, [refresh]),
   );
-  const { seen, acknowledge } = useAcknowledge(clientId, answer.refresh);
+  const { seen, acknowledge, setReviewed } = useAcknowledge(clientId, answer);
   return {
     ...answer,
     flags: (answer.data?.flags ?? []).filter((flag) => !seen.has(flag.id)),
     acknowledge,
+    /** For a flag the coach answered, or whose answer they took back. */
+    setReviewed,
   };
 }
 
@@ -205,7 +219,7 @@ export function useClientWeek(clientId: string, week: string) {
     [clientId, week, today],
   );
   const { data, ...answer } = useAnswer(null, account.id, load);
-  const { seen, acknowledge } = useAcknowledge(clientId, answer.refresh);
+  const { seen, acknowledge, setReviewed } = useAcknowledge(clientId, answer);
   return {
     ...answer,
     // Another week's answer stays until this one's arrives.
@@ -214,6 +228,7 @@ export function useClientWeek(clientId: string, week: string) {
         ? { ...data, flags: data.flags.filter((flag) => !seen.has(flag.id)) }
         : data && undefined,
     acknowledge,
+    setReviewed,
   };
 }
 
