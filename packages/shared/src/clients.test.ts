@@ -106,8 +106,10 @@ describe("clientNeed", () => {
     });
   });
 
-  it("gives a new client a week for their first workout", () => {
+  it("gives a client who just joined their first week", () => {
     const joined = { ...client, since: "2026-12-20" };
     expect(clientNeed({ ...joined, lastSessionDate: null }, today)).toBeNull();
+    // Trained before, under another coach.
+    expect(clientNeed({ ...joined, lastSessionDate: "2026-11-01" }, today)).toBeNull();
   });
 });

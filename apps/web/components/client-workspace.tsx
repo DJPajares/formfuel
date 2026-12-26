@@ -24,6 +24,8 @@ export const clientPageHref = (
 export interface ClientIdentity {
   clientId: string;
   name: string;
+  /** False when `name` only says that there is none. */
+  named: boolean;
   /** "Coaching since …", or the solo explainer for yourself. */
   since: string;
   /** Solo mode: the coach's own entry (PRD §19). */
@@ -65,6 +67,7 @@ export function useClientIdentity(clientId: string): [IdentityLoad, () => void] 
                 who: {
                   clientId,
                   name: found.name || t("unnamed"),
+                  named: Boolean(found.name),
                   since: t("since", {
                     date: format.dateTime(new Date(found.since), { dateStyle: "medium" }),
                   }),
@@ -86,7 +89,10 @@ export function useClientIdentity(clientId: string): [IdentityLoad, () => void] 
   const retry = () => setAttempt((n) => n + 1);
   if (isSelf) {
     return [
-      { kind: "ready", who: { clientId, name: t("you"), since: t("youDetail"), self: true } },
+      {
+        kind: "ready",
+        who: { clientId, name: t("you"), named: true, since: t("youDetail"), self: true },
+      },
       retry,
     ];
   }

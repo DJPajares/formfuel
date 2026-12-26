@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useDayWord } from "@/lib/day-word";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
 interface PainFlag {
@@ -71,6 +72,16 @@ export function PainFlagsReview({
     };
   }, [clientId]);
 
+  // Flags logged meanwhile show on return; a failed check keeps the ones already here.
+  useRevalidateOnReturn(
+    () => {
+      void fetchFlags(clientId).then((next) => {
+        if (next) setFlags(next);
+      });
+    },
+    Boolean(flags) && busy === null,
+  );
+
   async function acknowledge(noteId: string) {
     setBusy(noteId);
     setFailed(false);
@@ -109,7 +120,8 @@ export function PainFlagsReview({
   if (flags.length === 0 && !status) return null;
 
   const today = toLocalDateString();
-  const shown = allHref ? flags.slice(0, 1) : flags;
+  // Oldest first, as the API sends them.
+  const shown = allHref ? flags.slice(-1) : flags;
 
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2.5">

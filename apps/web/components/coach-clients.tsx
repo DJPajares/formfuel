@@ -59,24 +59,19 @@ async function fetchClients(): Promise<Load> {
 }
 
 /** This week's activity for each client, plus the coach's own solo week when coaching themselves. */
-async function fetchActivity(
-  selfId: string | null,
-): Promise<{ ok: boolean; map: Map<string, Activity> }> {
+async function fetchActivity(selfId: string | null): Promise<Map<string, Activity> | null> {
   const today = toLocalDateString();
   const [clientsRes, selfDigest] = await Promise.all([
     api.coach.clients.activity.$get({ query: { date: today } }).catch(() => null),
     selfId ? fetchDigest(selfId, weekOf(today).start) : Promise.resolve(null),
   ]);
 
+  // Without the clients' own rows nobody can be called on track.
+  if (!clientsRes?.ok) return null;
   const map = new Map<string, Activity>();
-  let ok = false;
-  if (clientsRes?.ok) {
-    ok = true;
-    const rows: Activity[] = await clientsRes.json();
-    for (const row of rows) map.set(row.clientId, row);
-  }
+  const rows: Activity[] = await clientsRes.json();
+  for (const row of rows) map.set(row.clientId, row);
   if (selfId && selfDigest) {
-    ok = true;
     const completedWorkouts = selfDigest.workouts.filter((w) => w.completed);
     let lastSessionDate = completedWorkouts.at(-1)?.localDate ?? null;
     // Current-week digest only contains Mon–Sun sessions; fall back to all-time latest session
@@ -100,7 +95,7 @@ async function fetchActivity(
       openPainFlags: selfDigest.painFlags.open,
     });
   }
-  return { ok, map };
+  return map;
 }
 
 /**
@@ -137,10 +132,10 @@ export function CoachClients() {
         const [clients, rows] = await Promise.all([fetchClients(), fetchActivity(requestSelfId)]);
         if (activeSelfIdRef.current !== requestSelfId) return;
         if (silent) {
-          if (rows.ok) setActivity(rows.map);
+          if (rows) setActivity(rows);
           if (clients.kind === "ready") setLoad(clients);
         } else {
-          setActivity(rows.map);
+          setActivity(rows ?? new Map());
           setLoad(clients);
         }
       } finally {
@@ -156,7 +151,7 @@ export function CoachClients() {
     void Promise.all([fetchClients(), fetchActivity(selfId)])
       .then(([clients, rows]) => {
         if (!active) return;
-        setActivity(rows.map);
+        setActivity(rows ?? new Map());
         setLoad(clients);
       })
       .finally(() => {
@@ -171,6 +166,13 @@ export function CoachClients() {
   useRevalidateOnReturn(() => {
     if (!inFlightRef.current) void fetchBoth(true);
   }, load.kind === "ready");
+
+  // Back from a client: what happened there may have moved them.
+  const previousId = useRef(selectedId);
+  useEffect(() => {
+    if (previousId.current && !selectedId) void fetchBoth(true);
+    previousId.current = selectedId;
+  }, [selectedId, fetchBoth]);
 
   const refresh = useCallback(async () => {
     setLoad((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));
@@ -217,7 +219,12 @@ export function CoachClients() {
 
   const roster = (
     <div className="@container flex w-full flex-col gap-3">
-      <PageHeader title={t("title")} actions={<InviteClient compact />} />
+      <PageHeader
+        title={t("title")}
+        // Beside a client, whose name is then the page's heading.
+        level={selectedId ? "h2" : "h1"}
+        actions={<InviteClient compact />}
+      />
 
       {/* Announced, and focused so keyboard users land on it after ending coaching. */}
       <p

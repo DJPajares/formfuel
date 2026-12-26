@@ -106,7 +106,7 @@ export type ClientNeed =
 
 /**
  * What puts a client in the coach's "need you" group (PRD §13): a pain flag to review, no plan, or
- * no workout for a week. A new client gets a week to do their first.
+ * no workout for a week. A client who joined within the week isn't idle yet.
  */
 export function clientNeed(
   client: {
@@ -121,5 +121,6 @@ export function clientNeed(
   if (client.openPainFlags > 0) return { kind: "pain", count: client.openPainFlags };
   if (!client.hasPlan) return { kind: "noPlan" };
   const days = client.lastSessionDate ? daysBetween(client.lastSessionDate, today) : null;
-  return (days ?? daysBetween(client.since, today)) < IDLE_DAYS ? null : { kind: "idle", days };
+  if (days !== null && days < IDLE_DAYS) return null;
+  return daysBetween(client.since, today) < IDLE_DAYS ? null : { kind: "idle", days };
 }

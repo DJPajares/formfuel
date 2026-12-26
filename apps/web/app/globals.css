@@ -266,7 +266,7 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
   }
 }
 
-/* Weekly Pulse ambient gradients & subtle tactile animations (respects prefers-reduced-motion above). */
+/* Ambient gradients & subtle tactile animations (respects prefers-reduced-motion above). */
 @keyframes digest-fade-up {
   from {
     opacity: 0;
@@ -335,10 +335,6 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
   transform: translateY(-2px);
   border-color: color-mix(in oklch, var(--primary) 42%, transparent);
   box-shadow: 0 18px 44px -20px color-mix(in oklch, var(--background) 85%, black);
-}
-
-.digest-ring-progress {
-  transition: stroke-dashoffset 250ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

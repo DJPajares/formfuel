@@ -409,6 +409,11 @@ function FoodCard({
             ? formatEnergy(tUnits, active.kcal)
             : t(training || rest ? "noTargetToday" : self ? "noTargetsSelf" : "noTargets")}
         </span>
+        {(training || rest) && (
+          <span className="text-muted-foreground text-sm">
+            {t(dayType === "training" ? "trainingDay" : "restDay")}
+          </span>
+        )}
         {active && (
           <span className="text-muted-foreground text-sm tabular-nums">
             {t("macros", {

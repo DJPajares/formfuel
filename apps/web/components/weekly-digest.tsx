@@ -108,7 +108,13 @@ export function WeeklyDigest({ who, unit }: { who: ClientIdentity; unit: LoadUni
   return (
     <div className="flex w-full flex-col gap-3">
       <SubPageHeader
-        title={who.self ? t("titleSelf") : t("title", { name: who.name.split(/\s+/)[0] ?? "" })}
+        title={
+          who.self
+            ? t("titleSelf")
+            : who.named
+              ? t("title", { name: who.name.split(/\s+/)[0] ?? who.name })
+              : t("titleUnnamed")
+        }
         description={range}
         backHref={dashboardHref(clientId)}
         backLabel={tClients("backTo", { name: who.name })}
@@ -241,8 +247,11 @@ function DigestBody({
         ? t("prDetailBodyweight", { reps: best.reps })
         : t("prDetailSet", { reps: best.reps, load: formatLoad(format, best.loadKg, unit) })
       : formatLoad(format, best.value, unit));
+  // Reps at a load can't be compared with the most reps at any load, so only bodyweight draws them.
+  const comparable = best?.kind !== "reps" || best.loadKg === 0;
   const bestTrend = (
-    progress?.exercises.find((ex) => ex.exerciseId === best?.exerciseId)?.points ?? []
+    (comparable ? progress : null)?.exercises.find((ex) => ex.exerciseId === best?.exerciseId)
+      ?.points ?? []
   )
     .filter((point) => point.localDate <= digest.weekEnd)
     .flatMap((point) => {
@@ -373,7 +382,7 @@ function DigestBody({
         >
           <CardHeading
             title={t("bests")}
-            note={hasBests ? t("bestsCount", { count: digest.prs.length }) : undefined}
+            note={hasBests ? format.number(digest.prs.length) : undefined}
             opens
           />
           {best ? (

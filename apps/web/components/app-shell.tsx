@@ -238,7 +238,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
 
 /**
  * A screen's title, with an optional one-line description and its main actions. On a phone the main
- * pages also carry the account button here; a page you step into has a back link instead, so it
+ * pages also carry the account button here; a page you step into opens with `SubPageHeader`, or
  * passes `account={false}`.
  */
 export function PageHeader({
@@ -246,17 +246,21 @@ export function PageHeader({
   description,
   actions,
   account = true,
+  level: Heading = "h1",
 }: {
   title: string;
   description?: string;
   actions?: ReactNode;
   account?: boolean;
+  level?: "h1" | "h2";
 }) {
   const accountMenu = useContext(PageAccount);
   return (
     <header className="flex flex-col gap-1">
       <div className="flex min-h-11 items-center justify-between gap-3 px-1 md:px-0">
-        <h1 className="min-w-0 truncate text-3xl font-bold tracking-tight md:text-4xl">{title}</h1>
+        <Heading className="min-w-0 truncate text-3xl font-bold tracking-tight md:text-4xl">
+          {title}
+        </Heading>
         <div className="flex shrink-0 items-center gap-2">
           {actions}
           {account && accountMenu && <div className="md:hidden">{accountMenu}</div>}
