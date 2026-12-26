@@ -65,6 +65,8 @@ export function Button({
   const style = VARIANTS[variant];
   return (
     <Press
+      // Made anew, or its share of a row would start from its label's width (see global.css).
+      key={fit ? "fit" : "share"}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}

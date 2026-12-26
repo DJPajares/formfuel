@@ -78,7 +78,7 @@ function GymPick({
   const label = gym?.name ?? t("elsewhere");
   if (needsPick || changing) {
     return (
-      <View className="gap-2.5 md:flex-1">
+      <View className="gap-2.5 md:flex-share">
         <View className="flex-row">
           <Title>{t("whereAsk")}</Title>
         </View>
@@ -98,7 +98,7 @@ function GymPick({
     );
   }
   return (
-    <View className="md:flex-1">
+    <View className="md:flex-share">
       <Answer
         icon={<MapPin size={20} color={colors.primary} />}
         changeLabel={t("trainingAtLabel", { gym: label })}
@@ -129,7 +129,7 @@ function Readiness({
   const [changing, setChanging] = useState(false);
   if (energy !== null && soreness !== null && !changing) {
     return (
-      <View className="md:flex-1">
+      <View className="md:flex-share">
         <Answer
           icon={<Check size={20} strokeWidth={2.75} color={colors.success} />}
           changeLabel={t("pulseChange", { energy, soreness })}
@@ -155,7 +155,7 @@ function Readiness({
     },
   ] as const;
   return (
-    <View className="gap-2.5 md:flex-1">
+    <View className="gap-2.5 md:flex-share">
       <View className="flex-row items-center gap-2">
         <Title>{t("pulseTitle")}</Title>
         {changing && (

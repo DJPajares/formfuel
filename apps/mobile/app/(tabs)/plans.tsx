@@ -105,7 +105,7 @@ export default function PlansScreen() {
     <>
       <Screen refreshing={refreshing} onRefresh={() => void pull()}>
         <View className="gap-3 md:flex-row md:items-end md:gap-4">
-          <View className="flex-row items-end gap-3 md:flex-1">
+          <View className="flex-row items-end gap-3 md:flex-share">
             <View className="flex-1">
               <Text
                 accessibilityRole="header"

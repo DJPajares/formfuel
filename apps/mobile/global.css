@@ -18,3 +18,13 @@
   --font-bold: "Geist_700Bold";
   --font-extrabold: "Geist_800ExtraBold";
 }
+
+/*
+ * An equal share of a row, for a child of a stack that turns into columns on a wider screen. Not
+ * `md:flex-1`: when a phone unfolds or turns, React Native keeps the size `flex` started from, so
+ * the height a child had in the stack becomes its width in the row. A width is measured again.
+ */
+@utility flex-share {
+  width: 100%;
+  flex-shrink: 1;
+}

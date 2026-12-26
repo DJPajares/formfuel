@@ -215,7 +215,7 @@ export function Sheet({
           >
             <View
               onStartShouldSetResponder={hold}
-              className={`gap-3 ${tall || beside ? "flex-1" : "shrink"}`}
+              className={`shrink gap-3 ${tall || beside ? "flex-1" : ""}`}
             >
               {low && (
                 <View className="absolute inset-x-0 -top-2.5 items-center">

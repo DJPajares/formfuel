@@ -81,7 +81,7 @@ export function SupersetCard({
       <View className="gap-3 md:flex-row md:gap-6">
         <View
           accessibilityLabel={t("supersetMembers", { letter })}
-          className="md:flex-1 md:self-start"
+          className="md:flex-share md:self-start"
         >
           {/* A rail through them: done back to back, in this order. */}
           <View className="absolute top-6 bottom-6 left-[21px] w-0.5 bg-primary/40" />
@@ -101,7 +101,7 @@ export function SupersetCard({
             />
           ))}
         </View>
-        <View className="gap-2 border-t border-border pt-3 md:flex-1 md:border-t-0 md:border-l md:pt-0 md:pl-4">
+        <View className="gap-2 border-t border-border pt-3 md:flex-share md:border-t-0 md:border-l md:pt-0 md:pl-4">
           <View
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"

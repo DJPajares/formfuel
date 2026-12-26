@@ -127,11 +127,11 @@ export function ProgressView({
       ) : (
         <View className="gap-4">
           <View className="gap-4 lg:flex-row lg:items-start">
-            <View className="lg:flex-1">
+            <View className="lg:flex-share">
               <Consistency progress={data} current={thisWeek} />
             </View>
             {thisWeek && (
-              <View className="lg:flex-1">
+              <View className="lg:flex-share">
                 <MuscleFocus muscles={data.muscleSetsThisWeek} />
               </View>
             )}

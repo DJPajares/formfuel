@@ -163,7 +163,7 @@ function Week({
           label={`${format.number(completed)}${target === null ? "" : t("ringTarget", { target })}`}
           unit={t("sessionsUnit")}
         />
-        <View className="gap-2.5 md:flex-1">
+        <View className="gap-2.5 md:flex-share">
           <Pill
             icon={Sparkles}
             tone={({ celebrate: "success", care: "warning", steady: "primary" } as const)[tone]}
@@ -434,7 +434,7 @@ function Tile({
     <Press
       accessibilityRole="button"
       onPress={onPress}
-      className="gap-4 rounded-2xl border border-border bg-card p-5 active:opacity-80 md:grow md:basis-[45%]"
+      className="gap-4 rounded-2xl border border-border bg-card p-5 active:opacity-80 md:w-[45%] md:grow"
     >
       <View className="flex-row items-center gap-2">
         <View className={`size-7 items-center justify-center rounded-lg ${TILE[tone].box}`}>

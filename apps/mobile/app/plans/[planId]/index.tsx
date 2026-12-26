@@ -192,7 +192,7 @@ export default function PlanScreen() {
         <View className="-ml-3 flex-row md:ml-0">
           <IconButton icon={ArrowLeft} label={t("back")} onPress={leave} />
         </View>
-        <View className="md:flex-1">
+        <View className="md:flex-share">
           <TitleFields
             large
             title={draft.title}

@@ -443,7 +443,7 @@ export function LiveWorkout({
                 }}
               />
               <Enter key={focus} x={turn * 24} y={0} className="gap-4 md:flex-row md:gap-6">
-                <View className="gap-3 rounded-2xl border border-border bg-surface p-3.5 md:flex-2 md:rounded-none md:border-0 md:bg-transparent md:p-0">
+                <View className="gap-3 rounded-2xl border border-border bg-surface p-3.5 md:w-2/5 md:shrink md:rounded-none md:border-0 md:bg-transparent md:p-0">
                   <ExerciseJump exercises={exercises} focus={focus} onJump={openExercise} />
                   <ExerciseCard exercise={exercise}>
                     {/* Known to be here, or no gym picked: nothing to say. */}
@@ -465,7 +465,7 @@ export function LiveWorkout({
                     )}
                   </ExerciseCard>
                 </View>
-                <View className="gap-2.5 md:flex-3">
+                <View className="gap-2.5 md:w-3/5 md:shrink">
                   {exercise.sets.map((set) => (
                     <View key={set.key} ref={scroller.row(set.key)} collapsable={false}>
                       <SetCard
@@ -1056,7 +1056,7 @@ function HowTo({
           accessibilityLabel={`${t("cues")}: ${(open ? cues : cues.slice(0, 1)).join(". ")}`}
           accessibilityState={{ expanded: open }}
           onPress={() => setOpen(!open)}
-          className={`${open ? "" : "flex-1"} min-h-12 flex-row items-center gap-2 rounded-xl bg-surface-raised/70 px-3 py-2.5`}
+          className={`${open ? "" : "flex-share"} min-h-12 flex-row items-center gap-2 rounded-xl bg-surface-raised/70 px-3 py-2.5`}
         >
           <Text className={`text-sm font-semibold text-primary ${open ? "self-start" : ""}`}>
             {t("cuePreview")}

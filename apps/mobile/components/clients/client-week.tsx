@@ -96,7 +96,7 @@ export function ClientWeek({
           </View>
           {!beside && <Done week={week} />}
         </View>
-        <View className="gap-3 md:flex-1">
+        <View className="gap-3 md:flex-share">
           {beside && <Done week={week} />}
           <WeekStrip marks={marks} />
           {missed.length > 0 && (

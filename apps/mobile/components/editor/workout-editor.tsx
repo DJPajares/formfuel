@@ -237,7 +237,7 @@ export function WorkoutEditor({
         <View className={aside ? "flex-row items-start gap-6" : ""}>
           {aside && <View className="w-72 gap-4">{aside}</View>}
           <View
-            className={`gap-4 ${aside ? "flex-1" : ""} ${
+            className={`gap-4 ${aside ? "flex-share" : ""} ${
               top ? "md:rounded-2xl md:border md:border-border md:bg-card md:p-5" : ""
             }`}
           >

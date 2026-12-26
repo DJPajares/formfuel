@@ -48,7 +48,7 @@ export function Consistency({
           />
         )}
         <Stat label={t("bestStreakLabel")} value={weeksOf(streak.best)} />
-        <View className="w-full flex-row md:w-auto md:flex-1">
+        <View className={`w-full flex-row ${current ? "md:w-[32%]" : "md:w-[49%]"}`}>
           <Stat label={t("totalWorkoutsLabel")} value={format.number(progress.totalWorkouts)} />
         </View>
       </View>
