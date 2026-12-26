@@ -14,12 +14,14 @@ import { Keyboard, ScrollView, useWindowDimensions, View } from "react-native";
 import { Text } from "./text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
+import { NAV_BAR } from "@formfuel/shared";
 import { type View as AccountView, useAccount } from "../lib/account";
 import { PageInsets } from "../lib/page-insets";
 import { AccountMenu } from "./account-menu";
 import { BrandMark } from "./brand-mark";
 import { RAIL_WIDTH, SIDEBAR_WIDTH } from "./breakpoints";
 import { useColors } from "./colors";
+import { NavBar } from "./nav-bar";
 import { Press } from "./press";
 
 type Tab = {
@@ -70,7 +72,7 @@ export function Shell({ children }: { children: ReactNode }) {
               ? phone
               : beside
                 ? { ...phone, left: 0 }
-                : { ...phone, top: 0, ...(!typing && { bottom: 0 }) }
+                : { ...phone, top: 0, ...(!typing && { bottom: NAV_BAR.gap }) }
           }
         >
           {children}
@@ -131,16 +133,25 @@ function CoachBadge() {
 }
 
 function BottomBar() {
-  const { bottom, left, right } = useSafeAreaInsets();
+  const t = useTranslations("Nav");
+  const path = usePathname();
+  const { view } = useAccount();
   return (
-    <View
-      className="flex-row border-t border-border bg-surface"
-      style={{ paddingBottom: bottom, paddingLeft: left, paddingRight: right }}
-    >
-      <NavItems className="flex-1" />
-    </View>
+    <NavBar
+      coach={view === "coach"}
+      current={NAV[view].findIndex((tab) => isIn(tab, path))}
+      tabs={NAV[view].map(({ key, icon, href }) => ({
+        key,
+        icon,
+        label: t(key),
+        onPress: () => open(href, path),
+      }))}
+    />
   );
 }
+
+/** Also from a page on top of the tabs, which this closes. */
+const open = (href: Tab["href"], path: string) => path !== href && router.dismissTo(href);
 
 function SideBar({ wide }: { wide: boolean }) {
   const t = useTranslations("Nav");
@@ -182,7 +193,7 @@ function SideBar({ wide }: { wide: boolean }) {
   );
 }
 
-function NavItems({ beside = false, className = "" }: { beside?: boolean; className?: string }) {
+function NavItems({ beside }: { beside: boolean }) {
   const t = useTranslations("Nav");
   const colors = useColors();
   const path = usePathname();
@@ -191,16 +202,15 @@ function NavItems({ beside = false, className = "" }: { beside?: boolean; classN
     const on = isIn(tab, path);
     const { key, href, icon: Icon } = tab;
     return (
-      <View key={key} className={className}>
+      <View key={key}>
         <Press
           accessibilityRole="tab"
           accessibilityLabel={t(key)}
           accessibilityState={{ selected: on }}
-          // Also from a page on top of the tabs, which this closes.
-          onPress={() => path !== href && router.dismissTo(href)}
+          onPress={() => open(href, path)}
           className={`items-center rounded-lg active:opacity-80 ${
             beside ? "h-11 flex-row gap-3 px-3" : "h-16 justify-center gap-1"
-          } ${on ? "md:bg-surface-raised" : ""}`}
+          } ${on ? "bg-surface-raised" : ""}`}
         >
           <Icon
             size={beside ? 20 : 24}

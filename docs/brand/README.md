@@ -120,6 +120,9 @@ installed apps only pick up a new icon when its URL changes.
   1023 px, desktop 1024 px and up. Tailwind breakpoints: base = phone, `md` (768) = tablet,
   `lg` (1024) = desktop. Use container queries for components that sit in panes of varying width.
 - Navigation: bottom bar (phone), rail (tablet), sidebar (desktop), same destinations everywhere.
+- The phone's bottom bar floats 12 px from the edges, with a notch that holds the current tab in a
+  48 px circle of the role's accent. Its shape and sizes are `NAV_BAR` in `packages/shared`, for the
+  web and the native app alike. Every tab keeps its label.
 - Content max width about 1200 px on desktop; text columns about 70 characters.
 - Client screens start phone-first; coach screens start desktop-first; both must be complete on all three.
 
@@ -157,6 +160,8 @@ installed apps only pick up a new icon when its URL changes.
   ambient infinite loops when `useReducedMotion()` is true.
 - The muscle figure enlarges like a photo: it grows out of the picture that was tapped (260 ms) and
   shrinks back into it, readable the whole way. Drawers are for quick choices, not for looking.
+- The bottom bar's circle and notch slide to the new tab (350 ms, transforms only) while the page
+  itself changes at once. Never hold a page back for the bar.
 - The rest timer completion also uses vibration where the platform allows, never motion alone.
 
 ## Imagery
