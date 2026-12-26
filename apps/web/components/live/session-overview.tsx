@@ -339,13 +339,13 @@ export function SessionOverview({
                   count={group.items.length}
                   minutes={group.minutes}
                 />
-                <ol aria-label={tSection(group.section)} className="flex flex-col gap-1">
+                <ol aria-label={tSection(group.section)} className="flex flex-col gap-2">
                   {renderRows(group.start, group.items.length, group.start)}
                 </ol>
               </section>
             ))
           ) : (
-            <ol aria-label={tGuide("exercises")} className="flex flex-col gap-1">
+            <ol aria-label={tGuide("exercises")} className="flex flex-col gap-2">
               {renderRows(0, exercises.length, 0)}
             </ol>
           )}

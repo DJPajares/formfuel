@@ -95,7 +95,7 @@ export function ExerciseJump({
         align="center"
         sideOffset={6}
         initialFocus={currentRef}
-        // After a jump the trigger is gone (the page shows another exercise); the page focuses
+        // After a jump the page shows another exercise and moves focus itself, to
         // the new exercise's name.
         finalFocus={() => !jumped.current && !signalClosed}
         className="bg-card w-80 max-w-[calc(100vw-2rem)] gap-1 rounded-3xl p-2 shadow-xl"

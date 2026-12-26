@@ -106,9 +106,6 @@ function showSetPanel() {
     ?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
 }
 
-/** Keeps an icon on the same line as the last word before it. */
-const NO_BREAK = "\u00a0\u2060";
-
 type LiveView = "overview" | "sets";
 const liveViewKey = (sessionId: string) => `formfuel:live-view:${sessionId}`;
 
@@ -573,6 +570,8 @@ function Session({
   const shownFocus = session ? session.focus : null;
   const firstFocus = useRef(true);
   const skipFocusScroll = useRef(false);
+  // Moving on inside a superset: its card stays put and the next member's set comes into view.
+  const panelOnShow = useRef(false);
   // A jump from the exercise list moves keyboard/SR focus to the new exercise's name once it shows.
   const focusNameOnShow = useRef(false);
   const pendingViewFocus = useRef<LiveView | null>(null);
@@ -585,6 +584,11 @@ function Session({
     if (focusNameOnShow.current) {
       focusNameOnShow.current = false;
       document.getElementById("exercise-name")?.focus({ preventScroll: true });
+    }
+    if (panelOnShow.current) {
+      panelOnShow.current = false;
+      showSetPanel();
+      return;
     }
     if (skipFocusScroll.current) {
       skipFocusScroll.current = false;
@@ -820,6 +824,9 @@ function Session({
         !(next === focus && set.position === planned.position) &&
         !doneRow(nextExercise.position, set.position),
     );
+    const range = supersetRangeOf(day.exercises, focus);
+    panelOnShow.current =
+      next !== focus && range !== null && next >= range.start && next <= range.end;
     const upNext = upcoming ? { exercisePosition: nextExercise.position } : null;
     // Rest after the set, or after the round in a superset (using the superset's round rest),
     // advancing focus and starting the timer in one write.
@@ -1139,8 +1146,8 @@ function Session({
     };
   })();
 
-  // The superset the shown exercise is in: its members, the round in progress and every round's
-  // sets, so its exercises read as one block done back to back (PRD §9.1).
+  // The superset the shown exercise is in: its members, the round in progress and which
+  // rounds are done, so its exercises read as one block done back to back (PRD §9.1).
   const superset = (() => {
     if (!supersetRange) return null;
     const indexes = Array.from(
@@ -1215,7 +1222,7 @@ function Session({
     if (from) return;
     // The close button goes away with the player; return focus to the visible Play demo button.
     requestAnimationFrame(() => {
-      // The last one shown is the labelled button (phone) or the photo's button (tablet, desktop).
+      // Only one is shown: the tile's on a phone, the figure's from tablet up.
       const target = [...document.querySelectorAll<HTMLElement>("[data-play-demo]")].findLast(
         (el) => el.offsetParent !== null,
       );
@@ -1531,14 +1538,8 @@ function Session({
                         onClick={() => setCuesOpen(true)}
                       >
                         <span className="sr-only">{t("cuePreview")} </span>
-                        <span className="min-w-0">
-                          {exercise.cues[0]}
-                          {NO_BREAK}
-                          <ChevronRight
-                            className="-ml-0.5 inline size-4 align-[-0.15em]"
-                            aria-hidden="true"
-                          />
-                        </span>
+                        <span className="line-clamp-2 min-w-0">{exercise.cues[0]}</span>
+                        <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
                       </Button>
                     )}
                   </div>
@@ -1600,7 +1601,7 @@ function Session({
 
                 {/* Known not to be at this gym: say so before they walk over to it. */}
                 {notHere && here && (
-                  <div className="bg-warning/15 flex items-center gap-3 rounded-3xl py-2 pr-2 pl-4">
+                  <div className="bg-warning/10 flex items-center gap-3 rounded-3xl py-2 pr-2 pl-4">
                     <p className="flex min-w-0 flex-1 flex-col">
                       <span className="text-warning font-semibold">
                         {tAvail("notHere", { gym: here.name })}
@@ -1681,7 +1682,15 @@ function Session({
 
               {/* The sets, the shown one's values, then swap and notes in thumb reach. */}
               <div className="flex min-w-0 flex-col gap-6">
-                <SetStrip label={t("sets", { name: exercise.name })} count={exercise.sets.length}>
+                <SetStrip
+                  label={t("sets", { name: exercise.name })}
+                  count={exercise.sets.length}
+                  long={exercise.sets.some((planned) => {
+                    const { loadKg, reps } = valuesFor(planned);
+                    const load = Math.round(toDisplayLoad(loadKg, unit) * 10) / 10;
+                    return planned.setType === "drop" || `${load}${reps}`.length > 6;
+                  })}
+                >
                   {exercise.sets.map((planned, index) => {
                     const key = setKey(exercise.position, planned.position);
                     return (

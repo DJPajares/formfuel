@@ -37,12 +37,13 @@ const TYPE_DOT: Record<SetType, string> = {
 const durationOf = (values: SetValues, planned: PlannedSet) =>
   values.durationSeconds ?? planned.targetDurationSeconds ?? 30;
 
-/** Columns that keep a "102.5 × 10" on one line on a phone, and every set in view. */
-function stripColumns(count: number) {
+/** Columns that keep every set in view; fewer on a phone when a set's text is long. */
+function stripColumns(count: number, long: boolean) {
   if (count <= 1) return "grid-cols-1";
   if (count === 2) return "grid-cols-2";
   if (count === 3) return "grid-cols-3";
   if (count === 5 || count === 6) return "grid-cols-3 lg:grid-cols-6";
+  if (long) return count === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3 sm:grid-cols-4";
   return "grid-cols-4";
 }
 
@@ -50,14 +51,17 @@ function stripColumns(count: number) {
 export function SetStrip({
   label,
   count,
+  long,
   children,
 }: {
   label: string;
   count: number;
+  /** A name or value too wide for a quarter of a phone ("Drop set 3", "102.5 × 10"). */
+  long: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <ol aria-label={label} className={cn("grid gap-2", stripColumns(count))}>
+    <ol aria-label={label} className={cn("grid gap-2", stripColumns(count, long))}>
       {children}
     </ol>
   );
@@ -122,7 +126,7 @@ export function SetChip({
         )}
         onClick={onSelect}
       >
-        <span className="flex items-center gap-0.5 text-sm leading-tight whitespace-nowrap max-[389px]:text-xs">
+        <span className="flex items-center gap-0.5 text-sm leading-tight whitespace-nowrap">
           {done ? (
             <m.span
               initial={{ scale: 0.6, opacity: 0 }}
@@ -140,7 +144,7 @@ export function SetChip({
           )}
           {name}
         </span>
-        <span className="flex items-center gap-1 text-base leading-tight font-semibold tabular-nums max-[359px]:text-sm">
+        <span className="flex items-center gap-1 text-base leading-tight font-semibold tabular-nums max-[389px]:text-sm">
           {mode === "duration"
             ? duration
             : byReps
@@ -310,7 +314,7 @@ export function SetPanel({
     <section
       id={SET_PANEL_ID}
       aria-label={name}
-      className="flex scroll-mt-24 scroll-mb-46 flex-col gap-5"
+      className="flex scroll-mt-6 scroll-mb-20 lg:scroll-mb-40 flex-col gap-5"
     >
       {mode === "duration" ? (
         <>
@@ -342,7 +346,7 @@ export function SetPanel({
       ) : mode === "reps" ? (
         reps
       ) : (
-        <div className="grid gap-5 lg:grid-cols-2 lg:gap-10">
+        <div className="grid gap-5 xl:grid-cols-2 xl:gap-10">
           <Stepper
             caption={t(`loadCaption_${loadBasis}`, { unit })}
             label={t(`loadLabel_${loadBasis}`, { name })}

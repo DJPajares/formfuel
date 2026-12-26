@@ -16,6 +16,7 @@ import {
   requestRestNotifications,
   scheduleRestNotification,
 } from "@/lib/rest-notify";
+import { cn } from "@/lib/utils";
 
 /** An alert only when rest ends while live mode is open, not long after (a reload, a locked phone). */
 const ALERT_WINDOW_MS = 10_000;
@@ -236,7 +237,7 @@ export function RestBar({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={SPRING_SNAPPY}
-          className="bg-energy text-energy-foreground relative flex min-h-19 items-center gap-1 overflow-hidden rounded-[1.75rem] py-2.5 pr-2.5 pl-5 max-[359px]:pl-4"
+          className="bg-energy text-energy-foreground relative flex min-h-19 items-center gap-2 overflow-hidden rounded-[1.75rem] py-2.5 pr-2.5 pl-5 max-[359px]:pl-4"
         >
           {/* The time that has passed, darkening the bar from the right. */}
           <span
@@ -247,7 +248,12 @@ export function RestBar({
           <div className="relative flex min-w-0 flex-1 flex-col">
             {/* The clock isn't read out every second; the start and the end are. */}
             <span
-              className="text-5xl leading-none font-bold tracking-tighter tabular-nums max-[359px]:text-4xl"
+              className={cn(
+                "font-bold tracking-tighter tabular-nums",
+                left >= 600
+                  ? "text-3xl/none sm:text-5xl/none"
+                  : "text-5xl/none max-[359px]:text-4xl/none",
+              )}
               aria-hidden="true"
             >
               {restClock(left)}
@@ -271,7 +277,7 @@ export function RestBar({
           <Button
             type="button"
             variant="ghost"
-            className="hover:bg-energy-foreground/10 dark:hover:bg-energy-foreground/10 relative h-14 shrink-0 rounded-full px-3 text-base font-semibold text-inherit hover:text-inherit lg:h-14"
+            className="hover:bg-energy-foreground/10 dark:hover:bg-energy-foreground/10 relative h-14 shrink-0 rounded-full px-2 text-base font-semibold text-inherit hover:text-inherit lg:h-14"
             onClick={onExtend}
           >
             {t("restExtend", { seconds: REST_EXTEND_SECONDS })}

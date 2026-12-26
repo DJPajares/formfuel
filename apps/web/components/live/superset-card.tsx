@@ -76,7 +76,7 @@ export function SupersetCard({
         </p>
       </div>
 
-      <ol aria-label={t("supersetMembers", { letter })} className="flex flex-col gap-1">
+      <ol aria-label={t("supersetMembers", { letter })} className="flex flex-col gap-2">
         {members.map((member) => (
           <li key={member.index}>
             <Button
@@ -93,7 +93,7 @@ export function SupersetCard({
                 className={cn(
                   "grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold",
                   member.doneThisRound
-                    ? "bg-success/15 text-success"
+                    ? "bg-success/15"
                     : member.upNow
                       ? "bg-primary text-primary-foreground"
                       : "bg-surface-raised text-muted-foreground",

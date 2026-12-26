@@ -290,7 +290,7 @@ export function SetTimer({
     <>
       <div
         className={cn(
-          "flex items-center justify-between gap-2.5",
+          "flex flex-wrap items-center justify-between gap-2.5",
           phase.kind !== "idle" && "bg-surface min-h-18 rounded-[1.75rem] py-2.5 pr-2.5 pl-5",
           finished && "bg-success/15",
         )}
@@ -312,7 +312,7 @@ export function SetTimer({
             {inlineReadout}
           </span>
           {paused && (
-            <span className="text-muted-foreground text-sm font-semibold">
+            <span className="text-muted-foreground text-sm font-semibold max-sm:hidden">
               {t("setTimerPaused")}
             </span>
           )}
