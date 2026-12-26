@@ -46,7 +46,7 @@ export default function ClientWeekScreen() {
   /** Null: this week, also after a new one starts. */
   const [chosen, setChosen] = useState<string | null>(null);
   const week = chosen ?? thisWeek;
-  const { data, failed, refresh, acknowledge, reviewed } = useClientWeek(clientId, week);
+  const { data, failed, refresh, acknowledge, setReviewed } = useClientWeek(clientId, week);
   const [refreshing, setRefreshing] = useState(false);
   const self = clientId === account.id;
   const name = savedClient(account.id, clientId)?.name?.trim();
@@ -112,7 +112,7 @@ export default function ClientWeekScreen() {
             today={today}
             digest={data}
             acknowledge={acknowledge}
-            reviewed={reviewed}
+            setReviewed={setReviewed}
           />
         ) : data === null ? (
           <Text className="text-base text-muted-foreground">{tClients("notFound")}</Text>
@@ -144,13 +144,13 @@ function Week({
   today,
   digest,
   acknowledge,
-  reviewed,
+  setReviewed,
 }: {
   clientId: string;
   today: string;
   digest: ClientDigest;
   acknowledge: (noteId: string) => Promise<void>;
-  reviewed: (noteId: string) => void;
+  setReviewed: (noteId: string, reviewed: boolean) => void;
 }) {
   const t = useTranslations("Digest");
   const tHub = useTranslations("ClientHub");
@@ -368,7 +368,7 @@ function Week({
           clientId={clientId}
           digest={digest}
           acknowledge={acknowledge}
-          reviewed={reviewed}
+          setReviewed={setReviewed}
           onClose={close}
         />
       )}

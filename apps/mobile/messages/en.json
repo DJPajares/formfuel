@@ -922,7 +922,9 @@
     "youReplied": "You replied",
     "reply": "Reply",
     "changeReply": "Change reply",
-    "workoutFailedTitle": "Couldn't load this workout"
+    "workoutFailedTitle": "Couldn't load this workout",
+    "replyTo": "Reply, {about}",
+    "changeReplyTo": "Change reply, {about}"
   },
   "Clients": {
     "title": "Clients",

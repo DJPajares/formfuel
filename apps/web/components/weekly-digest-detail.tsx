@@ -461,6 +461,9 @@ function CareDetail({
   const tp = useTranslations("PainFlags");
   const format = useFormatter();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const { state } = useMe();
+  // Nobody to answer when coaching yourself.
+  const self = state.kind === "ready" && state.me.id === clientId;
 
   const [loadAttempt, setLoadAttempt] = useState(0);
   const loadKey = `${clientId}:${loadAttempt}`;
@@ -523,9 +526,16 @@ function CareDetail({
   const { openFor, sheet } = useNoteReply({
     clientId,
     finalFocus: headingRef,
-    onReplied: (noteId, reply) => {
+    onReplied: (noteId, _reply, done) => {
       const flag = flags?.find((item) => item.id === noteId);
-      if (reply && flag) moveToReviewed(flag);
+      if (done) {
+        if (flag) moveToReviewed(flag);
+        return;
+      }
+      // Taking the reply back opened it again.
+      setReviewed((prev) => prev.filter((item) => item.id !== noteId));
+      setStatusMessage("");
+      setLoadAttempt((n) => n + 1);
     },
   });
 
@@ -622,15 +632,17 @@ function CareDetail({
                       {flag.body}
                     </p>
                     <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        className="h-11 rounded-full px-5 text-sm font-semibold lg:h-10"
-                        onClick={() =>
-                          openFor({ id: flag.id, kind: "pain", body: flag.body, reply: null })
-                        }
-                      >
-                        {tp("reply")}
-                      </Button>
+                      {!self && (
+                        <Button
+                          type="button"
+                          className="h-11 rounded-full px-5 text-sm font-semibold lg:h-10"
+                          onClick={() =>
+                            openFor({ id: flag.id, kind: "pain", body: flag.body, reply: null })
+                          }
+                        >
+                          {tp("reply")}
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="secondary"

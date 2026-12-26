@@ -175,18 +175,19 @@ export function CareSheet({
   clientId,
   digest: { flags, painFlags },
   acknowledge,
-  reviewed,
+  setReviewed,
   onClose,
 }: Props & {
   clientId: string;
   acknowledge: (noteId: string) => Promise<void>;
-  /** A flag was answered, so it is reviewed too. */
-  reviewed: (noteId: string) => void;
+  /** A flag was answered, or its answer taken back. */
+  setReviewed: (noteId: string, reviewed: boolean) => void;
 }) {
   const t = useTranslations("Digest");
   const tReply = useTranslations("NoteReply");
+  const { account } = useAccount();
   const [notice, setNotice] = useState<Notice | null>(null);
-  const reply = useNoteReply({ clientId, setNotice, onAnswered: reviewed });
+  const reply = useNoteReply({ clientId, setNotice, onReviewed: setReviewed });
   if (reply.form) {
     return (
       <Sheet
@@ -206,8 +207,16 @@ export function CareSheet({
           <PainFlags
             flags={flags}
             acknowledge={acknowledge}
-            onReply={(flag) =>
-              reply.review.openFor({ id: flag.id, kind: "pain", body: flag.body, reply: null })
+            onReply={
+              clientId === account.id
+                ? undefined
+                : (flag) =>
+                    reply.review.openFor({
+                      id: flag.id,
+                      kind: "pain",
+                      body: flag.body,
+                      reply: null,
+                    })
             }
           />
         ) : (

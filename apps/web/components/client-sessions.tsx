@@ -425,7 +425,9 @@ function SessionNotes({
     <ul aria-label={t("notes")} className="flex flex-col gap-2">
       {notes.map((note) => {
         const pain = note.kind === "pain";
-        const open = pain && note.acknowledgedAt === null && !review?.acknowledged.has(note.id);
+        const open = pain && !(review?.reviewed.get(note.id) ?? note.acknowledgedAt !== null);
+        // An API from before replies sends none.
+        const replies: NoteReply[] = note.replies ?? [];
         // The name kept with the note, else today's: a note from before names were kept.
         const about =
           note.exercisePosition === null
@@ -461,9 +463,9 @@ function SessionNotes({
             </p>
             <p className="text-base break-words whitespace-pre-line md:text-sm">{note.body}</p>
             {review ? (
-              <CoachReply note={note} review={review} />
+              <CoachReply note={note} about={about} review={review} />
             ) : (
-              note.replies.map((reply) => (
+              replies.map((reply) => (
                 <ReplyLine
                   key={reply.id}
                   who={t("replyFrom", { name: reply.coachName || t("yourCoach") })}
@@ -494,11 +496,20 @@ function ReplyLine({ who, body }: { who: string; body: string }) {
 }
 
 /** The coach's own reply under a note, and the way to write or change it. */
-function CoachReply({ note, review }: { note: SessionNote; review: NoteReview }) {
+function CoachReply({
+  note,
+  about,
+  review,
+}: {
+  note: SessionNote;
+  /** What the note is on, to tell the buttons apart. */
+  about: string;
+  review: NoteReview;
+}) {
   const t = useTranslations("ClientSessions");
   const { openFor, sheet } = useNoteReply(review);
   const changed = review.replies.get(note.id);
-  const reply = changed === undefined ? (note.replies[0] ?? null) : changed;
+  const reply = changed === undefined ? (note.replies?.[0] ?? null) : changed;
   return (
     <>
       {reply && <ReplyLine who={t("youReplied")} body={reply.body} />}
@@ -506,6 +517,7 @@ function CoachReply({ note, review }: { note: SessionNote; review: NoteReview })
         type="button"
         variant="ghost"
         className="-mb-2 -ml-2 h-11 self-start rounded-full px-3"
+        aria-label={t(reply ? "changeReplyTo" : "replyTo", { about })}
         onClick={() => openFor({ id: note.id, kind: note.kind, body: note.body, reply })}
       >
         {reply ? t("changeReply") : t("reply")}

@@ -37,27 +37,31 @@ export interface ReplyTarget {
 /** What the coach did to notes on this screen since it loaded (PRD §15). */
 export interface NoteReview {
   clientId: string;
-  /** Pain flags reviewed, on their own or by replying. */
-  acknowledged: ReadonlySet<string>;
+  /** Pain flags reviewed here (on their own or by replying), or open again: false. */
+  reviewed: ReadonlyMap<string, boolean>;
   /** The coach's reply by note, or null once taken back. */
   replies: ReadonlyMap<string, NoteReply | null>;
   onAcknowledged: (noteId: string) => void;
-  onReplied: (noteId: string, reply: NoteReply | null) => void;
+  onReplied: OnReplied;
 }
+
+/** `reply` is null when it was taken back, which can open a pain flag again. */
+type OnReplied = (noteId: string, reply: NoteReply | null, reviewed: boolean) => void;
 
 /** Keeps the lists on one screen in step: a flag reviewed in one is reviewed in the other. */
 export function useNoteReview(clientId: string): NoteReview {
-  const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
+  const [reviewed, setReviewed] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [replies, setReplies] = useState<ReadonlyMap<string, NoteReply | null>>(new Map());
-  const onAcknowledged = (noteId: string) => setAcknowledged((prev) => new Set([...prev, noteId]));
+  const review = (noteId: string, done: boolean) =>
+    setReviewed((prev) => new Map([...prev, [noteId, done]]));
   return {
     clientId,
-    acknowledged,
+    reviewed,
     replies,
-    onAcknowledged,
-    onReplied: (noteId, reply) => {
+    onAcknowledged: (noteId) => review(noteId, true),
+    onReplied: (noteId, reply, done) => {
       setReplies((prev) => new Map([...prev, [noteId, reply]]));
-      if (reply) onAcknowledged(noteId);
+      review(noteId, done);
     },
   };
 }
@@ -81,14 +85,18 @@ async function putReply(
   }
 }
 
-async function deleteReply(clientId: string, noteId: string): Promise<Outcome> {
+async function deleteReply(
+  clientId: string,
+  noteId: string,
+): Promise<{ outcome: "ok"; reviewed: boolean } | { outcome: "failed" }> {
   try {
     const res = await api.clients[":clientId"].notes[":noteId"].reply.$delete({
       param: { clientId, noteId },
     });
-    return res.ok ? "ok" : "failed";
+    if (!res.ok) return { outcome: "failed" };
+    return { outcome: "ok", reviewed: (await res.json()).acknowledgedAt !== null };
   } catch {
-    return "failed";
+    return { outcome: "failed" };
   }
 }
 
@@ -107,8 +115,8 @@ export function useNoteReply({
   finalFocus,
 }: {
   clientId: string;
-  /** After each change to the reply; null when it was taken back. */
-  onReplied: (noteId: string, reply: NoteReply | null) => void;
+  /** After each change to the reply. */
+  onReplied: OnReplied;
   /** Where focus goes after the sheet, when the button that opened it is gone. */
   finalFocus?: RefObject<HTMLElement | null>;
 }) {
@@ -119,10 +127,11 @@ export function useNoteReply({
     if (note.reply) {
       const result = await putReply(clientId, note.id, note.reply.body);
       if (result.outcome !== "ok") return void toast.error(t("undoFailed"));
-      return onReplied(note.id, result.reply);
+      return onReplied(note.id, result.reply, true);
     }
-    if ((await deleteReply(clientId, note.id)) !== "ok") return void toast.error(t("undoFailed"));
-    onReplied(note.id, null);
+    const result = await deleteReply(clientId, note.id);
+    if (result.outcome !== "ok") return void toast.error(t("undoFailed"));
+    onReplied(note.id, null, result.reviewed);
   }
 
   const withUndo = (note: ReplyTarget, message: string) =>
@@ -132,16 +141,16 @@ export function useNoteReply({
     const result = await putReply(clientId, note.id, body);
     if (result.outcome !== "ok") return result.outcome;
     setTarget(null);
-    onReplied(note.id, result.reply);
+    onReplied(note.id, result.reply, true);
     withUndo(note, t("sent"));
     return "ok";
   }
 
   async function remove(note: ReplyTarget): Promise<Outcome> {
-    const outcome = await deleteReply(clientId, note.id);
-    if (outcome !== "ok") return outcome;
+    const result = await deleteReply(clientId, note.id);
+    if (result.outcome !== "ok") return result.outcome;
     setTarget(null);
-    onReplied(note.id, null);
+    onReplied(note.id, null, result.reviewed);
     withUndo(note, t("removed"));
     return "ok";
   }

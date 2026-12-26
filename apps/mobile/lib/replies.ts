@@ -5,13 +5,10 @@ import type { PastWorkout } from "./progress";
 import { currentSession } from "./supabase";
 import { useAnswer } from "./use-answer";
 
-// A coach's reply to a note or pain flag (PRD §15). They quote what someone wrote about their body,
-// so they are asked for each time and never kept on the phone.
+// A coach's reply to a note or pain flag (PRD §15). The ones on Today are asked for each time and not
+// kept on the phone; a client's own saved history has them with its notes.
 
 export type NoteReply = PastWorkout["notes"][number]["replies"][number];
-
-/** `gone`: the client removed the note meanwhile. */
-type Outcome = "ok" | "gone" | "failed";
 
 async function signedIn(accountId: string): Promise<Session> {
   const session = await currentSession();
@@ -19,7 +16,7 @@ async function signedIn(accountId: string): Promise<Session> {
   return session;
 }
 
-/** Writes the coach's one reply to a note, over the last one. */
+/** Writes the coach's one reply to a note, over the last one. `gone`: the client removed the note. */
 export async function sendReply(
   accountId: string,
   clientId: string,
@@ -42,15 +39,17 @@ export async function removeReply(
   accountId: string,
   clientId: string,
   noteId: string,
-): Promise<Outcome> {
+): Promise<{ outcome: "ok"; reviewed: boolean } | { outcome: "failed" }> {
   try {
     const res = await api.clients[":clientId"].notes[":noteId"].reply.$delete(
       { param: { clientId, noteId } },
       as(await signedIn(accountId)),
     );
-    return res.ok ? "ok" : "failed";
+    if (!res.ok) return { outcome: "failed" };
+    // Taking it back opens a pain flag again that it had reviewed.
+    return { outcome: "ok", reviewed: (await res.json()).acknowledgedAt !== null };
   } catch {
-    return "failed";
+    return { outcome: "failed" };
   }
 }
 

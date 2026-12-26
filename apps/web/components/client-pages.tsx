@@ -110,14 +110,7 @@ function History({ clientId, name, self }: { clientId: string; name: string; sel
   const review = useNoteReview(clientId);
   return (
     <div className="flex flex-col gap-6">
-      {!self && (
-        <PainFlagsReview
-          clientId={clientId}
-          acknowledged={review.acknowledged}
-          onAcknowledged={review.onAcknowledged}
-          onReplied={review.onReplied}
-        />
-      )}
+      {!self && <PainFlagsReview clientId={clientId} review={review} />}
       <WithUnit>
         {(unit) => (
           <ClientSessions

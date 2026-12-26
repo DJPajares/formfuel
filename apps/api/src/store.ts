@@ -1097,8 +1097,11 @@ export interface Store {
     body: string,
     now: Date,
   ): Promise<{ reply: NoteReplyRecord; acknowledgedAt: Date | null } | null>;
-  /** Takes the coach's reply back. Already gone is fine. */
-  removeReply(coachId: string, clientId: string, noteId: string): Promise<void>;
+  /**
+   * Takes the coach's reply back; already gone is fine. It opens a pain flag again that this reply
+   * acknowledged. Returns when the note is still acknowledged since, or null.
+   */
+  removeReply(coachId: string, clientId: string, noteId: string): Promise<Date | null>;
   /** Replies since `since` the client hasn't put away, newest first. */
   listUnseenReplies(clientId: string, since: Date): Promise<UnseenReplyRecord[]>;
   /** The client put a reply away. False when it isn't on one of their notes. */
@@ -1169,6 +1172,13 @@ export function definedFields<T extends object>(
 /** A unique index refused the write: a racing first request, or a client who already has a coach. */
 const isUniqueViolation = (err: unknown) =>
   err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
+
+/**
+ * Whether it was this reply that acknowledged the pain flag, not "Reviewed" or another coach's
+ * reply: both then have the same time. Taking such a reply back opens the flag again.
+ */
+export const isAcknowledgedBy = (reply: { createdAt: Date } | null, acknowledgedAt: Date | null) =>
+  reply !== null && reply.createdAt.getTime() === acknowledgedAt?.getTime();
 
 const userSelect = {
   id: true,
@@ -5289,33 +5299,56 @@ export function prismaWorkoutStore(
     },
 
     async replyToNote(coachId, clientId, noteId, body, now) {
-      return getDb().$transaction(async (tx) => {
-        const note = await tx.note.findFirst({
-          where: { ...clientNoteWhere, id: noteId, authorId: clientId },
-          select: { kind: true, acknowledgedAt: true },
+      const save = () =>
+        getDb().$transaction(async (tx) => {
+          const key = { noteId_authorId: { noteId, authorId: coachId } };
+          const note = await tx.note.findFirst({
+            where: { ...clientNoteWhere, id: noteId, authorId: clientId },
+            select: { kind: true, acknowledgedAt: true },
+          });
+          if (!note) return null;
+          const last = await tx.noteReply.findUnique({
+            where: key,
+            select: { createdAt: true },
+          });
+          const reply = await tx.noteReply.upsert({
+            where: key,
+            create: { noteId, authorId: coachId, body, createdAt: now },
+            // A changed reply is news again, under a new id: putting the old one away can't hide it.
+            update: { id: uuidv7(), body, createdAt: now, seenAt: null },
+            select: replySelect,
+          });
+          const acknowledges =
+            note.kind === "pain" &&
+            (note.acknowledgedAt === null || isAcknowledgedBy(last, note.acknowledgedAt));
+          if (!acknowledges) {
+            return { reply: toReplyRecord(reply), acknowledgedAt: note.acknowledgedAt };
+          }
+          await tx.note.update({ where: { id: noteId }, data: { acknowledgedAt: now } });
+          return { reply: toReplyRecord(reply), acknowledgedAt: now };
         });
-        if (!note) return null;
-        const reply = await tx.noteReply.upsert({
-          where: { noteId_authorId: { noteId, authorId: coachId } },
-          create: { noteId, authorId: coachId, body, createdAt: now },
-          // A changed reply is news again.
-          update: { body, createdAt: now, seenAt: null },
-          select: replySelect,
-        });
-        if (note.kind !== "pain" || note.acknowledgedAt !== null) {
-          return { reply: toReplyRecord(reply), acknowledgedAt: note.acknowledgedAt };
-        }
-        await tx.note.updateMany({
-          where: { id: noteId, acknowledgedAt: null },
-          data: { acknowledgedAt: now },
-        });
-        return { reply: toReplyRecord(reply), acknowledgedAt: now };
+      // Two first replies at once: the second one replaces the first.
+      return save().catch((err: unknown) => {
+        if (isUniqueViolation(err)) return save();
+        throw err;
       });
     },
 
     async removeReply(coachId, clientId, noteId) {
-      await getDb().noteReply.deleteMany({
-        where: { noteId, authorId: coachId, note: { authorId: clientId } },
+      return getDb().$transaction(async (tx) => {
+        const note = await tx.note.findFirst({
+          where: { ...clientNoteWhere, id: noteId, authorId: clientId },
+          select: {
+            acknowledgedAt: true,
+            replies: { where: { authorId: coachId }, select: { id: true, createdAt: true } },
+          },
+        });
+        const reply = note?.replies[0];
+        if (!note || !reply) return note?.acknowledgedAt ?? null;
+        await tx.noteReply.deleteMany({ where: { id: reply.id } });
+        if (!isAcknowledgedBy(reply, note.acknowledgedAt)) return note.acknowledgedAt;
+        await tx.note.update({ where: { id: noteId }, data: { acknowledgedAt: null } });
+        return null;
       });
     },
 

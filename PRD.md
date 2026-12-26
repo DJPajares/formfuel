@@ -611,7 +611,8 @@ note, pain flag, substitution, coach check-in. Pain flags are highlighted for th
 acknowledged.
 
 The coach can answer a client's note or pain flag: one reply per coach, with a tap on a quick reply
-or in their own words, which they can change or take back. Answering a pain flag acknowledges it.
+or in their own words, which they can change or take back. Answering a pain flag acknowledges it, and
+taking that answer back opens the flag again.
 The newest reply waits at the top of the client's Today for up to 14 days, until they put it away or
 open the workout. It also stays under the note in that workout. A client doesn't answer a reply: it
 isn't a chat (§2.2). Notifications say that there is a note, a pain flag or a reply, never what it

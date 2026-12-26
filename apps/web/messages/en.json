@@ -1408,7 +1408,9 @@
     "yourCoach": "Your coach",
     "youReplied": "You replied",
     "reply": "Reply",
-    "changeReply": "Change reply"
+    "changeReply": "Change reply",
+    "replyTo": "Reply, {about}",
+    "changeReplyTo": "Change reply, {about}"
   },
   "Equipment": {
     "barbell": "Barbell",
@@ -2303,6 +2305,7 @@
     "yourCoach": "Your coach",
     "youWrote": "To your note: “{text}”",
     "gotIt": "Got it",
-    "seeWorkout": "See workout"
+    "seeWorkout": "See workout",
+    "putAway": "Reply put away"
   }
 }

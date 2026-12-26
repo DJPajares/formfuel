@@ -121,12 +121,12 @@ function Client({
   const colors = useColors();
   const today = useToday();
   const { account, me } = useAccount();
-  const { data, failed, flags, acknowledge, reviewed, refresh } = useClient(clientId);
+  const { data, failed, flags, acknowledge, setReviewed, refresh } = useClient(clientId);
   const reply = useNoteReply({
     clientId,
     setNotice,
-    onAnswered: (noteId) => {
-      reviewed(noteId);
+    onReviewed: (noteId, reviewed) => {
+      setReviewed(noteId, reviewed);
       onReviewed();
     },
   });
@@ -193,8 +193,16 @@ function Client({
               await acknowledge(noteId);
               onReviewed();
             }}
-            onReply={(flag) =>
-              reply.review.openFor({ id: flag.id, kind: "pain", body: flag.body, reply: null })
+            onReply={
+              self
+                ? undefined
+                : (flag) =>
+                    reply.review.openFor({
+                      id: flag.id,
+                      kind: "pain",
+                      body: flag.body,
+                      reply: null,
+                    })
             }
             onChangePlan={() =>
               router.navigate({ pathname: "/clients/[clientId]/calendar", params: { clientId } })

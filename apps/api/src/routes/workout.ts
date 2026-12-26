@@ -567,10 +567,21 @@ export const removeReplyRoute = createRoute({
   path: "/clients/{clientId}/notes/{noteId}/reply",
   tags: ["Workout"],
   summary: "Take back your reply to a client's note",
+  description: "Opens a pain flag again when it was this reply that acknowledged it (PRD §15).",
   security: [{ bearerAuth: [] }],
   request: { params: ReplyParamSchema },
   responses: {
-    204: { description: "Removed, or already gone" },
+    200: {
+      description: "Removed, or already gone",
+      content: {
+        "application/json": {
+          schema: z.object({
+            /** When the note is a pain flag that is still acknowledged. */
+            acknowledgedAt: z.iso.datetime().nullable(),
+          }),
+        },
+      },
+    },
     401: errorResponse("Not signed in"),
     403: errorResponse("Not the client's active coach"),
     422: errorResponse("The request is not valid"),

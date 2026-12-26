@@ -209,7 +209,7 @@ function Note({
   const t = useTranslations("ClientSessions");
   const colors = useColors();
   const pain = note.kind === "pain";
-  const unread = pain && !note.acknowledgedAt && !review?.answered.has(note.id);
+  const unread = pain && !(review?.reviewed.get(note.id) ?? note.acknowledgedAt !== null);
   // A copy saved by an earlier version has none.
   const replies: PastWorkout["notes"][number]["replies"] = note.replies ?? [];
   const changed = review?.replies.get(note.id);
@@ -249,6 +249,7 @@ function Note({
           {own && <Reply who={t("youReplied")} body={own.body} />}
           <Press
             accessibilityRole="button"
+            accessibilityLabel={t(own ? "changeReplyTo" : "replyTo", { about })}
             onPress={() =>
               review.openFor({ id: note.id, kind: note.kind, body: note.body, reply: own })
             }

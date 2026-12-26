@@ -1218,8 +1218,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const { clientId, noteId } = c.req.valid("param");
       const user = c.get("user");
       await requireActiveCoachOf(store, user, clientId);
-      await store.removeReply(user.id, clientId, noteId);
-      return c.body(null, 204);
+      const acknowledgedAt = await store.removeReply(user.id, clientId, noteId);
+      return c.json({ acknowledgedAt: acknowledgedAt?.toISOString() ?? null }, 200);
     })
     .openapi(listUnseenRepliesRoute, async (c) => {
       // Only the caller's own: no ids in the request (PRD §3.6).

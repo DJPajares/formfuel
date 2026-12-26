@@ -55,6 +55,7 @@ import {
   type PlanDetailRecord,
   type ScheduledWorkoutInput,
   type ScheduledWorkoutRecord,
+  isAcknowledgedBy,
   removedAfterFinish,
   sameGymName,
   sortAssignees,
@@ -2412,15 +2413,26 @@ export function memoryStore(
     async replyToNote(coachId, clientId, noteId, body, now) {
       const note = notes.get(noteId);
       if (!note || note.authorId !== clientId || note.deletedAt) return null;
-      removeWhere(replies, (r) => r.noteId === noteId && r.coachId === coachId);
+      const last = replies.find((r) => r.noteId === noteId && r.coachId === coachId) ?? null;
+      const before = note.acknowledgedAt ? new Date(note.acknowledgedAt) : null;
+      removeWhere(replies, (r) => r === last);
       const reply = { id: uuidv7(), coachId, coachName: userName(coachId), body, createdAt: now };
       replies.push({ ...reply, noteId, seenAt: null });
-      if (note.noteKind === "pain") note.acknowledgedAt ??= now.toISOString();
+      if (note.noteKind === "pain" && (!before || isAcknowledgedBy(last, before))) {
+        note.acknowledgedAt = now.toISOString();
+      }
       return { reply, acknowledgedAt: note.acknowledgedAt ? new Date(note.acknowledgedAt) : null };
     },
     async removeReply(coachId, clientId, noteId) {
-      if (notes.get(noteId)?.authorId !== clientId) return;
-      removeWhere(replies, (r) => r.noteId === noteId && r.coachId === coachId);
+      const note = notes.get(noteId);
+      if (!note || note.authorId !== clientId || note.deletedAt) return null;
+      const at = note.acknowledgedAt ? new Date(note.acknowledgedAt) : null;
+      const reply = replies.find((r) => r.noteId === noteId && r.coachId === coachId);
+      if (!reply) return at;
+      removeWhere(replies, (r) => r === reply);
+      if (!isAcknowledgedBy(reply, at)) return at;
+      note.acknowledgedAt = null;
+      return null;
     },
     async listUnseenReplies(clientId, since) {
       return replies.toReversed().flatMap(({ noteId, seenAt, ...reply }) => {

@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { toLocalDateString } from "@formfuel/shared";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
-import { type NoteReply, useNoteReply } from "@/components/note-reply";
+import { type NoteReview, useNoteReply } from "@/components/note-reply";
 import { ErrorState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -39,19 +39,13 @@ async function fetchFlags(clientId: string): Promise<PainFlag[] | null> {
  */
 export function PainFlagsReview({
   clientId,
-  onAcknowledged,
-  onReplied,
-  acknowledged,
+  review,
   changeHref,
   allHref,
 }: {
   clientId: string;
-  /** After each acknowledgement, with the flag's id. */
-  onAcknowledged?: (noteId: string) => void;
-  /** After the coach's reply to a flag changed; null when taken back. */
-  onReplied?: (noteId: string, reply: NoteReply | null) => void;
-  /** Flags reviewed elsewhere on this screen. */
-  acknowledged?: ReadonlySet<string>;
+  /** Flags reviewed or opened again here, shared with the other lists on this screen. */
+  review: NoteReview;
   /** Where the coach adapts the next session; shown beside "Reviewed" when set. */
   changeHref?: string;
   /** Shows only the newest flag, with this link to the others. */
@@ -63,7 +57,9 @@ export function PainFlagsReview({
   const heading = useRef<HTMLHeadingElement>(null);
   // undefined while loading; null when the load failed.
   const [loaded, setFlags] = useState<PainFlag[] | null | undefined>(undefined);
-  const flags = acknowledged ? loaded?.filter((flag) => !acknowledged.has(flag.id)) : loaded;
+  const flags = loaded?.filter((flag) => !review.reviewed.get(flag.id));
+  /** Opened again by taking back a reply: they may not be in what loaded. */
+  const reopened = [...review.reviewed].flatMap(([noteId, done]) => (done ? [] : noteId)).join();
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [status, setStatus] = useState("");
@@ -73,12 +69,12 @@ export function PainFlagsReview({
   useEffect(() => {
     let active = true;
     void fetchFlags(clientId).then((next) => {
-      if (active) setFlags(next);
+      if (active && (next || !reopened)) setFlags(next);
     });
     return () => {
       active = false;
     };
-  }, [clientId]);
+  }, [clientId, reopened]);
 
   // Flags logged meanwhile show on return; a failed check keeps the ones already here.
   useRevalidateOnReturn(
@@ -90,24 +86,16 @@ export function PainFlagsReview({
     Boolean(loaded) && busy === null,
   );
 
-  // From the latest list, so two quick acknowledgements never bring one back.
-  const drop = (noteId: string) =>
-    setFlags((prev) => {
-      const left = (prev ?? []).filter((flag) => flag.id !== noteId);
-      setStatus(t("acknowledgedStatus", { count: left.length }));
-      return left;
-    });
+  const say = (left: number) => setStatus(t("acknowledgedStatus", { count: left }));
 
-  // Answering a flag reviews it too.
+  // Answering a flag reviews it too, and taking that back opens it again.
   const { openFor, sheet } = useNoteReply({
     clientId,
     finalFocus: heading,
-    onReplied: (noteId, reply) => {
-      if (reply) {
-        drop(noteId);
-        onAcknowledged?.(noteId);
-      }
-      onReplied?.(noteId, reply);
+    onReplied: (noteId, reply, reviewed) => {
+      review.onReplied(noteId, reply, reviewed);
+      if (reviewed) say((flags ?? []).filter((flag) => flag.id !== noteId).length);
+      else setStatus("");
     },
   });
 
@@ -120,8 +108,8 @@ export function PainFlagsReview({
       });
       // 404: already gone (removed by the client); either way it's no longer open.
       if (!res.ok && res.status !== 404) throw new Error("acknowledge_failed");
-      drop(noteId);
-      onAcknowledged?.(noteId);
+      review.onAcknowledged(noteId);
+      say((flags ?? []).filter((flag) => flag.id !== noteId).length);
       // The pressed button is gone: keep keyboard focus in this section.
       heading.current?.focus();
     } catch {

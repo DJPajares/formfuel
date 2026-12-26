@@ -3,7 +3,7 @@
 import { MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { NoteReply } from "@/components/note-reply";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -69,12 +69,27 @@ export function CoachReplies() {
     });
   });
 
+  /** The last one was put away: its button is gone, so keyboard focus comes here. */
+  const [done, setDone] = useState(false);
+  const doneRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (done) doneRef.current?.focus();
+  }, [done]);
+
   const reply = replies[0];
-  if (!reply) return null;
+  if (!reply) {
+    return done ? (
+      <p ref={doneRef} tabIndex={-1} className="sr-only">
+        {t("putAway")}
+      </p>
+    ) : null;
+  }
 
   async function putAway(seen: UnseenReply) {
+    setDone(replies.length === 1);
     setReplies((prev) => prev.filter((r) => r.id !== seen.id));
     if (await markSeen(seen.id)) return;
+    setDone(false);
     setReplies((prev) => [seen, ...prev.filter((r) => r.id !== seen.id)]);
     toast.error(t("failed"));
   }
