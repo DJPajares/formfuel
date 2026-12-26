@@ -12,9 +12,4 @@ jobs:
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - working-directory: apps/mobile
-        run: |
-          npx expo-updates runtimeversion:resolve --platform android 2>/dev/null > /tmp/a.json
-          python3 -c "
-          import json
-          d=json.load(open('/tmp/a.json')); print('FP',d['runtimeVersion'])
-          for s in d['fingerprintSources']: print('FP',str(s.get('filePath',s.get('id')))[-60:],s['hash'][:8])"
+        run: npx -y -p eas-cli@28.5.0 node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform android --workflow managed 2>/dev/null | cut -c1-62
