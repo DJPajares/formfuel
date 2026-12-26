@@ -1502,6 +1502,7 @@
     "dayOf": "Day {position} of {count}",
     "startWorkout": "Start workout",
     "startDay": "Start {title}",
+    "startWorkoutLabel": "Start workout: {title}",
     "anyDay": "Train any day anytime",
     "previewEmpty": "No exercises added to this day yet.",
     "previewClose": "Close",

@@ -10,6 +10,7 @@ import {
 import { usePageInsets } from "../lib/page-insets";
 import { useScrollbar } from "../lib/use-scrollbar";
 import { useColors } from "./colors";
+import { FLOATING, FloatingLayer, useFloatingAction } from "./main-action";
 
 /** Knows where a screen is scrolled to, and scrolls it from its content. */
 function createScroller() {
@@ -57,9 +58,6 @@ export function useScroller(): Scroller {
 /** How wide a page is and what is around it, as on the web: 1200 px of content at most. */
 export const PAGE = "w-full max-w-[1280px] self-center px-4 pt-4 md:px-6 md:pt-6 lg:px-10 lg:pt-8";
 
-/** How far a page with a floating action ends above the bottom. */
-const FLOATING = 64;
-
 /** A scrolling screen inside the phone's safe area, with a readable width on tablets. */
 export function Screen({
   children,
@@ -78,23 +76,26 @@ export function Screen({
   refreshing?: boolean;
   onRefresh?: () => void;
   scroller?: Scroller;
-  /** The page's one action, over its bottom corner. The page ends early enough to clear it. */
+  /**
+   * The page's one action, always over its bottom corner. The page ends early enough to clear it.
+   * One that also has a button in the page is a MainAction there instead (not
+   * together with `scroller`).
+   */
   floating?: ReactNode;
 }) {
   const insets = usePageInsets();
   const colors = useColors();
   const bar = useScrollbar();
+  const main = useFloatingAction();
+  const { watch } = main.slot;
+  const bottom = footer ? 0 : insets.bottom;
   return (
     <Frame>
-      <View className="flex-1">
+      <FloatingLayer floating={main} bottom={bottom}>
         <ScrollView
           {...bar}
-          {...scroller?.props}
+          {...(scroller ? scroller.props : watch.scroll)}
           className="flex-1"
-          contentContainerClassName={`${PAGE} gap-4 md:gap-6`}
-          contentContainerStyle={{
-            paddingBottom: (footer ? 0 : insets.bottom) + 32 + (floating ? FLOATING : 0),
-          }}
           keyboardShouldPersistTaps="handled"
           // Android makes room for the keyboard by itself here; these are for iOS.
           automaticallyAdjustKeyboardInsets
@@ -111,18 +112,25 @@ export function Screen({
             )
           }
         >
-          {children}
+          <View
+            ref={watch.origin}
+            collapsable={false}
+            className={`${PAGE} gap-4 md:gap-6`}
+            style={{ paddingBottom: bottom + 32 + (floating || main.action ? FLOATING : 0) }}
+          >
+            {children}
+          </View>
         </ScrollView>
         {floating && (
           <View
             pointerEvents="box-none"
             className="absolute right-4 md:right-6"
-            style={{ bottom: (footer ? 0 : insets.bottom) + 16 }}
+            style={{ bottom: bottom + 16 }}
           >
             {floating}
           </View>
         )}
-      </View>
+      </FloatingLayer>
       {footer && (
         <Dock narrow={narrow} bottom={insets.bottom}>
           {footer}

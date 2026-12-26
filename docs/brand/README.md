@@ -124,6 +124,9 @@ installed apps only pick up a new icon when its URL changes.
 - The phone's bottom bar floats 12 px from the edges, with a notch that holds the current tab in a
   48 px circle of the role's accent. Its shape and sizes are `NAV_BAR` in `packages/shared`, for the
   web and the native app alike. Every tab keeps its label.
+- Only the current tab pops out of that bar, and the bar never holds an action. On a phone a page's one
+  main action (Start workout, New plan) is a labeled pill above the bar, at the right, and shows only
+  while the page's own button is out of view: `FloatingAction` on the web, `MainAction` in the app.
 - Phones have no top bar. A main page opens with `PageHeader`: its title, its main action and the
   account button. A page you step into opens with `SubPageHeader`: a round back button and its title.
 - Content max width about 1200 px on desktop; text columns about 70 characters.

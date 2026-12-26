@@ -9,7 +9,8 @@ import {
 import { CalendarDays, ChevronRight, Play } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
+import { FLOATING_ACTION, FloatingAction } from "@/components/floating-action";
 import { PageHeader } from "@/components/app-shell";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { CoachSwitch } from "@/components/coach-switch";
@@ -40,6 +41,7 @@ export function ClientPlanView() {
 
   const [load, retry] = useOverview();
   const open = useOpenWorkout();
+  const [mainButton, setMainButton] = useState<HTMLAnchorElement | null>(null);
   const [preview, setPreview] = useState<WorkoutPreview | null>(null);
   const previewOf = useScheduledPreview();
 
@@ -83,6 +85,32 @@ export function ClientPlanView() {
   const targetMet = week.target !== null && week.completed >= week.target;
   const dayOf = (dayId: string | null) => days.find((day) => day.dayId === dayId);
 
+  // The one thing to start or go on with, which floats over the page while its own button is out of
+  // view: the open workout, else today's first, else the next in the rotation.
+  const todays = calendar?.entries.find(
+    (entry) => entry.dayId !== null && ["today", "inProgress"].includes(entryStatus(entry, today)),
+  );
+  const main = resume
+    ? { id: null, href: startHref(resume.planDayId), label: tLive("resume"), spoken: undefined }
+    : todays?.dayId
+      ? {
+          id: todays.id,
+          href: startHref(todays.dayId, todays.id),
+          label: entryStatus(todays, today) === "today" ? t("startWorkout") : tSchedule("resume"),
+          spoken:
+            entryStatus(todays, today) === "today"
+              ? t("startWorkoutLabel", { title: todays.title })
+              : tSchedule("resumeLabelFor", { title: todays.title }),
+        }
+      : !calendar && nextUp
+        ? {
+            id: nextUp.dayId,
+            href: startHref(nextUp.dayId),
+            label: t("startWorkout"),
+            spoken: t("startWorkoutLabel", { title: nextUp.title }),
+          }
+        : null;
+
   const datedRow = (entry: ScheduledEntry) => {
     const status = entryStatus(entry, today);
     const day = dayOf(entry.dayId);
@@ -98,6 +126,7 @@ export function ClientPlanView() {
           )
         }
         onOpen={() => setPreview(previewOf(entry, today))}
+        startRef={main?.id === entry.id ? setMainButton : undefined}
         start={
           (status === "today" || status === "inProgress") && entry.dayId
             ? {
@@ -131,6 +160,7 @@ export function ClientPlanView() {
             {tLive("inProgress", { title: resume.planDayTitle ?? tLive("untitled") })}
           </p>
           <Link
+            ref={setMainButton}
             href={startHref(resume.planDayId)}
             className={buttonVariants({
               className: "h-12 shrink-0 gap-2 rounded-full px-5 text-base font-semibold",
@@ -226,6 +256,7 @@ export function ClientPlanView() {
                   },
                 })
               }
+              startRef={main?.id === day.dayId ? setMainButton : undefined}
               start={
                 day.dayId === nextUp?.dayId
                   ? { href: startHref(day.dayId), label: t("startDay", { title: day.title }) }
@@ -234,6 +265,19 @@ export function ClientPlanView() {
             />
           ))}
         </WorkoutList>
+      )}
+
+      {main && (
+        <FloatingAction anchor={mainButton}>
+          <Link
+            href={main.href}
+            aria-label={main.spoken}
+            className={buttonVariants({ className: FLOATING_ACTION })}
+          >
+            <Play className="size-5 fill-current" aria-hidden="true" />
+            {main.label}
+          </Link>
+        </FloatingAction>
       )}
 
       <WorkoutPreviewSheet
@@ -302,6 +346,7 @@ function WorkoutRow({
   note,
   onOpen,
   start,
+  startRef,
 }: {
   lead: ReactNode;
   title: string;
@@ -310,6 +355,7 @@ function WorkoutRow({
   note?: ReactNode;
   onOpen: () => void;
   start?: { href: string; label: string } | undefined;
+  startRef?: Ref<HTMLAnchorElement> | undefined;
 }) {
   const t = useTranslations("PlanPage");
   const tMuscles = useTranslations("Muscles");
@@ -351,6 +397,7 @@ function WorkoutRow({
       </Button>
       {start && (
         <Link
+          ref={startRef}
           href={start.href}
           aria-label={start.label}
           className={buttonVariants({

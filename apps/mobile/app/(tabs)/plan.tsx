@@ -20,6 +20,7 @@ import { EntryPreview } from "../../components/calendar/entry-preview";
 import { CoachSwitch } from "../../components/coach-switch";
 import { useColors } from "../../components/colors";
 import { Grid } from "../../components/grid";
+import { MainAction } from "../../components/main-action";
 import { MuscleFigure } from "../../components/muscle-figure";
 import { GroupLabel, PageTitle } from "../../components/page-title";
 import { PlanGate } from "../../components/plan-gate";
@@ -80,14 +81,21 @@ function Plan({ plan }: { plan: PlanOverview }) {
   const open = useOpenWorkout(account.id);
   const finished = useFinishedHere(account.id);
   const overview = overviewOnDevice(plan, finished, today);
+  // The open workout is then what to go on with, not the one that is up.
+  const resuming = Boolean(open?.session.planDayId);
   return (
     <View className="gap-4 md:gap-6">
       {open && <ResumeRow workout={open} />}
       <PlanCard overview={overview} />
       {overview.calendar ? (
-        <Weeks overview={overview} entries={overview.calendar.entries} today={today} />
+        <Weeks
+          overview={overview}
+          entries={overview.calendar.entries}
+          today={today}
+          resuming={resuming}
+        />
       ) : (
-        <Rotation overview={overview} />
+        <Rotation overview={overview} resuming={resuming} />
       )}
     </View>
   );
@@ -153,10 +161,12 @@ function Weeks({
   overview: { days, week },
   entries,
   today,
+  resuming,
 }: {
   overview: DeviceOverview;
   entries: readonly ScheduledEntry[];
   today: string;
+  resuming: boolean;
 }) {
   const t = useTranslations("PlanPage");
   const tSchedule = useTranslations("Schedule");
@@ -167,11 +177,13 @@ function Weeks({
     date: string,
     how: { weekday?: "short" | "long"; month?: "long"; day?: "numeric" },
   ) => format.dateTime(calendarDate(date), { ...how, timeZone: "UTC" });
+  const isUp = (entry: ScheduledEntry) =>
+    entry.dayId !== null && ["today", "inProgress"].includes(entryStatus(entry, today));
+  const mainId = resuming ? null : entries.find(isUp)?.id;
   const row = (entry: ScheduledEntry) => {
     const { id, dayId, title, localDate } = entry;
     const status = entryStatus(entry, today);
     const day = days.find((one) => one.dayId === dayId);
-    const now = status === "today" || status === "inProgress";
     return (
       <WorkoutRow
         key={id}
@@ -189,8 +201,20 @@ function Weeks({
         }
         onOpen={() => setOpenedId(id)}
         start={
-          now && dayId
+          isUp(entry) && dayId
             ? {
+                floating:
+                  id !== mainId
+                    ? undefined
+                    : status === "today"
+                      ? {
+                          label: t("startWorkout"),
+                          accessibilityLabel: t("startWorkoutLabel", { title }),
+                        }
+                      : {
+                          label: tSchedule("resume"),
+                          accessibilityLabel: tSchedule("resumeLabelFor", { title }),
+                        },
                 label: tSchedule(status === "today" ? "startLabelFor" : "resumeLabelFor", {
                   title,
                 }),
@@ -223,7 +247,13 @@ function Weeks({
 }
 
 /** In rotation, the plan's days in order. Any of them can be trained next. */
-function Rotation({ overview: { days, dayCount, nextUp } }: { overview: DeviceOverview }) {
+function Rotation({
+  overview: { days, dayCount, nextUp },
+  resuming,
+}: {
+  overview: DeviceOverview;
+  resuming: boolean;
+}) {
   const t = useTranslations("PlanPage");
   const format = useFormatter();
   const desktop = useDesktop();
@@ -247,6 +277,12 @@ function Rotation({ overview: { days, dayCount, nextUp } }: { overview: DeviceOv
         start={
           next
             ? {
+                floating: resuming
+                  ? undefined
+                  : {
+                      label: t("startWorkout"),
+                      accessibilityLabel: t("startWorkoutLabel", { title: day.title }),
+                    },
                 label: t("startDay", { title: day.title }),
                 onPress: () => router.navigate(workoutPath(day.dayId)),
               }
@@ -313,7 +349,12 @@ function WorkoutRow({
   day: DaySummary | undefined;
   note?: { text: string; shown?: ReactNode };
   onOpen: () => void;
-  start?: { label: string; onPress: () => void };
+  /** `floating` is what it says over the page, for the plan's one main action. */
+  start?: {
+    label: string;
+    floating: { label: string; accessibilityLabel: string } | undefined;
+    onPress: () => void;
+  };
 }) {
   const t = useTranslations("PlanPage");
   const tMuscles = useTranslations("Muscles");
@@ -323,6 +364,9 @@ function WorkoutRow({
   const muscles = (day?.muscleTags ?? [])
     .map((tag) => (isMuscle(tag) ? tMuscles(tag) : tag))
     .join(", ");
+  const startButton = start && (
+    <IconButton solid icon={Play} variant="primary" label={start.label} onPress={start.onPress} />
+  );
   return (
     // Android would drop the round corners when the color comes later.
     <View collapsable={false} className={`rounded-[22px] ${start ? "bg-card" : ""}`}>
@@ -380,13 +424,13 @@ function WorkoutRow({
       </Press>
       {start && (
         <View className="absolute top-0 right-3 bottom-0 justify-center" pointerEvents="box-none">
-          <IconButton
-            solid
-            icon={Play}
-            variant="primary"
-            label={start.label}
-            onPress={start.onPress}
-          />
+          {start.floating ? (
+            <MainAction solid icon={Play} {...start.floating} onPress={start.onPress}>
+              {startButton}
+            </MainAction>
+          ) : (
+            startButton
+          )}
         </View>
       )}
     </View>
