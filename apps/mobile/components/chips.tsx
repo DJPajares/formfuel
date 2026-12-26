@@ -1,4 +1,7 @@
-import { Text, View } from "react-native";
+import Check from "lucide-react-native/icons/check";
+import { View } from "react-native";
+import { Text } from "./text";
+import { useColors } from "./colors";
 import { Press } from "./press";
 
 type Option<T> = { value: T; label: string; accessibilityLabel?: string };
@@ -15,18 +18,24 @@ function Chip({
   on: boolean;
   onPress: () => void;
 }) {
+  const colors = useColors();
   return (
     <Press
       accessibilityRole={multi ? "checkbox" : "radio"}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ checked: on }}
       onPress={onPress}
-      className={`min-h-12 min-w-12 items-center justify-center rounded-full border px-4 active:opacity-80 ${
-        on ? "border-primary bg-primary" : "border-border"
+      className={`min-h-12 min-w-12 flex-row items-center justify-center gap-1.5 rounded-full border px-4 active:opacity-80 ${
+        !on
+          ? "border-border bg-background dark:border-input dark:bg-input/30"
+          : multi
+            ? "border-primary bg-primary/15"
+            : "border-primary bg-primary"
       }`}
     >
+      {multi && on && <Check size={16} color={colors.primary} />}
       <Text
-        className={`text-sm font-semibold ${on ? "text-primary-foreground" : "text-foreground"}`}
+        className={`text-sm font-semibold ${on && !multi ? "text-primary-foreground" : "text-foreground"}`}
       >
         {label}
       </Text>

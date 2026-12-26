@@ -1,5 +1,6 @@
 import X from "lucide-react-native/icons/x";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./text";
 import { useTranslations } from "use-intl";
 import { Button, IconButton } from "./button";
 

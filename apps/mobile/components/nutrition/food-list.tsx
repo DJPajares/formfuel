@@ -9,7 +9,8 @@ import Copy from "lucide-react-native/icons/copy";
 import Plus from "lucide-react-native/icons/plus";
 import Star from "lucide-react-native/icons/star";
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import { Button } from "../button";
@@ -28,6 +29,8 @@ export function FoodList({
   onEdit,
   onCopy,
   onSaveDay,
+  onLog,
+  onFavorites,
 }: {
   clientId: string;
   level: NutritionLevel;
@@ -39,6 +42,8 @@ export function FoodList({
   onEdit: (entry: FoodEntryRecord) => void;
   onCopy: () => void;
   onSaveDay: () => void;
+  onLog: () => void;
+  onFavorites: () => void;
 }) {
   const t = useTranslations("Nutrition");
   const colors = useColors();
@@ -46,9 +51,21 @@ export function FoodList({
   const kcal = (value: number) => (level === "portions" ? null : words.kcal(value));
   return (
     <View className="gap-4">
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3">
+        <Text accessibilityRole="header" className="text-lg font-semibold text-foreground">
+          {t("foodSection")}
+        </Text>
+        <SyncLine clientId={clientId} />
+      </View>
+      <View className="flex-row gap-2">
+        <Button icon={Plus} label={t("logMeal")} onPress={onLog} />
+        <Button variant="outline" icon={Star} label={t("favorites")} onPress={onFavorites} />
+      </View>
       {quickAdds.length > 0 && (
         <View className="gap-2">
-          <Heading>{t("tapToAdd")}</Heading>
+          <Text accessibilityRole="header" className="text-sm font-medium text-muted-foreground">
+            {t("tapToAdd")}
+          </Text>
           {quickAdds.map((meal) => (
             <MealRow
               key={meal.key}
@@ -65,34 +82,38 @@ export function FoodList({
         </View>
       )}
       <View className="gap-2">
-        <View className="flex-row flex-wrap items-baseline justify-between gap-x-3">
-          <Heading>{t("foodSection")}</Heading>
-          <SyncLine clientId={clientId} />
-        </View>
-        {entries.map((entry) => {
-          const name = entry.name ?? t("unnamedEntry");
-          return (
-            <MealRow
-              key={entry.id}
-              label={t("editEntryLabel", { name, kcal: kcal(entry.kcal) ?? words.macros(entry) })}
-              name={name}
-              detail={words.macros(entry)}
-              onPress={() => onEdit(entry)}
-              end={
-                <>
-                  {level !== "portions" && (
-                    <Text className="text-base font-semibold text-foreground">
-                      {words.kcal(entry.kcal)}
-                    </Text>
-                  )}
-                  <ChevronRight size={18} color={colors["muted-foreground"]} />
-                </>
-              }
-            />
-          );
-        })}
+        {entries.length > 0 && (
+          <View className="overflow-hidden rounded-2xl border border-border bg-card">
+            {entries.map((entry, i) => {
+              const name = entry.name ?? t("unnamedEntry");
+              return (
+                <MealRow
+                  key={entry.id}
+                  grouped={i === 0 ? "first" : "next"}
+                  label={t("editEntryLabel", {
+                    name,
+                    kcal: kcal(entry.kcal) ?? words.macros(entry),
+                  })}
+                  name={name}
+                  detail={words.macros(entry)}
+                  onPress={() => onEdit(entry)}
+                  end={
+                    <>
+                      {level !== "portions" && (
+                        <Text className="text-base font-semibold text-foreground">
+                          {words.kcal(entry.kcal)}
+                        </Text>
+                      )}
+                      <ChevronRight size={18} color={colors["muted-foreground"]} />
+                    </>
+                  }
+                />
+              );
+            })}
+          </View>
+        )}
         {entries.length === 0 ? (
-          <View className="gap-3 rounded-2xl border border-dashed border-border p-5">
+          <View className="gap-3 rounded-2xl border border-dashed border-border bg-card px-4 py-8">
             <View className="gap-1">
               <Text className="text-center text-base font-semibold text-foreground">
                 {t("noEntriesTitle")}
@@ -135,20 +156,13 @@ export function FoodList({
   );
 }
 
-function Heading({ children }: { children: string }) {
-  return (
-    <Text accessibilityRole="header" className="text-lg font-semibold text-foreground">
-      {children}
-    </Text>
-  );
-}
-
 export function MealRow({
   label,
   name,
   detail,
   end,
   selected,
+  grouped,
   onPress,
 }: {
   label: string;
@@ -156,6 +170,8 @@ export function MealRow({
   detail: string;
   end: ReactNode;
   selected?: boolean;
+  /** One of the rows of a single card. */
+  grouped?: "first" | "next";
   onPress: () => void;
 }) {
   return (
@@ -164,12 +180,19 @@ export function MealRow({
       accessibilityLabel={label}
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={onPress}
-      className={`min-h-14 flex-1 flex-row items-center gap-3 rounded-2xl border px-4 py-2.5 active:opacity-80 ${
-        selected ? "border-primary bg-primary/15" : "border-border bg-surface"
+      className={`min-h-14 flex-row items-center gap-3 px-4 py-2.5 active:opacity-80 ${
+        grouped
+          ? `${grouped === "next" ? "border-t border-border" : ""} ${selected ? "bg-primary/15" : ""}`
+          : `flex-1 rounded-2xl border ${
+              selected ? "border-primary bg-primary/15" : "border-border bg-surface"
+            }`
       }`}
     >
       <View className="flex-1">
-        <Text numberOfLines={2} className="text-base font-semibold text-foreground">
+        <Text
+          numberOfLines={2}
+          className={`text-base text-foreground ${selected === undefined ? "font-semibold" : "font-medium"}`}
+        >
           {name}
         </Text>
         <Text className="text-sm text-muted-foreground">{detail}</Text>

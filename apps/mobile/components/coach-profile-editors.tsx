@@ -6,7 +6,8 @@ import {
 import Plus from "lucide-react-native/icons/plus";
 import X from "lucide-react-native/icons/x";
 import { type ReactNode, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { View } from "react-native";
+import { Text, TextInput } from "./text";
 import { useTranslations } from "use-intl";
 import { Press } from "./press";
 import type { CoachProfile } from "../lib/coaches";

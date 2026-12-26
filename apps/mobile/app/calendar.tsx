@@ -1,17 +1,16 @@
 import { entryStatus, monthOf, type ScheduledEntry } from "@formfuel/shared";
-import { router } from "expo-router";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../components/text";
 import { useTranslations } from "use-intl";
-import { Button, IconButton } from "../components/button";
-import { EntryRow } from "../components/calendar/entry-row";
+import { DayPanel } from "../components/calendar/day-panel";
 import { LoadState } from "../components/calendar/load-state";
 import { MonthGrid } from "../components/calendar/month-grid";
 import { type CalendarView, ViewChoice, WeekList } from "../components/calendar/week-list";
 import { useShortDate } from "../components/calendar/words";
+import { BackLink, PageTitle } from "../components/page-title";
 import { Screen } from "../components/screen";
-import { SpokenText } from "../components/spoken-text";
 import { WorkoutPreview } from "../components/workout-preview";
 import { useAccount } from "../lib/account";
 import { useCalendar } from "../lib/calendar";
@@ -22,7 +21,6 @@ export default function MyCalendarScreen() {
   const t = useTranslations("Schedule");
   const tCalendar = useTranslations("Calendar");
   const tStates = useTranslations("States");
-  const shortDate = useShortDate();
   const today = useToday();
   const { account } = useAccount();
   const [selected, setSelected] = useState(today);
@@ -48,19 +46,12 @@ export default function MyCalendarScreen() {
   return (
     <>
       <Screen refreshing={refreshing} onRefresh={() => void pull()}>
-        <View className="flex-row items-center gap-2">
-          <IconButton
-            icon={ChevronLeft}
-            label={t("backToPlan")}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/plan"))}
-          />
-          <Text accessibilityRole="header" className="flex-1 text-2xl font-bold text-foreground">
-            {t("clientTitle")}
-          </Text>
-          {selected !== today && (
-            <Button fit variant="ghost" label={tCalendar("today")} onPress={() => show(today)} />
-          )}
-        </View>
+        <BackLink look="button" label={t("backToPlan")} to="/plan" />
+        <PageTitle
+          icon={CalendarDays}
+          title={t("clientTitle")}
+          description={data?.rotation ? undefined : t("clientIntro")}
+        />
         {data && failed && (
           <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
             {tStates("earlierCopy")}
@@ -73,7 +64,11 @@ export default function MyCalendarScreen() {
           </Text>
         ) : (
           <>
-            <ViewChoice value={view} onChange={setView} />
+            <ViewChoice
+              value={view}
+              onChange={setView}
+              onToday={selected === today ? undefined : () => show(today)}
+            />
             {view === "week" ? (
               !data ? (
                 <LoadState answer={calendar} error={tCalendar("loadFailed")} />
@@ -83,14 +78,14 @@ export default function MyCalendarScreen() {
                   onSelect={show}
                   today={today}
                   entries={data.entries}
-                  empty={() => t("clientDayRest")}
                   onOpen={setOpened}
                 />
               )
             ) : (
-              <View className="gap-4 md:flex-row md:items-start">
-                <View className="rounded-2xl border border-border bg-card p-2 md:flex-1">
+              <View className="gap-4 xl:flex-row xl:items-start">
+                <View className="rounded-2xl border border-border bg-card p-2 md:p-3 xl:flex-1">
                   <MonthGrid
+                    roomy
                     month={month}
                     // The chosen day follows the month, so the list never shows a day out of view.
                     onMonth={(next) => show(monthOf(today).first === next ? today : next)}
@@ -100,35 +95,14 @@ export default function MyCalendarScreen() {
                     entries={data?.entries}
                   />
                 </View>
-                <View className="gap-3 rounded-2xl border border-border bg-card p-4 md:flex-1">
-                  <SpokenText
-                    accessibilityRole="header"
-                    className="text-lg font-semibold text-card-foreground"
-                  >
-                    {selected === today
-                      ? tCalendar("todayHeading", { date: shortDate(selected) })
-                      : shortDate(selected)}
-                  </SpokenText>
-                  {!data ? (
-                    <LoadState answer={calendar} error={tCalendar("loadFailed")} />
-                  ) : (
-                    <>
-                      {onDay.length === 0 && (
-                        <Text className="text-base text-muted-foreground">
-                          {t("clientDayRest")}
-                        </Text>
-                      )}
-                      {onDay.map((entry) => (
-                        <EntryRow
-                          key={entry.id}
-                          entry={entry}
-                          today={today}
-                          onPress={() => setOpened(entry)}
-                        />
-                      ))}
-                    </>
-                  )}
-                </View>
+                <DayPanel
+                  date={selected}
+                  today={today}
+                  entries={data ? onDay : undefined}
+                  answer={calendar}
+                  empty={t("clientDayRest")}
+                  onOpen={setOpened}
+                />
               </View>
             )}
           </>

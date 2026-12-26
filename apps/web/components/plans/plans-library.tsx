@@ -471,7 +471,7 @@ export function PlansLibrary() {
             </ScrollShadow>
 
             {nudgeClient && (
-              <div className="bg-card flex min-w-0 flex-1 items-center gap-3 rounded-2xl border p-2 pl-2.5 lg:ml-auto lg:max-w-xl lg:flex-none">
+              <div className="bg-card flex min-w-0 grow basis-full items-center gap-3 rounded-2xl border p-2 pl-2.5 lg:ml-auto lg:max-w-xl lg:flex-none">
                 <PlanAvatar
                   id={nudgeClient.id}
                   name={nudgeClient.displayName}

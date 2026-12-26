@@ -6,7 +6,8 @@ import {
   toDisplayLoad,
 } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import type { LiveExercise, LiveSet } from "../../lib/live-model";
@@ -47,7 +48,7 @@ export function SupersetCard({
     <View className="gap-3 rounded-2xl border border-border bg-surface p-3.5 md:p-4">
       <View className="flex-row items-start gap-3">
         <View className="flex-1 gap-0.5">
-          <Text accessibilityRole="header" className="text-lg font-bold text-foreground">
+          <Text accessibilityRole="header" className="text-lg font-bold text-foreground md:text-xl">
             {t("supersetTitle", { letter })}
           </Text>
           <Text className="text-sm text-muted-foreground">
@@ -100,19 +101,19 @@ export function SupersetCard({
             />
           ))}
         </View>
-        <View className="gap-2 border-t border-border pt-3 md:flex-1 md:border-t-0 md:pt-0">
+        <View className="gap-2 border-t border-border pt-3 md:flex-1 md:border-t-0 md:border-l md:pt-0 md:pl-4">
           <View
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
             className="flex-row gap-2"
           >
-            <Text className="w-14 text-sm font-semibold text-muted-foreground">
+            <Text className="w-14 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
               {t("supersetRoundHeading")}
             </Text>
             {members.map((member) => (
               <Text
                 key={member.index}
-                className="flex-1 px-2 text-sm font-semibold text-muted-foreground"
+                className="flex-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
               >
                 {member.tag}
               </Text>

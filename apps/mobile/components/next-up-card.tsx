@@ -1,17 +1,25 @@
 import { type DeviceOverview, nextScheduledAfter } from "@formfuel/shared";
 import { useRouter } from "expo-router";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
+import Check from "lucide-react-native/icons/check";
 import Clock from "lucide-react-native/icons/clock";
 import ListChecks from "lucide-react-native/icons/list-checks";
+import Moon from "lucide-react-native/icons/moon";
 import Play from "lucide-react-native/icons/play";
 import RotateCcw from "lucide-react-native/icons/rotate-ccw";
+import Sparkles from "lucide-react-native/icons/sparkles";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./text";
 import { useFormatter, useTranslations } from "use-intl";
 import { useAccount } from "../lib/account";
 import { calendarDate, workoutPath } from "../lib/dates";
 import { discardWorkout, restartWorkout } from "../lib/live";
+import { useBeside } from "./breakpoints";
 import { Button } from "./button";
+import { Hero } from "./glow";
+import { Pill } from "./pill";
 import type { Workout } from "../lib/workouts";
 import { useColors } from "./colors";
 import { WorkoutPreview } from "./workout-preview";
@@ -19,24 +27,34 @@ import { MuscleTags } from "./muscle-figure";
 import { MuscleZoom } from "./muscle-zoom";
 import { SpokenText } from "./spoken-text";
 
-const CARD = "gap-4 rounded-2xl border border-border bg-card p-5";
-
 /** The workout still open on this phone, to go on with it. */
 export function ResumeCard({ workout }: { workout: Workout }) {
   const t = useTranslations("Live");
-  const tSchedule = useTranslations("Schedule");
+  const tToday = useTranslations("Today");
+  const beside = useBeside();
   const router = useRouter();
   const [asking, setAsking] = useState<"restart" | "cancel" | null>(null);
-  const { account } = useAccount();
+  const { account, overview } = useAccount();
+  const planTitle = overview.data?.planTitle;
   const { id, planDayId, planDayTitle, scheduledWorkoutId } = workout.session;
   if (!planDayId) return null;
   const open = () => router.navigate(workoutPath(planDayId, scheduledWorkoutId));
   return (
-    <View className="gap-4 rounded-2xl border-2 border-primary/50 bg-card p-5">
-      <Badge label={tSchedule("status_inProgress")} />
-      <Text accessibilityRole="header" className="text-2xl font-bold text-card-foreground">
-        {planDayTitle ?? t("untitled")}
-      </Text>
+    <Hero tone="care" marked className="gap-4 md:p-6">
+      <Pill tone="warning" label={tToday("inProgressBadge")} />
+      <View className="gap-1">
+        <Text
+          accessibilityRole="header"
+          className="text-2xl font-bold tracking-tight text-card-foreground"
+        >
+          {planDayTitle ?? t("untitled")}
+        </Text>
+        {planTitle && (
+          <Text className="text-base text-muted-foreground md:text-sm">
+            {tToday("planName", { title: planTitle })}
+          </Text>
+        )}
+      </View>
       {asking ? (
         <>
           <SpokenText urgent className="text-base font-medium text-card-foreground">
@@ -57,48 +75,66 @@ export function ResumeCard({ workout }: { workout: Workout }) {
           </View>
         </>
       ) : (
-        <>
+        <View className="gap-2 md:flex-row">
           <View className="flex-row">
-            <Button large icon={Play} label={t("resume")} onPress={open} />
+            <Button round fit={beside} icon={Play} label={t("resume")} onPress={open} />
           </View>
           <View className="flex-row gap-2">
             <Button
-              variant="ghost"
+              round
+              fit={beside}
+              variant="outline"
               icon={RotateCcw}
               label={t("restart")}
               accessibilityLabel={t("restartWorkout")}
               onPress={() => setAsking("restart")}
             />
             <Button
-              variant="ghost"
+              round
+              fit={beside}
+              variant="quietDanger"
               icon={Trash2}
               label={t("cancel")}
               accessibilityLabel={t("cancelWorkout")}
               onPress={() => setAsking("cancel")}
             />
           </View>
-        </>
+        </View>
       )}
-    </View>
+    </Hero>
   );
 }
 
 /** Next up: today's workout with what it trains and how long it takes, or a rest day. */
-export function NextUpCard({ overview, today }: { overview: DeviceOverview; today: string }) {
+export function NextUpCard({
+  overview,
+  today,
+  marked = false,
+}: {
+  overview: DeviceOverview;
+  today: string;
+  /** Outlined, among a plan's other workouts. */
+  marked?: boolean;
+}) {
   const t = useTranslations("Today");
   const tDay = useTranslations("PlanDay");
   const tSchedule = useTranslations("Schedule");
   const tPlan = useTranslations("PlanPage");
   const router = useRouter();
   const colors = useColors();
+  const beside = useBeside();
   const [previewing, setPreviewing] = useState(false);
   const { nextUp } = overview;
   if (!nextUp) return <RestDay overview={overview} today={today} />;
   const { completed, target } = overview.week;
   if (!overview.calendar && target !== null && completed >= target) {
     return (
-      <View className={CARD}>
-        <Badge label={t("targetHitBadge", { done: completed, target })} />
+      <Hero tone="celebrate" className="gap-4 md:p-6">
+        <Pill
+          tone="success"
+          icon={Sparkles}
+          label={t("targetHitBadge", { done: completed, target })}
+        />
         <View className="gap-1">
           <Text accessibilityRole="header" className="text-2xl font-bold text-card-foreground">
             {t("targetHitHeadline")}
@@ -107,21 +143,23 @@ export function NextUpCard({ overview, today }: { overview: DeviceOverview; toda
         </View>
         <View className="flex-row">
           <Button
-            large
+            round
+            fit={beside}
             variant="outline"
             icon={Play}
             label={t("startNextRotation", { title: nextUp.title })}
             onPress={() => router.navigate(workoutPath(nextUp.dayId))}
           />
         </View>
-      </View>
+      </Hero>
     );
   }
 
   return (
-    <View className={CARD}>
+    <Hero marked={marked} className="gap-4 md:p-6">
       <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <Badge
+        <Pill
+          icon={overview.calendar ? CalendarDays : Sparkles}
           label={
             overview.calendar
               ? tSchedule("scheduledToday")
@@ -137,7 +175,10 @@ export function NextUpCard({ overview, today }: { overview: DeviceOverview; toda
       </View>
       <View className="flex-row items-start gap-3">
         <View className="flex-1 gap-2">
-          <Text accessibilityRole="header" className="text-2xl font-bold text-card-foreground">
+          <Text
+            accessibilityRole="header"
+            className="text-2xl font-bold tracking-tight text-card-foreground md:text-3xl"
+          >
             {nextUp.title}
           </Text>
           <MuscleTags tags={nextUp.muscleTags} />
@@ -150,18 +191,19 @@ export function NextUpCard({ overview, today }: { overview: DeviceOverview; toda
         <MuscleZoom
           name={nextUp.title}
           primary={nextUp.muscleTags}
-          className="h-[84px] w-28 md:h-24 md:w-32"
+          className="h-[72px] w-24 md:h-24 md:w-32"
         />
       </View>
       <View className="flex-row gap-3">
         <Button
-          large
+          round
+          fit={beside}
           icon={Play}
           label={t("start")}
           onPress={() => router.navigate(workoutPath(nextUp.dayId, overview.nextUpScheduledId))}
         />
         <Button
-          large
+          round
           fit
           variant="outline"
           icon={ListChecks}
@@ -182,22 +224,26 @@ export function NextUpCard({ overview, today }: { overview: DeviceOverview; toda
           onClose={() => setPreviewing(false)}
         />
       )}
-    </View>
+    </Hero>
   );
 }
 
 function RestDay({ overview, today }: { overview: DeviceOverview; today: string }) {
-  const t = useTranslations("Today");
   const tSchedule = useTranslations("Schedule");
   const router = useRouter();
   const format = useFormatter();
+  const beside = useBeside();
   const next = nextScheduledAfter(overview, today);
   const done = (overview.calendar?.entries ?? []).some(
     (entry) => entry.localDate === today && entry.doneDate !== null,
   );
   return (
-    <View className={CARD}>
-      <Badge label={tSchedule(done ? "doneTodayBadge" : "restBadge")} />
+    <Hero className="gap-4 md:p-6">
+      <Pill
+        tone="quiet"
+        icon={done ? Check : Moon}
+        label={tSchedule(done ? "doneTodayBadge" : "restBadge")}
+      />
       <View className="gap-1">
         <Text accessibilityRole="header" className="text-2xl font-bold text-card-foreground">
           {tSchedule(done ? "doneToday" : "restHeadline")}
@@ -218,19 +264,13 @@ function RestDay({ overview, today }: { overview: DeviceOverview; today: string 
       </View>
       <View className="flex-row">
         <Button
-          variant="secondary"
-          label={t("openPlan")}
+          fit={beside}
+          variant="outline"
+          icon={Play}
+          label={tSchedule("trainAnyway")}
           onPress={() => router.navigate("/plan")}
         />
       </View>
-    </View>
-  );
-}
-
-function Badge({ label }: { label: string }) {
-  return (
-    <View className="self-start rounded-full bg-primary/15 px-3 py-1">
-      <Text className="text-sm font-semibold text-primary">{label}</Text>
-    </View>
+    </Hero>
   );
 }

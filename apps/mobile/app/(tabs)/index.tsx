@@ -1,12 +1,14 @@
 import { overviewOnDevice, type PlanOverview, weekOf } from "@formfuel/shared";
 import { type ReactNode, useState } from "react";
-import { AccessibilityInfo, Text, View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
+import { Text } from "../../components/text";
 import { useFormatter, useTranslations } from "use-intl";
 import { NamePrompt } from "../../components/display-name";
+import { Grid } from "../../components/grid";
 import { NextUpCard, ResumeCard } from "../../components/next-up-card";
 import { type Notice, NoticeBar } from "../../components/notice-bar";
 import { PlanGate } from "../../components/plan-gate";
-import { TabHeading } from "../../components/tab-heading";
+import { SyncLine } from "../../components/nutrition/sync-line";
 import { Screen } from "../../components/screen";
 import { FuelCard, RecordCard } from "../../components/today-cards";
 import { WeekCard } from "../../components/week-card";
@@ -40,24 +42,31 @@ export default function TodayScreen() {
 
   return (
     <Screen
-      inTabs
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       footer={notice && <NoticeBar notice={notice} onDismiss={() => setNotice(null)} />}
     >
-      <TabHeading>
-        <Text className="text-sm font-medium text-muted-foreground">
-          {format.dateTime(calendarDate(today), {
-            weekday: "long",
-            month: "short",
-            day: "numeric",
-            timeZone: "UTC",
-          })}
-        </Text>
-        <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
-          {firstName ? t("greeting", { name: firstName }) : t("greetingFallback")}
-        </Text>
-      </TabHeading>
+      <View className="flex-row flex-wrap items-center justify-between gap-3">
+        <View className="shrink">
+          <Text className="text-sm font-medium text-muted-foreground">
+            {format.dateTime(calendarDate(today), {
+              weekday: "long",
+              month: "short",
+              day: "numeric",
+              timeZone: "UTC",
+            })}
+          </Text>
+          <Text
+            accessibilityRole="header"
+            className="text-2xl font-bold tracking-tight text-foreground"
+          >
+            {firstName ? t("greeting", { name: firstName }) : t("greetingFallback")}
+          </Text>
+        </View>
+        <View className="h-10 justify-center rounded-full border border-border bg-card px-3">
+          <SyncLine clientId={account.id} />
+        </View>
+      </View>
       <NamePrompt />
       <PlanGate retry={() => void refresh()} retrying={refreshing}>
         {(plan) => (
@@ -104,12 +113,10 @@ function Plan({
   const week = progress?.weeks.at(-1);
   const current = progress && week?.weekStart === weekOf(today).start ? { progress, week } : null;
   return (
-    <View className="gap-4 lg:flex-row lg:items-start">
-      <View className="gap-4 lg:flex-1">
-        {open && <ResumeCard workout={open} />}
-        {(!open || open.session.planDayId !== seen.nextUp?.dayId) && (
-          <NextUpCard overview={seen} today={today} />
-        )}
+    <View className="gap-4">
+      {open ? <ResumeCard workout={open} /> : <NextUpCard overview={seen} today={today} />}
+      {seen.calendar && <WeekSchedule overview={seen} today={today} />}
+      <Grid>
         <WeekCard
           overview={seen}
           today={today}
@@ -118,12 +125,9 @@ function Plan({
             current && [...current.week.dates, ...finished.map(({ localDate }) => localDate)]
           }
         />
-      </View>
-      <View className="gap-4 lg:flex-1">
-        {seen.calendar && <WeekSchedule overview={seen} today={today} />}
         {children}
-        <RecordCard record={progress?.recentPr ?? null} today={today} />
-      </View>
+      </Grid>
+      <RecordCard record={progress?.recentPr ?? null} today={today} />
     </View>
   );
 }

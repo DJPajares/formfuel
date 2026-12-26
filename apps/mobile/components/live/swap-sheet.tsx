@@ -1,6 +1,7 @@
 import { type GymRecord, isMuscle, statusAt, type SwapOption } from "@formfuel/shared";
 import { useState } from "react";
-import { Switch, Text, View } from "react-native";
+import { Switch, View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import { type Availability, sortByGym } from "../../lib/availability";
@@ -48,7 +49,7 @@ export function SwapSheet({
       <SheetBody>
         {/* First, so it is seen before an exercise is tapped. */}
         {asks && (
-          <View className="min-h-14 flex-row items-center gap-3 rounded-xl bg-secondary px-4 py-2">
+          <View className="min-h-14 flex-row items-center gap-3 rounded-xl bg-surface px-4 py-2">
             <Text className="flex-1 text-base text-secondary-foreground">
               {tAvailable("rememberNotHere", { name: exercise.name, gym: gym.name })}
             </Text>
@@ -67,7 +68,7 @@ export function SwapSheet({
         {swap && (
           <View className="flex-row">
             <Button
-              variant="secondary"
+              variant="outline"
               label={t("swapBack", { name: planned.name })}
               onPress={() => onPick(null, false)}
             />

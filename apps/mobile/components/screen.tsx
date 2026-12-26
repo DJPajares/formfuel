@@ -5,12 +5,10 @@ import {
   type NativeSyntheticEvent,
   RefreshControl,
   ScrollView,
-  useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { usePageInsets } from "../lib/page-insets";
 import { useScrollbar } from "../lib/use-scrollbar";
-import { RAIL_WIDTH } from "./breakpoints";
 import { useColors } from "./colors";
 
 /** Knows where a screen is scrolled to, and scrolls it from its content. */
@@ -56,11 +54,13 @@ export function useScroller(): Scroller {
   return scroller;
 }
 
+/** How wide a page is and what is around it, as on the web: 1200 px of content at most. */
+export const PAGE = "w-full max-w-[1280px] self-center px-4 pt-4 md:px-6 md:pt-6 lg:px-10 lg:pt-8";
+
 /** A scrolling screen inside the phone's safe area, with a readable width on tablets. */
 export function Screen({
   children,
   footer,
-  inTabs = false,
   refreshing,
   onRefresh,
   scroller,
@@ -68,26 +68,21 @@ export function Screen({
   children: ReactNode;
   /** Stays at the bottom, in thumb reach. */
   footer?: ReactNode;
-  /** The tab bar covers one edge of the safe area: the bottom, or the left when it is a rail. */
-  inTabs?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
   scroller?: Scroller;
 }) {
-  const insets = useSafeAreaInsets();
+  const insets = usePageInsets();
   const colors = useColors();
-  const { width } = useWindowDimensions();
-  const rail = width >= RAIL_WIDTH;
   const bar = useScrollbar();
-  const bottom = (inTabs && !rail) || footer ? 0 : insets.bottom;
   return (
-    <Frame inTabs={inTabs}>
+    <Frame>
       <ScrollView
         {...bar}
         {...scroller?.props}
         className="flex-1"
-        contentContainerClassName="w-full max-w-5xl gap-4 self-center px-4 pt-4 md:px-8"
-        contentContainerStyle={{ paddingBottom: bottom + 32 }}
+        contentContainerClassName={`${PAGE} gap-6`}
+        contentContainerStyle={{ paddingBottom: (footer ? 0 : insets.bottom) + 32 }}
         keyboardShouldPersistTaps="handled"
         // Android makes room for the keyboard by itself here; these are for iOS.
         automaticallyAdjustKeyboardInsets
@@ -106,22 +101,21 @@ export function Screen({
       >
         {children}
       </ScrollView>
-      {footer && <Dock bottom={inTabs && !rail ? 0 : insets.bottom}>{footer}</Dock>}
+      {footer && <Dock bottom={insets.bottom}>{footer}</Dock>}
     </Frame>
   );
 }
 
 /** Keeps a screen inside the phone's safe area, for one that scrolls a list of its own. */
-export function Frame({ inTabs = false, children }: { inTabs?: boolean; children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  const rail = useWindowDimensions().width >= RAIL_WIDTH;
+export function Frame({ children }: { children: ReactNode }) {
+  const insets = usePageInsets();
   return (
     <View
       className="flex-1 bg-background"
       style={{
         paddingTop: insets.top,
         paddingRight: insets.right,
-        paddingLeft: inTabs && rail ? 0 : insets.left,
+        paddingLeft: insets.left,
       }}
     >
       {children}
@@ -130,10 +124,25 @@ export function Frame({ inTabs = false, children }: { inTabs?: boolean; children
 }
 
 /** The bar under a scrolling screen that holds its main action. */
-export function Dock({ bottom, children }: { bottom: number; children: ReactNode }) {
+export function Dock({
+  bottom,
+  narrow = false,
+  children,
+}: {
+  bottom: number;
+  /** As wide as a live workout, not as a page. */
+  narrow?: boolean;
+  children: ReactNode;
+}) {
   return (
     <View className="border-t border-border bg-background" style={{ paddingBottom: bottom }}>
-      <View className="w-full max-w-5xl gap-3 self-center px-4 py-3 md:px-8">{children}</View>
+      <View
+        className={`w-full gap-3 self-center px-4 py-3 md:px-6 ${
+          narrow ? "max-w-[1200px]" : "max-w-[1280px] lg:px-10"
+        }`}
+      >
+        {children}
+      </View>
     </View>
   );
 }

@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, View } from "react-native";
+import { Text } from "./text";
 import { useTranslations } from "use-intl";
 import { Press } from "./press";
 import { useAccount } from "../lib/account";

@@ -1,12 +1,13 @@
 import { NUTRITION_LEVELS, type NutritionLevel } from "@formfuel/shared";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import { useAccount } from "../../lib/account";
 import { saveLevel } from "../../lib/client-nutrition";
 import { FieldError } from "../field";
-import { Section } from "../section";
+import { Part } from "../section";
 import { SpokenText } from "../spoken-text";
 
 /** How much detail the client tracks (PRD §12.3). In solo mode the words speak to the user. */
@@ -36,7 +37,7 @@ export function LevelPicker({
   }
 
   return (
-    <Section title={heading} body={t("levelHint")}>
+    <Part title={heading} body={t("levelHint")}>
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={heading}
@@ -50,8 +51,8 @@ export function LevelPicker({
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
               onPress={() => void choose(option)}
-              className={`gap-1 rounded-xl border px-4 py-3 active:opacity-80 md:grow md:basis-[45%] ${
-                on ? "border-primary bg-primary/15" : "border-border"
+              className={`min-h-20 gap-1 rounded-xl border-2 bg-card px-4 py-3 active:opacity-80 md:grow md:basis-[45%] ${
+                on ? "border-primary bg-primary/10" : "border-border"
               }`}
             >
               <Text className="text-base font-semibold text-foreground">
@@ -68,6 +69,6 @@ export function LevelPicker({
           {t(self ? "levelSavedSelf" : "levelSaved")}
         </SpokenText>
       )}
-    </Section>
+    </Part>
   );
 }

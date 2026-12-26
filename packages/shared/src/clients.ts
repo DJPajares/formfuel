@@ -86,3 +86,10 @@ export function initialsOf(name: string): string {
     .join("")
     .toLocaleUpperCase();
 }
+
+/** Which of `count` avatar colors a person has: the same one on every screen and device. */
+export function avatarColorOf(id: string, count: number): number {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return hash % count;
+}

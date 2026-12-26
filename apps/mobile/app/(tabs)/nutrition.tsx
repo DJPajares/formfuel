@@ -4,18 +4,11 @@ import {
   type NutritionMacros,
   previousLocalDate,
 } from "@formfuel/shared";
-import Plus from "lucide-react-native/icons/plus";
-import Star from "lucide-react-native/icons/star";
 import { useEffect, useState } from "react";
-import {
-  AccessibilityInfo,
-  ActivityIndicator,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { AccessibilityInfo, ActivityIndicator, View } from "react-native";
+import { Text } from "../../components/text";
 import { useTranslations } from "use-intl";
-import { RAIL_WIDTH } from "../../components/breakpoints";
+import { useBeside } from "../../components/breakpoints";
 import { Button } from "../../components/button";
 import { useColors } from "../../components/colors";
 import { CheckInCard } from "../../components/nutrition/check-in-card";
@@ -27,7 +20,7 @@ import { FoodSheet } from "../../components/nutrition/food-sheet";
 import { FoodList } from "../../components/nutrition/food-list";
 import { LogMeal } from "../../components/nutrition/log-meal";
 import { useFoodWords } from "../../components/nutrition/words";
-import { TabHeading } from "../../components/tab-heading";
+import { PageTitle } from "../../components/page-title";
 import { Screen } from "../../components/screen";
 import { isSolo, useAccount } from "../../lib/account";
 import {
@@ -61,7 +54,7 @@ export default function NutritionScreen() {
   const t = useTranslations("Nutrition");
   const tStates = useTranslations("States");
   const colors = useColors();
-  const { width } = useWindowDimensions();
+  const beside = useBeside();
   const today = useToday();
   const { account, me, inbox } = useAccount();
   const clientId = account.id;
@@ -153,43 +146,19 @@ export default function NutritionScreen() {
         setNotice({ text: t("announceCopied", { count: yesterday.length }) });
       }}
       onSaveDay={() => setOpen({ kind: "save", entries, name: "" })}
+      onLog={() => setOpen({ kind: "log" })}
+      onFavorites={() => setOpen({ kind: "favorites" })}
     />
   );
 
   return (
     <>
       <Screen
-        inTabs
         refreshing={refreshing}
         onRefresh={() => void refresh()}
-        footer={
-          !checkInOnly && (
-            <>
-              {notice && <NoticeBar notice={notice} undoLabel={t("undo")} />}
-              <View className="flex-row gap-2">
-                <Button
-                  large
-                  variant="outline"
-                  icon={Star}
-                  label={t("favorites")}
-                  onPress={() => setOpen({ kind: "favorites" })}
-                />
-                <Button
-                  large
-                  icon={Plus}
-                  label={t("logMeal")}
-                  onPress={() => setOpen({ kind: "log" })}
-                />
-              </View>
-            </>
-          )
-        }
+        footer={notice && <NoticeBar notice={notice} undoLabel={t("undo")} />}
       >
-        <TabHeading>
-          <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
-            {t("title")}
-          </Text>
-        </TabHeading>
+        <PageTitle title={t("title")} />
         {day.failed && (
           <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
             {day.loaded ? tStates("savedCopy") : t("loadFailedTitle")}
@@ -197,7 +166,7 @@ export default function NutritionScreen() {
         )}
         {checkInOnly ? (
           <CheckInCard clientId={clientId} today={today} />
-        ) : width >= RAIL_WIDTH ? (
+        ) : beside ? (
           <View className="flex-row items-start gap-6">
             <View className="flex-1 gap-4">
               {summary}

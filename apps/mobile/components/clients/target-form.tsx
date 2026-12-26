@@ -8,13 +8,14 @@ import {
   parseFoodFields,
 } from "@formfuel/shared";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
 import { type ClientNutrition, saveTargets } from "../../lib/client-nutrition";
 import { Button } from "../button";
 import { Field, FieldError } from "../field";
-import { Section } from "../section";
+import { Part } from "../section";
 import { SpokenText } from "../spoken-text";
 
 const NUMBERS = ["kcal", "proteinG", "carbsG", "fatG"] as const satisfies FoodNumberField[];
@@ -88,6 +89,7 @@ export function TargetForm({
       key={field}
       label={t(LABELS[field])}
       accessibilityLabel={`${t(`${type}Title`)}, ${t(LABELS[field])}`}
+      placeholder={t(field === "kcal" ? "kcalPlaceholder" : "gramsPlaceholder")}
       invalid={badOf(type).has(field)}
       editable={step !== "saving"}
       value={fields[type][field]}
@@ -101,13 +103,10 @@ export function TargetForm({
   );
 
   return (
-    <Section
-      title={t("heading")}
-      body={t("todayStatus", { dayType: t(`dayType_${loaded.dayType}`) })}
-    >
-      <View className="gap-6 md:flex-row">
+    <Part title={t("heading")} body={t("todayStatus", { dayType: t(`dayType_${loaded.dayType}`) })}>
+      <View className="gap-4 md:flex-row">
         {DAY_TYPES.map((type) => (
-          <View key={type} className="gap-3 md:flex-1">
+          <View key={type} className="gap-3 rounded-xl border border-border bg-card p-4 md:flex-1">
             <Text accessibilityRole="header" className="text-base font-semibold text-foreground">
               {t(`${type}Title`)}
             </Text>
@@ -132,6 +131,6 @@ export function TargetForm({
           {t("saved")}
         </SpokenText>
       )}
-    </Section>
+    </Part>
   );
 }

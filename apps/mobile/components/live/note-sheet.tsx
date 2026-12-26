@@ -2,7 +2,8 @@ import { NOTE_LIMITS, type WorkoutNoteRecord } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { useState } from "react";
-import { AccessibilityInfo, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
+import { Text, TextInput } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import { addNote, removeNote, restoreNote } from "../../lib/live";
@@ -93,7 +94,7 @@ export function NoteSheet({
           </View>
         )}
         {removed && (
-          <View className="flex-row items-center gap-2 rounded-xl bg-surface-raised py-1 pl-4 pr-1">
+          <View className="flex-row items-center gap-2 rounded-xl bg-surface py-1 pl-4 pr-1">
             <Text className="flex-1 text-base text-foreground">{t("noteRemoved")}</Text>
             <Button
               fit

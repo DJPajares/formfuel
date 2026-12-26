@@ -1,14 +1,14 @@
 import { type DayMark, weekMarks } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import X from "lucide-react-native/icons/x";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useFormatter, useTranslations } from "use-intl";
 import type { ClientPage } from "../../lib/clients";
 import { calendarDate } from "../../lib/dates";
-import { Button } from "../button";
+import { useBeside } from "../breakpoints";
 import { useColors } from "../colors";
-import { Stat } from "../progress/consistency";
-import { Section } from "../section";
+import { HubCard } from "./hub-card";
 import { Ring } from "../week-card";
 
 const MARK: Record<DayMark, string> = {
@@ -44,9 +44,9 @@ export function WeekStrip({ marks }: { marks: readonly { date: string; mark: Day
           className="items-center gap-1"
         >
           <Text className="text-sm font-semibold text-muted-foreground">{day(date, "narrow")}</Text>
-          <View className={`size-9 items-center justify-center rounded-full ${MARK[mark]}`}>
+          <View className={`size-8 items-center justify-center rounded-full ${MARK[mark]}`}>
             {mark === "done" && (
-              <Check size={18} strokeWidth={3} color={colors["primary-foreground"]} />
+              <Check size={16} strokeWidth={3} color={colors["primary-foreground"]} />
             )}
             {mark === "missed" && <X size={18} strokeWidth={3} color={colors.warning} />}
           </View>
@@ -69,14 +69,11 @@ export function ClientWeek({
 }) {
   const t = useTranslations("ClientHub");
   const format = useFormatter();
+  const beside = useBeside();
   const { week, plan } = client;
-  const { completed, target, missed, readiness } = week;
+  const { completed, target, missed } = week;
   const day = (localDate: string) =>
     format.dateTime(calendarDate(localDate), { weekday: "short", timeZone: "UTC" });
-  const average = (value: number | null) =>
-    value === null
-      ? t("none")
-      : t("outOfFive", { value: format.number(value, { maximumFractionDigits: 1 }) });
   const marks = weekMarks({
     weekStart: week.weekStart,
     today,
@@ -85,45 +82,74 @@ export function ClientWeek({
     entries: plan?.calendar?.entries ?? [],
   });
   return (
-    <Section title={t("weekHeading")}>
-      <View className="flex-row items-center justify-between gap-4">
-        <Text className="shrink text-lg font-semibold text-card-foreground">
-          {target === null
-            ? t("weekDoneNoTarget", { count: completed })
-            : t("weekDone", { completed, target })}
-        </Text>
-        <View accessible={false} aria-hidden>
-          <Ring
-            share={target ? Math.min(1, completed / target) : completed > 0 ? 1 : 0}
-            full={target !== null && completed >= target}
-            label={
-              target === null ? format.number(completed) : t("ring", { done: completed, target })
-            }
-          />
+    <HubCard title={t("weekHeading")} onPress={onOpen}>
+      <View className="gap-4 md:flex-row md:items-center md:gap-7">
+        <View className="flex-row items-center gap-5">
+          <View accessible={false} aria-hidden>
+            <Ring
+              share={target ? Math.min(1, completed / target) : completed > 0 ? 1 : 0}
+              full={target !== null && completed >= target}
+              label={
+                target === null ? format.number(completed) : t("ring", { done: completed, target })
+              }
+            />
+          </View>
+          {!beside && <Done week={week} />}
         </View>
+        <View className="gap-3 md:flex-1">
+          {beside && <Done week={week} />}
+          <WeekStrip marks={marks} />
+          {missed.length > 0 && (
+            <Text className="text-sm font-medium text-warning">
+              {t("missedLine", {
+                // Hermes has no Intl.ListFormat.
+                workouts: missed
+                  .map(({ title, localDate }) => t("missedWorkout", { title, day: day(localDate) }))
+                  .join(", "),
+              })}
+            </Text>
+          )}
+        </View>
+        <Readiness week={week} />
       </View>
-      <WeekStrip marks={marks} />
-      {missed.length > 0 && (
-        <Text className="text-sm font-medium text-warning">
-          {t("missedLine", {
-            // Hermes has no Intl.ListFormat.
-            workouts: missed
-              .map(({ title, localDate }) => t("missedWorkout", { title, day: day(localDate) }))
-              .join(", "),
-          })}
-        </Text>
-      )}
-      <View className="flex-row gap-2">
-        <Stat label={t("energy")} value={average(readiness.energy)} />
-        <Stat label={t("soreness")} value={average(readiness.soreness)} />
-      </View>
-      <View className="flex-row gap-2">
-        <Stat label={t("weekPrs")} value={format.number(week.prs.length)} />
-        <Stat label={t("weekFood")} value={t("foodShort", { days: week.foodLogDays })} />
-      </View>
-      <View className="flex-row">
-        <Button variant="secondary" label={t("weekLink")} onPress={onOpen} />
-      </View>
-    </Section>
+    </HubCard>
+  );
+}
+
+function Done({ week: { completed, target } }: { week: ClientPage["week"] }) {
+  const t = useTranslations("ClientHub");
+  return (
+    <Text className="shrink text-lg font-bold text-card-foreground">
+      {target === null
+        ? t("weekDoneNoTarget", { count: completed })
+        : t("weekDone", { completed, target })}
+    </Text>
+  );
+}
+
+/** How they felt before this week's workouts, on average. */
+function Readiness({ week: { readiness } }: { week: ClientPage["week"] }) {
+  const t = useTranslations("ClientHub");
+  const format = useFormatter();
+  const said = (["energy", "soreness"] as const).filter((key) => readiness[key] !== null);
+  if (said.length === 0) return null;
+  return (
+    <View className="flex-row gap-2.5 md:flex-col">
+      {said.map((key) => (
+        <View
+          key={key}
+          accessible
+          accessibilityLabel={`${t(key)}, ${t("outOfFive", {
+            value: format.number(readiness[key] ?? 0, { maximumFractionDigits: 1 }),
+          })}`}
+          className="rounded-xl bg-surface-raised px-3.5 py-2"
+        >
+          <Text className="text-xs text-muted-foreground">{t(key)}</Text>
+          <Text className="text-base font-bold text-foreground">
+            {format.number(readiness[key] ?? 0, { maximumFractionDigits: 1 })}
+          </Text>
+        </View>
+      ))}
+    </View>
   );
 }

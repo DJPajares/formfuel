@@ -1,6 +1,7 @@
 import { toDisplayLoad } from "@formfuel/shared";
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useFormatter, useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
 import type { ClientDigest } from "../../lib/clients";
@@ -209,7 +210,7 @@ export function ReadinessSheet({ digest, onClose }: Props) {
   const average = (title: string, now: number | null, last: number | null) => {
     const delta = change(now, last);
     return (
-      <View accessible className="flex-1 gap-1 rounded-xl bg-surface-raised p-3">
+      <View accessible className="flex-1 gap-1 rounded-xl bg-surface p-3">
         <Text className="text-sm text-muted-foreground">{title}</Text>
         <Text className="text-xl font-bold text-foreground">
           {now === null

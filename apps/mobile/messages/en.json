@@ -6,7 +6,12 @@
     "profile": "Profile",
     "clients": "Clients",
     "plans": "Plans",
-    "exercises": "Exercises"
+    "exercises": "Exercises",
+    "appName": "FormFuel",
+    "clientLabel": "Client",
+    "coachLabel": "Coach",
+    "offline": "Offline. Saved on this device.",
+    "offlineShort": "Offline"
   },
   "SignIn": {
     "title": "Sign in to FormFuel",
@@ -31,7 +36,8 @@
     "loading": "Loading…",
     "retry": "Try again",
     "savedCopy": "Couldn't refresh. This is the copy saved on this phone.",
-    "earlierCopy": "Couldn't refresh. This may be out of date."
+    "earlierCopy": "Couldn't refresh. This may be out of date.",
+    "closeMenu": "Close menu"
   },
   "Today": {
     "greeting": "Hey {name}",
@@ -51,7 +57,6 @@
     "ringFraction": "{done}/{target}",
     "paceBehind": "Behind: {left, plural, one {# session} other {# sessions}} left and {days, plural, one {# day} other {# days}} to do them.",
     "paceTight": "Train every day left to hit your target: {days, plural, one {# day} other {# days}} to go.",
-    "openPlan": "See my plan",
     "start": "Start workout",
     "startNextRotation": "Start next rotation · {title}",
     "targetHitBadge": "Weekly target hit · {done} of {target}",
@@ -66,11 +71,21 @@
     "viewPlan": "Open full plan",
     "viewNutrition": "Open nutrition log",
     "viewProgress": "Open progress and PRs",
-    "fuelEmpty": "Nothing logged yet today.",
+    "fuelEmpty": "Tap Log a meal to add your first meal",
     "latestPrE1rm": "Estimated 1RM {load}",
     "latestPrSet": "{load} × {reps}",
     "latestPrReps": "{reps, plural, one {# rep} other {# reps}}",
-    "streak": "{weeks, plural, one {#-week streak} other {#-week streak}}"
+    "streakPill": "{weeks, plural, one {#w streak} other {#w streak}}",
+    "streakSr": "{weeks, plural, one {# week streak} other {# weeks in a row}}",
+    "fuelNoTarget": "Logged today",
+    "latestPrLine": "{exercise} · {value}",
+    "inProgressBadge": "Workout in progress",
+    "planName": "Your plan: {title}",
+    "macroP": "P {grams}",
+    "macroC": "C {grams}",
+    "macroF": "F {grams}",
+    "quickAdd": "Log a meal",
+    "fuelPercent": "{percent}%"
   },
   "PlanDay": {
     "minutes": "About {minutes} min",
@@ -81,7 +96,7 @@
   },
   "Schedule": {
     "clientHeading": "This week's schedule",
-    "clientEmpty": "Nothing scheduled this week.",
+    "clientEmpty": "Nothing scheduled this week. You can still start any day of your plan.",
     "status_done": "Done",
     "status_inProgress": "In progress",
     "status_today": "Today",
@@ -106,7 +121,7 @@
     "clientTitle": "Calendar",
     "clientRotation": "Your plan follows a rotation, so its workouts have no dates. Start any of them from your plan.",
     "clientDayRest": "Rest day.",
-    "backToPlan": "Back",
+    "backToPlan": "Plan",
     "openCalendar": "Calendar",
     "openCalendarLabel": "Open your training calendar",
     "doneHistory": "Done on {date}. Its sets are in your workout history.",
@@ -119,7 +134,12 @@
     "addOn": "Add a session on {date}",
     "add": "Add",
     "moveTomorrow": "Tomorrow",
-    "moveNextWeek": "+1 week"
+    "moveNextWeek": "+1 week",
+    "trainAnyway": "Train anyway",
+    "clientIntro": "Your scheduled workouts. Tap one to see its exercises and start it.",
+    "weekDone": "{completed} of {target} scheduled done this week",
+    "restShort": "Rest",
+    "nothingShort": "Nothing planned"
   },
   "Muscles": {
     "chest": "Chest",
@@ -149,23 +169,11 @@
     "status_off": "Plan and log your own training, alongside coaching others.",
     "status_on": "On. You set your own plan and nutrition targets, and log in Client view. Stopping keeps your plan and logs.",
     "status_paused": "Paused while you train with a coach's plan. Switch to your own plan from Plan any time.",
-    "saveFailed": "We couldn't save that. Check your connection and try again."
+    "saveFailed": "We couldn't save that. Check your connection and try again.",
+    "paused": "Paused"
   },
   "Profile": {
-    "title": "Profile",
-    "clientView": "Client",
-    "coachView": "Coach"
-  },
-  "ViewSwitch": {
-    "title": "View",
-    "client": "Client",
-    "clientHint": "Your training and food",
-    "coach": "Coach",
-    "coachHint": "Your clients and plans",
-    "new": "{unread, plural, one {# new notification} other {# new notifications}}",
-    "open": "{view} view. Switch view{unread, plural, =0 {} one {, # new in the other} other {, # new in the other}}",
-    "close": "Close",
-    "now": "{view} view"
+    "title": "Profile"
   },
   "AppUpdate": {
     "title": "App version",
@@ -316,7 +324,7 @@
     "prPrevious": "Previous best {value}",
     "summaryDone": "Done",
     "savedHere": "Saved on this phone",
-    "synced": "Synced",
+    "synced": "All changes saved",
     "refused": "Not all sent to your account",
     "setLogged": "{name} done",
     "restStarted": "Rest {seconds, plural, one {# second} other {# seconds}}",
@@ -389,7 +397,16 @@
     "overviewSectionProgress": "{done}/{total}",
     "overviewSectionProgressSr": "{done} of {total} {total, plural, one {exercise} other {exercises}} done",
     "restOverMeta": "{set} · {rir}",
-    "summaryMilestoneBadge": "{count, plural, =1 {First workout} other {Workout '#'#}}"
+    "summaryMilestoneBadge": "{count, plural, =1 {First workout} other {Workout '#'#}}",
+    "previous": "Previous",
+    "next": "Next",
+    "pulseBody": "Optional. Two taps for your coach, or skip it.",
+    "cuePreview": "Cue",
+    "overview": "Overview",
+    "overviewTitle": "Session overview",
+    "overviewGoToExercise": "Go to exercise",
+    "overviewBackToSets": "Back to sets",
+    "overviewHint": "Tap any exercise to view its cues and demo, or jump straight to it."
   },
   "WorkoutSections": {
     "warmup": "Warm-up",
@@ -537,7 +554,9 @@
       "oneHalf": "1½",
       "two": "2"
     },
-    "kcalAndProtein": "{kcal} · {protein} protein"
+    "kcalAndProtein": "{kcal} · {protein} protein",
+    "logFoodKcal": "Log {name}, {kcal}",
+    "numbersDescription": "Only calories are needed. Leave the rest blank if you don't know."
   },
   "FoodCatalog": {
     "category_meals": "Meals",
@@ -855,7 +874,8 @@
     "consistencyUntil": "12 weeks up to {date}",
     "emptyTitleClient": "No finished workouts yet",
     "emptyBodyClient": "Once {name} finishes a workout, their streaks, PRs and history show here.",
-    "loadFailedTitleClient": "Couldn't load their progress"
+    "loadFailedTitleClient": "Couldn't load their progress",
+    "pageDescription": "Your consistency, weekly muscle focus, PR wall, and past workouts."
   },
   "ClientSessions": {
     "heading": "Workouts",
@@ -910,13 +930,9 @@
     "activityWeekNoTarget": "{completed, plural, one {# session} other {# sessions}} this week",
     "activityLast": "Last workout {date}",
     "activityNever": "No workouts yet",
-    "activityFood": "{days, plural, =0 {No food logged} other {Food logged {days}/7 days}}",
-    "activityPain": "{count, plural, one {# pain flag to review} other {# pain flags to review}}",
     "rosterSummary": "{clients, plural, one {# active client} other {# active clients}} · {hit} hit target{care, plural, =0 { · all clear} one { · # care note to review} other { · # care notes to review}}",
     "ringFraction": "{done}/{target}",
     "statusTargetHit": "Target hit",
-    "backTo": "Back to {name}",
-    "youDetail": "Your own training",
     "end": "End coaching",
     "endConfirm": "Stop coaching {name}?",
     "endExplain": "You lose access to their plan, logs and notes straight away. They keep their history.",
@@ -932,7 +948,15 @@
     "filterHit": "Target hit ({count})",
     "filterEmptyTitle": "No clients match this filter",
     "filterEmptyBody": "Switch back to All to see your full roster.",
-    "filterReset": "Show all clients"
+    "filterReset": "Show all clients",
+    "youHint": "Your own plan and nutrition targets",
+    "rosterEyebrow": "This week's roster",
+    "rosterRingLabel": "{done} of {target} planned sessions completed across your roster this week",
+    "rosterRingLabelNoTarget": "{done, plural, =0 {No sessions completed across your roster this week} one {# session completed across your roster this week} other {# sessions completed across your roster this week}}",
+    "statusCare": "{count, plural, one {# care note} other {# care notes}}",
+    "statusInProgress": "In progress",
+    "cardMeta": "{last} · {days}/7d fuel",
+    "openClient": "Open"
   },
   "ClientHub": {
     "planHeading": "Plan & schedule",
@@ -957,24 +981,27 @@
     "dayMark": "{day}: {status}",
     "energy": "Energy",
     "soreness": "Soreness",
-    "noPlan": "No plan yet.",
-    "noTargets": "No targets yet.",
+    "noPlan": "No plan yet. Assign one",
+    "noTargets": "No targets yet. Set them",
     "loadFailedTitle": "Couldn't load this client",
     "loadFailedBody": "Check your connection and try again.",
     "missedLine": "Missed: {workouts}",
     "missedWorkout": "{title} on {day}",
     "outOfFive": "{value} of 5",
-    "weekPrs": "PRs",
-    "weekFood": "Food logged",
-    "foodShort": "{days} of 7 days",
     "none": "–",
-    "progressTitle": "Progress & workouts",
-    "progressBody": "Streaks, PRs, and every set they logged",
-    "progressBodySelf": "Streaks, PRs, and every set you logged",
-    "calendarTitle": "Training calendar",
-    "calendarBody": "Add, move and remove workouts",
-    "editNutrition": "Edit nutrition",
-    "weekLink": "See the whole week"
+    "selfSubtitle": "Your own training",
+    "modeCalendar": "Calendar",
+    "modeRotation": "Rotation",
+    "noPlanSelf": "No plan yet. Pick one",
+    "noTargetsSelf": "No targets yet. Set your own",
+    "foodDays": "{days, plural, =0 {No food logged this week} one {Food logged # day this week} other {Food logged # days this week}}",
+    "historyHeading": "Workout history",
+    "noWorkouts": "No workouts yet",
+    "lastWorkout": "{title} · {day}",
+    "untitled": "Workout",
+    "prs": "{count, plural, one {# PR} other {# PRs}}",
+    "coachingHeading": "Coaching",
+    "cardFailed": "Couldn't load this. Open it to try again."
   },
   "PainFlags": {
     "heading": "{count, plural, =0 {Pain flags} one {# pain flag to review} other {# pain flags to review}}",
@@ -1000,23 +1027,20 @@
     "workoutsScheduled": "{name} added {count, plural, one {# workout} other {# workouts}} to your calendar",
     "meta": "{view} · {time}",
     "back": "Back",
-    "open": "Notifications{count, plural, =0 {} other {, # new}}",
-    "badgeMany": "9+",
     "newLine": "New: {line}, {meta}",
     "oldLine": "{line}, {meta}",
-    "emptyBody": "News from the last 14 days shows here.",
-    "loadFailedTitle": "Couldn't load notifications",
-    "loadFailedBody": "Check your connection and try again.",
     "now": "Just now",
     "minutes": "{count, plural, one {# minute ago} other {# minutes ago}}",
     "hours": "{count, plural, one {# hour ago} other {# hours ago}}",
-    "days": "{count, plural, one {# day ago} other {# days ago}}"
+    "days": "{count, plural, one {# day ago} other {# days ago}}",
+    "loading": "Loading…",
+    "failed": "Couldn't load notifications. Check your connection."
   },
   "Calendar": {
     "title": "Training calendar",
     "today": "Today",
     "todayHeading": "Today, {date}",
-    "intro": "Changes here are only for this client. Your plans stay as they are.",
+    "intro": "Add a plan to spread its workouts over the weeks, or tap a day to add one session. Changes here are only for this client.",
     "rotation": "They follow a plan in rotation right now, so it has no dates. Adding workouts here moves them to this calendar.",
     "rotationSelf": "You follow a plan in rotation right now, so it has no dates. Adding workouts here moves you to this calendar.",
     "calendarTitle": "{name}'s training",
@@ -1096,7 +1120,10 @@
     "dayOnly": "{date}{today, select, yes {, today} other {}}",
     "refused": "The calendar changed meanwhile, so this can't be done. Close this and look again.",
     "overlapChecking": "Checking what is already on these dates…",
-    "edit": "Edit exercises"
+    "edit": "Edit exercises",
+    "introSelf": "Add a plan to spread its workouts over the weeks, or tap a day to add one session.",
+    "pageTitle": "Plan & schedule",
+    "moreCount": "+{count} more"
   },
   "ExerciseCategories": {
     "strength": "Strength",
@@ -1129,7 +1156,16 @@
     "hamstrings": "Hamstrings",
     "glutes": "Glutes",
     "calves": "Calves",
-    "core": "Core"
+    "core": "Core",
+    "chestShort": "Chest",
+    "backShort": "Back",
+    "shouldersShort": "Delts",
+    "armsShort": "Arms",
+    "quadsShort": "Quads",
+    "hamstringsShort": "Hams",
+    "glutesShort": "Glutes",
+    "calvesShort": "Calves",
+    "coreShort": "Core"
   },
   "Notice": {
     "undo": "Undo",
@@ -1293,7 +1329,12 @@
     "gymAny": "Anywhere",
     "gymYes": "Can do",
     "gymNo": "Not there",
-    "sectionAutoHint": "Picked from its place in the workout. Choose one to keep it there."
+    "sectionAutoHint": "Picked from its place in the workout. Choose one to keep it there.",
+    "supersetAddExercise": "Add exercise to Superset {letter}",
+    "addPlaceholder": "Add an exercise",
+    "addSuperset": "Add a superset",
+    "supersetShort": "Superset",
+    "browse": "Browse"
   },
   "ExerciseForm": {
     "title": "New exercise",
@@ -1333,24 +1374,18 @@
     "createFailed": "We couldn't create the plan. Check your connection and try again.",
     "close": "Close",
     "emptyTitle": "Build your first plan",
-    "workoutCount": "{count, plural, =0 {No workouts yet} one {1 workout} other {# workouts}}",
-    "perWeek": "{count}× a week",
-    "minutes": "about {minutes} min",
-    "usedBy": "For {names}",
+    "perWeek": "{count}× / wk",
+    "minutes": "~{minutes} min",
     "you": "You",
     "unnamed": "Unnamed client",
     "search": "Search plans",
     "searchPlaceholder": "Search plans or workouts",
     "noMatches": "No plans match “{query}”.",
     "filterLabel": "Show",
-    "filterAll": "All ({count})",
-    "filterLive": "In use ({count})",
-    "filterIdle": "Not in use ({count})",
     "noneIdle": "Every plan has someone on it.",
     "noneLive": "No one is on a plan yet. Tap Add to calendar on a plan to start.",
     "nudgeOne": "{name} has no plan from you yet",
     "nudgeMany": "{count} clients have no plan from you yet",
-    "nudgePicking": "Choosing a plan for {name}. Tap the one that fits.",
     "nudgePick": "Pick a plan",
     "nudgeCancel": "Cancel",
     "addFor": "Add for {name}",
@@ -1362,7 +1397,17 @@
     "duplicate": "Duplicate",
     "copyHeading": "Or copy one of yours",
     "copyLabel": "Copy {title}",
-    "copying": "Copying…"
+    "copying": "Copying…",
+    "cardMetaEdited": "{days, plural, =0 {No workouts yet} one {1 workout} other {# workouts}} · edited {when}",
+    "whoTwo": "{first} and {second}",
+    "whoMore": "{first}, {second} +{count}",
+    "emptyAction": "Create a plan",
+    "menuDelete": "Delete",
+    "untitledDay": "Untitled day",
+    "nudgePickingBody": "Choosing a plan for {name}. Tap “Add for {name}” on the one that fits.",
+    "filter_all": "All",
+    "filter_live": "In use",
+    "filter_idle": "Not in use"
   },
   "Plan": {
     "heading": "Plan",
@@ -1380,16 +1425,9 @@
     "scheduleHint": "These days fill in when you add the plan to a calendar. You can still change them there.",
     "scheduleOffHint": "Set how often to do this plan, and it suggests days when you add it to a calendar.",
     "workouts": "Workouts",
-    "emptyBody": "Add workouts in the order clients do them, then add exercises and sets.",
     "addWorkout": "Add workout",
     "defaultTitle": "Workout {number}",
-    "full": "A plan holds at most {max} workouts.",
-    "reorder": "Reorder",
-    "reorderDone": "Done",
-    "moveUp": "Move {name} up",
-    "moveDown": "Move {name} down",
     "moved": "{name} is now number {position}.",
-    "dayMeta": "{count, plural, =0 {No exercises yet} one {1 exercise} other {# exercises}}, about {minutes} min",
     "dayEmpty": "No exercises yet",
     "untitledDay": "Untitled workout",
     "addToCalendar": "Add to calendar",
@@ -1420,16 +1458,42 @@
     "deleted": "{title} deleted.",
     "tip": "{group} is light each week. Add {exercise} to {day}?",
     "tipAdd": "Add {exercise}",
-    "tipAdded": "{exercise} added to {day}."
+    "tipAdded": "{exercise} added to {day}.",
+    "addPlanDescription": "Add a description",
+    "addWorkoutNote": "Add a note",
+    "workoutsOrderHint": "In this order, then repeat",
+    "scheduleNotSet": "Not set",
+    "scheduleSummary": "{count}× a week · {days}",
+    "weekBasisTarget": "at {count, plural, one {1 session} other {# sessions}} a week",
+    "weekBasisPass": "one pass a week",
+    "planBasis": "{count, plural, one {1 session} other {# sessions}}, one pass",
+    "planMenu": "More for this plan",
+    "workoutMenu": "More for {title}",
+    "duplicateWorkout": "Duplicate",
+    "moveWorkoutEarlier": "Move earlier",
+    "moveWorkoutLater": "Move later",
+    "deleteWorkout": "Delete workout",
+    "weekStripHeading": "Per week",
+    "weekStripLight": "{group} is light",
+    "weekStripBalanced": "Every group in range",
+    "weekStripHigh": "{group} is high",
+    "weekStripEmpty": "Add exercises to see your week",
+    "planStripHeading": "Whole plan",
+    "planStripHint": "Sum of all days",
+    "planStripEmpty": "Add exercises to see muscles worked",
+    "sessionLengthHeading": "Session length",
+    "durationShort": "~{minutes} min",
+    "emptyDayTitle": "Start with your first workout",
+    "emptyDayBody": "Add workouts in the order clients do them, then add exercises and sets.",
+    "addFirstDay": "Add a workout",
+    "workoutListMeta": "{exercises, plural, one {1 exercise} other {# exercises}} · ~{minutes} min",
+    "closeWeekSheet": "Close muscle overview",
+    "renamePlan": "Rename plan",
+    "renameWorkout": "Rename {title}"
   },
   "PlanWorkout": {
-    "position": "Workout {position} of {total}",
-    "back": "Back to the plan",
     "titleLabel": "Workout title",
     "descriptionLabel": "What this workout targets (optional)",
-    "missing": "This workout isn't in the plan anymore.",
-    "duplicate": "Duplicate this workout",
-    "delete": "Delete this workout",
     "deleted": "{title} deleted.",
     "putBack": "{title} is back.",
     "copied": "{title} added."
@@ -1456,10 +1520,10 @@
     "exerciseRow": "{index}. {name}",
     "previewFailed": "Couldn't load the exercises. Check your connection and try again.",
     "setsShort": "{count} × {reps}",
-    "newToYou": "New to you",
     "warmupSets": "{count, plural, one {# warm-up} other {# warm-ups}}",
     "workingSets": "{count} × {reps} working",
-    "dropSets": "{count, plural, one {# drop} other {# drops}}"
+    "dropSets": "{count, plural, one {# drop} other {# drops}}",
+    "activePlan": "Active plan"
   },
   "MuscleZoom": {
     "openFor": "Enlarge {name} muscle map",
@@ -1473,16 +1537,12 @@
   },
   "Exercises": {
     "title": "Exercises",
-    "summary": "{total, plural, one {# exercise} other {# exercises}} · {own} your own",
     "loadFailed": "Couldn't load the exercises. Check your connection and try again.",
     "searchPlaceholder": "Search name, muscle, or type",
     "scope": "Exercise source",
-    "scopeAll": "All",
-    "scopeOwn": "My own ({count})",
+    "scopeAll": "All ({count})",
     "ownEmpty": "You haven't made any yet. Your own exercises show here and when you add exercises to a workout.",
-    "new": "New exercise",
     "yours": "Yours",
-    "showCount": "{count, plural, =0 {No matches} one {Show # exercise} other {Show # exercises}}",
     "close": "Close",
     "cues": "Form cues",
     "noCues": "No form cues yet.",
@@ -1496,7 +1556,21 @@
     "deleted": "{name} deleted.",
     "create": "Create exercise",
     "save": "Save exercise",
-    "saved": "{name} saved."
+    "saved": "{name} saved.",
+    "heroEyebrow": "Movement library",
+    "heroSummary": "{total, plural, one {# movement} other {# movements}} · {custom} custom · {library} FormFuel library",
+    "scopeCustom": "My custom ({count})",
+    "allCategories": "All",
+    "allMuscles": "All muscles",
+    "equipmentFilter": "Equipment",
+    "allEquipment": "All equipment",
+    "categoryFilterLabel": "Filter by category",
+    "muscleFilterLabel": "Filter by muscle group",
+    "emptyTitle": "No exercises match",
+    "emptyBody": "Try another name, or clear the filters.",
+    "resetFilters": "Reset",
+    "newExercise": "New exercise",
+    "cardMeta": "{category} · {equipment} · {cues, plural, =0 {No cues} one {# cue} other {# cues}}"
   },
   "AvailableAt": {
     "add": "Add where it's available",
@@ -1536,7 +1610,10 @@
     "srLabel": "Available at: {gyms}",
     "close": "Close",
     "done": "Done",
-    "loadFailed": "Couldn't load your gyms. Check your connection and try again."
+    "loadFailed": "Couldn't load your gyms. Check your connection and try again.",
+    "backToSettings": "Settings",
+    "exerciseColumn": "Exercise",
+    "cellLabel": "{name} at {gym}"
   },
   "Gyms": {
     "title": "Where you train",
@@ -1555,13 +1632,16 @@
     "availabilityLink": "Exercise availability",
     "availabilitySummary": "{set} of {total} exercises set",
     "availabilityEmpty": "Exercises from your plan show up here",
-    "back": "Back to Profile",
     "close": "Close",
     "error": {
       "full": "You can have up to {max} gyms.",
       "duplicate": "You already have a gym with this name.",
       "failed": "Couldn't save. Check your connection and try again."
-    }
+    },
+    "profileTitle": "Where I train",
+    "profileAdd": "Add in Settings",
+    "profileEdit": "Edit in Settings",
+    "profileEmpty": "Name the gyms you train at, so your plan can show what's available where."
   },
   "WorkoutGuide": {
     "newCount": "{count, plural, one {# exercise is new to you.} other {# exercises are new to you.}}",
@@ -1583,8 +1663,10 @@
     "previous": "Previous exercise",
     "next": "Next: {name}",
     "done": "Back to the workout",
-    "open": "How to do {name}",
-    "close": "Close"
+    "newBadge": "New",
+    "back": "Back to {title}",
+    "mainMuscles": "Main: {muscles}",
+    "alsoMuscles": "Also: {muscles}"
   },
   "ExerciseDemo": {
     "play": "Play demo",
@@ -1673,8 +1755,11 @@
     "weekProteinHit": "Protein hit",
     "weekSummary": "{days, plural, =0 {No days logged} one {Logged # of 7 days} other {Logged # of 7 days}}",
     "weekFailed": "Couldn't load the last 7 days.",
-    "title": "Nutrition",
-    "close": "Close"
+    "title": "Nutrition targets",
+    "close": "Close",
+    "weekNone": "–",
+    "kcalPlaceholder": "2500",
+    "gramsPlaceholder": "0"
   },
   "CoachSection": {
     "title": "{count, plural, one {Your coach} other {Your coaches}}",
@@ -1694,7 +1779,6 @@
     "close": "Close"
   },
   "CoachProfile": {
-    "title": "Coach profile",
     "unnamed": "Your name",
     "loadFailedTitle": "Your profile didn't load",
     "loadFailed": "Check your connection and try again.",
@@ -1755,13 +1839,16 @@
     "saving": "Saving…",
     "cancel": "Cancel",
     "saveFailed": "That didn't save. Try again.",
-    "back": "Back",
     "close": "Close",
     "invite": "Invite a client",
-    "subtitle": "What clients and people you invite see about you"
+    "edit": "Edit",
+    "done": "Done",
+    "emptyTitle": "Tell people how you coach",
+    "emptyBody": "Add a headline, a short bio and what you specialize in. People you invite see it before they accept.",
+    "emptyAction": "Add your details"
   },
   "Digest": {
-    "heading": "Weekly Pulse",
+    "heading": "Weekly pulse",
     "thisWeek": "This week",
     "pastWeek": "Week of {start}",
     "previousWeek": "Previous week",
@@ -1819,14 +1906,37 @@
     "missedCount": "{count, plural, one {# scheduled workout missed} other {# scheduled workouts missed}}",
     "missedBadge": "Missed",
     "close": "Close",
-    "fuelLine": "Food logged {days} of 7 days",
     "range": "{from} – {to}",
-    "energyValue": "Energy {value} of 5"
+    "sessionsUnit": "sessions",
+    "moodTargetHit": "Target hit · Great momentum",
+    "moodCare": "Worth a gentle check-in",
+    "moodInProgress": "Week in progress",
+    "moodQuiet": "Quiet week so far",
+    "dayRest": "{day}: rest day",
+    "dayWorkout": "{day}: {title}",
+    "dayWorkoutInProgress": "{day}: {title}, in progress",
+    "dayPrNote": "PR set",
+    "dayCareNote": "care note logged",
+    "noTarget": "No weekly target",
+    "prViewHistory": "View PR summary",
+    "careActionPill": "Calm review",
+    "careClearPill": "Body feeling good",
+    "energyShortLabel": "Energy",
+    "energyDeltaLabel": "Energy ({delta})",
+    "fuelShortValue": "{days}/7d",
+    "fuelShortLabel": "Fuel logged",
+    "fuelSevenDay": "7-day fuel",
+    "footerClearTitle": "Everything looks clear and manageable.",
+    "footerClearBody": "Tap any card above whenever you want the full breakdown.",
+    "footerCareTitle": "{count, plural, one {# care note waiting when you have a moment.} other {# care notes waiting when you have a moment.}}",
+    "footerCareBody": "Review calmly on the Care & Flags page whenever you're ready.",
+    "footerCareAction": "Review care notes",
+    "noValueDash": "—",
+    "outOfFive": "/ 5",
+    "ringTarget": "/{target}"
   },
   "Settings": {
-    "title": "Settings",
-    "subtitle": "Units, theme and account",
-    "back": "Back"
+    "title": "Settings"
   },
   "Account": {
     "heading": "Account",
@@ -1916,7 +2026,8 @@
     "streakNone": "—",
     "activeClients": "{count, plural, one {active client} other {active clients}}",
     "plans": "{count, plural, one {plan} other {plans}}",
-    "clientWorkouts": "client workouts this week"
+    "clientWorkouts": "client workouts this week",
+    "streakSr": "{weeks, plural, =0 {No active week streak} one {# week streak} other {# weeks in a row}}"
   },
   "Auth": {
     "emailLabel": "Email",
@@ -2016,5 +2127,21 @@
     "enterTitle": "Enter your invite code",
     "enterBody": "Type the code your coach sent you, or paste their link.",
     "codeLabel": "Invite code or link"
+  },
+  "AccountMenu": {
+    "open": "Account: {name}, {view} view{count, plural, =0 {} one {, # new notification} other {, # new notifications}}",
+    "you": "You",
+    "viewLabel": "View",
+    "clientWorkspace": "Client training",
+    "coachWorkspace": "Coach workspace",
+    "clientHint": "My workouts & fuel",
+    "coachHint": "Roster & plans",
+    "settings": "Settings",
+    "themeTile": "{current, select, light {Light} other {Dark}}, switch to {current, select, light {dark} other {light}}",
+    "inbox": "Notifications",
+    "inboxTile": "Notifications{count, plural, =0 {} one {, # new} other {, # new}}",
+    "close": "Close",
+    "now": "{view} view",
+    "viewOption": "{view}, {hint}{unread, plural, =0 {} one {, # new notification} other {, # new notifications}}"
   }
 }

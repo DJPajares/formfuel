@@ -6,7 +6,8 @@ import {
   remainingMacros,
   sumMacros,
 } from "@formfuel/shared";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Count, Fill } from "../motion";
 import { Section } from "../section";

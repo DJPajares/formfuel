@@ -1,7 +1,8 @@
 import { uuidv7 } from "@formfuel/shared";
 import Dumbbell from "lucide-react-native/icons/dumbbell";
 import { useRef, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { View } from "react-native";
+import { Text, TextInput } from "../text";
 import { useTranslations } from "use-intl";
 import { type NewEntry, type Outcome, useCalendarWorkouts, usePlanDays } from "../../lib/calendar";
 import { usePlans } from "../../lib/plans";

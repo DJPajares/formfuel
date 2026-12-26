@@ -2,7 +2,8 @@ import { groupWorkoutSections } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import type { LiveExercise } from "../../lib/live-model";
@@ -123,7 +124,7 @@ function Row({
       ].join(", ")}
       onPress={onPress}
       className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-2.5 py-2 active:opacity-80 ${
-        current ? "bg-surface-raised" : ""
+        current ? "bg-surface" : ""
       }`}
     >
       <Text

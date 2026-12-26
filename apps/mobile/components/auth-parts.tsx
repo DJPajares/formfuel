@@ -1,7 +1,8 @@
 import Eye from "lucide-react-native/icons/eye";
 import EyeOff from "lucide-react-native/icons/eye-off";
 import { type ComponentProps, type ReactNode, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { View } from "react-native";
+import { Text, TextInput } from "./text";
 import { useTranslations } from "use-intl";
 import { Press } from "./press";
 import { type GoogleResult, signInWithGoogle } from "../lib/google";

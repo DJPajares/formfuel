@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, View } from "react-native";
+import { Text } from "./text";
 import { useTranslations } from "use-intl";
 import { useAccount } from "../lib/account";
 import { deleteAccount } from "../lib/me";

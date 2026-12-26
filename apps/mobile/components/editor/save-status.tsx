@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import type { SaveState } from "../../lib/autosave";
 import { Button } from "../button";
@@ -9,7 +10,12 @@ import { SpokenText } from "../spoken-text";
 export function SaveStatus({ state }: { state: SaveState }) {
   const t = useTranslations("Editor");
   if (state !== "saved" && state !== "saving") return null;
-  return <Text className="text-sm text-muted-foreground">{t(`save_${state}`)}</Text>;
+  return (
+    <View accessible className="h-8 flex-row items-center gap-2">
+      <View className={`size-2 rounded-full ${state === "saved" ? "bg-success" : "bg-primary"}`} />
+      <Text className="text-sm text-muted-foreground">{t(`save_${state}`)}</Text>
+    </View>
+  );
 }
 
 /** Says that the last changes aren't saved, and why. */

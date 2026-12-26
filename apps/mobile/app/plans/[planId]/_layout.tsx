@@ -1,15 +1,15 @@
 import type { PlanDraft } from "@formfuel/shared";
-import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Text, View } from "react-native";
+import { AccessibilityInfo } from "react-native";
+import { Text } from "../../../components/text";
 import { useTranslations } from "use-intl";
-import { IconButton } from "../../../components/button";
 import { LoadState } from "../../../components/calendar/load-state";
 import { useColors } from "../../../components/colors";
 import { LeaveSheet } from "../../../components/editor/save-status";
 import type { Notice } from "../../../components/notice-bar";
 import { PlanContext } from "../../../components/plans/plan-context";
+import { BackLink, PageTitle } from "../../../components/page-title";
 import { Screen } from "../../../components/screen";
 import { useAccount } from "../../../lib/account";
 import type { SaveResult } from "../../../lib/autosave";
@@ -39,16 +39,8 @@ function OpenPlan({ planId }: { planId: string }) {
   if (!data || gone) {
     return (
       <Screen>
-        <View className="flex-row items-center gap-2">
-          <IconButton
-            icon={ChevronLeft}
-            label={t("back")}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/plans"))}
-          />
-          <Text accessibilityRole="header" className="flex-1 text-2xl font-bold text-foreground">
-            {t("heading")}
-          </Text>
-        </View>
+        <BackLink label={t("back")} to="/plans" />
+        <PageTitle title={t("heading")} />
         {data === undefined ? (
           <LoadState answer={answer} error={t("loadFailed")} />
         ) : (

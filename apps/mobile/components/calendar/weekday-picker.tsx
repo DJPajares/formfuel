@@ -1,5 +1,6 @@
 import { addDays, type IsoWeekday } from "@formfuel/shared";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useFormatter } from "use-intl";
 import { Press } from "../press";
 import { calendarDate } from "../../lib/dates";

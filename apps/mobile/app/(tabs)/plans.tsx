@@ -2,25 +2,28 @@ import { typicalSessionMinutes } from "@formfuel/shared";
 import { router, useFocusEffect } from "expo-router";
 import CalendarPlus from "lucide-react-native/icons/calendar-plus";
 import Copy from "lucide-react-native/icons/copy";
-import Ellipsis from "lucide-react-native/icons/ellipsis";
 import Plus from "lucide-react-native/icons/plus";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useCallback, useState } from "react";
-import { AccessibilityInfo, Text, TextInput, View } from "react-native";
-import { useTranslations } from "use-intl";
+import { AccessibilityInfo, View } from "react-native";
+import { Text } from "../../components/text";
+import { useFormatter, useTranslations } from "use-intl";
 import { Press } from "../../components/press";
-import { Button, IconButton } from "../../components/button";
+import { useBeside } from "../../components/breakpoints";
+import { Button } from "../../components/button";
 import { PickRow } from "../../components/calendar/pick-row";
 import { CalendarSheet } from "../../components/plans/calendar-sheet";
 import { DeleteSheet } from "../../components/plans/delete-sheet";
-import { Chips } from "../../components/chips";
+import { Avatar } from "../../components/clients/avatar";
+import { Grid } from "../../components/grid";
+import { MoreMenu } from "../../components/more-menu";
+import { SearchField } from "../../components/search-field";
 import { LoadState } from "../../components/calendar/load-state";
-import { Field, FieldError, INPUT } from "../../components/field";
+import { Field, FieldError } from "../../components/field";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { Sheet, SheetBody } from "../../components/sheet";
 import { SpokenText } from "../../components/spoken-text";
-import { TabHeading } from "../../components/tab-heading";
 import { useAccount } from "../../lib/account";
 import {
   copyPlan,
@@ -31,17 +34,11 @@ import {
   usePlansPage,
 } from "../../lib/plans";
 
-/** From this many plans on, searching beats scrolling. */
-const SEARCH_FROM = 6;
-
 // Not `push`: a second tap would open it twice, each with its own draft.
 const openPlan = (planId: string) =>
   router.navigate({ pathname: "/plans/[planId]", params: { planId } });
 
-type Open =
-  | { sheet: "new" }
-  /** What can be done with one plan, without opening it. */
-  | { sheet: "actions" | "calendar" | "delete"; plan: PlanSummary };
+type Open = { sheet: "new" } | { sheet: "calendar" | "delete"; plan: PlanSummary };
 
 type Filter = "all" | "live" | "idle";
 
@@ -61,6 +58,8 @@ export default function PlansScreen() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
+  const beside = useBeside();
+  const { copy, copying, error: copyError } = useCopy(() => void renew(), close);
   // Also on coming back from a plan, which may have changed.
   useFocusEffect(
     useCallback(() => {
@@ -91,6 +90,11 @@ export default function PlansScreen() {
     });
   }
 
+  const hasPlans = plans !== undefined && plans.length > 0;
+  const newPlan = (
+    <Button small fit icon={Plus} label={t("newPlan")} onPress={() => setOpen({ sheet: "new" })} />
+  );
+
   async function pull() {
     setRefreshing(true);
     await Promise.all([refresh(), inbox.refresh()]);
@@ -99,69 +103,69 @@ export default function PlansScreen() {
 
   return (
     <>
-      <Screen
-        inTabs
-        refreshing={refreshing}
-        onRefresh={() => void pull()}
-        footer={
-          plans && (
+      <Screen refreshing={refreshing} onRefresh={() => void pull()}>
+        <View className="gap-3 md:flex-row md:items-end md:gap-4">
+          <View className="flex-row items-end gap-3 md:flex-1">
+            <View className="flex-1">
+              <Text
+                accessibilityRole="header"
+                className="text-3xl font-extrabold tracking-tight text-foreground md:text-4xl"
+              >
+                {t("title")}
+              </Text>
+              {plans && (
+                <Text className="mt-1.5 text-base text-muted-foreground">
+                  {t("summary", { plans: plans.length, clients: people.size })}
+                </Text>
+              )}
+            </View>
+            {hasPlans && !beside && newPlan}
+          </View>
+          {hasPlans && (
+            <View className="flex-row md:w-80">
+              <SearchField
+                label={t("search")}
+                placeholder={t("searchPlaceholder")}
+                value={query}
+                onChange={setQuery}
+              />
+            </View>
+          )}
+          {hasPlans && beside && newPlan}
+        </View>
+        {!plans && <LoadState answer={answer} error={t("loadFailed")} />}
+        {plans?.length === 0 && (
+          <Section title={t("emptyTitle")} body={t("body")}>
             <View className="flex-row">
               <Button
-                large
+                fit
                 icon={Plus}
-                label={t("newPlan")}
+                label={t("emptyAction")}
                 onPress={() => setOpen({ sheet: "new" })}
               />
             </View>
-          )
-        }
-      >
-        <TabHeading>
-          <Text accessibilityRole="header" className="text-2xl font-bold text-foreground">
-            {t("title")}
-          </Text>
-          {plans && plans.length > 0 && (
-            <Text className="text-base text-muted-foreground">
-              {t("summary", { plans: plans.length, clients: people.size })}
-            </Text>
-          )}
-        </TabHeading>
-        {!plans && <LoadState answer={answer} error={t("loadFailed")} />}
-        {plans?.length === 0 && <Section title={t("emptyTitle")} body={t("body")} />}
-        {plans && plans.length >= SEARCH_FROM && (
-          <TextInput
-            accessibilityLabel={t("search")}
-            placeholder={t("searchPlaceholder")}
-            value={query}
-            autoCorrect={false}
-            returnKeyType="search"
-            onChangeText={setQuery}
-            className={INPUT}
-          />
+          </Section>
         )}
-        {plans && plans.length > 0 && (
-          <Chips
-            label={t("filterLabel")}
-            options={[
-              { value: "all", label: t("filterAll", { count: plans.length }) },
-              { value: "live", label: t("filterLive", { count: live.length }) },
-              { value: "idle", label: t("filterIdle", { count: plans.length - live.length }) },
-            ]}
-            value={filter}
-            onChange={setFilter}
-          />
+        {hasPlans && (
+          <View className="gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <Filters
+              counts={{ all: plans.length, live: live.length, idle: plans.length - live.length }}
+              value={filter}
+              onChange={setFilter}
+            />
+            {without.length > 0 && (
+              <PlanNudge
+                clients={without}
+                picking={picking}
+                onPick={(client) => {
+                  setPickFor(client?.id ?? null);
+                  if (client && filter === "live") setFilter("all");
+                }}
+              />
+            )}
+          </View>
         )}
-        {plans && plans.length > 0 && without.length > 0 && (
-          <PlanNudge
-            clients={without}
-            picking={picking}
-            onPick={(client) => {
-              setPickFor(client?.id ?? null);
-              if (client && filter === "live") setFilter("all");
-            }}
-          />
-        )}
-        {!needle && plans && plans.length > 0 && shown.length === 0 && (
+        {!needle && hasPlans && shown.length === 0 && (
           <Text accessibilityLiveRegion="polite" className="text-base text-muted-foreground">
             {t(filter === "idle" ? "noneIdle" : "noneLive")}
           </Text>
@@ -171,7 +175,7 @@ export default function PlansScreen() {
             {t("noMatches", { query: query.trim() })}
           </Text>
         )}
-        <View className="gap-3 md:flex-row md:flex-wrap md:justify-between">
+        <Grid tablet={1} desktop={2}>
           {shown.map((plan) => (
             <PlanCard
               key={plan.id}
@@ -179,27 +183,18 @@ export default function PlansScreen() {
               pickingFor={picking && (picking.displayName || t("unnamed"))}
               onPress={() => (picking ? add(plan) : openPlan(plan.id))}
               onAdd={() => add(plan)}
-              onMore={() => setOpen({ sheet: "actions", plan })}
+              onDuplicate={() => void copy(plan)}
+              copying={copying !== null}
+              onDelete={() => setOpen({ sheet: "delete", plan })}
             />
           ))}
-        </View>
+        </Grid>
+        {copyError}
       </Screen>
       {open?.sheet === "new" && (
         <NewPlanSheet
           plans={plans ?? []}
           // The answer may have been lost: the list tells.
-          onFailed={() => void renew()}
-          onClose={close}
-        />
-      )}
-      {open?.sheet === "actions" && (
-        <PlanActions
-          plan={open.plan}
-          onAdd={() => {
-            close();
-            add(open.plan);
-          }}
-          onDelete={() => setOpen({ sheet: "delete", plan: open.plan })}
           onFailed={() => void renew()}
           onClose={close}
         />
@@ -238,15 +233,17 @@ function PlanNudge({
   if (!first) return null;
   const name = (picking ?? first).displayName || t("unnamed");
   return (
-    <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-card py-2 pr-2 pl-4">
-      <SpokenText className="flex-1 text-base text-card-foreground">
+    <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-2 lg:max-w-xl lg:shrink">
+      <Avatar name={(picking ?? first).displayName} id={(picking ?? first).id} small />
+      <SpokenText className="flex-1 text-base text-card-foreground md:text-sm">
         {picking
-          ? t("nudgePicking", { name })
+          ? t("nudgePickingBody", { name })
           : clients.length === 1
             ? t("nudgeOne", { name })
             : t("nudgeMany", { count: clients.length })}
       </SpokenText>
       <Button
+        small
         fit
         variant={picking ? "ghost" : "secondary"}
         label={t(picking ? "nudgeCancel" : "nudgePick")}
@@ -256,59 +253,142 @@ function PlanNudge({
   );
 }
 
+const FILTERS = ["all", "live", "idle"] as const;
+
+function Filters({
+  counts,
+  value,
+  onChange,
+}: {
+  counts: Record<Filter, number>;
+  value: Filter;
+  onChange: (value: Filter) => void;
+}) {
+  const t = useTranslations("Plans");
+  const format = useFormatter();
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t("filterLabel")}
+      className="flex-row gap-1 self-start rounded-xl border border-border bg-surface-raised/60 p-1"
+    >
+      {FILTERS.map((id) => {
+        const on = id === value;
+        return (
+          <Press
+            key={id}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            onPress={() => onChange(id)}
+            className={`h-11 flex-row items-center gap-2 rounded-lg px-3 active:opacity-80 ${on ? "bg-card" : ""}`}
+          >
+            <Text
+              className={`text-sm font-semibold ${on ? "text-foreground" : "text-muted-foreground"}`}
+            >
+              {t(`filter_${id}`)}
+            </Text>
+            <Text className="text-sm text-muted-foreground">{format.number(counts[id])}</Text>
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
+
+/** One plan: its workouts, how often and how long, and who uses it. */
 function PlanCard({
   plan,
   pickingFor,
+  copying,
   onPress,
   onAdd,
-  onMore,
+  onDuplicate,
+  onDelete,
 }: {
   plan: PlanSummary;
   /** The client a plan is being picked for: tapping then adds it to their calendar. */
   pickingFor: string | null;
+  copying: boolean;
   onPress: () => void;
   onAdd: () => void;
-  onMore: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
 }) {
   const t = useTranslations("Plans");
+  const format = useFormatter();
   const { title, days, weeklyTarget, assignees } = plan;
   const minutes = typicalSessionMinutes(days);
-  const facts = [
-    t("workoutCount", { count: days.length }),
-    ...(weeklyTarget === null ? [] : [t("perWeek", { count: weeklyTarget })]),
-    ...(minutes === null ? [] : [t("minutes", { minutes })]),
-  ];
   const names = assignees.map((person) =>
     person.isSelf ? t("you") : person.displayName || t("unnamed"),
   );
+  const [first = "", second = ""] = names;
+  const who =
+    names.length === 0
+      ? t("notUsed")
+      : names.length === 1
+        ? first
+        : names.length === 2
+          ? t("whoTwo", { first, second })
+          : t("whoMore", { first, second, count: names.length - 2 });
   return (
-    <View className="rounded-2xl border border-border bg-card md:w-[49%]">
-      <View className="flex-row items-start">
-        <Press
-          accessibilityRole="link"
-          onPress={onPress}
-          className="flex-1 gap-1 py-4 pl-4 active:opacity-80"
-        >
-          <Text className="text-lg font-semibold text-card-foreground">{title}</Text>
-          <Text className="text-sm text-card-foreground">{facts.join(" · ")}</Text>
-          {days.length > 0 && (
-            <Text numberOfLines={2} className="text-sm text-muted-foreground">
-              {days.map((day) => day.title).join(", ")}
-            </Text>
-          )}
-        </Press>
-        <View className="p-1">
-          <IconButton icon={Ellipsis} label={t("more", { title })} onPress={onMore} />
+    <View className="grow rounded-2xl border border-border bg-card">
+      <Press
+        accessibilityRole="link"
+        onPress={onPress}
+        className="grow gap-3 p-4 pb-3 active:opacity-80 md:p-5 md:pb-3"
+      >
+        <View className="pr-10">
+          <Text className="text-lg font-bold tracking-tight text-card-foreground">{title}</Text>
+          <Text className="mt-1 text-sm text-muted-foreground">
+            {t("cardMetaEdited", {
+              days: days.length,
+              when: format.dateTime(new Date(plan.updatedAt), {
+                month: "short",
+                day: "numeric",
+                timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+              }),
+            })}
+          </Text>
         </View>
+        {days.length > 0 && (
+          <Text numberOfLines={2} className="text-sm leading-relaxed text-card-foreground">
+            {days.map((day) => day.title || t("untitledDay")).join(", ")}
+          </Text>
+        )}
+        {(weeklyTarget !== null || minutes !== null) && (
+          <View className="flex-row flex-wrap gap-1.5">
+            {weeklyTarget !== null && <Fact>{t("perWeek", { count: weeklyTarget })}</Fact>}
+            {minutes !== null && <Fact>{t("minutes", { minutes })}</Fact>}
+          </View>
+        )}
+      </Press>
+      <View className="absolute top-1 right-1">
+        <MoreMenu
+          label={t("more", { title })}
+          items={[
+            { icon: Copy, label: t("duplicate"), disabled: copying, onPress: onDuplicate },
+            { icon: Trash2, label: t("menuDelete"), danger: true, onPress: onDelete },
+          ]}
+        />
       </View>
-      <View className="flex-row items-center gap-3 border-t border-border py-2 pr-2 pl-4">
+      <View className="mx-4 flex-row items-center gap-2.5 border-t border-border py-3 md:mx-5">
+        {assignees.length > 0 && (
+          <View className="flex-row">
+            {assignees.slice(0, 3).map(({ id, displayName, isSelf }, i) => (
+              <View key={id} className={i > 0 ? "-ml-2" : ""}>
+                <Avatar name={displayName} id={id} self={isSelf} small />
+              </View>
+            ))}
+          </View>
+        )}
         <Text
           numberOfLines={1}
-          className={`flex-1 text-sm ${names.length > 0 ? "font-medium text-primary" : "text-muted-foreground"}`}
+          className={`flex-1 text-sm ${names.length > 0 ? "font-medium text-card-foreground" : "text-muted-foreground"}`}
         >
-          {names.length > 0 ? t("usedBy", { names: names.join(", ") }) : t("notUsed")}
+          {who}
         </Text>
         <Button
+          small
           fit
           variant={pickingFor === null ? "outline" : "primary"}
           icon={CalendarPlus}
@@ -321,6 +401,14 @@ function PlanCard({
           onPress={onAdd}
         />
       </View>
+    </View>
+  );
+}
+
+function Fact({ children }: { children: string }) {
+  return (
+    <View className="h-7 justify-center rounded-full bg-surface-raised px-2.5">
+      <Text className="text-sm font-semibold text-foreground">{children}</Text>
     </View>
   );
 }
@@ -346,46 +434,6 @@ function useCopy(onFailed: () => void, onClose: () => void) {
     }
   }
   return { copy, copying, error: failed && <FieldError>{tPlan("duplicateFailed")}</FieldError> };
-}
-
-function PlanActions({
-  plan,
-  onAdd,
-  onDelete,
-  onFailed,
-  onClose,
-}: {
-  plan: PlanSummary;
-  onAdd: () => void;
-  onDelete: () => void;
-  onFailed: () => void;
-  onClose: () => void;
-}) {
-  const t = useTranslations("Plans");
-  const tPlan = useTranslations("Plan");
-  const { copy, copying, error } = useCopy(onFailed, onClose);
-  const busy = copying !== null;
-  return (
-    <Sheet
-      title={plan.title}
-      closeLabel={t("close")}
-      onClose={() => {
-        if (!busy) onClose();
-      }}
-    >
-      <SheetBody>
-        <PickRow icon={CalendarPlus} title={t("addToCalendar")} disabled={busy} onPress={onAdd} />
-        <PickRow
-          icon={Copy}
-          title={t(busy ? "copying" : "duplicate")}
-          disabled={busy}
-          onPress={() => void copy(plan)}
-        />
-        <PickRow icon={Trash2} title={tPlan("delete")} disabled={busy} onPress={onDelete} />
-      </SheetBody>
-      {error}
-    </Sheet>
-  );
 }
 
 function NewPlanSheet({

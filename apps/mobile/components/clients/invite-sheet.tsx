@@ -1,7 +1,8 @@
 import { formatInviteCode } from "@formfuel/shared";
 import Share2 from "lucide-react-native/icons/share-2";
 import { useState } from "react";
-import { Share, Text, View } from "react-native";
+import { Share, View } from "react-native";
+import { Text } from "../text";
 import { useFormatter, useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
 import { createInvite, type Invite } from "../../lib/clients";
@@ -51,7 +52,7 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
         onClose={onClose}
       >
         <SheetBody>
-          <View className="items-center gap-1 rounded-2xl bg-surface-raised p-4">
+          <View className="items-center gap-1 rounded-2xl bg-surface p-4">
             <Text className="text-sm text-muted-foreground">{t("codeLabel")}</Text>
             <Text selectable className="text-2xl font-bold tracking-widest text-foreground">
               {code}

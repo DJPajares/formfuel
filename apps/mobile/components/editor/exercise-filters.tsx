@@ -7,7 +7,8 @@ import {
   isEquipmentFilterGroup,
   MUSCLE_GROUPS,
 } from "@formfuel/shared";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { Chips } from "../chips";
 import { useExerciseWords } from "./words";

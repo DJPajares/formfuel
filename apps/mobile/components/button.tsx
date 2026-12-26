@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react-native";
-import { Text } from "react-native";
+import { Text } from "./text";
 import { Press } from "./press";
 import { useColors } from "./colors";
 
@@ -10,8 +10,16 @@ const VARIANTS = {
     text: "text-secondary-foreground",
     icon: "secondary-foreground",
   },
-  outline: { box: "border border-border bg-surface", text: "text-foreground", icon: "foreground" },
+  outline: {
+    box: "border border-border bg-background dark:border-input dark:bg-input/30",
+    text: "text-foreground",
+    icon: "foreground",
+  },
+  /** The main action where another card already has a filled one. */
+  soft: { box: "border border-primary/30 bg-primary/15", text: "text-primary", icon: "primary" },
   ghost: { box: "", text: "text-foreground", icon: "foreground" },
+  quiet: { box: "", text: "text-primary", icon: "primary" },
+  quietDanger: { box: "", text: "text-danger", icon: "danger" },
   danger: { box: "border border-danger/50", text: "text-danger", icon: "danger" },
 } as const;
 
@@ -20,8 +28,16 @@ type Props = {
   accessibilityLabel?: string;
   variant?: keyof typeof VARIANTS;
   icon?: LucideIcon;
+  /** Its icon filled in, for one that plays or starts. */
+  solid?: boolean;
+  /** An icon after the label, for a step on. */
+  iconAfter?: LucideIcon;
   /** The main action in a workout: taller, for one thumb. */
   large?: boolean;
+  /** A quieter action in a card. */
+  small?: boolean;
+  /** With round ends. */
+  round?: boolean;
   /**
    * As wide as its label, for a button beside a text or a field. Otherwise it takes its share of a
    * row, and a row that has no width of its own then pushes what is beside it to nothing.
@@ -36,7 +52,11 @@ export function Button({
   accessibilityLabel,
   variant = "primary",
   icon: Icon,
+  solid = false,
+  iconAfter: After,
   large = false,
+  small = false,
+  round = false,
   fit = false,
   disabled = false,
   onPress,
@@ -50,18 +70,26 @@ export function Button({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`flex-row items-center justify-center gap-2 px-3 active:opacity-80 ${
+      className={`flex-row items-center justify-center gap-2 active:opacity-80 ${
         fit ? "" : "flex-1"
-      } ${
-        large ? "min-h-14 rounded-2xl py-2" : "min-h-12 rounded-xl py-3"
+      } ${large ? "min-h-14 px-4 py-2" : small ? "min-h-11 px-4 py-2" : "min-h-12 px-4 py-2.5"} ${
+        round ? "rounded-full" : large ? "rounded-2xl" : "rounded-xl"
       } ${style.box} ${disabled ? "opacity-50" : ""}`}
     >
-      {Icon && <Icon size={20} color={colors[style.icon]} style={{ flexShrink: 0 }} />}
+      {Icon && (
+        <Icon
+          size={small || solid ? 16 : 20}
+          color={colors[style.icon]}
+          fill={solid ? colors[style.icon] : "none"}
+          style={{ flexShrink: 0 }}
+        />
+      )}
       <Text
-        className={`shrink text-center text-base ${large ? "font-bold" : "font-semibold"} ${style.text}`}
+        className={`shrink text-center ${small ? "text-sm" : "text-base"} ${large ? "font-bold" : "font-semibold"} ${style.text}`}
       >
         {label}
       </Text>
+      {After && <After size={18} color={colors[style.icon]} style={{ flexShrink: 0 }} />}
     </Press>
   );
 }
@@ -71,10 +99,20 @@ export function IconButton({
   label,
   icon: Icon,
   variant = "ghost",
+  quiet = false,
+  wide = false,
   large = false,
   disabled = false,
   onPress,
-}: Omit<Props, "accessibilityLabel" | "icon" | "fit"> & { icon: LucideIcon }) {
+}: Omit<
+  Props,
+  "accessibilityLabel" | "icon" | "solid" | "iconAfter" | "fit" | "small" | "round"
+> & {
+  icon: LucideIcon;
+  quiet?: boolean;
+  /** Takes its share of a row. */
+  wide?: boolean;
+}) {
   const colors = useColors();
   const style = VARIANTS[variant];
   return (
@@ -85,10 +123,10 @@ export function IconButton({
       disabled={disabled}
       onPress={onPress}
       className={`items-center justify-center active:opacity-80 ${
-        large ? "h-14 w-12 rounded-2xl" : "size-12 rounded-full"
+        wide ? "h-12 flex-1 rounded-xl" : large ? "size-14 rounded-2xl" : "size-12 rounded-full"
       } ${style.box} ${disabled ? "opacity-40" : ""}`}
     >
-      <Icon size={22} color={colors[style.icon]} />
+      <Icon size={quiet ? 16 : 22} color={colors[quiet ? "muted-foreground" : style.icon]} />
     </Press>
   );
 }

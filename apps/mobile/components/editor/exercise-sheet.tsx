@@ -29,7 +29,8 @@ import Plus from "lucide-react-native/icons/plus";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import Unlink from "lucide-react-native/icons/unlink";
 import { type ReactNode, useState } from "react";
-import { Switch, Text, TextInput, View } from "react-native";
+import { Switch, View } from "react-native";
+import { Text, TextInput } from "../text";
 import { useTranslations } from "use-intl";
 import { useClientAvailability } from "../../lib/availability";
 import { useLastTime } from "../../lib/exercises";
@@ -191,9 +192,7 @@ function LastTimeNote({
   const words = useLastTimeWords(unit);
   if (!last || last.sets.length === 0) return null;
   return (
-    <Text className="rounded-xl bg-secondary px-4 py-3 text-base text-secondary-foreground">
-      {words(last)}
-    </Text>
+    <Text className="rounded-xl bg-surface px-4 py-3 text-base text-foreground">{words(last)}</Text>
   );
 }
 
@@ -244,7 +243,7 @@ function Sets({ item, unit, onChange }: Props) {
       ))}
       <View className="flex-row">
         <Button
-          variant="secondary"
+          variant="outline"
           icon={Plus}
           label={t(item.sets.length === 0 ? "addFirstSet" : "addSet")}
           disabled={full}

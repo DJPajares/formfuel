@@ -14,6 +14,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { AvailableAtText } from "@/components/available-at";
 import { api } from "@/lib/api";
+import { utcDate } from "@/components/weekly-digest-data";
 import { cn } from "@/lib/utils";
 
 interface LastTime {
@@ -144,11 +145,6 @@ export function useLastTime(clientId: string | null, exerciseId: string | null) 
   return state && state.key === key ? state.value : null;
 }
 
-const toDate = (date: string) => {
-  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
-  return new Date(y, m - 1, d);
-};
-
 /** "3 × 10 @ 26 kg" or "3 × 45s" when every working set matched, else each set listed. */
 function useSummary(last: LastTime, unit: LoadUnit): string {
   const t = useTranslations("PlanBuilder");
@@ -193,7 +189,11 @@ function Summary({ last, unit }: { last: LastTime; unit: LoadUnit }) {
   const t = useTranslations("PlanBuilder");
   const format = useFormatter();
   const summary = useSummary(last, unit);
-  const date = format.dateTime(toDate(last.localDate), { day: "numeric", month: "short" });
+  const date = format.dateTime(utcDate(last.localDate), {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
   return (
     <>
       <span className="font-semibold tabular-nums">{summary}</span>

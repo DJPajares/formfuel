@@ -1,13 +1,16 @@
 import { addDays, type DeviceOverview, weeklyPace, weekOf } from "@formfuel/shared";
 import { useRouter } from "expo-router";
+import ArrowRight from "lucide-react-native/icons/arrow-right";
 import Flame from "lucide-react-native/icons/flame";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "./text";
 import Svg, { Circle } from "react-native-svg";
 import { useFormatter, useTranslations } from "use-intl";
 import { useCount } from "./motion";
 import { Press } from "./press";
 import { calendarDate } from "../lib/dates";
 import { useColors } from "./colors";
+import { Pill } from "./pill";
 
 const RADIUS = 26;
 const LENGTH = 2 * Math.PI * RADIUS;
@@ -50,23 +53,23 @@ export function WeekCard({
       accessibilityRole="link"
       accessibilityHint={t("viewPlan")}
       onPress={() => router.navigate("/plan")}
-      className="flex-row items-center gap-4 rounded-2xl border border-border bg-card p-5 active:opacity-80"
+      className="grow flex-row items-center gap-4 rounded-2xl border border-border bg-card p-5 active:opacity-80"
     >
-      <View className="flex-1 gap-1">
-        <View className="flex-row flex-wrap items-center gap-x-3">
-          <Text className="text-sm font-semibold text-muted-foreground">
-            {t("thisWeekHeading")}
-          </Text>
-          {streak > 0 && (
-            <View className="flex-row items-center gap-1">
-              <Flame size={14} color={colors.primary} />
-              <Text className="text-sm font-semibold text-primary">
-                {t("streak", { weeks: streak })}
-              </Text>
-            </View>
-          )}
+      <View className="flex-1 gap-2">
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="shrink flex-row flex-wrap items-center gap-2">
+            <Text className="text-sm font-semibold tracking-wider text-muted-foreground uppercase">
+              {t("thisWeekHeading")}
+            </Text>
+            {streak > 0 && (
+              <View accessible accessibilityLabel={t("streakSr", { weeks: streak })}>
+                <Pill small icon={Flame} label={t("streakPill", { weeks: streak })} />
+              </View>
+            )}
+          </View>
+          <ArrowRight size={16} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
         </View>
-        <Text className="text-lg font-semibold text-card-foreground">{status}</Text>
+        <Text className="text-base font-semibold text-card-foreground">{status}</Text>
         {pace && pace.left > 0 && pace.left >= pace.daysLeft && (
           <Text className={`text-sm ${pace.behind ? "text-warning" : "text-muted-foreground"}`}>
             {pace.behind
@@ -74,8 +77,7 @@ export function WeekCard({
               : t("paceTight", { days: pace.daysLeft })}
           </Text>
         )}
-        {/* On a calendar the week is shown day by day already. */}
-        {!calendar && trained && <Days trained={trained} today={today} />}
+        {trained && <Days trained={trained} today={today} />}
       </View>
       <Ring
         share={target ? Math.min(1, completed / target) : completed > 0 ? 1 : 0}
@@ -98,14 +100,14 @@ function Days({ trained, today }: { trained: readonly string[]; today: string })
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      className="flex-row gap-1.5 pt-1"
+      className="flex-row gap-1.5"
     >
       {Array.from({ length: 7 }, (_, i) => addDays(start, i)).map((date) => {
         const done = trained.includes(date);
         return (
           <View
             key={date}
-            className={`size-7 items-center justify-center rounded-full ${
+            className={`size-6 items-center justify-center rounded-full ${
               done ? "bg-primary" : "bg-surface-raised"
             }`}
           >
@@ -129,24 +131,32 @@ export function Ring({
   full,
   label,
   still = false,
+  small = false,
+  unit,
+  tone = "primary",
 }: {
   share: number;
   full: boolean;
   label: string;
   still?: boolean;
+  small?: boolean;
+  /** Larger, with what it counts under the number. */
+  unit?: string;
+  tone?: "primary" | "danger";
 }) {
   const shown = useCount(share, still ? share : 0);
   const colors = useColors();
   const ring = { cx: 32, cy: 32, r: RADIUS, fill: "none", strokeWidth: 6 };
+  const size = unit ? 112 : small ? 48 : 64;
   return (
-    <View className="size-16 items-center justify-center">
+    <View className="items-center justify-center" style={{ width: size, height: size }}>
       <View className="absolute inset-0">
-        <Svg width={64} height={64} viewBox="0 0 64 64">
+        <Svg width={size} height={size} viewBox="0 0 64 64">
           <Circle {...ring} stroke={colors["surface-raised"]} />
           {share > 0 && (
             <Circle
               {...ring}
-              stroke={full ? colors.success : colors.primary}
+              stroke={full ? colors.success : colors[tone]}
               strokeLinecap="round"
               strokeDasharray={LENGTH}
               strokeDashoffset={LENGTH * (1 - shown)}
@@ -155,7 +165,10 @@ export function Ring({
           )}
         </Svg>
       </View>
-      <Text className="text-sm font-bold text-card-foreground">{label}</Text>
+      <Text className={`font-bold text-card-foreground ${unit ? "text-2xl" : "text-sm"}`}>
+        {label}
+      </Text>
+      {unit && <Text className="text-sm font-medium text-muted-foreground">{unit}</Text>}
     </View>
   );
 }

@@ -9,7 +9,8 @@ import CalendarDays from "lucide-react-native/icons/calendar-days";
 import Pencil from "lucide-react-native/icons/pencil";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import type { Outcome } from "../../lib/calendar";
 import { Button } from "../button";
@@ -148,7 +149,7 @@ export function EntrySheet({
               onPress={() => void run(onRemove, t("removeFailed"))}
             />
             <Button
-              variant="secondary"
+              variant="outline"
               icon={CalendarDays}
               label={t("move")}
               disabled={busy}
