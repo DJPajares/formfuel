@@ -63,14 +63,17 @@ export function CardHeading({
   );
 }
 
-/** The width of the line and the size of the number, by how large the ring is. */
-const ringLook = (size: number) =>
+/** The width of the line and the size of the number, by how large the ring is and what it holds. */
+const ringLook = (size: number, label: string) =>
   size >= 160
     ? { stroke: 18, text: "text-6xl leading-[60px] tracking-tighter" }
     : size >= 104
       ? { stroke: 12, text: "text-3xl leading-9 tracking-tight" }
       : size >= 80
-        ? { stroke: 10, text: "text-2xl leading-7 tracking-tight" }
+        ? {
+            stroke: 10,
+            text: `${label.length > 5 ? "text-base" : label.length > 3 ? "text-xl" : "text-2xl"} leading-7 tracking-tight`,
+          }
         : { stroke: 6, text: size >= 56 ? "text-base" : "text-sm" };
 
 /** A progress ring that fills when it appears, unless it is `still`: one of many. */
@@ -95,7 +98,7 @@ export function Ring({
   const done = share(value);
   const shown = useCount(done, still ? done : 0);
   const colors = useColors();
-  const { stroke, text } = ringLook(size);
+  const { stroke, text } = ringLook(size, label);
   const radius = (size - stroke) / 2;
   const length = 2 * Math.PI * radius;
   const ring = { cx: size / 2, cy: size / 2, r: radius, fill: "none", strokeWidth: stroke };
@@ -176,6 +179,7 @@ const COUNT = 22;
 export function WeekColumns({
   weeks,
   tight = false,
+  height = COLUMNS,
 }: {
   weeks: readonly Pick<
     ClientProgress["weeks"][number],
@@ -183,6 +187,7 @@ export function WeekColumns({
   >[];
   /** In a card half as wide. */
   tight?: boolean;
+  height?: number;
 }) {
   const format = useFormatter();
   const colors = useColors();
@@ -192,7 +197,7 @@ export function WeekColumns({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       className={`flex-row items-end ${tight ? "gap-1" : "gap-1.5"}`}
-      style={{ height: COLUMNS }}
+      style={{ height }}
     >
       {weeks.map(({ weekStart, completed, target, met }) => (
         <View key={weekStart} className="flex-1 items-center">
@@ -209,7 +214,7 @@ export function WeekColumns({
             className={`w-full items-center overflow-hidden rounded-md ${
               completed === 0 ? "bg-surface-raised" : met ? "bg-primary" : "bg-primary/50"
             }`}
-            style={{ height: Math.max(6, (COLUMNS - COUNT) * (completed / top)) }}
+            style={{ height: Math.max(6, (height - COUNT) * (completed / top)) }}
           >
             {met && target !== null && completed > 0 && (
               <View className="mt-1">

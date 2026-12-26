@@ -4,21 +4,23 @@ import {
   type NutritionMacros,
   previousLocalDate,
 } from "@formfuel/shared";
+import Plus from "lucide-react-native/icons/plus";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, View } from "react-native";
 import { Text } from "../../components/text";
 import { useTranslations } from "use-intl";
-import { useBeside } from "../../components/breakpoints";
+import { useBeside, useDesktop } from "../../components/breakpoints";
 import { Button } from "../../components/button";
 import { useColors } from "../../components/colors";
 import { CheckInCard } from "../../components/nutrition/check-in-card";
 import { DaySummary } from "../../components/nutrition/day-summary";
-import { DayTypeCard } from "../../components/nutrition/day-type-card";
+import { DayTypePicker } from "../../components/nutrition/day-type-picker";
 import { EntryForm } from "../../components/nutrition/entry-form";
 import { Favorites, SaveFavorite } from "../../components/nutrition/favorites";
 import { FoodSheet } from "../../components/nutrition/food-sheet";
 import { FoodList } from "../../components/nutrition/food-list";
 import { LogMeal } from "../../components/nutrition/log-meal";
+import { MissingTarget } from "../../components/nutrition/missing-target";
 import { useFoodWords } from "../../components/nutrition/words";
 import { PageTitle } from "../../components/page-title";
 import { Screen } from "../../components/screen";
@@ -55,6 +57,7 @@ export default function NutritionScreen() {
   const tStates = useTranslations("States");
   const colors = useColors();
   const beside = useBeside();
+  const desktop = useDesktop();
   const today = useToday();
   const { account, me, inbox } = useAccount();
   const clientId = account.id;
@@ -111,16 +114,7 @@ export default function NutritionScreen() {
   const checkInOnly = level === "check_in";
   const summary =
     day.loaded || day.failed ? (
-      <DaySummary
-        heading={
-          day.target
-            ? t("caloriesHeading", { dayType: t(`dayType_${day.dayType}`) })
-            : t("eatenToday")
-        }
-        level={level}
-        entries={entries}
-        target={day.target}
-      />
+      <DaySummary level={level} entries={entries} target={day.target} />
     ) : (
       <ActivityIndicator
         accessibilityLabel={tStates("loading")}
@@ -129,9 +123,10 @@ export default function NutritionScreen() {
         color={colors.primary}
       />
     );
-  const dayType = day.loaded && (
-    <DayTypeCard day={day} solo={me.data !== undefined && isSolo(me.data)} />
+  const missing = day.loaded && !day.target && (
+    <MissingTarget day={day} solo={me.data !== undefined && isSolo(me.data)} />
   );
+  const logMeal = () => setOpen({ kind: "log" });
   const list = (
     <FoodList
       clientId={clientId}
@@ -146,7 +141,7 @@ export default function NutritionScreen() {
         setNotice({ text: t("announceCopied", { count: yesterday.length }) });
       }}
       onSaveDay={() => setOpen({ kind: "save", entries, name: "" })}
-      onLog={() => setOpen({ kind: "log" })}
+      onLog={desktop ? logMeal : undefined}
       onFavorites={() => setOpen({ kind: "favorites" })}
     />
   );
@@ -157,8 +152,14 @@ export default function NutritionScreen() {
         refreshing={refreshing}
         onRefresh={() => void refresh()}
         footer={notice && <NoticeBar notice={notice} undoLabel={t("undo")} />}
+        floating={
+          !checkInOnly &&
+          !desktop && <Button hero floating icon={Plus} label={t("logMeal")} onPress={logMeal} />
+        }
       >
-        <PageTitle main title={t("title")} />
+        <PageTitle main title={t("title")}>
+          {day.loaded && !checkInOnly && <DayTypePicker day={day} />}
+        </PageTitle>
         {day.failed && (
           <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
             {day.loaded ? tStates("savedCopy") : t("loadFailedTitle")}
@@ -170,7 +171,7 @@ export default function NutritionScreen() {
           <View className="flex-row items-start gap-6">
             <View className="flex-1 gap-4">
               {summary}
-              {dayType}
+              {missing}
             </View>
             <View className="flex-1">{list}</View>
           </View>
@@ -178,7 +179,7 @@ export default function NutritionScreen() {
           <>
             {summary}
             {list}
-            {dayType}
+            {missing}
           </>
         )}
       </Screen>

@@ -5,6 +5,7 @@ import {
   type PersonalRecord,
   setsByExercise,
 } from "@formfuel/shared";
+import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
@@ -19,8 +20,11 @@ import { type PastWorkout, useHistory } from "../../lib/progress";
 import { Button } from "../button";
 import { useColors } from "../colors";
 import { FieldError } from "../field";
+import { Grid } from "../grid";
 import { useWords } from "../live/words";
+import { GroupLabel } from "../page-title";
 import { Section } from "../section";
+import { SUMMARY_CARD } from "../summary";
 
 type LoggedSet = PastWorkout["sets"][number];
 
@@ -53,20 +57,22 @@ export function History({
   }
   return (
     <View className="gap-3">
-      <Text accessibilityRole="header" className="text-lg font-semibold text-foreground">
-        {t("heading")}
-      </Text>
+      <GroupLabel>{t("heading")}</GroupLabel>
       {workouts.length === 0 && (
-        <Text className="text-base text-muted-foreground">{t("emptySelf")}</Text>
+        <Text className="mx-1 text-base text-muted-foreground">{t("emptySelf")}</Text>
       )}
-      {workouts.map((workout) => (
-        <WorkoutCard key={workout.id} workout={workout} unit={unit} />
-      ))}
+      <Grid tablet={1} desktop={2}>
+        {workouts.map((workout) => (
+          <WorkoutCard key={workout.id} workout={workout} unit={unit} />
+        ))}
+      </Grid>
       {older === "failed" && <FieldError>{t("olderFailed")}</FieldError>}
       {older && (
-        <View className="flex-row">
+        <View className="flex-row justify-center">
           <Button
-            variant="outline"
+            small
+            fit
+            variant="secondary"
             disabled={older === "loading"}
             label={t(older === "loading" ? "loadingOlder" : "loadOlder")}
             onPress={() => void history.loadOlder()}
@@ -94,51 +100,59 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
     readinessSoreness !== null && t("readinessSoreness", { value: readinessSoreness });
   const readiness =
     energy && soreness ? t("readinessBoth", { energy, soreness }) : energy || soreness;
+  const title = workout.title ?? t("untitled");
+  const date = format.dateTime(calendarDate(workout.localDate), {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  });
+  const toggle = t(open ? "hideSets" : "showSets");
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
-    <View className="rounded-2xl border border-border bg-surface">
+    <View className={`gap-3 ${SUMMARY_CARD}`}>
+      <View className="gap-1">
+        <Text
+          accessibilityRole="header"
+          className="text-lg font-semibold tracking-tight text-card-foreground"
+        >
+          {title}
+        </Text>
+        <Text className="text-base text-muted-foreground md:text-sm">
+          {t("summary", {
+            date,
+            minutes,
+            sets: sets.length,
+            volume: words.volume(workout.volumeKg),
+          })}
+        </Text>
+      </View>
+      {readiness && (
+        <Text className="text-base text-muted-foreground md:text-sm">
+          {t("readiness", { parts: readiness })}
+        </Text>
+      )}
+      {notes.map((note) => (
+        <Note key={note.id} note={note} sets={sets} />
+      ))}
+      {prs.length > 0 && (
+        <View className="flex-row items-center gap-1.5">
+          <Trophy size={16} color={colors.pr} />
+          <Text className="text-sm font-medium text-card-foreground">
+            {t("prCount", { count: prs.length })}
+          </Text>
+        </View>
+      )}
       <Press
         accessibilityRole="button"
+        accessibilityLabel={[toggle, title, date].join(", ")}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
-        className="flex-row items-center gap-3 p-4 active:opacity-80"
+        className="-mb-2 -ml-2 h-11 flex-row items-center gap-1 self-start rounded-full px-3 active:opacity-80"
       >
-        <View className="flex-1 gap-1">
-          <Text className="text-base font-semibold text-foreground">
-            {workout.title ?? t("untitled")}
-          </Text>
-          <Text className="text-sm text-muted-foreground">
-            {t("summary", {
-              date: format.dateTime(calendarDate(workout.localDate), {
-                dateStyle: "medium",
-                timeZone: "UTC",
-              }),
-              minutes,
-              sets: sets.length,
-              volume: words.volume(workout.volumeKg),
-            })}
-          </Text>
-          {prs.length > 0 && (
-            <View className="flex-row items-center gap-1.5">
-              <Trophy size={16} color={colors.pr} />
-              <Text className="text-sm font-medium text-foreground">
-                {t("prCount", { count: prs.length })}
-              </Text>
-            </View>
-          )}
-        </View>
-        <Chevron size={20} color={colors["muted-foreground"]} />
+        <Text className="text-sm font-medium text-card-foreground">{toggle}</Text>
+        <Chevron size={16} color={colors.foreground} />
       </Press>
       {open && (
-        <View className="gap-4 px-4 pb-4">
-          {readiness && (
-            <Text className="text-sm text-muted-foreground">
-              {t("readiness", { parts: readiness })}
-            </Text>
-          )}
-          {notes.map((note) => (
-            <Note key={note.id} note={note} sets={sets} />
-          ))}
+        <View className="gap-4">
           {prs.length > 0 && (
             <View className="gap-1">
               {prs.map((pr) => (
@@ -167,6 +181,7 @@ function Note({ note, sets }: { note: PastWorkout["notes"][number]; sets: readon
   const t = useTranslations("ClientSessions");
   const colors = useColors();
   const pain = note.kind === "pain";
+  const unread = pain && !note.acknowledgedAt;
   const about =
     note.exercisePosition === null
       ? t("noteWholeWorkout")
@@ -176,20 +191,25 @@ function Note({ note, sets }: { note: PastWorkout["notes"][number]; sets: readon
   return (
     <View
       accessible
-      className={`gap-1 rounded-xl border p-3 ${
-        pain && !note.acknowledgedAt ? "border-danger" : "border-border"
-      }`}
+      className={`gap-1 rounded-2xl p-3.5 ${unread ? "bg-danger/15" : "bg-surface-raised"}`}
     >
       <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
         {pain && (
           <>
-            <TriangleAlert size={16} color={colors.danger} />
-            <Text className="text-sm font-medium text-danger">{t("painFlag")}</Text>
+            <TriangleAlert size={16} color={colors[unread ? "danger" : "muted-foreground"]} />
+            <Text
+              className={`text-sm font-medium ${unread ? "text-danger" : "text-muted-foreground"}`}
+            >
+              {t("painFlag")}
+            </Text>
           </>
         )}
         <Text className="text-sm text-muted-foreground">{about}</Text>
-        {pain && note.acknowledgedAt && (
-          <Text className="text-sm text-muted-foreground">{t("acknowledged")}</Text>
+        {pain && !unread && (
+          <View className="flex-row items-center gap-1">
+            <Check size={16} color={colors["muted-foreground"]} />
+            <Text className="text-sm text-muted-foreground">{t("acknowledged")}</Text>
+          </View>
         )}
       </View>
       <Text className="text-base text-foreground">{note.body}</Text>
@@ -262,12 +282,12 @@ function ExerciseSets({
           </Text>
         )}
       </View>
-      <View className="rounded-xl border border-border">
+      <View>
         {group.map(({ set, number }, i) => (
           <View
             key={set.id}
             accessible
-            className={`gap-0.5 px-3 py-2 ${i > 0 ? "border-t border-border" : ""}`}
+            className={`gap-0.5 py-2 ${i > 0 ? "border-t border-border" : ""}`}
           >
             <View className="flex-row flex-wrap items-baseline justify-between gap-x-3">
               <Text className="text-sm text-muted-foreground">

@@ -113,11 +113,11 @@ function Foods({ level, onLog }: Props) {
               >
                 {tFood(`category_${category}`)}
               </Text>
-              <View className="overflow-hidden rounded-xl bg-card">
+              <View className="overflow-hidden rounded-[20px] bg-card">
                 {foods.map((food, i) => (
                   <MealRow
                     key={food.id}
-                    grouped={i === 0 ? "first" : "next"}
+                    place={i === 0 ? "first" : "next"}
                     label={[
                       nameOf(food),
                       servingOf(food),

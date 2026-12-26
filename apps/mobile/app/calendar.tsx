@@ -1,17 +1,15 @@
-import { entryStatus, monthOf, type ScheduledEntry } from "@formfuel/shared";
-import CalendarDays from "lucide-react-native/icons/calendar-days";
+import { monthOf } from "@formfuel/shared";
 import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "../components/text";
 import { useTranslations } from "use-intl";
 import { DayPanel } from "../components/calendar/day-panel";
+import { EntryPreview } from "../components/calendar/entry-preview";
 import { LoadState } from "../components/calendar/load-state";
 import { MonthGrid } from "../components/calendar/month-grid";
 import { type CalendarView, ViewChoice, WeekList } from "../components/calendar/week-list";
-import { useShortDate } from "../components/calendar/words";
-import { BackLink, PageTitle } from "../components/page-title";
+import { SubPageTitle } from "../components/page-title";
 import { Screen } from "../components/screen";
-import { WorkoutPreview } from "../components/workout-preview";
 import { useAccount } from "../lib/account";
 import { useCalendar } from "../lib/calendar";
 import { useToday } from "../lib/use-today";
@@ -28,7 +26,8 @@ export default function MyCalendarScreen() {
   const [view, setView] = useState<CalendarView>("month");
   const calendar = useCalendar(account.id, month);
   const { data, failed } = calendar;
-  const [opened, setOpened] = useState<ScheduledEntry | null>(null);
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  const opened = data?.entries.find((entry) => entry.id === openedId);
   const [refreshing, setRefreshing] = useState(false);
   const onDay = data?.entries.filter((entry) => entry.localDate === selected) ?? [];
 
@@ -46,12 +45,7 @@ export default function MyCalendarScreen() {
   return (
     <>
       <Screen refreshing={refreshing} onRefresh={() => void pull()}>
-        <BackLink look="button" label={t("backToPlan")} to="/plan" />
-        <PageTitle
-          icon={CalendarDays}
-          title={t("clientTitle")}
-          description={data?.rotation ? undefined : t("clientIntro")}
-        />
+        <SubPageTitle title={t("clientTitle")} backLabel={t("backToPlan")} to="/plan" />
         {data && failed && (
           <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
             {tStates("earlierCopy")}
@@ -78,7 +72,7 @@ export default function MyCalendarScreen() {
                   onSelect={show}
                   today={today}
                   entries={data.entries}
-                  onOpen={setOpened}
+                  onOpen={(entry) => setOpenedId(entry.id)}
                 />
               )
             ) : (
@@ -101,51 +95,14 @@ export default function MyCalendarScreen() {
                   entries={data ? onDay : undefined}
                   answer={calendar}
                   empty={t("clientDayRest")}
-                  onOpen={setOpened}
+                  onOpen={(entry) => setOpenedId(entry.id)}
                 />
               </View>
             )}
           </>
         )}
       </Screen>
-      {opened && <EntryPreview entry={opened} today={today} onClose={() => setOpened(null)} />}
+      {opened && <EntryPreview entry={opened} today={today} onClose={() => setOpenedId(null)} />}
     </>
-  );
-}
-
-function EntryPreview({
-  entry,
-  today,
-  onClose,
-}: {
-  entry: ScheduledEntry;
-  today: string;
-  onClose: () => void;
-}) {
-  const t = useTranslations("Schedule");
-  const tPlan = useTranslations("PlanPage");
-  const shortDate = useShortDate();
-  const { dayId, title, localDate, doneDate } = entry;
-  const status = entryStatus(entry, today);
-  const start = {
-    done: null,
-    inProgress: { label: t("resume"), accessibilityLabel: t("resumeLabelFor", { title }) },
-    today: { label: tPlan("startWorkout") },
-    upcoming: { label: tPlan("startWorkout") },
-    missed: { label: t("doLate"), accessibilityLabel: t("doLateLabel", { title }) },
-  }[status];
-  return (
-    <WorkoutPreview
-      workout={{
-        dayId,
-        title,
-        meta: `${shortDate(localDate)} · ${t(`status_${status}`)}`,
-        scheduledId: entry.id,
-      }}
-      start={start}
-      // A finished workout's day is gone once all its dates are done: it isn't "removed".
-      gone={doneDate ? t("doneHistory", { date: shortDate(doneDate) }) : undefined}
-      onClose={onClose}
-    />
   );
 }

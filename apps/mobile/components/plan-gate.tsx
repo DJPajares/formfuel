@@ -8,7 +8,7 @@ import { isSolo, useAccount, useOpenView } from "../lib/account";
 import { useOpenWorkout } from "../lib/live";
 import { Button } from "./button";
 import { useColors } from "./colors";
-import { ResumeCard } from "./next-up-card";
+import { ResumeCard } from "./resume-card";
 import { Section } from "./section";
 import { SoloSetUp } from "./solo-section";
 

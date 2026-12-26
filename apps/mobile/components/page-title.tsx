@@ -1,6 +1,5 @@
 import { type Href, router } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
-import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -13,33 +12,16 @@ import { Press } from "./press";
 import { SpokenText } from "./spoken-text";
 
 /** The way back to the page above this one, for a page that no tab opens. */
-export function BackLink({
-  label,
-  to,
-  look = "chevron",
-}: {
-  label: string;
-  to: Href;
-  /** A button above the calendar. */
-  look?: "chevron" | "button";
-}) {
+export function BackLink({ label, to }: { label: string; to: Href }) {
   const colors = useColors();
-  const Icon = look === "chevron" ? ChevronLeft : ArrowLeft;
-  const button = look === "button";
   return (
     <Press
       accessibilityRole="link"
       onPress={() => (router.canGoBack() ? router.back() : router.replace(to))}
-      className={`h-11 flex-row items-center gap-1.5 self-start active:opacity-80 ${
-        button ? "rounded-full bg-surface-raised px-3.5" : "-mt-1 -mb-3 pr-3"
-      }`}
+      className="-mt-1 -mb-3 h-11 flex-row items-center gap-1.5 self-start pr-3 active:opacity-80"
     >
-      <Icon size={16} color={colors[button ? "foreground" : "muted-foreground"]} />
-      <Text
-        className={`text-sm ${button ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}
-      >
-        {label}
-      </Text>
+      <ChevronLeft size={16} color={colors["muted-foreground"]} />
+      <Text className="text-sm font-medium text-muted-foreground">{label}</Text>
     </Press>
   );
 }
@@ -69,33 +51,27 @@ export function PageTitle({
   title,
   description,
   main = false,
-  icon: Icon,
   children,
 }: {
   title: string;
   description?: string;
   main?: boolean;
-  icon?: LucideIcon;
   /** Beside the title. */
   children?: ReactNode;
 }) {
-  const colors = useColors();
   const beside = useBeside();
   return (
     <View className={`gap-1 ${main ? "px-1 md:px-0" : ""}`}>
       <View className="min-h-11 flex-row items-center justify-between gap-3">
-        <View className="shrink flex-row items-center gap-2">
-          {Icon && <Icon size={24} color={colors.primary} style={{ flexShrink: 0 }} />}
-          <Text
-            accessibilityRole="header"
-            numberOfLines={main ? 1 : undefined}
-            className={`shrink font-bold tracking-tight text-foreground ${
-              main ? "text-3xl md:text-4xl" : "text-2xl md:text-3xl"
-            }`}
-          >
-            {title}
-          </Text>
-        </View>
+        <Text
+          accessibilityRole="header"
+          numberOfLines={main ? 1 : undefined}
+          className={`shrink font-bold tracking-tight text-foreground ${
+            main ? "text-3xl md:text-4xl" : "text-2xl md:text-3xl"
+          }`}
+        >
+          {title}
+        </Text>
         {(children || (main && !beside)) && (
           <View className="flex-row items-center gap-2">
             {children}

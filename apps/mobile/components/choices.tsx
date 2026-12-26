@@ -7,6 +7,7 @@ import { useColors } from "./colors";
 /** A row of options, one of which is on. */
 export function Choices<T extends string | number>({
   strong = false,
+  filled = false,
   label,
   options,
   value,
@@ -14,16 +15,54 @@ export function Choices<T extends string | number>({
 }: {
   /** Plain to see before one is picked. */
   strong?: boolean;
+  /** Without outlines: the one that is on is the only light or dark one. */
+  filled?: boolean;
   label: string;
-  options: readonly { value: T; label: string; accessibilityLabel?: string; icon?: LucideIcon }[];
+  options: readonly {
+    value: T;
+    label: string;
+    accessibilityLabel?: string;
+    icon?: LucideIcon;
+    detail?: string;
+  }[];
   value: T | null;
   onChange: (value: T) => void;
 }) {
   const colors = useColors();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} className="flex-row gap-2">
-      {options.map(({ value: option, label: name, accessibilityLabel, icon: Icon }) => {
+      {options.map(({ value: option, label: name, accessibilityLabel, icon: Icon, detail }) => {
         const on = option === value;
+        if (filled) {
+          return (
+            <Press
+              key={option}
+              accessibilityRole="radio"
+              accessibilityLabel={[accessibilityLabel ?? name, detail].filter(Boolean).join(", ")}
+              accessibilityState={{ checked: on }}
+              onPress={() => onChange(option)}
+              className={`flex-1 items-center justify-center gap-1 rounded-2xl px-2 active:opacity-80 ${
+                detail ? "min-h-20 py-3" : "min-h-14 py-2"
+              } ${on ? "bg-foreground" : "bg-surface-raised"}`}
+            >
+              <View className="flex-row items-center gap-1.5">
+                {Icon && <Icon size={16} color={colors[on ? "background" : "muted-foreground"]} />}
+                <Text
+                  className={`shrink text-center font-semibold ${detail ? "text-sm" : "text-base"} ${
+                    on ? "text-background" : "text-muted-foreground"
+                  }`}
+                >
+                  {name}
+                </Text>
+              </View>
+              {detail && (
+                <Text className={`text-sm ${on ? "text-background" : "text-muted-foreground"}`}>
+                  {detail}
+                </Text>
+              )}
+            </Press>
+          );
+        }
         return (
           <Press
             key={option}

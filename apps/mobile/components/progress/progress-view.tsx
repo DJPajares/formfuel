@@ -12,7 +12,7 @@ import { Consistency } from "./consistency";
 import { EmptyState } from "../empty-state";
 import { History } from "./history";
 import { MuscleFocus } from "./muscle-focus";
-import { BackLink, PageTitle } from "../page-title";
+import { SubPageTitle } from "../page-title";
 import { PrWall } from "./pr-wall";
 import { Screen } from "../screen";
 import { Section } from "../section";
@@ -68,10 +68,7 @@ export function ProgressView({
           title={t("pageTitle")}
         />
       ) : (
-        <>
-          <BackLink label={t("backToProfile")} to="/profile" />
-          <PageTitle title={t("pageTitle")} description={t("pageDescription")} />
-        </>
+        <SubPageTitle title={t("pageTitle")} backLabel={t("backToProfile")} to="/profile" />
       )}
       {!gone && ((data && failed) || (history.workouts && history.failed)) && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
@@ -125,8 +122,8 @@ export function ProgressView({
           </EmptyState>
         )
       ) : (
-        <View className="gap-4">
-          <View className="gap-4 lg:flex-row lg:items-start">
+        <View className="gap-4 md:gap-6">
+          <View className="gap-3 md:gap-4 lg:flex-row">
             <View className="lg:flex-share">
               <Consistency progress={data} current={thisWeek} />
             </View>

@@ -38,6 +38,10 @@ type Props = {
   large?: boolean;
   /** The one action of a card a page leads with. */
   hero?: boolean;
+  /** Over the page, not in it: with a shadow. */
+  floating?: boolean;
+  /** It opens a page and does nothing else. */
+  link?: boolean;
   /** A quieter action in a card. */
   small?: boolean;
   /**
@@ -45,6 +49,8 @@ type Props = {
    * row, and a row that has no width of its own then pushes what is beside it to nothing.
    */
   fit?: boolean;
+  /** For one that shows and hides something. */
+  expanded?: boolean;
   disabled?: boolean;
   onPress: () => void;
 };
@@ -58,8 +64,11 @@ export function Button({
   iconAfter: After,
   large = false,
   hero = false,
+  floating = false,
+  link = false,
   small = false,
   fit = false,
+  expanded,
   disabled = false,
   onPress,
 }: Props) {
@@ -69,14 +78,14 @@ export function Button({
     <Press
       // Made anew, or its share of a row would start from its label's width (see global.css).
       key={fit ? "fit" : "share"}
-      accessibilityRole="button"
+      accessibilityRole={link ? "link" : "button"}
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, expanded }}
       disabled={disabled}
       onPress={onPress}
       className={`flex-row items-center justify-center gap-2 active:opacity-80 ${
         fit ? "" : "flex-1"
-      } ${hero ? "min-h-14 px-6 py-2" : large ? "min-h-14 px-4 py-2" : small ? "min-h-11 px-4 py-2" : "min-h-12 px-4 py-2.5"} rounded-full ${style.box} ${disabled ? "opacity-50" : ""}`}
+      } ${hero ? "min-h-14 px-6 py-2" : large ? "min-h-14 px-4 py-2" : small ? "min-h-11 px-4 py-2" : "min-h-12 px-4 py-2.5"} rounded-full ${style.box} ${floating ? "shadow-lg" : ""} ${disabled ? "opacity-50" : ""}`}
     >
       {Icon && (
         <Icon
@@ -101,12 +110,24 @@ export function IconButton({
   label,
   icon: Icon,
   variant = "ghost",
+  solid = false,
   quiet = false,
   wide = false,
   large = false,
   disabled = false,
   onPress,
-}: Omit<Props, "accessibilityLabel" | "icon" | "solid" | "iconAfter" | "fit" | "small" | "hero"> & {
+}: Omit<
+  Props,
+  | "accessibilityLabel"
+  | "icon"
+  | "iconAfter"
+  | "fit"
+  | "small"
+  | "hero"
+  | "floating"
+  | "link"
+  | "expanded"
+> & {
   icon: LucideIcon;
   quiet?: boolean;
   /** Takes its share of a row. */
@@ -125,7 +146,11 @@ export function IconButton({
         wide ? "h-12 flex-1" : large ? "size-14" : "size-12"
       } rounded-full ${style.box} ${disabled ? "opacity-40" : ""}`}
     >
-      <Icon size={quiet ? 16 : 22} color={colors[quiet ? "muted-foreground" : style.icon]} />
+      <Icon
+        size={quiet ? 16 : 22}
+        color={colors[quiet ? "muted-foreground" : style.icon]}
+        fill={solid ? colors[style.icon] : "none"}
+      />
     </Press>
   );
 }
