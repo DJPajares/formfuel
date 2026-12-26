@@ -1,0 +1,52 @@
+# Sends the app's code to phones that already have it installed. Also run by hand on a branch, to
+# try a pull request on a phone. An install only takes updates that fit its native code; after a
+# native change, make a new build. It runs here and not on Expo, whose free plan has 60 minutes of
+# jobs a month.
+name: Publish update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "packages/shared/**"
+      - "pnpm-lock.yaml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, so an older commit never lands on phones after a newer one.
+concurrency:
+  group: publish-update
+
+jobs:
+  publish:
+    name: Publish to the trial app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Publish
+        working-directory: apps/mobile
+        # The public values are the same as in the trial profile in eas.json, which updates don't read.
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_PUBLIC_API_URL: https://api.formfuel.wndrhive.com
+          EXPO_PUBLIC_SUPABASE_URL: https://zqidfkofbzusvpikftdf.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_VOAHEtcOZvplUPb-6UPi6A_VvOETcUU
+          EXPO_PUBLIC_WEB_URL: https://formfuel.wndrhive.com
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the EXPO_TOKEN repository secret (docs/environment.md)."
+            exit 1
+          fi
+          npx -y eas-cli@28.5.0 update --channel trial --platform android --environment preview \
+            --message "$(git log -1 --format=%s)" --non-interactive
