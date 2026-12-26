@@ -40,7 +40,7 @@ shadcn/ui and are themed with these tokens in `apps/web`. The color values live 
 | `muscle-primary`, `muscle-secondary`        | Muscle indicator fills on body diagrams                               |
 | `muscle-body`, `muscle-idle`                | The body diagram's figure and its muscles that aren't worked          |
 | `muscle-groove`                             | The thin lines between muscles on the body diagram                    |
-| `radius`                                    | 12 px cards, 999 px pills                                             |
+| `radius`                                    | 12 px controls, 26 px summary cards, 999 px pills                     |
 
 ## Palette: Cobalt & Cyan
 
@@ -54,10 +54,10 @@ Blue belongs to the brand, so set-type labels use other hues. `globals.css` hold
 | Token                   | Dark      | Light     |
 | ----------------------- | --------- | --------- |
 | `background`            | `#0B1120` | `#F2EEE3` |
-| `surface`               | `#111A2E` | `#F7F4EA` |
-| `surface-raised`        | `#1A2540` | `#E9E5D6` |
+| `surface`               | `#141E35` | `#FBF9F2` |
+| `surface-raised`        | `#1E2B49` | `#E9E5D6` |
 | `foreground`            | `#F1F5F9` | `#0B1120` |
-| `muted-foreground`      | `#94A3B8` | `#5C5648` |
+| `muted-foreground`      | `#9AA9BF` | `#5C5648` |
 | `primary`, `ring`       | `#38B0F8` | `#1D4ED8` |
 | `primary-foreground`    | `#041526` | `#FFFFFF` |
 | `energy`                | `#38B0F8` | `#FF783D` |
@@ -72,11 +72,11 @@ Blue belongs to the brand, so set-type labels use other hues. `globals.css` hold
 | `success`               | `#34D399` | `#04704F` |
 | `danger`                | `#F87171` | `#B91C1C` |
 | `muscle-primary`        | `#38B0F8` | `#1D4ED8` |
-| `muscle-secondary`      | `#367DB6` | `#5079D0` |
-| `muscle-body`           | `#1A2540` | `#E3DECD` |
-| `muscle-idle`           | `#27365C` | `#CFC8B3` |
-| `muscle-groove`         | `#0F1830` | `#B5AD96` |
-| `input`                 | `#64748B` | `#857F6E` |
+| `muscle-secondary`      | `#3E86C0` | `#5079D0` |
+| `muscle-body`           | `#22304F` | `#E3DECD` |
+| `muscle-idle`           | `#31446F` | `#CFC8B3` |
+| `muscle-groove`         | `#141E35` | `#B5AD96` |
+| `input`                 | `#6E7E96` | `#857F6E` |
 
 ## Logo
 
@@ -123,8 +123,20 @@ installed apps only pick up a new icon when its URL changes.
 - The phone's bottom bar floats 12 px from the edges, with a notch that holds the current tab in a
   48 px circle of the role's accent. Its shape and sizes are `NAV_BAR` in `packages/shared`, for the
   web and the native app alike. Every tab keeps its label.
+- Phones have no top bar. A main page opens with `PageHeader`: its title, its main action and the
+  account button. A page you step into has a back link instead.
 - Content max width about 1200 px on desktop; text columns about 70 characters.
 - Client screens start phone-first; coach screens start desktop-first; both must be complete on all three.
+
+## Summary cards
+
+- The numbers that matter sit in summary cards with a ring, bars, weekly columns or a trend line,
+  never in plain text rows. Build them from `components/summary.tsx` in `apps/web` and the
+  `summary-card` utility.
+- Cards are filled, with no outline, gradient or glow. Titles and labels are in sentence case.
+- Give each fact one place on a page: a second copy of it is clutter.
+- A chart is one image with a text label for screen readers, and its values are also written out.
+- `success` marks food and targets met, `primary` marks training, `pr` marks new bests.
 
 ## Controls
 

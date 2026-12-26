@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PageHeader } from "@/components/app-shell";
 import { ClientDashboardPage } from "@/components/client-pages";
 import { EmptyState } from "@/components/empty-state";
 import { InviteClient } from "@/components/invite-client";
@@ -329,6 +330,8 @@ export function CoachClients() {
       transition={SPRING_GENTLE}
       className="flex w-full flex-col gap-5"
     >
+      <PageHeader title={t("title")} />
+
       {/* Roster Pulse Hero */}
       <section
         className={cn(
@@ -351,10 +354,7 @@ export function CoachClients() {
             />
           )}
           <div className="min-w-0 space-y-1">
-            <span className="text-primary text-sm font-semibold tracking-wider uppercase">
-              {t("rosterEyebrow")}
-            </span>
-            <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
+            <h2 className="text-xl font-bold tracking-tight">{t("rosterEyebrow")}</h2>
             {load.kind === "ready" && rosterIds.length > 0 && activity.size > 0 && (
               <p className="text-muted-foreground text-base md:text-sm">
                 {t("rosterSummary", {

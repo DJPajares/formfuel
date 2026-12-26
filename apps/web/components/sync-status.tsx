@@ -62,10 +62,9 @@ export function SyncStatus({ state, className }: { state: SyncState; className?:
 
 /**
  * Shows "Offline" while the device has no connection. The live region stays mounted and only its
- * text changes, so screen readers announce going offline. `short` keeps the visible text to one
- * word for the phone header; the full sentence is still read out.
+ * text changes, so screen readers announce going offline.
  */
-export function OfflineStatus({ short, className }: { short?: boolean; className?: string }) {
+export function OfflineStatus({ className }: { className?: string }) {
   const t = useTranslations("Sync");
   const online = useOnline();
   return (
@@ -73,14 +72,7 @@ export function OfflineStatus({ short, className }: { short?: boolean; className
       {!online && (
         <span className="flex items-center gap-1.5">
           <CloudOff className="size-3.5 shrink-0" aria-hidden="true" />
-          {short ? (
-            <>
-              <span aria-hidden="true">{t("offlineShort")}</span>
-              <span className="sr-only">{t("offline")}</span>
-            </>
-          ) : (
-            t("offline")
-          )}
+          {t("offline")}
         </span>
       )}
     </output>

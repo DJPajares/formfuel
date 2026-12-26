@@ -75,7 +75,7 @@ function Avatar({
 /**
  * The account popover: the user's name and theme toggle, stacked Coach/Client workspace rows (for
  * users with both), Notifications, Settings, and Sign out. `placement` is where its avatar button
- * sits: the phone header, or the foot of the tablet rail and desktop sidebar.
+ * sits: the page title on a phone, or the foot of the tablet rail and desktop sidebar.
  */
 export function AccountMenu({
   me,
@@ -86,7 +86,7 @@ export function AccountMenu({
   me: Me;
   view: View;
   placement: "header" | "sidebar";
-  /** One inbox for the shell, shared by the header and sidebar copies of this menu. */
+  /** One inbox for the shell, shared by the page title and sidebar copies of this menu. */
   inbox: Inbox;
 }) {
   const t = useTranslations("AccountMenu");
@@ -104,7 +104,6 @@ export function AccountMenu({
   const name = me.displayName.trim();
   const viewName = tNav(isCoach ? "coachLabel" : "clientLabel");
   const nextTheme = theme === "dark" ? "light" : "dark";
-  const triggerRing = placement === "header" ? "ring-background" : "ring-surface";
 
   async function handleSignOut() {
     if (signOutStatus === "signingOut") return;
@@ -150,13 +149,18 @@ export function AccountMenu({
           <ChevronsUpDown className="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
         )}
         <span className="relative">
-          <Avatar name={name} view={view} ringClassName={triggerRing} className="size-9 text-sm" />
+          <Avatar
+            name={name}
+            view={view}
+            ringClassName="ring-background"
+            className="size-9 text-sm"
+          />
           {count > 0 && (
             <span
               aria-hidden="true"
               className={cn(
                 "bg-primary absolute -top-0.5 -right-0.5 size-3 rounded-full ring-2",
-                triggerRing,
+                "ring-background",
               )}
             />
           )}

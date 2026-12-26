@@ -18,6 +18,7 @@ import { Library, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from "lucide-r
 import * as m from "motion/react-m";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PageHeader } from "@/components/app-shell";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { ExerciseDemo } from "@/components/exercise-demo";
@@ -243,13 +244,12 @@ export function ExerciseLibrary() {
       transition={SPRING_GENTLE}
       className="flex max-w-5xl flex-col gap-5"
     >
+      <PageHeader title={t("title")} />
+
       {/* Library Hero Card */}
       <section className="bg-surface digest-hero-steady flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 md:p-6">
         <div className="min-w-0 space-y-1">
-          <span className="text-primary text-sm font-semibold tracking-wider uppercase">
-            {t("heroEyebrow")}
-          </span>
-          <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
+          <h2 className="text-xl font-bold tracking-tight">{t("heroEyebrow")}</h2>
           {state === "ready" && (
             <p className="text-muted-foreground text-base md:text-sm">
               {t("heroSummary", {

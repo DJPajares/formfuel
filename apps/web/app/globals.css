@@ -61,19 +61,19 @@
 }
 
 :root {
-  /* App shell chrome: the phone's sticky header and floating bottom nav (none from md up). On a
-     phone with a home indicator the bar sits just over it, not a whole safe area higher. */
-  --shell-top: calc(3.5rem + env(safe-area-inset-top));
+  /* App shell chrome: the status bar strip and the phone's floating bottom nav (none from md up).
+     On a phone with a home indicator the bar sits just over it, not a whole safe area higher. */
+  --shell-top: env(safe-area-inset-top);
   --nav-gap: max(0.75rem, env(safe-area-inset-bottom) - 0.5rem);
   --shell-bottom: calc(4rem + var(--nav-gap));
   --page-fade: 3rem;
   color-scheme: dark;
   --radius: 0.75rem;
   --background: oklch(0.18 0.032 266.6); /* #0B1120 */
-  --surface: oklch(0.22 0.042 264.8); /* #111A2E */
-  --surface-raised: oklch(0.269 0.053 266.2); /* #1A2540 */
+  --surface: oklch(0.238 0.047 265.2); /* #141E35 */
+  --surface-raised: oklch(0.293 0.058 265.3); /* #1E2B49 */
   --foreground: oklch(0.968 0.007 247.9); /* #F1F5F9 */
-  --muted-foreground: oklch(0.711 0.035 256.8); /* #94A3B8 */
+  --muted-foreground: oklch(0.73 0.036 257.9); /* #9AA9BF */
   --primary: oklch(0.724 0.147 240.3); /* #38B0F8 */
   --primary-foreground: oklch(0.191 0.042 249.3); /* #041526 */
   /* Energy: rest and set timers. Same as primary in dark; tangerine in light. */
@@ -90,11 +90,11 @@
   --success: oklch(0.773 0.153 163.2); /* #34D399 */
   --warning: oklch(0.837 0.164 84.4); /* #FBBF24 */
   --muscle-primary: oklch(0.724 0.147 240.3); /* #38B0F8 */
-  --muscle-secondary: oklch(0.571 0.113 245.9); /* #367DB6 */
-  --muscle-body: oklch(0.269 0.053 266.2); /* #1A2540 */
-  --muscle-idle: oklch(0.34 0.07 266.5); /* #27365C */
-  --muscle-groove: oklch(0.215 0.049 266.8); /* #0F1830 */
-  --input: oklch(0.554 0.041 257.4); /* #64748B */
+  --muscle-secondary: oklch(0.6 0.115 245.9); /* #3E86C0 */
+  --muscle-body: oklch(0.313 0.059 264.8); /* #22304F */
+  --muscle-idle: oklch(0.392 0.077 265); /* #31446F */
+  --muscle-groove: oklch(0.238 0.047 265.2); /* #141E35 */
+  --input: oklch(0.59 0.041 257.4); /* #6E7E96 */
   --ring: oklch(0.724 0.147 240.3); /* #38B0F8 */
   --border: oklch(1 0 0 / 12%);
 }
@@ -102,7 +102,7 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --background: oklch(0.949 0.015 90.2); /* #F2EEE3 oat */
-  --surface: oklch(0.967 0.014 93); /* #F7F4EA light oat */
+  --surface: oklch(0.982 0.009 93.6); /* #FBF9F2 light oat */
   --surface-raised: oklch(0.921 0.02 94.5); /* #E9E5D6 Oat Cream */
   --foreground: oklch(0.18 0.032 266.6); /* #0B1120 */
   --muted-foreground: oklch(0.455 0.023 87.6); /* #5C5648 */
@@ -134,8 +134,6 @@
 
 @media (width >= 48rem) {
   :root {
-    /* No header from md up, but an installed iPad app still draws the status bar over the page. */
-    --shell-top: env(safe-area-inset-top);
     --shell-bottom: 0px;
   }
 }
@@ -172,6 +170,13 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
     scroll-padding-top: calc(var(--shell-top) + var(--page-fade));
     scroll-padding-bottom: calc(var(--shell-bottom) + var(--page-fade));
   }
+}
+
+/* A summary card: filled, never outlined, so the page reads as a few calm blocks. */
+@utility summary-card {
+  background-color: var(--surface);
+  border-radius: 1.625rem;
+  padding: 1.125rem;
 }
 
 /* Hidden scrollbar that keeps the element scrollable (touch, wheel, trackpad, keyboard). */
