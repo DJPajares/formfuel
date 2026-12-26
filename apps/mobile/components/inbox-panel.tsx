@@ -7,6 +7,7 @@ import { useTranslations } from "use-intl";
 import { useAccount, useOpenView } from "../lib/account";
 import { type InboxItem, timeAgo } from "../lib/inbox";
 import { useNow } from "../lib/use-now";
+import { useShortDate } from "./calendar/words";
 import { IconButton } from "./button";
 import { Press } from "./press";
 
@@ -41,14 +42,17 @@ export function InboxPanel({ onBack, onOpen }: { onBack: () => void; onOpen: () 
       {problem ? (
         <Text className="px-2 py-6 text-center text-sm text-muted-foreground">{problem}</Text>
       ) : (
-        data?.items.map((item) => (
-          <Line
-            key={item.id}
-            item={item}
-            isNew={item.unread && item.at > seenBefore}
-            onOpen={onOpen}
-          />
-        ))
+        // A newer server can tell of things this version has no words for.
+        data?.items
+          .filter((item) => t.has(item.kind))
+          .map((item) => (
+            <Line
+              key={item.id}
+              item={item}
+              isNew={item.unread && item.at > seenBefore}
+              onOpen={onOpen}
+            />
+          ))
       )}
     </View>
   );
@@ -59,12 +63,14 @@ function Line({ item, isNew, onOpen }: { item: InboxItem; isNew: boolean; onOpen
   const tNav = useTranslations("Nav");
   const openView = useOpenView();
   const { canSwitch } = useAccount();
+  const shortDate = useShortDate();
   const now = useNow(Infinity, 60_000);
   const { kind, view, title } = item;
   const line = t(kind === "workoutFinished" && !title ? "workoutFinishedUntitled" : kind, {
     name: item.personName || t("someone"),
     title: title ?? "",
     count: item.count ?? 0,
+    date: item.date ? shortDate(item.date) : "",
   });
   const { unit, count } = timeAgo(item.at, now);
   const time = t(unit, { count });
@@ -80,7 +86,9 @@ function Line({ item, isNew, onOpen }: { item: InboxItem; isNew: boolean; onOpen
         onOpen();
         if (view === "coach") {
           router.navigate({
-            pathname: "/clients/[clientId]",
+            // To the calendar for a workout they moved.
+            pathname:
+              kind === "workoutMoved" ? "/clients/[clientId]/calendar" : "/clients/[clientId]",
             params: { clientId: item.personId },
           });
         } else openView("client");

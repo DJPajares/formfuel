@@ -16,6 +16,7 @@ import type { Outcome } from "../../lib/calendar";
 import { Button } from "../button";
 import { Chips } from "../chips";
 import { FieldError } from "../field";
+import { useStatusText } from "../schedule-status";
 import { Sheet, SheetBody } from "../sheet";
 import { MonthGrid } from "./month-grid";
 import { useShortDate } from "./words";
@@ -39,6 +40,7 @@ export function EntrySheet({
   const t = useTranslations("Calendar");
   const tSchedule = useTranslations("Schedule");
   const shortDate = useShortDate();
+  const statusText = useStatusText();
   const [moving, setMoving] = useState(false);
   const [date, setDate] = useState<string | null>(null);
   const [month, setMonth] = useState(
@@ -71,7 +73,7 @@ export function EntrySheet({
       title={entry.title}
       description={t("entryLine", {
         date: shortDate(entry.localDate),
-        status: tSchedule(`status_${entryStatus(entry, today)}`),
+        status: statusText(entryStatus(entry, today), entry.movedFrom),
       })}
       closeLabel={t("close")}
       onClose={() => {

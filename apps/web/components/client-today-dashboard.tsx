@@ -35,11 +35,18 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
-import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
+import {
+  OverviewStates,
+  startHref,
+  useOpenWorkout,
+  useOverview,
+  useCalendarChanged,
+} from "@/components/client-plan";
 import { type ClientProgress, fetchClientProgress } from "@/components/client-progress-data";
 import { MacroLine } from "@/components/favorite-meals";
 import { LogMealSheet } from "@/components/log-meal-sheet";
 import { NutritionCheckIn } from "@/components/nutrition-check-in";
+import { useMoveWorkout } from "@/components/move-workout";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram } from "@/components/muscle-indicator";
 import { useMeStats } from "@/components/profile-stats";
@@ -281,7 +288,13 @@ export function ClientTodayDashboard() {
         }
       });
     }
-    if (today && targetKey) {
+    refreshTargets();
+    if (today && online) void refreshFood(clientId, [today]);
+  }, Boolean(clientId));
+
+  /** Whether today is a training day, and so its targets, follows the calendar (PRD §12). */
+  function refreshTargets() {
+    if (clientId && today && targetKey) {
       const reqTargetKey = targetKey;
       void api.clients[":clientId"].nutrition.targets
         .$get({ param: { clientId }, query: { date: today } })
@@ -294,8 +307,9 @@ export function ClientTodayDashboard() {
         })
         .catch(() => undefined);
     }
-    if (today && online) void refreshFood(clientId, [today]);
-  }, Boolean(clientId));
+  }
+  useCalendarChanged(refreshTargets);
+  const mover = useMoveWorkout({ clientId, today });
 
   const router = useRouter();
   // A day picked on the strip, kept only for this visit and only until the date changes: coming back
@@ -494,6 +508,7 @@ export function ClientTodayDashboard() {
   const scheduledHero = (entry: ScheduledEntry) => {
     const status = entryStatus(entry, today);
     const day = summaryOf(entry.dayId);
+    const openDays = mover.openFor(entry);
     return (
       <WorkoutHero
         title={entry.title}
@@ -502,7 +517,9 @@ export function ClientTodayDashboard() {
             <StatusLabel status="done" className="text-base" />
           ) : (
             <>
-              {status !== "today" && <StatusLabel status={status} className="text-base" />}
+              {(status !== "today" || entry.movedFrom) && (
+                <StatusLabel status={status} movedFrom={entry.movedFrom} className="text-base" />
+              )}
               {day && <span>{tDay("minutes", { minutes: day.estimatedMinutes })}</span>}
             </>
           )
@@ -524,6 +541,11 @@ export function ClientTodayDashboard() {
                   : t("start")}
             </Link>
           )
+        )}
+        {openDays && (
+          <Button type="button" variant="ghost" className={QUIET_ACTION} onClick={openDays}>
+            {tSchedule("moveOther")}
+          </Button>
         )}
       </WorkoutHero>
     );
@@ -721,10 +743,7 @@ export function ClientTodayDashboard() {
           {t("start")}
         </Link>
         {!calendar && (
-          <Link
-            href="/plan"
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -mb-1 inline-flex min-h-11 items-center justify-center rounded-full px-3 text-sm font-medium outline-none focus-visible:ring-2"
-          >
+          <Link href="/plan" className={QUIET_ACTION}>
             {t("pickAnother")}
           </Link>
         )}
@@ -996,12 +1015,17 @@ export function ClientTodayDashboard() {
         onOpenChange={setQuickAddOpen}
         onLog={handleQuickAddSave}
       />
+      {mover.sheet}
     </m.div>
   );
 }
 
 const HERO_TITLE =
   "text-[2.75rem] leading-none font-bold tracking-tighter text-balance wrap-break-word lg:text-6xl";
+
+/** What else can be done with the hero's workout, under its button. */
+const QUIET_ACTION =
+  "text-muted-foreground hover:text-foreground focus-visible:ring-ring -mb-1 inline-flex min-h-11 items-center justify-center self-center rounded-full px-3 text-sm font-medium outline-none focus-visible:ring-2";
 
 const heroLink = (variant: "default" | "secondary") =>
   buttonVariants({

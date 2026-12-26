@@ -4,21 +4,31 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { clientPageHref, dashboardHref } from "@/components/client-workspace";
 import type { View } from "@/components/me-provider";
 import { Button } from "@/components/ui/button";
 import { PopoverTitle } from "@/components/ui/popover";
 import { api } from "@/lib/api";
+import { useShortDate } from "@/lib/short-date";
 import { cn } from "@/lib/utils";
 
 export interface InboxItem {
   id: string;
-  kind: "workoutFinished" | "painFlag" | "note" | "inviteAccepted" | "workoutsScheduled";
+  kind:
+    | "workoutFinished"
+    | "painFlag"
+    | "note"
+    | "inviteAccepted"
+    | "workoutsScheduled"
+    | "workoutMoved";
   view: View;
   at: string;
   personId: string;
   personName: string;
   title: string | null;
   count: number | null;
+  /** The workout's new date, for workoutMoved. */
+  date: string | null;
   unread: boolean;
 }
 
@@ -87,7 +97,11 @@ export function useInbox() {
 const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
 const hrefFor = (item: InboxItem) =>
-  item.view === "coach" ? `/coach/clients?client=${item.personId}` : "/plan/calendar";
+  item.view === "client"
+    ? "/plan/calendar"
+    : item.kind === "workoutMoved"
+      ? clientPageHref(item.personId, "plan")
+      : dashboardHref(item.personId);
 
 /** The inbox inside the account popover: a back button, then the lines, newest first. */
 export function InboxPanel({
@@ -105,6 +119,7 @@ export function InboxPanel({
   const t = useTranslations("Inbox");
   const tNav = useTranslations("Nav");
   const format = useFormatter();
+  const shortDate = useShortDate();
   const now = useNow({ updateInterval: 60_000 });
 
   return (
@@ -134,46 +149,49 @@ export function InboxPanel({
       )}
       {state.kind === "ready" && state.items.length > 0 && (
         <ul className="flex max-h-[min(24rem,60dvh)] flex-col overflow-y-auto">
-          {state.items.map((item) => (
-            <li key={item.id}>
-              <Link
-                href={hrefFor(item)}
-                onClick={onNavigate}
-                className="hover:bg-surface-raised focus-visible:ring-ring flex min-h-12 items-start gap-2.5 rounded-xl px-2 py-2 outline-none focus-visible:ring-3"
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "mt-1.5 size-2 shrink-0 rounded-full",
-                    item.unread ? "bg-primary" : "bg-transparent",
-                  )}
-                />
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className={cn("text-sm", item.unread && "font-semibold")}>
-                    {item.unread && <span className="sr-only">{t("new")}</span>}
-                    {t(
-                      item.kind === "workoutFinished" && !item.title
-                        ? "workoutFinishedUntitled"
-                        : item.kind,
-                      {
-                        name: item.personName || t("someone"),
-                        title: item.title ?? "",
-                        count: item.count ?? 0,
-                      },
+          {state.items
+            .filter((item) => t.has(item.kind))
+            .map((item) => (
+              <li key={item.id}>
+                <Link
+                  href={hrefFor(item)}
+                  onClick={onNavigate}
+                  className="hover:bg-surface-raised focus-visible:ring-ring flex min-h-12 items-start gap-2.5 rounded-xl px-2 py-2 outline-none focus-visible:ring-3"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "mt-1.5 size-2 shrink-0 rounded-full",
+                      item.unread ? "bg-primary" : "bg-transparent",
                     )}
+                  />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className={cn("text-sm", item.unread && "font-semibold")}>
+                      {item.unread && <span className="sr-only">{t("new")}</span>}
+                      {t(
+                        item.kind === "workoutFinished" && !item.title
+                          ? "workoutFinishedUntitled"
+                          : item.kind,
+                        {
+                          name: item.personName || t("someone"),
+                          title: item.title ?? "",
+                          count: item.count ?? 0,
+                          date: item.date ? shortDate(item.date) : "",
+                        },
+                      )}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {showView
+                        ? t("meta", {
+                            view: tNav(item.view === "coach" ? "coachLabel" : "clientLabel"),
+                            time: format.relativeTime(new Date(item.at), now),
+                          })
+                        : format.relativeTime(new Date(item.at), now)}
+                    </span>
                   </span>
-                  <span className="text-muted-foreground text-xs">
-                    {showView
-                      ? t("meta", {
-                          view: tNav(item.view === "coach" ? "coachLabel" : "clientLabel"),
-                          time: format.relativeTime(new Date(item.at), now),
-                        })
-                      : format.relativeTime(new Date(item.at), now)}
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
+                </Link>
+              </li>
+            ))}
         </ul>
       )}
     </div>

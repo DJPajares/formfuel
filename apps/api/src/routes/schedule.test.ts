@@ -224,7 +224,7 @@ describe("calendar schedule access (PRD §3.6)", () => {
     ).toBe(403);
   });
 
-  it("lets only the active coach change it: not the client, another coach or an ended coach", async () => {
+  it("lets only the active coach plan it: not the client, another coach or an ended coach", async () => {
     const { plan } = await s.calendarPlan();
     const one = [entry(plan.days[0]!.id, FRI)];
     expect((await s.add("", one)).status).toBe(401);
@@ -235,7 +235,8 @@ describe("calendar schedule access (PRD §3.6)", () => {
 
     const [stored] = (await s.read()).entries;
     const move = `${s.schedulePath()}/${stored!.id}`;
-    expect((await s.call("PATCH", move, CLIENT_1, { localDate: TODAY })).status).toBe(403);
+    expect((await s.call("PATCH", move, undefined, { localDate: TODAY })).status).toBe(401);
+    expect((await s.call("PATCH", move, CLIENT_2, { localDate: TODAY })).status).toBe(403);
     expect((await s.call("PATCH", move, COACH_B, { localDate: TODAY })).status).toBe(403);
     expect((await s.call("DELETE", move, CLIENT_1)).status).toBe(403);
     expect((await s.call("DELETE", move, COACH_B)).status).toBe(403);
@@ -268,6 +269,17 @@ describe("calendar schedule access (PRD §3.6)", () => {
     expect((await s.call("GET", backwards, CLIENT_1)).status).toBe(422);
   });
 });
+
+const moveAs = async (who: string, id: string, localDate: string, from?: string) =>
+  (await s.call("PATCH", `${s.schedulePath()}/${id}`, who, { localDate, from })).status;
+const moved = async () =>
+  (await s.read()).entries.map((e) => [e.localDate, (e as { movedFrom?: string }).movedFrom]);
+const inboxOf = async (who: string) => {
+  const body = (await (await s.call("GET", "/me/inbox", who)).json()) as {
+    items: { kind: string; title: string | null; date: string | null }[];
+  };
+  return body.items.filter((item) => item.kind === "workoutMoved");
+};
 
 describe("calendar schedule (PRD §8.3)", () => {
   it("shows today's scheduled workout as Next up, and counts done against scheduled", async () => {
@@ -348,6 +360,76 @@ describe("calendar schedule (PRD §8.3)", () => {
     const refill = entry(b!.id, "2026-12-14");
     await s.add(COACH_A, [refill], { replaceFrom: TODAY });
     expect((await s.read()).entries.map((e) => e.id)).toEqual([mon.id, today.id, refill.id]);
+  });
+
+  describe("a client's own move", () => {
+    const SUN_NEXT = "2026-12-20";
+
+    it("moves a missed workout, tells the coach, and undoes back to the planned date", async () => {
+      s.mem.links.push({ coachId: COACH_B, clientId: CLIENT_1, status: "active" });
+      const { plan } = await s.calendarPlan();
+      const wed = entry(plan.days[0]!.id, WED);
+      await s.add(COACH_A, [wed]);
+      expect(await moveAs(CLIENT_1, wed.id, FRI)).toBe(204);
+      expect(await moved()).toEqual([[FRI, WED]]);
+      expect(await inboxOf(COACH_A)).toMatchObject([{ title: plan.days[0]!.title, date: FRI }]);
+      expect(await inboxOf(COACH_B)).toEqual([]);
+
+      // Moved again, it still says where it was planned; put back, nothing is left to tell.
+      expect(await moveAs(CLIENT_1, wed.id, SUN_NEXT)).toBe(204);
+      expect(await moved()).toEqual([[SUN_NEXT, WED]]);
+      expect(await moveAs(CLIENT_1, wed.id, WED)).toBe(204);
+      expect(await moved()).toEqual([[WED, null]]);
+      expect(await inboxOf(COACH_A)).toEqual([]);
+    });
+
+    it("clears the mark once the coach moves it", async () => {
+      const { plan } = await s.calendarPlan();
+      const wed = entry(plan.days[0]!.id, WED);
+      await s.add(COACH_A, [wed]);
+      await moveAs(CLIENT_1, wed.id, FRI);
+      expect(await moveAs(COACH_A, wed.id, TODAY)).toBe(204);
+      expect(await moved()).toEqual([[TODAY, null]]);
+      expect(await inboxOf(COACH_A)).toEqual([]);
+    });
+
+    it("never undoes over a date the coach picked meanwhile", async () => {
+      const { plan } = await s.calendarPlan();
+      const wed = entry(plan.days[0]!.id, WED);
+      await s.add(COACH_A, [wed]);
+      expect(await moveAs(CLIENT_1, wed.id, FRI, WED)).toBe(204);
+      // The same move again, when its answer got lost.
+      expect(await moveAs(CLIENT_1, wed.id, FRI, WED)).toBe(204);
+      await moveAs(COACH_A, wed.id, TODAY);
+      expect(await moveAs(CLIENT_1, wed.id, WED, FRI)).toBe(409);
+      expect(await moved()).toEqual([[TODAY, null]]);
+    });
+
+    it("says nothing about a move once it is trained on its planned date after all", async () => {
+      const { plan, assignmentId } = await s.calendarPlan();
+      const day = plan.days[0]!.id;
+      const today = entry(day, TODAY);
+      await s.add(COACH_A, [today]);
+      await moveAs(CLIENT_1, today.id, FRI);
+      await s.finish(assignmentId, day, today.id, TODAY);
+      expect(await moved()).toEqual([[TODAY, null]]);
+      expect(await inboxOf(COACH_A)).toEqual([]);
+    });
+
+    it("stays within the last 7 days and the end of next week", async () => {
+      const { plan, assignmentId } = await s.calendarPlan();
+      const day = plan.days[0]!.id;
+      const [old, wed, far] = [entry(day, "2026-11-20"), entry(day, WED), entry(day, "2027-01-15")];
+      await s.add(COACH_A, [old, wed, far]);
+      expect(await moveAs(CLIENT_1, old.id, FRI)).toBe(422);
+      expect(await moveAs(CLIENT_1, far.id, FRI)).toBe(422);
+      expect(await moveAs(CLIENT_1, wed.id, "2027-01-15")).toBe(422);
+      expect(await moveAs(CLIENT_1, wed.id, MON)).toBe(422);
+      expect(await moveAs(CLIENT_1, uuidv7(), FRI)).toBe(404);
+      // Once done, it stays on its date.
+      await s.finish(assignmentId, day, wed.id, TODAY);
+      expect(await moveAs(CLIENT_1, wed.id, FRI)).toBe(409);
+    });
   });
 
   it("switching to rotation removes only future workouts that aren't done", async () => {

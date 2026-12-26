@@ -7,6 +7,7 @@ import {
   type PlanOverview,
   scheduledOn,
   toLocalDateString,
+  type ScheduledEntry,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Dumbbell, ListChecks } from "lucide-react";
@@ -102,6 +103,40 @@ async function fetchOverview(clientId: string): Promise<Load> {
   return cached === undefined ? { kind: "failed" } : { kind: "ready", assignment: cached };
 }
 
+const calendarListeners = new Set<(overview: Load) => void>();
+
+/**
+ * After the client changed their own calendar: saves this week and next for offline use, also from
+ * a page that doesn't show them, and tells every page on screen.
+ */
+export async function calendarChanged(clientId: string): Promise<void> {
+  const next = await fetchOverview(clientId);
+  for (const listener of calendarListeners) listener(next);
+}
+
+/** Runs when the client changed their own calendar, while this page is on screen. */
+export function useCalendarChanged(onChanged: (overview: Load) => void): void {
+  const latest = useRef(onChanged);
+  useEffect(() => {
+    latest.current = onChanged;
+  });
+  useEffect(() => {
+    const listener = (overview: Load) => latest.current(overview);
+    calendarListeners.add(listener);
+    return () => void calendarListeners.delete(listener);
+  }, []);
+}
+
+/** This week's and next week's workouts, from the copy on this device. */
+export const cachedEntries = (clientId: string): readonly ScheduledEntry[] =>
+  readCachedOverview(clientId)?.calendar?.entries ?? [];
+
+/** The same, as they are now when the server answers. */
+export const freshEntries = async (clientId: string): Promise<readonly ScheduledEntry[]> => {
+  await fetchOverview(clientId);
+  return cachedEntries(clientId);
+};
+
 /** Workouts finished on this device that the server hasn't counted yet (offline or syncing). */
 async function unsyncedFinished(clientId: string): Promise<FinishedHere[]> {
   const items = await db.outbox
@@ -171,9 +206,14 @@ export function useOverview(): [Load<ClientOverview>, () => void] {
       }
     });
   }, load.kind === "ready");
+  useCalendarChanged((next) => {
+    if (clientId && next.kind === "ready") setResult({ clientId, load: next });
+  });
 
   const retry = () => setResult(null);
-  if (load.kind !== "ready" || !load.assignment) return [load as Load<ClientOverview>, retry];
+  if (load.kind !== "ready" || !load.assignment) {
+    return [load as Load<ClientOverview>, retry];
+  }
   const assignment = overviewOnDevice(load.assignment, unsynced ?? [], toLocalDateString());
   return [{ kind: "ready", assignment }, retry];
 }

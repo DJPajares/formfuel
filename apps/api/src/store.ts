@@ -50,6 +50,7 @@ import {
   type WeeklyTargetChangeRecord,
   lengthKeepsEnd,
   remainingLength,
+  isClientMoveAllowed,
 } from "@formfuel/shared";
 
 /** The user fields the API returns and authorizes with. */
@@ -68,7 +69,13 @@ export interface UserRecord {
 export interface InboxEventRecord {
   /** Stable across reads: the kind and the row it comes from. */
   id: string;
-  kind: "workoutFinished" | "painFlag" | "note" | "inviteAccepted" | "workoutsScheduled";
+  kind:
+    | "workoutFinished"
+    | "painFlag"
+    | "note"
+    | "inviteAccepted"
+    | "workoutsScheduled"
+    | "workoutMoved";
   /** Which view it belongs to: a coach's client activity, or the client's own plan. */
   view: "coach" | "client";
   at: Date;
@@ -79,6 +86,8 @@ export interface InboxEventRecord {
   title: string | null;
   /** How many workouts, for workoutsScheduled. */
   count: number | null;
+  /** The workout's new date, for workoutMoved. */
+  date?: string;
 }
 
 export interface UserUpdate {
@@ -375,6 +384,8 @@ export interface ScheduledWorkoutRecord {
   startedDate: string | null;
   /** The date of the completed session started from it, or null while it isn't done. */
   doneDate: string | null;
+  /** The date it was planned on, when the client moved it to another day themselves. */
+  movedFrom: string | null;
 }
 
 /** New scheduled workouts, with ids from the device that placed them (UUIDv7). */
@@ -811,6 +822,16 @@ export interface Store {
     id: string,
     localDate: string,
   ): Promise<MoveScheduledResult>;
+  /** The client's own move, within the limits of `isClientMoveAllowed`. Their coach is told. */
+  moveScheduledByClient(
+    clientId: string,
+    assignmentId: string,
+    id: string,
+    localDate: string,
+    /** The date it was on when the client chose: on another one by now, their coach moved it. */
+    from: string | null,
+    now: Date,
+  ): Promise<MoveScheduledResult | "outOfRange" | "changed">;
   /** Removes one of the assignment's scheduled workouts, unless it is done: a done one is history
    *  that past weeks count. Its calendar workout goes too once nothing else is scheduled with it
    *  and no session of it is in progress. */
@@ -1522,7 +1543,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       const names = new Map(clientLinks.map(({ client }) => [client.id, client.displayName]));
       const clientIds = [...names.keys()];
       const after = { gte: since };
-      const [finished, notes, invites, scheduled] = await Promise.all([
+      const [finished, notes, invites, moved, scheduled] = await Promise.all([
         clientIds.length === 0
           ? []
           : db.workoutSession.findMany({
@@ -1552,6 +1573,25 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           take: limit,
           select: { id: true, acceptedAt: true, acceptedByUserId: true },
         }),
+        // Only on this coach's own calendar: they aren't told about another coach's (PRD §3.6).
+        clientIds.length === 0
+          ? []
+          : db.scheduledWorkout.findMany({
+              where: {
+                assignment: { clientId: { in: clientIds }, coachId: userId },
+                clientMovedAt: after,
+              },
+              orderBy: { clientMovedAt: "desc" },
+              take: limit,
+              select: {
+                id: true,
+                clientMovedAt: true,
+                clientMovedFrom: true,
+                localDate: true,
+                dayTitle: true,
+                assignment: { select: { clientId: true } },
+              },
+            }),
         // Each coach's own calendar (not a block the client queued while solo), and only what
         // they added since they started coaching, not workouts planned before.
         Promise.all(
@@ -1601,6 +1641,20 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             title: null,
             count: null,
           })),
+          // Not one they trained on its planned date after all.
+          ...moved
+            .filter((row) => row.clientMovedFrom?.getTime() !== row.localDate.getTime())
+            .map((row) => ({
+              id: `workoutMoved:${row.id}`,
+              kind: "workoutMoved" as const,
+              view: "coach" as const,
+              at: row.clientMovedAt!,
+              personId: row.assignment.clientId,
+              personName: names.get(row.assignment.clientId) ?? "",
+              title: row.dayTitle,
+              count: null,
+              date: fromUtcDate(row.localDate),
+            })),
           ...scheduled.map((row) => ({
             id: `workoutsScheduled:${row.assignmentId}:${row.createdAt.getTime()}`,
             kind: "workoutsScheduled" as const,
@@ -2600,12 +2654,30 @@ function toScheduledSession(
   };
 }
 
+/**
+ * What a client's own move leaves behind (PRD §8.3): the date it was planned on, or null once it is
+ * back there. Null altogether when they may not move it there.
+ */
+export function clientMove(
+  row: { localDate: string; movedFrom: string | null },
+  to: string,
+  now: Date,
+): { movedFrom: string | null } | null {
+  const plannedOn = row.movedFrom ?? row.localDate;
+  const allowed = isClientMoveAllowed(
+    { from: row.localDate, to, plannedOn },
+    now.toISOString().slice(0, 10),
+  );
+  return allowed ? { movedFrom: to === plannedOn ? null : plannedOn } : null;
+}
+
 const scheduledSelect = {
   id: true,
   assignmentId: true,
   planDayId: true,
   dayTitle: true,
   localDate: true,
+  clientMovedFrom: true,
   planDay: { select: { title: true } },
   sessions: {
     where: startedSessionWhere,
@@ -2614,12 +2686,17 @@ const scheduledSelect = {
   },
 } as const;
 
+/** The planned date of a workout the client moved. Trained on that date after all, it isn't moved. */
+export const movedFrom = (plannedOn: string | null, localDate: string) =>
+  plannedOn === localDate ? null : plannedOn;
+
 function toScheduledRecord(row: {
   id: string;
   assignmentId: string;
   planDayId: string | null;
   dayTitle: string;
   localDate: Date;
+  clientMovedFrom: Date | null;
   planDay: { title: string } | null;
   sessions: { localDate: Date; completedAt: Date | null }[];
 }): ScheduledWorkoutRecord {
@@ -2635,6 +2712,10 @@ function toScheduledRecord(row: {
     localDate: fromUtcDate(row.localDate),
     startedDate: started ? fromUtcDate(started.localDate) : null,
     doneDate: done ? fromUtcDate(done.localDate) : null,
+    movedFrom: movedFrom(
+      row.clientMovedFrom && fromUtcDate(row.clientMovedFrom),
+      fromUtcDate(row.localDate),
+    ),
   };
 }
 
@@ -2931,6 +3012,7 @@ export function prismaAssignmentStore(
   | "nextScheduled"
   | "addScheduled"
   | "moveScheduled"
+  | "moveScheduledByClient"
   | "removeScheduled"
   | "getScheduledSession"
   | "saveScheduledSession"
@@ -3483,10 +3565,53 @@ export function prismaAssignmentStore(
       const where = { id, assignment: { id: assignmentId, clientId } };
       const { count } = await db.scheduledWorkout.updateMany({
         where: { ...where, sessions: { none: startedSessionWhere } },
-        data: { localDate: toUtcDate(localDate), originalLocalDate: null },
+        data: {
+          localDate: toUtcDate(localDate),
+          originalLocalDate: null,
+          clientMovedAt: null,
+          clientMovedFrom: null,
+        },
       });
       if (count > 0) return "moved";
       return (await db.scheduledWorkout.count({ where })) > 0 ? "locked" : "notFound";
+    },
+
+    async moveScheduledByClient(clientId, assignmentId, id, localDate, from, now) {
+      const db = getDb();
+      const where = { id, assignment: { id: assignmentId, clientId } };
+      const row = await db.scheduledWorkout.findFirst({
+        where,
+        select: { localDate: true, clientMovedFrom: true },
+      });
+      if (!row) return "notFound";
+      const on = fromUtcDate(row.localDate);
+      // Moved there already: the answer to the first try got lost.
+      if (from !== null && on !== from) return on === localDate ? "moved" : "changed";
+      const move = clientMove(
+        {
+          localDate: on,
+          movedFrom: row.clientMovedFrom && fromUtcDate(row.clientMovedFrom),
+        },
+        localDate,
+        now,
+      );
+      if (move === null) return "outOfRange";
+      const { count } = await db.scheduledWorkout.updateMany({
+        // Only from the date it was checked on, and not once it is started.
+        where: { ...where, localDate: row.localDate, sessions: { none: startedSessionWhere } },
+        data: {
+          localDate: toUtcDate(localDate),
+          originalLocalDate: null,
+          clientMovedAt: move.movedFrom === null ? null : now,
+          clientMovedFrom: move.movedFrom && toUtcDate(move.movedFrom),
+        },
+      });
+      if (count > 0) return "moved";
+      // Started, or moved or removed since it was read.
+      const started = await db.scheduledWorkout.count({
+        where: { ...where, sessions: { some: startedSessionWhere } },
+      });
+      return started > 0 ? "locked" : "changed";
     },
 
     async getScheduledSession(clientId, assignmentId, id) {

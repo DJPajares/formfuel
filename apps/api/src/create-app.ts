@@ -9,6 +9,7 @@ import packageJson from "../package.json" with { type: "json" };
 import {
   requireActiveCoachOf,
   requireClientAccess,
+  plansOwnTraining,
   requirePlanAuthority,
   requireCoach,
   requireSelf,
@@ -277,7 +278,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   const planOwner = (user: AuthEnv["Variables"]["user"], clientId: string) =>
     user.id === clientId ? store.trainingWith(clientId) : Promise.resolve(user.id);
   /** The client's active assignment from `ownerId`, when it's on the calendar (PRD §8.3). */
-  const calendarAssignment = async (clientId: string, ownerId: string) => {
+  const calendarAssignment = async (clientId: string, ownerId: string | null) => {
     const assignment = await store.findActiveAssignment(clientId, ownerId);
     if (!assignment) {
       return {
@@ -349,6 +350,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       ]);
       const items = events.map((event) => ({
         ...event,
+        date: event.date ?? null,
         at: event.at.toISOString(),
         // `at` is when the server got it (a late offline sync is still new).
         unread: seenAt === null || event.at > seenAt,
@@ -1357,15 +1359,32 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     })
     .openapi(moveScheduledRoute, async (c) => {
       const { clientId, scheduledId } = c.req.valid("param");
-      await requirePlanAuthority(store, c.get("user"), clientId);
-      const calendar = await calendarAssignment(clientId, c.get("user").id);
+      const user = c.get("user");
+      // A client moves their own workouts too, within limits; whoever plans moves any of them.
+      const byClient = user.id === clientId && !(await plansOwnTraining(store, user));
+      if (!byClient) await requirePlanAuthority(store, user, clientId);
+      const calendar = await calendarAssignment(clientId, await planOwner(user, clientId));
       if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
-      const result = await store.moveScheduled(
-        clientId,
-        calendar.id,
-        scheduledId,
-        c.req.valid("json").localDate,
-      );
+      const { localDate, from = null } = c.req.valid("json");
+      const result = byClient
+        ? await store.moveScheduledByClient(
+            clientId,
+            calendar.id,
+            scheduledId,
+            localDate,
+            from,
+            now(),
+          )
+        : await store.moveScheduled(clientId, calendar.id, scheduledId, localDate);
+      if (result === "changed") {
+        return c.json(errorBody("schedule_changed", "The calendar changed meanwhile."), 409);
+      }
+      if (result === "outOfRange") {
+        return c.json(
+          errorBody("validation_error", "Pick a day from today to the end of next week."),
+          422,
+        );
+      }
       if (result === "notFound") {
         return c.json(errorBody("not_found", "Scheduled workout not found."), 404);
       }

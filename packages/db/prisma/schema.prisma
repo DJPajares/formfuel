@@ -450,6 +450,10 @@ model ScheduledWorkout {
   /// Date originally scheduled before a started session moved `localDate`, so cancelling
   /// the session restores it. Null when `localDate` has not been moved by a started session.
   originalLocalDate DateTime? @db.Date
+  /// When the client last moved it to another day themselves, and the date it was planned on before.
+  /// Null when they didn't, moved it back, or their coach moved it since.
+  clientMovedAt     DateTime? @db.Timestamptz(3)
+  clientMovedFrom   DateTime? @db.Date
   createdAt         DateTime  @default(now()) @db.Timestamptz(3)
 
   assignment Assignment       @relation(fields: [assignmentId], references: [id], onDelete: Cascade)

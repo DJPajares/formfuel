@@ -43,7 +43,11 @@ export const AddScheduledSchema = z
   .openapi("AddScheduled");
 
 export const MoveScheduledSchema = z
-  .object({ localDate: z.iso.date() })
+  .object({
+    localDate: z.iso.date(),
+    /** For the client's own move: the date it is on as far as they know. */
+    from: z.iso.date().optional(),
+  })
   .strict()
   .openapi("MoveScheduled");
 
@@ -100,7 +104,11 @@ export const moveScheduledRoute = createRoute({
   path: "/clients/{clientId}/schedule/{scheduledId}",
   tags: ["Schedule"],
   summary: "Move a scheduled workout to another date",
-  description: "A workout the client has started (in progress or done) stays on its date (409).",
+  description:
+    "A workout the client has started (in progress or done) stays on its date (409). The coach moves " +
+    "it to any date. The client moves their own from the last 7 days up to the end of next week, " +
+    "to a day from today up to then, or back to the date it was planned on (422 otherwise). With `from`, their move only " +
+    "goes through while the workout is still on that date (409 otherwise).",
   security: [{ bearerAuth: [] }],
   request: {
     params: ScheduledParamSchema,

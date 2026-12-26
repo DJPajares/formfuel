@@ -11,6 +11,7 @@ import { type ReactNode, useCallback, useState } from "react";
 import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { SIDEBAR_WIDTH } from "../../components/breakpoints";
+import { type Move, useClientMove } from "../../components/calendar/move-days";
 import { NamePrompt } from "../../components/display-name";
 import { ResumeCard } from "../../components/resume-card";
 import { type Notice, NoticeBar } from "../../components/notice-bar";
@@ -41,6 +42,8 @@ export default function TodayScreen() {
   const progress = useProgress({ accountId: account.id, clientId: account.id });
   const [notice, setNotice] = useState<Notice | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Whether today is a training day, and so its food targets, follows the calendar.
+  const move = useClientMove(setNotice, day.renew);
   const firstName = me.data?.displayName.trim().split(/\s+/)[0];
 
   async function refresh() {
@@ -64,7 +67,7 @@ export default function TodayScreen() {
       <NamePrompt />
       <PlanGate retry={() => void refresh()} retrying={refreshing}>
         {(plan) => (
-          <Plan overview={plan} today={today} progress={progress.data ?? null}>
+          <Plan overview={plan} today={today} progress={progress.data ?? null} move={move}>
             <FuelCard
               day={day}
               today={today}
@@ -136,11 +139,13 @@ function Plan({
   overview,
   today,
   progress,
+  move,
   children,
 }: {
   overview: PlanOverview;
   today: string;
   progress: ClientProgress | null;
+  move: Move;
   /** Today's food. */
   children: ReactNode;
 }) {
@@ -183,7 +188,7 @@ function Plan({
           {resume ? (
             <ResumeCard workout={resume} />
           ) : (
-            <TodayHero overview={seen} today={today} picked={picked} />
+            <TodayHero overview={seen} today={today} picked={picked} move={move} />
           )}
         </View>
         <View className="gap-3 md:gap-4 lg:w-[44%] lg:shrink xl:w-[40%]">
