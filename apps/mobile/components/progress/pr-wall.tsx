@@ -1,18 +1,24 @@
 import { headlineOf, type LoadUnit, trendOf } from "@formfuel/shared";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
-import Trophy from "lucide-react-native/icons/trophy";
 import { useState } from "react";
 import { View } from "react-native";
-import { Text } from "../text";
-import Svg, { Polyline } from "react-native-svg";
 import { useFormatter, useTranslations } from "use-intl";
-import { Press } from "../press";
 import { calendarDate } from "../../lib/dates";
 import type { ExerciseProgress } from "../../lib/progress";
-import { useColors } from "../colors";
+import { Button } from "../button";
+import { Grid } from "../grid";
 import { useWords } from "../live/words";
+import { GroupLabel } from "../page-title";
+import { Press } from "../press";
 import { Sheet, SheetBody } from "../sheet";
-import { Stat } from "./consistency";
+import { StatTile } from "../stat";
+import { SUMMARY_CARD, TrendLine } from "../summary";
+import { Text } from "../text";
+
+/** How many bests show before "Show all". */
+const FIRST_BESTS = 6;
+/** The last sessions in the trend on a card. */
+const TREND = 8;
+const tabular = { fontVariant: ["tabular-nums" as const] };
 
 /** The best of every exercise. Tap one for its recent sessions. */
 export function PrWall({
@@ -23,101 +29,66 @@ export function PrWall({
   unit: LoadUnit;
 }) {
   const t = useTranslations("Progress");
-  const colors = useColors();
   const words = useWords(unit);
+  const [all, setAll] = useState(false);
   const [open, setOpen] = useState<ExerciseProgress | null>(null);
+  const shown = all ? exercises : exercises.slice(0, FIRST_BESTS);
   return (
     <View className="gap-3">
-      <View className="gap-1">
-        <View className="flex-row items-center gap-2">
-          <Trophy size={20} color={colors.pr} />
-          <Text accessibilityRole="header" className="text-lg font-semibold text-foreground">
-            {t("prWallHeading")}
-          </Text>
-        </View>
-        <Text className="text-sm text-muted-foreground">
+      <View className="gap-0.5">
+        <GroupLabel>{t("prWallHeading")}</GroupLabel>
+        <Text className="mx-1 text-sm text-muted-foreground">
           {t(exercises.length > 0 ? "prWallSubtitle" : "prWallEmpty")}
         </Text>
       </View>
-      <View className="gap-2 md:flex-row md:flex-wrap md:justify-between">
-        {exercises.map((exercise) => {
-          const headline = headlineOf(exercise);
-          const value = {
-            reps: t("repsOnlyValue", { reps: exercise.bestReps }),
-            e1rm: words.load(exercise.bestE1rmKg ?? 0),
-            load: t("loadRepsValue", {
-              load: words.load(exercise.bestLoadKg),
-              reps: exercise.bestLoadReps,
-            }),
-          }[headline];
-          const trend = trendOf(exercise);
-          return (
-            <Press
-              key={exercise.exerciseId}
-              accessibilityRole="button"
-              onPress={() => setOpen(exercise)}
-              className="flex-row items-center gap-3 rounded-2xl border border-border bg-surface p-4 active:opacity-80 md:w-[49%]"
-            >
-              <View className="flex-1 gap-0.5">
-                <Text numberOfLines={2} className="text-base font-semibold text-foreground">
-                  {exercise.exerciseName}
-                </Text>
-                <View className="flex-row flex-wrap items-baseline gap-x-2">
-                  <Text className="text-lg font-bold text-pr">{value}</Text>
-                  <Text className="text-sm text-muted-foreground">
-                    {t(
-                      (
-                        {
-                          reps: "bestRepsLabel",
-                          e1rm: "bestE1rmLabel",
-                          load: "bestLoadLabel",
-                        } as const
-                      )[headline],
-                    )}
+      {shown.length > 0 && (
+        <Grid phone={2} tablet={3}>
+          {shown.map((exercise) => {
+            const value = {
+              reps: t("repsOnlyValue", { reps: exercise.bestReps }),
+              e1rm: words.load(exercise.bestE1rmKg ?? 0),
+              load: t("loadRepsValue", {
+                load: words.load(exercise.bestLoadKg),
+                reps: exercise.bestLoadReps,
+              }),
+            }[headlineOf(exercise)];
+            return (
+              <Press
+                key={exercise.exerciseId}
+                accessibilityRole="button"
+                onPress={() => setOpen(exercise)}
+                className={`grow justify-between gap-3 active:opacity-80 ${SUMMARY_CARD}`}
+              >
+                <View>
+                  <Text numberOfLines={2} className="text-sm text-muted-foreground">
+                    {exercise.exerciseName}
+                  </Text>
+                  <Text
+                    style={tabular}
+                    className="text-2xl leading-8 font-bold tracking-tight text-card-foreground md:text-3xl md:leading-9"
+                  >
+                    {value}
                   </Text>
                 </View>
-                <Text className="text-sm text-muted-foreground">
-                  {t("sessionsLogged", { count: exercise.sessionCount })}
-                </Text>
-              </View>
-              {trend.length > 1 && <Sparkline values={trend} />}
-              <ChevronRight size={18} color={colors["muted-foreground"]} />
-            </Press>
-          );
-        })}
-      </View>
+                <TrendLine values={trendOf(exercise).slice(-TREND)} height={48} />
+              </Press>
+            );
+          })}
+        </Grid>
+      )}
+      {exercises.length > FIRST_BESTS && (
+        <View className="flex-row justify-center">
+          <Button
+            small
+            fit
+            variant="secondary"
+            label={all ? t("showFewer") : t("showAll", { count: exercises.length })}
+            onPress={() => setAll(!all)}
+          />
+        </View>
+      )}
       {open && <ExerciseSheet exercise={open} unit={unit} onClose={() => setOpen(null)} />}
     </View>
-  );
-}
-
-const LINE = { width: 76, height: 28, pad: 3 };
-
-/** The shape of the trend only; its numbers are in the sheet. */
-function Sparkline({ values }: { values: readonly number[] }) {
-  const colors = useColors();
-  const { width, height, pad } = LINE;
-  const low = Math.min(...values);
-  const span = Math.max(...values) - low || 1;
-  const step = (width - pad * 2) / (values.length - 1);
-  const points = values
-    .map(
-      (value, i) =>
-        `${pad + i * step},${height - pad - ((value - low) / span) * (height - pad * 2)}`,
-    )
-    .join(" ");
-  const up = values.at(-1)! > values[0]!;
-  return (
-    <Svg width={width} height={height} accessible={false}>
-      <Polyline
-        points={points}
-        fill="none"
-        stroke={up ? colors.success : colors.primary}
-        strokeWidth={2.25}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
   );
 }
 
@@ -146,21 +117,21 @@ function ExerciseSheet({
       onClose={onClose}
     >
       <SheetBody>
-        <View className="flex-row gap-2">
-          <Stat label={t("exerciseDetailBestSet")} value={setOf(exercise)} />
-          <Stat
+        <TrendLine values={trendOf(exercise)} height={96} />
+        <Grid phone={2} tablet={3}>
+          <StatTile label={t("exerciseDetailBestSet")} value={setOf(exercise)} />
+          <StatTile
+            best
             label={t("exerciseDetailBestE1rm")}
             value={exercise.bestE1rmKg === null ? t("emptyValue") : words.load(exercise.bestE1rmKg)}
           />
-          <Stat
+          <StatTile
             label={t("exerciseDetailBestReps")}
             value={t("repsOnlyValue", { reps: exercise.bestReps })}
           />
-        </View>
-        <Text accessibilityRole="header" className="text-base font-semibold text-foreground">
-          {t("exerciseDetailSessions")}
-        </Text>
-        <View className="rounded-xl border border-border">
+        </Grid>
+        <GroupLabel>{t("exerciseDetailSessions")}</GroupLabel>
+        <View className="px-1">
           {points.map((_point, i) => {
             // Newest first.
             const index = points.length - 1 - i;
@@ -169,18 +140,20 @@ function ExerciseSheet({
               <View
                 key={index}
                 accessible
-                className={`flex-row items-center gap-3 px-4 py-3 ${i > 0 ? "border-t border-border" : ""}`}
+                className={`flex-row items-center justify-between gap-3 py-2.5 ${i > 0 ? "border-t border-border" : ""}`}
               >
-                <Text className="flex-1 text-base text-muted-foreground">
+                <Text className="text-base text-muted-foreground">
                   {format.dateTime(calendarDate(point.localDate), {
                     month: "short",
                     day: "numeric",
                     timeZone: "UTC",
                   })}
                 </Text>
-                <Text className="text-base font-medium text-foreground">{setOf(point)}</Text>
+                <Text style={tabular} className="text-base font-medium text-foreground">
+                  {setOf(point)}
+                </Text>
                 {point.bestE1rmKg !== null && point.bestLoadKg > 0 && (
-                  <Text className="min-w-20 text-right text-base font-semibold text-pr">
+                  <Text style={tabular} className="text-base font-semibold text-pr">
                     {words.load(point.bestE1rmKg)}
                   </Text>
                 )}

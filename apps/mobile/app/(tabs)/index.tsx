@@ -12,7 +12,7 @@ import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { SIDEBAR_WIDTH } from "../../components/breakpoints";
 import { NamePrompt } from "../../components/display-name";
-import { ResumeCard } from "../../components/next-up-card";
+import { ResumeCard } from "../../components/resume-card";
 import { type Notice, NoticeBar } from "../../components/notice-bar";
 import { SyncLine } from "../../components/nutrition/sync-line";
 import { PageTitle } from "../../components/page-title";

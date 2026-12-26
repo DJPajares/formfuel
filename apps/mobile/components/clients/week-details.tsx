@@ -7,8 +7,8 @@ import { useAccount } from "../../lib/account";
 import type { ClientDigest } from "../../lib/clients";
 import { calendarDate } from "../../lib/dates";
 import { useWords } from "../live/words";
-import { Stat } from "../progress/consistency";
 import { Sheet, SheetBody } from "../sheet";
+import { StatTile } from "../stat";
 import { PainFlags } from "./pain-flags";
 
 // The parts of a client's week in full, each in a sheet over the overview.
@@ -242,9 +242,7 @@ export function ReadinessSheet({ digest, onClose }: Props) {
             <Text className="text-sm text-muted-foreground">{t("readinessScale")}</Text>
           </>
         )}
-        <View className="flex-row">
-          <Stat label={t("fuelConsistencyTitle")} value={t("ofDays", { days: foodLogDays })} />
-        </View>
+        <StatTile label={t("fuelConsistencyTitle")} value={t("ofDays", { days: foodLogDays })} />
         <Text className="text-sm text-muted-foreground">{t("fuelConsistencySubtitle")}</Text>
       </SheetBody>
     </Sheet>

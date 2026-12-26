@@ -11,7 +11,6 @@ import { memo, useMemo } from "react";
 import { View } from "react-native";
 import { Text } from "./text";
 import Svg, { ClipPath, Defs, G, Path } from "react-native-svg";
-import { useTranslations } from "use-intl";
 import { useColors } from "./colors";
 
 /** Cropped close to both figures, hand tip to hand tip. */
@@ -106,25 +105,6 @@ export function MuscleThumb({
   return (
     <View className="h-12 w-16 overflow-hidden rounded-lg bg-background">
       <MuscleFigure primary={primaryMuscles} secondary={secondaryMuscles} />
-    </View>
-  );
-}
-
-/** What a workout trains, by name. */
-export function MuscleTags({ tags }: { tags: readonly string[] }) {
-  const t = useTranslations("Muscles");
-  const tDay = useTranslations("PlanDay");
-  if (tags.length === 0) return null;
-  const names = tags.map((tag) => (isMuscle(tag) ? t(tag) : tag));
-  return (
-    <View
-      accessible
-      accessibilityLabel={`${tDay("muscles")}: ${names.join(", ")}`}
-      className="flex-row flex-wrap gap-1.5"
-    >
-      {names.map((name) => (
-        <MuscleTag key={name} name={name} />
-      ))}
     </View>
   );
 }

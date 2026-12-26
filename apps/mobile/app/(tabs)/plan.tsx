@@ -1,34 +1,46 @@
-import { type DeviceOverview, overviewOnDevice, type PlanOverview } from "@formfuel/shared";
+import {
+  type DaySummary,
+  type DeviceOverview,
+  entryStatus,
+  isMuscle,
+  overviewOnDevice,
+  type PlanOverview,
+  type ScheduledEntry,
+} from "@formfuel/shared";
 import { router } from "expo-router";
-import Clock from "lucide-react-native/icons/clock";
-import ListChecks from "lucide-react-native/icons/list-checks";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Play from "lucide-react-native/icons/play";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
-import { Text } from "../../components/text";
 import { useFormatter, useTranslations } from "use-intl";
-import { Button } from "../../components/button";
-import { useShortDate } from "../../components/calendar/words";
-import { useColors } from "../../components/colors";
+import { useBeside, useDesktop } from "../../components/breakpoints";
+import { Button, IconButton } from "../../components/button";
+import { EntryPreview } from "../../components/calendar/entry-preview";
 import { CoachSwitch } from "../../components/coach-switch";
+import { useColors } from "../../components/colors";
 import { Grid } from "../../components/grid";
-import { MuscleTags } from "../../components/muscle-figure";
-import { MuscleZoom } from "../../components/muscle-zoom";
-import { NextUpCard, ResumeCard } from "../../components/next-up-card";
+import { MuscleFigure } from "../../components/muscle-figure";
 import { GroupLabel, PageTitle } from "../../components/page-title";
 import { PlanGate } from "../../components/plan-gate";
+import { Press } from "../../components/press";
+import { ResumeRow } from "../../components/resume-card";
+import { StatusLabel } from "../../components/schedule-status";
 import { Screen } from "../../components/screen";
-import { Ring } from "../../components/summary";
-import { WeekSchedule } from "../../components/week-schedule";
+import { Ring, SUMMARY_CARD } from "../../components/summary";
+import { Text } from "../../components/text";
 import { WorkoutPreview } from "../../components/workout-preview";
 import { useAccount } from "../../lib/account";
-import { workoutPath } from "../../lib/dates";
+import { calendarDate, workoutPath } from "../../lib/dates";
 import { useFinishedHere, useOpenWorkout } from "../../lib/live";
 import { useToday } from "../../lib/use-today";
 
-/** The client's whole plan: what is next, this week, and every other workout (PRD §8). */
+const tabular = { fontVariant: ["tabular-nums" as const] };
+
+/** The client's plan with this week's progress, then its workouts (PRD §8). */
 export default function PlanScreen() {
   const t = useTranslations("PlanPage");
+  const tSchedule = useTranslations("Schedule");
   const { overview, inbox } = useAccount();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -40,7 +52,20 @@ export default function PlanScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
-      <PageTitle main title={t("title")} />
+      <PageTitle main title={t("title")}>
+        {overview.data?.calendar && (
+          <Button
+            small
+            fit
+            link
+            variant="secondary"
+            icon={CalendarDays}
+            label={tSchedule("openCalendar")}
+            accessibilityLabel={tSchedule("openCalendarLabel")}
+            onPress={() => router.navigate("/calendar")}
+          />
+        )}
+      </PageTitle>
       <CoachSwitch />
       <PlanGate retry={() => void refresh()} retrying={refreshing}>
         {(plan) => <Plan plan={plan} />}
@@ -56,184 +81,313 @@ function Plan({ plan }: { plan: PlanOverview }) {
   const finished = useFinishedHere(account.id);
   const overview = overviewOnDevice(plan, finished, today);
   return (
-    <View className="gap-5">
-      {open && <ResumeCard workout={open} />}
-      <PlanHero overview={overview} />
-      {overview.calendar && <WeekSchedule overview={overview} today={today} />}
-      {overview.nextUp && <NextUpCard overview={overview} />}
-      <OtherWorkouts overview={overview} />
-    </View>
-  );
-}
-
-/** The plan's name, and this week's sessions as a ring. */
-function PlanHero({ overview }: { overview: DeviceOverview }) {
-  const t = useTranslations("PlanPage");
-  const tDay = useTranslations("PlanDay");
-  const tSchedule = useTranslations("Schedule");
-  const format = useFormatter();
-  const { calendar, dayCount, planTitle } = overview;
-  const { completed, target } = overview.week;
-  const met = target !== null && completed >= target;
-  const week =
-    target === null
-      ? calendar
-        ? tSchedule("weekNothing")
-        : tDay("weekNoTarget", { completed })
-      : calendar
-        ? tSchedule("weekDone", { completed, target })
-        : tDay("week", { completed, target });
-  return (
-    <View className="rounded-4xl bg-card p-5">
-      <View className="flex-row items-center gap-4">
-        <View className="flex-1 gap-1">
-          <Text className="text-sm font-semibold text-primary">{t("activePlan")}</Text>
-          <Text
-            accessibilityRole="header"
-            className="text-2xl font-bold tracking-tight text-card-foreground"
-          >
-            {planTitle || t("title")}
-          </Text>
-          <Text className="text-base text-muted-foreground md:text-sm">
-            {t(calendar ? "workoutsSummary" : "splitSummary", { count: dayCount })}
-          </Text>
-        </View>
-        <View accessible accessibilityLabel={week}>
-          <Ring
-            size={64}
-            tone={met ? "success" : "primary"}
-            value={target ? completed / target : completed > 0 ? 1 : 0}
-            label={
-              target === null
-                ? format.number(completed)
-                : t("ringFraction", { done: completed, target })
-            }
-          />
-        </View>
-      </View>
-    </View>
-  );
-}
-
-type Workout = PlanOverview["days"][number] & {
-  /** The date it is planned for, on a calendar. */
-  entry: { id: string; localDate: string } | null;
-};
-
-/** The other days of a rotation, or the calendar's other workouts of this and next week. */
-function otherWorkouts({ days, nextUp, calendar }: DeviceOverview): Workout[] {
-  const others = days.filter((day) => day.dayId !== nextUp?.dayId);
-  if (!calendar) return others.map((day) => ({ ...day, entry: null }));
-  return others.flatMap((day) => {
-    const entry = calendar.entries.find((one) => one.dayId === day.dayId && one.doneDate === null);
-    return entry ? [{ ...day, entry }] : [];
-  });
-}
-
-function OtherWorkouts({ overview }: { overview: DeviceOverview }) {
-  const t = useTranslations("PlanPage");
-  const tDay = useTranslations("PlanDay");
-  const shortDate = useShortDate();
-  const [previewed, setPreviewed] = useState<Workout | null>(null);
-  const workouts = otherWorkouts(overview);
-  if (workouts.length === 0) return null;
-  const when = ({ entry, position }: Workout) =>
-    entry
-      ? shortDate(entry.localDate)
-      : t("dayOf", { position: position + 1, count: overview.dayCount });
-  return (
-    <View className="gap-3">
-      <View className="flex-row flex-wrap items-baseline justify-between gap-2">
-        <GroupLabel>{t(overview.calendar ? "allWorkoutsHeading" : "allDaysHeading")}</GroupLabel>
-        <Text className="text-sm text-muted-foreground">{t("anyDay")}</Text>
-      </View>
-      <Grid desktop={3}>
-        {workouts.map((workout) => (
-          <WorkoutCard
-            key={workout.dayId}
-            workout={workout}
-            when={when(workout)}
-            onPreview={() => setPreviewed(workout)}
-          />
-        ))}
-      </Grid>
-      {previewed && (
-        <WorkoutPreview
-          workout={{
-            dayId: previewed.dayId,
-            title: previewed.title,
-            meta: `${when(previewed)} · ${tDay("minutes", { minutes: previewed.estimatedMinutes })}`,
-            scheduledId: previewed.entry?.id,
-          }}
-          start={{ label: t("startWorkout") }}
-          onClose={() => setPreviewed(null)}
-        />
+    <View className="gap-4 md:gap-6">
+      {open && <ResumeRow workout={open} />}
+      <PlanCard overview={overview} />
+      {overview.calendar ? (
+        <Weeks overview={overview} entries={overview.calendar.entries} today={today} />
+      ) : (
+        <Rotation overview={overview} />
       )}
     </View>
   );
 }
 
-function WorkoutCard({
-  workout: { dayId, title, description, muscleTags, estimatedMinutes, entry },
-  when,
-  onPreview,
+/** The plan with this week's progress as a ring. */
+function PlanCard({ overview }: { overview: DeviceOverview }) {
+  const t = useTranslations("PlanPage");
+  const tSchedule = useTranslations("Schedule");
+  const format = useFormatter();
+  const { calendar, planTitle } = overview;
+  const { completed, target, weekEnd } = overview.week;
+  const met = target !== null && completed >= target;
+  const next = calendar?.next;
+  // Its own row says when it is, unless it is after next week.
+  const listed = calendar?.entries.some((entry) => entry.localDate > weekEnd);
+  const line =
+    target !== null
+      ? met
+        ? t("targetHit")
+        : t("leftThisWeek", { count: target - completed })
+      : !calendar
+        ? t("doneThisWeek", { count: completed })
+        : next && !listed
+          ? tSchedule("restNext", {
+              title: next.title,
+              date: format.dateTime(calendarDate(next.localDate), {
+                weekday: "long",
+                month: "short",
+                day: "numeric",
+                timeZone: "UTC",
+              }),
+            })
+          : tSchedule("clientEmpty");
+  const under = target !== null ? t("ofTarget", { target }) : t("doneLabel");
+  return (
+    <View className={`flex-row items-center gap-4.5 md:p-6 ${SUMMARY_CARD}`}>
+      <View accessible accessibilityLabel={`${format.number(completed)} ${under}`}>
+        <Ring
+          size={96}
+          tone={met ? "success" : "primary"}
+          value={target ? completed / target : completed > 0 ? 1 : 0}
+          label={format.number(completed)}
+          under={under}
+        />
+      </View>
+      <View className="flex-1 gap-1">
+        <Text
+          accessibilityRole="header"
+          numberOfLines={2}
+          className="text-xl leading-6 font-semibold tracking-tight text-card-foreground md:text-2xl md:leading-8"
+        >
+          {planTitle || t("title")}
+        </Text>
+        <Text className="text-base text-muted-foreground">{line}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** On a calendar, the workouts of this week and next week, each on its date (PRD §8.3). */
+function Weeks({
+  overview: { days, week },
+  entries,
+  today,
 }: {
-  workout: Workout;
-  when: string;
-  onPreview: () => void;
+  overview: DeviceOverview;
+  entries: readonly ScheduledEntry[];
+  today: string;
 }) {
   const t = useTranslations("PlanPage");
-  const tDay = useTranslations("PlanDay");
-  const colors = useColors();
+  const tSchedule = useTranslations("Schedule");
+  const format = useFormatter();
+  const [opened, setOpened] = useState<ScheduledEntry | null>(null);
+  const part = (
+    date: string,
+    how: { weekday?: "short" | "long"; month?: "long"; day?: "numeric" },
+  ) => format.dateTime(calendarDate(date), { ...how, timeZone: "UTC" });
+  const row = (entry: ScheduledEntry) => {
+    const { id, dayId, title, localDate } = entry;
+    const status = entryStatus(entry, today);
+    const day = days.find((one) => one.dayId === dayId);
+    const now = status === "today" || status === "inProgress";
+    return (
+      <WorkoutRow
+        key={id}
+        lead={{
+          over: part(localDate, { weekday: "short" }),
+          number: part(localDate, { day: "numeric" }),
+          spoken: part(localDate, { weekday: "long", month: "long", day: "numeric" }),
+        }}
+        title={title}
+        day={day}
+        note={
+          status === "upcoming" && day
+            ? undefined
+            : { text: tSchedule(`status_${status}`), shown: <StatusLabel status={status} /> }
+        }
+        onOpen={() => setOpened(entry)}
+        start={
+          now && dayId
+            ? {
+                label: tSchedule(status === "today" ? "startLabelFor" : "resumeLabelFor", {
+                  title,
+                }),
+                onPress: () => router.navigate(workoutPath(dayId, id)),
+              }
+            : undefined
+        }
+      />
+    );
+  };
+  const inWeek = entries.filter(
+    ({ localDate }) => localDate >= week.weekStart && localDate <= week.weekEnd,
+  );
+  const after = entries.filter(({ localDate }) => localDate > week.weekEnd);
   return (
-    <View className="grow justify-between gap-4 rounded-4xl bg-card p-5">
-      <View className="gap-2.5">
-        <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Text className="text-sm font-semibold text-muted-foreground">{when}</Text>
-          <View className="flex-row items-center gap-1">
-            <Clock size={14} color={colors["muted-foreground"]} />
-            <Text className="text-sm text-muted-foreground">
-              {tDay("minutes", { minutes: estimatedMinutes })}
-            </Text>
-          </View>
+    <View className="gap-5 lg:flex-row lg:gap-8">
+      {inWeek.length > 0 && (
+        <View className="lg:flex-share">
+          <WorkoutList title={t("thisWeek")}>{inWeek.map(row)}</WorkoutList>
         </View>
-        <View className="flex-row items-start gap-3">
-          <View className="flex-1 gap-1">
-            <Text
-              accessibilityRole="header"
-              className="text-lg font-semibold tracking-tight text-card-foreground"
-            >
-              {title}
-            </Text>
-            {description && (
-              <Text numberOfLines={2} className="text-base text-muted-foreground md:text-sm">
-                {description}
+      )}
+      {after.length > 0 && (
+        <View className="lg:flex-share">
+          <WorkoutList title={t("nextWeek")}>{after.map(row)}</WorkoutList>
+        </View>
+      )}
+      {opened && <EntryPreview entry={opened} today={today} onClose={() => setOpened(null)} />}
+    </View>
+  );
+}
+
+/** In rotation, the plan's days in order. Any of them can be trained next. */
+function Rotation({ overview: { days, dayCount, nextUp } }: { overview: DeviceOverview }) {
+  const t = useTranslations("PlanPage");
+  const format = useFormatter();
+  const desktop = useDesktop();
+  const [opened, setOpened] = useState<DaySummary | null>(null);
+  const place = ({ position }: DaySummary) =>
+    t("dayOf", { position: position + 1, count: dayCount });
+  const rows = days.map((day) => {
+    const next = day.dayId === nextUp?.dayId;
+    return (
+      <WorkoutRow
+        key={day.dayId}
+        lead={{
+          over: t("dayLead"),
+          number: format.number(day.position + 1),
+          spoken: place(day),
+        }}
+        title={day.title}
+        day={day}
+        note={next ? { text: t("nextUp") } : undefined}
+        onOpen={() => setOpened(day)}
+        start={
+          next
+            ? {
+                label: t("startDay", { title: day.title }),
+                onPress: () => router.navigate(workoutPath(day.dayId)),
+              }
+            : undefined
+        }
+      />
+    );
+  });
+  return (
+    <>
+      <WorkoutList title={t("rotation")} note={t("anyDay")}>
+        {desktop ? <Grid>{rows}</Grid> : rows}
+      </WorkoutList>
+      {opened && (
+        <WorkoutPreview
+          workout={{ dayId: opened.dayId, title: opened.title, meta: place(opened) }}
+          start={{
+            label: t("startWorkout"),
+            accessibilityLabel: t("startDay", { title: opened.title }),
+          }}
+          onClose={() => setOpened(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function WorkoutList({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note?: string;
+  children: ReactNode;
+}) {
+  return (
+    <View className="gap-1.5">
+      <View className="flex-row flex-wrap items-baseline justify-between gap-x-3">
+        <GroupLabel>{title}</GroupLabel>
+        {note && <Text className="mx-1 text-sm text-muted-foreground">{note}</Text>}
+      </View>
+      <View className="-mx-1 gap-1 md:mx-0">{children}</View>
+    </View>
+  );
+}
+
+/**
+ * One workout of the plan: when it is, the muscles it works, its name and length. The whole row
+ * opens its exercises; the one that is up is a filled card with a round start button.
+ */
+function WorkoutRow({
+  lead,
+  title,
+  day,
+  note,
+  onOpen,
+  start,
+}: {
+  /** Its weekday over the date, or "Day" over its number. */
+  lead: { over: string; number: string; spoken: string };
+  title: string;
+  /** Undefined once the day is gone from the plan: a finished workout. */
+  day: DaySummary | undefined;
+  note?: { text: string; shown?: ReactNode };
+  onOpen: () => void;
+  start?: { label: string; onPress: () => void };
+}) {
+  const t = useTranslations("PlanPage");
+  const tMuscles = useTranslations("Muscles");
+  const colors = useColors();
+  const beside = useBeside();
+  const minutes = day && t("minutesShort", { minutes: day.estimatedMinutes });
+  const muscles = (day?.muscleTags ?? [])
+    .map((tag) => (isMuscle(tag) ? tMuscles(tag) : tag))
+    .join(", ");
+  return (
+    // Android would drop the round corners when the color comes later.
+    <View collapsable={false} className={`rounded-[22px] ${start ? "bg-card" : ""}`}>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={[lead.spoken, title, note?.text, minutes, muscles]
+          .filter(Boolean)
+          .join(", ")}
+        onPress={onOpen}
+        className={`min-h-18 flex-row items-center gap-3 rounded-[22px] py-2 pl-3 active:opacity-80 ${
+          start ? "pr-17" : "pr-3"
+        }`}
+      >
+        <View className="w-9 items-center">
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.2}
+            className="text-sm text-muted-foreground"
+          >
+            {lead.over}
+          </Text>
+          <Text
+            maxFontSizeMultiplier={1.2}
+            style={tabular}
+            className="text-xl leading-6 font-semibold text-foreground"
+          >
+            {lead.number}
+          </Text>
+        </View>
+        <View className="h-[54px] w-18">{day && <MuscleFigure primary={day.muscleTags} />}</View>
+        <View className="flex-1 gap-0.5">
+          <Text
+            numberOfLines={2}
+            className="text-lg leading-6 font-semibold tracking-tight text-foreground"
+          >
+            {title}
+          </Text>
+          <View className="flex-row flex-wrap items-center gap-x-2">
+            {note &&
+              (note.shown ?? <Text className="text-sm text-muted-foreground">{note.text}</Text>)}
+            {minutes && (
+              <Text style={tabular} className="text-sm text-muted-foreground">
+                {minutes}
               </Text>
             )}
           </View>
-          <MuscleZoom name={title} primary={muscleTags} className="h-[60px] w-20" />
+          {/* The picture in words, where there is room for it. */}
+          {beside && muscles !== "" && (
+            <Text numberOfLines={1} className="text-sm text-muted-foreground">
+              {muscles}
+            </Text>
+          )}
         </View>
-        <MuscleTags tags={muscleTags} />
-      </View>
-      <View className="flex-row gap-2 border-t border-border pt-3">
-        <Button
-          small
-          variant="secondary"
-          icon={ListChecks}
-          label={t("preview")}
-          accessibilityLabel={t("previewDay", { title })}
-          onPress={onPreview}
-        />
-        <Button
-          small
-          fit
-          variant="soft"
-          icon={Play}
-          label={t("start")}
-          accessibilityLabel={t("startDay", { title })}
-          onPress={() => router.navigate(workoutPath(dayId, entry?.id))}
-        />
-      </View>
+        {!start && <ChevronRight size={20} color={colors["muted-foreground"]} />}
+      </Press>
+      {start && (
+        <View className="absolute top-0 right-3 bottom-0 justify-center" pointerEvents="box-none">
+          <IconButton
+            solid
+            icon={Play}
+            variant="primary"
+            label={start.label}
+            onPress={start.onPress}
+          />
+        </View>
+      )}
     </View>
   );
 }

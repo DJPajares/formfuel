@@ -4,7 +4,6 @@ import {
   type QuickAdd,
   sumMacros,
 } from "@formfuel/shared";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Copy from "lucide-react-native/icons/copy";
 import Plus from "lucide-react-native/icons/plus";
 import Star from "lucide-react-native/icons/star";
@@ -15,8 +14,12 @@ import { useTranslations } from "use-intl";
 import { Press } from "../press";
 import { Button } from "../button";
 import { useColors } from "../colors";
+import { GroupLabel } from "../page-title";
+import { SUMMARY_CARD } from "../summary";
 import { SyncLine } from "./sync-line";
 import { useFoodWords } from "./words";
+
+const SOURCE = { usual: "usualMeta", pick: "pickMeta" } as const;
 
 /** One-tap adds and what was logged today (PRD §12). Tap an entry to change or delete it. */
 export function FoodList({
@@ -42,90 +45,68 @@ export function FoodList({
   onEdit: (entry: FoodEntryRecord) => void;
   onCopy: () => void;
   onSaveDay: () => void;
-  onLog: () => void;
+  /** Undefined where the page has a button of its own for it. */
+  onLog?: () => void;
   onFavorites: () => void;
 }) {
   const t = useTranslations("Nutrition");
   const colors = useColors();
   const words = useFoodWords(level);
   const kcal = (value: number) => (level === "portions" ? null : words.kcal(value));
+  const hasQuickAdds = quickAdds.length > 0;
+  // Beside whichever heading comes first.
+  const actions = (
+    <View className="flex-row items-center gap-2">
+      <Button fit variant="secondary" icon={Star} label={t("favorites")} onPress={onFavorites} />
+      {onLog && <Button fit icon={Plus} label={t("logMeal")} onPress={onLog} />}
+    </View>
+  );
   return (
-    <View className="gap-4">
-      <View className="flex-row flex-wrap items-center justify-between gap-x-3">
-        <Text accessibilityRole="header" className="text-lg font-semibold text-foreground">
-          {t("foodSection")}
-        </Text>
-        <SyncLine clientId={clientId} />
-      </View>
-      <View className="flex-row gap-2">
-        <Button icon={Plus} label={t("logMeal")} onPress={onLog} />
-        <Button variant="outline" icon={Star} label={t("favorites")} onPress={onFavorites} />
-      </View>
-      {quickAdds.length > 0 && (
+    <View className="gap-6">
+      {hasQuickAdds && (
         <View className="gap-2">
-          <Text accessibilityRole="header" className="text-sm font-medium text-muted-foreground">
-            {t("tapToAdd")}
-          </Text>
+          <View className="flex-row flex-wrap items-center justify-between gap-2">
+            <GroupLabel>{t("tapToAdd")}</GroupLabel>
+            {actions}
+          </View>
           {quickAdds.map((meal) => (
             <MealRow
               key={meal.key}
+              place="page"
               label={t("addQuick", { name: meal.name })}
               name={meal.name}
-              detail={[
-                t(meal.source === "usual" ? "usualMeta" : "pickMeta"),
-                kcal(meal.kcal) ?? words.macros(meal),
-              ].join(" · ")}
+              detail={
+                level === "portions"
+                  ? t(SOURCE[meal.source])
+                  : t("quickMeta", { source: t(SOURCE[meal.source]), kcal: words.kcal(meal.kcal) })
+              }
               onPress={() => onQuickAdd(meal)}
-              end={<Plus size={22} color={colors.primary} />}
+              end={
+                <View className="-mr-2 size-11 items-center justify-center rounded-full bg-surface-raised">
+                  <Plus size={20} color={colors.foreground} />
+                </View>
+              }
             />
           ))}
         </View>
       )}
       <View className="gap-2">
-        {entries.length > 0 && (
-          <View className="overflow-hidden rounded-4xl bg-card">
-            {entries.map((entry, i) => {
-              const name = entry.name ?? t("unnamedEntry");
-              return (
-                <MealRow
-                  key={entry.id}
-                  grouped={i === 0 ? "first" : "next"}
-                  label={t("editEntryLabel", {
-                    name,
-                    kcal: kcal(entry.kcal) ?? words.macros(entry),
-                  })}
-                  name={name}
-                  detail={words.macros(entry)}
-                  onPress={() => onEdit(entry)}
-                  end={
-                    <>
-                      {level !== "portions" && (
-                        <Text className="text-base font-semibold text-foreground">
-                          {words.kcal(entry.kcal)}
-                        </Text>
-                      )}
-                      <ChevronRight size={18} color={colors["muted-foreground"]} />
-                    </>
-                  }
-                />
-              );
-            })}
-          </View>
-        )}
+        <View className="min-h-11 flex-row flex-wrap items-center justify-between gap-2">
+          <GroupLabel>{t("eatenToday")}</GroupLabel>
+          <SyncLine short clientId={clientId} />
+          {!hasQuickAdds && actions}
+        </View>
         {entries.length === 0 ? (
-          <View className="gap-3 rounded-2xl border border-dashed border-border bg-card px-4 py-8">
-            <View className="gap-1">
-              <Text className="text-center text-base font-semibold text-foreground">
-                {t("noEntriesTitle")}
-              </Text>
-              <Text className="text-center text-sm text-muted-foreground">
-                {t("noEntriesBody")}
-              </Text>
-            </View>
+          <View className={`items-center gap-2 py-8 ${SUMMARY_CARD}`}>
+            <Text className="text-center text-lg font-semibold text-card-foreground">
+              {t("noEntriesTitle")}
+            </Text>
+            <Text className="text-center text-sm text-muted-foreground">{t("noEntriesBody")}</Text>
             {yesterday.length > 0 && (
-              <View className="gap-2">
-                <View className="flex-row">
+              <>
+                <View className="mt-2 flex-row">
                   <Button
+                    fit
                     variant="secondary"
                     icon={Copy}
                     label={t("copyYesterday")}
@@ -138,31 +119,71 @@ export function FoodList({
                     kcal: kcal(sumMacros(yesterday).kcal) ?? words.macros(sumMacros(yesterday)),
                   })}
                 </Text>
-              </View>
+              </>
             )}
           </View>
         ) : (
-          <View className="flex-row">
-            <Button
-              variant="ghost"
-              icon={Star}
-              label={t("saveDayAsFavorite")}
-              onPress={onSaveDay}
-            />
-          </View>
+          <>
+            <View className="overflow-hidden rounded-4xl bg-card">
+              {entries.map((entry, i) => {
+                const name = entry.name ?? t("unnamedEntry");
+                return (
+                  <MealRow
+                    key={entry.id}
+                    place={i === 0 ? "first" : "next"}
+                    label={t("editEntryLabel", {
+                      name,
+                      kcal: kcal(entry.kcal) ?? words.macros(entry),
+                    })}
+                    name={name}
+                    detail={words.macros(entry)}
+                    onPress={() => onEdit(entry)}
+                    end={
+                      level !== "portions" && (
+                        <Text
+                          style={{ fontVariant: ["tabular-nums"] }}
+                          className="text-base font-semibold text-card-foreground"
+                        >
+                          {words.kcal(entry.kcal)}
+                        </Text>
+                      )
+                    }
+                  />
+                );
+              })}
+            </View>
+            <View className="flex-row">
+              <Button
+                fit
+                variant="ghost"
+                icon={Star}
+                label={t("saveDayAsFavorite")}
+                onPress={onSaveDay}
+              />
+            </View>
+          </>
         )}
       </View>
     </View>
   );
 }
 
+/** A filled block of its own, on a page or in a sheet, or one of the rows of a single card. */
+const PLACE = {
+  page: "rounded-[20px] bg-card",
+  sheet: "flex-1 rounded-[20px] bg-surface",
+  first: "",
+  next: "border-t border-border",
+};
+
+/** One meal or food to tap. */
 export function MealRow({
   label,
   name,
   detail,
   end,
   selected,
-  grouped,
+  place,
   onPress,
 }: {
   label: string;
@@ -170,8 +191,7 @@ export function MealRow({
   detail: string;
   end: ReactNode;
   selected?: boolean;
-  /** One of the rows of a single card. */
-  grouped?: "first" | "next";
+  place: keyof typeof PLACE;
   onPress: () => void;
 }) {
   return (
@@ -180,19 +200,12 @@ export function MealRow({
       accessibilityLabel={label}
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={onPress}
-      className={`min-h-14 flex-row items-center gap-3 px-4 py-2.5 active:opacity-80 ${
-        grouped
-          ? `${grouped === "next" ? "border-t border-border" : ""} ${selected ? "bg-primary/15" : ""}`
-          : `flex-1 rounded-2xl border ${
-              selected ? "border-primary bg-primary/15" : "border-border bg-surface"
-            }`
+      className={`min-h-15 flex-row items-center gap-3 px-4.5 py-2 active:opacity-80 ${PLACE[place]} ${
+        selected ? "bg-primary/15" : ""
       }`}
     >
       <View className="flex-1">
-        <Text
-          numberOfLines={2}
-          className={`text-base text-foreground ${selected === undefined ? "font-semibold" : "font-medium"}`}
-        >
+        <Text numberOfLines={2} className="text-base font-medium text-foreground">
           {name}
         </Text>
         <Text className="text-sm text-muted-foreground">{detail}</Text>
