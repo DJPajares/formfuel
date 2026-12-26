@@ -34,6 +34,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { toast } from "sonner";
+import { FLOATING_ACTION, FloatingAction } from "@/components/floating-action";
 import { PageHeader } from "@/components/app-shell";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { type ClientProgress, fetchClientProgress } from "@/components/client-progress-data";
@@ -515,14 +516,16 @@ export function ClientTodayDashboard() {
           </Link>
         ) : (
           entry.dayId && (
-            <Link href={startHref(entry.dayId, entry.id)} className={heroLink("default")}>
-              <Play className="size-5 fill-current" aria-hidden="true" />
-              {status === "missed"
-                ? tSchedule("doLate")
-                : status === "inProgress"
-                  ? tSchedule("resume")
-                  : t("start")}
-            </Link>
+            <StartLink
+              href={startHref(entry.dayId, entry.id)}
+              label={
+                status === "missed"
+                  ? tSchedule("doLate")
+                  : status === "inProgress"
+                    ? tSchedule("resume")
+                    : t("start")
+              }
+            />
           )
         )}
       </WorkoutHero>
@@ -635,17 +638,15 @@ export function ClientTodayDashboard() {
           </div>
         ) : (
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-            <Link
+            <StartLink
               href={startHref(resume.planDayId)}
+              label={tLive("resume")}
               className={buttonVariants({
                 size: "lg",
                 className:
                   "focus-visible:ring-offset-surface h-12 w-full gap-2 rounded-full text-base font-semibold focus-visible:ring-offset-2 motion-safe:active:scale-[0.99] sm:w-auto sm:px-6",
               })}
-            >
-              <Play className="size-5" aria-hidden="true" />
-              {tLive("resume")}
-            </Link>
+            />
             <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
               <Button
                 type="button"
@@ -716,10 +717,7 @@ export function ClientTodayDashboard() {
         }
         day={nextUp}
       >
-        <Link href={startHref(nextUp.dayId, nextUpScheduledId)} className={heroLink("default")}>
-          <Play className="size-5 fill-current" aria-hidden="true" />
-          {t("start")}
-        </Link>
+        <StartLink href={startHref(nextUp.dayId, nextUpScheduledId)} label={t("start")} />
         {!calendar && (
           <Link
             href="/plan"
@@ -1009,6 +1007,37 @@ const heroLink = (variant: "default" | "secondary") =>
     className:
       "focus-visible:ring-offset-surface h-14 w-full gap-2 rounded-full px-6 text-lg font-semibold focus-visible:ring-offset-2 motion-safe:active:scale-[0.99] md:max-w-80 md:self-center lg:max-w-none lg:self-auto",
   });
+
+/** The one filled action of the day. On a phone it floats over the page while it is out of view. */
+function StartLink({
+  href,
+  label,
+  className = heroLink("default"),
+}: {
+  href: string;
+  label: string;
+  className?: string;
+}) {
+  const [link, setLink] = useState<HTMLAnchorElement | null>(null);
+  const content = (
+    <>
+      <Play className="size-5 fill-current" aria-hidden="true" />
+      {label}
+    </>
+  );
+  return (
+    <>
+      <Link ref={setLink} href={href} className={className}>
+        {content}
+      </Link>
+      <FloatingAction anchor={link}>
+        <Link href={href} className={buttonVariants({ className: FLOATING_ACTION })}>
+          {content}
+        </Link>
+      </FloatingAction>
+    </>
+  );
+}
 
 /** The day's workout, big: its name, the muscles it works, and one action. */
 function WorkoutHero({

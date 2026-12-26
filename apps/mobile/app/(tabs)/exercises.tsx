@@ -34,6 +34,12 @@ import { ExerciseForm } from "../../components/editor/exercise-form";
 import { useExerciseWords } from "../../components/editor/words";
 import { DemoTag } from "../../components/exercise-demo";
 import { ExerciseDetails } from "../../components/exercise-details";
+import {
+  FLOATING,
+  FloatingLayer,
+  MainAction,
+  useFloatingAction,
+} from "../../components/main-action";
 import { MuscleFigure } from "../../components/muscle-figure";
 import { NoticeBar } from "../../components/notice-bar";
 import { Dock, Frame, PAGE } from "../../components/screen";
@@ -58,6 +64,7 @@ export default function ExercisesScreen() {
   const beside = width >= RAIL_WIDTH;
   const insets = usePageInsets();
   const bar = useScrollbar();
+  const main = useFloatingAction();
   const columns = width >= SIDEBAR_WIDTH ? 3 : beside ? 2 : 1;
   const library = useLibrary();
   const { data, refresh, renew } = library;
@@ -67,6 +74,7 @@ export default function ExercisesScreen() {
   const [by, setBy] = useState(NO_FILTERS);
   const [open, setOpen] = useState<Open | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const bottom = notice ? 0 : insets.bottom;
   const [refreshing, setRefreshing] = useState(false);
   // Also on coming back from the plan editor, which can add some.
   useFocusEffect(
@@ -108,8 +116,23 @@ export default function ExercisesScreen() {
     void renew();
   }
 
+  function create() {
+    setNotice(null);
+    setOpen({ sheet: "form", exercise: null });
+  }
+
+  const newButton = (
+    <Button
+      small
+      fit={beside}
+      icon={Plus}
+      label={t("newExercise")}
+      disabled={!exercises}
+      onPress={create}
+    />
+  );
   const top = (
-    <View className="gap-5 pb-3">
+    <View ref={main.slot.watch.origin} collapsable={false} className="gap-5 pb-3">
       <PageTitle main title={t("title")} />
       <View className="rounded-4xl bg-card p-5 gap-4 md:flex-row md:items-center md:p-6">
         <View className="gap-1 md:flex-share">
@@ -129,19 +152,13 @@ export default function ExercisesScreen() {
             </Text>
           )}
         </View>
-        <View className="flex-row">
-          <Button
-            small
-            fit={beside}
-            icon={Plus}
-            label={t("newExercise")}
-            disabled={!exercises}
-            onPress={() => {
-              setNotice(null);
-              setOpen({ sheet: "form", exercise: null });
-            }}
-          />
-        </View>
+        {exercises ? (
+          <MainAction className="flex-row" icon={Plus} label={t("newExercise")} onPress={create}>
+            {newButton}
+          </MainAction>
+        ) : (
+          <View className="flex-row">{newButton}</View>
+        )}
       </View>
       {!exercises && <LoadState answer={library} error={t("loadFailed")} />}
       {exercises && (
@@ -221,35 +238,39 @@ export default function ExercisesScreen() {
   return (
     <>
       <Frame>
-        <FlatList
-          {...bar}
-          // The number of columns can't change in a list that is already shown.
-          key={columns}
-          className="flex-1"
-          contentContainerClassName={`${PAGE} pb-8`}
-          data={shown}
-          keyExtractor={(exercise) => exercise.id}
-          numColumns={columns}
-          // In line with what is above, around the gap between two cards.
-          columnWrapperStyle={columns > 1 && { marginHorizontal: -6 }}
-          initialNumToRender={8}
-          windowSize={7}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          refreshing={refreshing}
-          onRefresh={() => void pull()}
-          ListHeaderComponent={top}
-          renderItem={({ item }) => (
-            <ExerciseCard
-              exercise={item}
-              columns={columns}
-              onPress={() => {
-                setNotice(null);
-                setOpen({ sheet: "details", exercise: item });
-              }}
-            />
-          )}
-        />
+        <FloatingLayer floating={main} bottom={bottom}>
+          <FlatList
+            {...bar}
+            {...main.slot.watch.scroll}
+            // The number of columns can't change in a list that is already shown.
+            key={columns}
+            className="flex-1"
+            contentContainerClassName={PAGE}
+            contentContainerStyle={{ paddingBottom: bottom + 32 + (main.action ? FLOATING : 0) }}
+            data={shown}
+            keyExtractor={(exercise) => exercise.id}
+            numColumns={columns}
+            // In line with what is above, around the gap between two cards.
+            columnWrapperStyle={columns > 1 && { marginHorizontal: -6 }}
+            initialNumToRender={8}
+            windowSize={7}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            refreshing={refreshing}
+            onRefresh={() => void pull()}
+            ListHeaderComponent={top}
+            renderItem={({ item }) => (
+              <ExerciseCard
+                exercise={item}
+                columns={columns}
+                onPress={() => {
+                  setNotice(null);
+                  setOpen({ sheet: "details", exercise: item });
+                }}
+              />
+            )}
+          />
+        </FloatingLayer>
         {notice && (
           <Dock bottom={insets.bottom}>
             <NoticeBar notice={{ text: notice }} onDismiss={() => setNotice(null)} />

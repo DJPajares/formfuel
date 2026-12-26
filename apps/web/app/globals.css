@@ -141,7 +141,11 @@
 /* A page with its own sticky bottom bar (the plan builder's add bar) drops the bottom page fade,
    so the bar is never washed out. A page left behind stays mounted, hidden: its bar doesn't count. */
 body:has(
-    [data-page-sticky-bottom]:not([data-page-sticky-bottom="below-lg"], [style*="display: none"] *)
+    [data-page-sticky-bottom]:not(
+      [data-page-sticky-bottom="below-lg"],
+      [data-page-sticky-bottom="phone"],
+      [style*="display: none"] *
+    )
   )
   [data-page-fade="end"] {
   display: none;
@@ -152,6 +156,18 @@ body:has(
   body:has([data-page-sticky-bottom="below-lg"]:not([style*="display: none"] *))
     [data-page-fade="end"] {
     display: none;
+  }
+}
+
+/* A page's main action, floating while its own button is out of view, is there on phones only. The
+   room at the end of the page keeps the last row clear of it. */
+@media (width < 48rem) {
+  body:has([data-page-sticky-bottom="phone"]:not([style*="display: none"] *))
+    [data-page-fade="end"] {
+    display: none;
+  }
+  #main:has([data-floating-action]:not([style*="display: none"] *)) {
+    padding-bottom: calc(var(--shell-bottom) + 6.5rem);
   }
 }
 

@@ -18,6 +18,7 @@ import { Library, Pencil, Play, Plus, RotateCcw, Search, Trash2 } from "lucide-r
 import * as m from "motion/react-m";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FLOATING_ACTION, FloatingAction } from "@/components/floating-action";
 import { PageHeader } from "@/components/app-shell";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
@@ -93,6 +94,9 @@ export function ExerciseLibrary() {
   const [formKey, setFormKey] = useState(0);
 
   const newButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [newButton, setNewButton] = useState<HTMLButtonElement | null>(null);
+  // Where focus goes when the form closes: the button that opened it, or New exercise.
+  const formOpener = useRef<HTMLButtonElement | null>(null);
   // Elements that unmount while focused (Delete / Keep swap) hand focus to their replacement.
   const focusAfterRender = useRef<string | null>(null);
   // Set when the preview closes because its exercise was deleted or the form replaced it.
@@ -189,7 +193,8 @@ export function ExerciseLibrary() {
     setPreviewOpen(false);
   }
 
-  function openForm(exercise: LibraryExercise | null) {
+  function openForm(exercise: LibraryExercise | null, opener = newButtonRef.current) {
+    formOpener.current = opener;
     if (previewOpen) previewLeftFor.current = "form";
     setPreviewOpen(false);
     setEditing(exercise);
@@ -262,7 +267,10 @@ export function ExerciseLibrary() {
         </div>
 
         <Button
-          ref={newButtonRef}
+          ref={(button) => {
+            newButtonRef.current = button;
+            setNewButton(button);
+          }}
           size="lg"
           className="h-11 lg:h-9 w-full shrink-0 gap-1.5 rounded-full px-5 text-sm font-semibold motion-safe:active:scale-[0.99] sm:w-auto"
           onClick={() => openForm(null)}
@@ -270,6 +278,15 @@ export function ExerciseLibrary() {
           <Plus className="size-4" aria-hidden="true" />
           {t("newExercise")}
         </Button>
+        <FloatingAction anchor={newButton}>
+          <Button
+            className={FLOATING_ACTION}
+            onClick={(event) => openForm(null, event.currentTarget)}
+          >
+            <Plus className="size-5.5" strokeWidth={2.5} aria-hidden="true" />
+            {t("newExercise")}
+          </Button>
+        </FloatingAction>
       </section>
 
       {state === "loading" && <LoadingState rows={3} />}
@@ -703,7 +720,7 @@ export function ExerciseLibrary() {
         open={formOpen}
         onOpenChange={setFormOpen}
         exercise={editing}
-        finalFocus={newButtonRef}
+        finalFocus={formOpener}
         onSaved={onSaved}
       />
     </m.div>

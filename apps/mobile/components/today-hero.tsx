@@ -18,6 +18,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { calendarDate, workoutPath } from "../lib/dates";
 import { Button } from "./button";
 import { type Color, useColors } from "./colors";
+import { MainAction } from "./main-action";
 import { MuscleZoom } from "./muscle-zoom";
 import { Press } from "./press";
 import { StatusLabel } from "./schedule-status";
@@ -32,6 +33,17 @@ export const HERO_TITLE =
 export function HeroAction({ children }: { children: ReactNode }) {
   return (
     <View className="w-full flex-row md:max-w-80 md:self-center lg:max-w-full">{children}</View>
+  );
+}
+
+/** The one filled action of the day, which floats over the page while it is out of view. */
+export function StartAction(action: { label: string; onPress: () => void }) {
+  return (
+    <MainAction solid icon={Play} {...action}>
+      <HeroAction>
+        <Button hero solid icon={Play} {...action} />
+      </HeroAction>
+    </MainAction>
   );
 }
 
@@ -93,21 +105,16 @@ export function TodayHero({
           </HeroAction>
         ) : (
           dayId && (
-            <HeroAction>
-              <Button
-                hero
-                solid
-                icon={Play}
-                label={
-                  status === "missed"
-                    ? tSchedule("doLate")
-                    : status === "inProgress"
-                      ? tSchedule("resume")
-                      : t("start")
-                }
-                onPress={() => router.navigate(workoutPath(dayId, shown.id))}
-              />
-            </HeroAction>
+            <StartAction
+              label={
+                status === "missed"
+                  ? tSchedule("doLate")
+                  : status === "inProgress"
+                    ? tSchedule("resume")
+                    : t("start")
+              }
+              onPress={() => router.navigate(workoutPath(dayId, shown.id))}
+            />
           )
         )}
       </Workout>
@@ -152,15 +159,10 @@ export function TodayHero({
           </Note>
         }
       >
-        <HeroAction>
-          <Button
-            hero
-            solid
-            icon={Play}
-            label={t("start")}
-            onPress={() => router.navigate(workoutPath(nextUp.dayId))}
-          />
-        </HeroAction>
+        <StartAction
+          label={t("start")}
+          onPress={() => router.navigate(workoutPath(nextUp.dayId))}
+        />
         <Press
           accessibilityRole="link"
           onPress={() => router.navigate("/plan")}

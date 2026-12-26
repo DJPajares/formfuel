@@ -10,8 +10,9 @@ import { useAccount } from "../lib/account";
 import { workoutPath } from "../lib/dates";
 import { discardWorkout, restartWorkout } from "../lib/live";
 import { Button } from "./button";
+import { MainAction } from "./main-action";
 import type { Workout } from "../lib/workouts";
-import { HERO_CARD, HERO_TITLE, HeroAction } from "./today-hero";
+import { HERO_CARD, HERO_TITLE, HeroAction, StartAction } from "./today-hero";
 import { SpokenText } from "./spoken-text";
 import { SUMMARY_CARD } from "./summary";
 
@@ -64,9 +65,7 @@ export function ResumeCard({ workout }: { workout: Workout }) {
           </View>
         ) : (
           <View className="gap-2">
-            <HeroAction>
-              <Button hero solid icon={Play} label={t("resume")} onPress={open} />
-            </HeroAction>
+            <StartAction label={t("resume")} onPress={open} />
             <HeroAction>
               <Button
                 variant="secondary"
@@ -97,20 +96,20 @@ export function ResumeRow({ workout }: { workout: Workout }) {
   const router = useRouter();
   const { planDayId, planDayTitle, scheduledWorkoutId } = workout.session;
   if (!planDayId) return null;
+  const action = {
+    label: tSchedule("resume"),
+    accessibilityLabel: t("resume"),
+    onPress: () => router.navigate(workoutPath(planDayId, scheduledWorkoutId)),
+  };
   return (
     <View className={`flex-row items-center gap-3 ${SUMMARY_CARD}`}>
       <View className="size-2.5 rounded-full bg-warning" />
       <Text className="flex-1 text-base font-semibold text-card-foreground">
         {t("inProgress", { title: planDayTitle ?? t("untitled") })}
       </Text>
-      <Button
-        fit
-        solid
-        icon={Play}
-        label={tSchedule("resume")}
-        accessibilityLabel={t("resume")}
-        onPress={() => router.navigate(workoutPath(planDayId, scheduledWorkoutId))}
-      />
+      <MainAction solid icon={Play} {...action}>
+        <Button fit solid icon={Play} {...action} />
+      </MainAction>
     </View>
   );
 }
