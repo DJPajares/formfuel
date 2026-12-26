@@ -13,7 +13,7 @@ export function Choices<T extends string | number>({
   value,
   onChange,
 }: {
-  /** Plain to see before one is picked. */
+  /** Filled, with the one that is on in the main color. */
   strong?: boolean;
   /** Without outlines: the one that is on is the only light or dark one. */
   filled?: boolean;
@@ -70,14 +70,20 @@ export function Choices<T extends string | number>({
             accessibilityLabel={accessibilityLabel ?? name}
             accessibilityState={{ checked: on }}
             onPress={() => onChange(option)}
-            className={`min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-2 py-2 active:opacity-80 ${
-              on ? "border-primary bg-primary/15" : strong ? "border-input" : "border-border"
+            className={`min-h-12 flex-1 flex-row items-center justify-center gap-2 px-2 py-2 active:opacity-80 ${
+              strong
+                ? `rounded-2xl ${on ? "bg-primary" : "bg-surface-raised"}`
+                : `rounded-xl border ${on ? "border-primary bg-primary/15" : "border-border"}`
             }`}
           >
             {Icon && <Icon size={18} color={on ? colors.primary : colors["muted-foreground"]} />}
             <Text
               className={`shrink text-center text-base font-semibold ${
-                on || strong ? "text-foreground" : "text-muted-foreground"
+                on && strong
+                  ? "text-primary-foreground"
+                  : on || strong
+                    ? "text-foreground"
+                    : "text-muted-foreground"
               }`}
             >
               {name}

@@ -64,7 +64,7 @@ export function NoteSheet({
             {notes.map((note) => (
               <View
                 key={note.id}
-                className="flex-row items-center gap-2 rounded-xl border border-border py-1 pl-4 pr-1"
+                className="flex-row items-center gap-2 rounded-3xl bg-surface py-1 pl-4 pr-1"
               >
                 <View className="flex-1 gap-1 py-2">
                   {note.noteKind === "pain" && (
@@ -94,7 +94,7 @@ export function NoteSheet({
           </View>
         )}
         {removed && (
-          <View className="flex-row items-center gap-2 rounded-xl bg-surface py-1 pl-4 pr-1">
+          <View className="flex-row items-center gap-2 rounded-3xl bg-surface py-1 pl-4 pr-1">
             <Text className="flex-1 text-base text-foreground">{t("noteRemoved")}</Text>
             <Button
               fit
@@ -121,17 +121,20 @@ export function NoteSheet({
           accessibilityRole="checkbox"
           accessibilityState={{ checked: pain }}
           onPress={() => onDraft({ body: draft.body, pain: !pain })}
-          className={`min-h-12 flex-row items-center gap-2 rounded-xl border px-4 active:opacity-80 ${
-            pain ? "border-danger bg-danger/15" : "border-border"
+          className={`min-h-12 flex-row items-center gap-2 justify-center rounded-full px-5 active:opacity-80 ${
+            pain ? "bg-danger/20" : "bg-surface"
           }`}
         >
-          <TriangleAlert size={20} color={pain ? colors.danger : colors["muted-foreground"]} />
+          {pain ? (
+            <Check size={20} color={colors.danger} />
+          ) : (
+            <TriangleAlert size={20} color={colors["muted-foreground"]} />
+          )}
           <Text
-            className={`flex-1 text-base font-semibold ${pain ? "text-danger" : "text-foreground"}`}
+            className={`shrink text-base font-semibold ${pain ? "text-danger" : "text-foreground"}`}
           >
-            {t("notePain")}
+            {t(pain ? "notePainOn" : "notePain")}
           </Text>
-          {pain && <Check size={20} color={colors.danger} />}
         </Press>
       </SheetBody>
       <View className="flex-row">

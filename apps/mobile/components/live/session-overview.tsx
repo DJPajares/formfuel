@@ -1,11 +1,5 @@
-import {
-  type GymRecord,
-  type PreviousSet,
-  sectionDurations,
-  workoutSectionsOf,
-} from "@formfuel/shared";
+import { type GymRecord, groupWorkoutSections, type PreviousSet } from "@formfuel/shared";
 import ArrowRight from "lucide-react-native/icons/arrow-right";
-import Check from "lucide-react-native/icons/check";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -13,12 +7,13 @@ import type { Availability } from "../../lib/availability";
 import type { LiveExercise } from "../../lib/live-model";
 import { useBeside } from "../breakpoints";
 import { Button } from "../button";
-import { useColors } from "../colors";
 import { ExerciseGuide } from "../exercise-guide";
 import { ExerciseRows, type RowExercise } from "../exercise-rows";
+import { Fill } from "../motion";
 import { BackRow } from "../page-title";
+import { SUMMARY_CARD } from "../summary";
 import { Text } from "../text";
-import { minutesOf, SectionDot } from "./section-info";
+import { minutesOf, SECTION_DOT } from "./section-info";
 
 /** What is done today, with the exercises swapped in. */
 const asDone = ({ planned, ...now }: LiveExercise): RowExercise => ({
@@ -37,6 +32,7 @@ const asDone = ({ planned, ...now }: LiveExercise): RowExercise => ({
  * and beside it from tablets up.
  */
 export function SessionOverview({
+  title,
   description,
   exercises,
   previousSets,
@@ -50,6 +46,8 @@ export function SessionOverview({
   onTop,
   onGo,
 }: {
+  /** The workout's name. */
+  title: string;
   /** What the coach says about the workout. */
   description: string | null;
   exercises: readonly LiveExercise[];
@@ -76,7 +74,7 @@ export function SessionOverview({
   const isNew = rows.map(
     ({ exerciseId }) => !previousSets.some((set) => set.exerciseId === exerciseId),
   );
-  const done = exercises.reduce((sum, { doneCount }) => sum + doneCount, 0);
+  const { done } = setsOf(exercises);
   const shown = selected ?? focus;
   const step = (index: number | null) => {
     onSelect(index);
@@ -95,7 +93,7 @@ export function SessionOverview({
       action={
         beside && (
           <Button
-            variant="soft"
+            variant="secondary"
             iconAfter={shown === focus && done > 0 ? undefined : ArrowRight}
             label={t(shown === focus && done > 0 ? "overviewBackToSets" : "overviewGoToExercise")}
             onPress={() => onGo(shown)}
@@ -107,14 +105,13 @@ export function SessionOverview({
   if (!beside && selected !== null) {
     return (
       <View className="gap-4">
-        <BackRow label={tGuide("back", { title: t("overviewTitle") })} onPress={() => step(null)} />
+        <BackRow label={tGuide("back", { title: title })} onPress={() => step(null)} />
         {guide}
       </View>
     );
   }
   const list = (
     <View className="gap-3">
-      <Text className="text-sm text-muted-foreground">{t("overviewHint")}</Text>
       <ExerciseRows
         exercises={rows}
         isNew={isNew}
@@ -129,26 +126,22 @@ export function SessionOverview({
   );
   return (
     <View className="gap-4">
-      <View className="gap-1">
-        <Text className="text-sm font-semibold text-primary">
-          {t("overviewMeta", {
-            done,
-            total: exercises.reduce((sum, { sets }) => sum + sets.length, 0),
-            minutes: minutesOf(exercises.map(({ planned }) => planned)),
-          })}
-        </Text>
-        <Text accessibilityRole="header" className="text-xl font-bold text-foreground md:text-2xl">
-          {t("overviewTitle")}
-        </Text>
-      </View>
+      <Text
+        accessibilityRole="header"
+        className="text-3xl leading-tight font-bold tracking-tight text-foreground"
+      >
+        {title}
+      </Text>
+      <WorkoutProgress exercises={exercises} />
       {beforeStart}
       {description && (
-        <Text className="text-base text-muted-foreground md:text-sm">{description}</Text>
+        <Text className="max-w-prose text-base text-muted-foreground md:text-sm">
+          {description}
+        </Text>
       )}
-      <Breakdown exercises={exercises} />
       {beside ? (
         <View className="flex-row gap-6">
-          <View className="w-72 lg:w-96">{list}</View>
+          <View className="w-80 lg:w-96">{list}</View>
           <View className="flex-1 border-l border-border pl-6">{guide}</View>
         </View>
       ) : (
@@ -158,51 +151,55 @@ export function SessionOverview({
   );
 }
 
-/** About how long each section takes, and how far along it is. */
-function Breakdown({ exercises }: { exercises: readonly LiveExercise[] }) {
+const tabular = { fontVariant: ["tabular-nums" as const] };
+
+const setsOf = (items: readonly LiveExercise[]) => ({
+  done: items.reduce((sum, { doneCount }) => sum + doneCount, 0),
+  total: items.reduce((sum, { sets }) => sum + sets.length, 0),
+});
+
+const smallUnit = (chunks: ReactNode) => (
+  <Text className="text-base font-normal tracking-normal text-muted-foreground">{chunks}</Text>
+);
+
+/** How long the workout takes and how far along it is: one bar, split by section. */
+function WorkoutProgress({ exercises }: { exercises: readonly LiveExercise[] }) {
   const t = useTranslations("Live");
-  const tSection = useTranslations("WorkoutSections");
-  const colors = useColors();
   const planned = exercises.map((exercise) => exercise.planned);
-  const sections = workoutSectionsOf(planned);
+  const groups = groupWorkoutSections(planned);
   return (
-    <View accessibilityLabel={t("overviewBreakdown")} className="gap-2 sm:flex-row">
-      {sectionDurations(planned).map(({ section, exerciseCount: total, minutes }) => {
-        const done = exercises.filter(
-          (exercise, i) => sections[i] === section && exercise.doneCount === exercise.sets.length,
-        ).length;
-        const time = t("overviewSectionMinutes", { minutes });
-        return (
-          <View
-            key={section}
-            accessible
-            accessibilityLabel={[
-              tSection(section),
-              time,
-              t("overviewSectionProgressSr", { done, total }),
-            ].join(", ")}
-            className="flex-row items-center justify-between gap-2 rounded-xl border border-border bg-surface-raised px-3 py-2.5 sm:flex-share sm:flex-col sm:items-stretch sm:gap-1"
-          >
-            <View className="shrink flex-row items-center gap-2">
-              <SectionDot section={section} />
-              <Text numberOfLines={1} className="shrink text-sm font-semibold text-foreground">
-                {tSection(section)}
-              </Text>
+    <View accessible className={`gap-3.5 ${SUMMARY_CARD}`}>
+      <View className="flex-row flex-wrap items-end justify-between gap-x-3">
+        <Text
+          style={tabular}
+          className="text-4xl leading-10 font-bold tracking-tight text-card-foreground"
+        >
+          {t.rich("overviewMinutes", {
+            minutes: minutesOf(planned),
+            unit: smallUnit,
+          })}
+        </Text>
+        <Text style={tabular} className="shrink text-base leading-8 text-muted-foreground">
+          {t("progress", setsOf(exercises))}
+        </Text>
+      </View>
+      <View className="flex-row gap-1">
+        {groups.map(({ section, start, items }) => {
+          const { done, total } = setsOf(exercises.slice(start, start + items.length));
+          return (
+            <View
+              key={start}
+              className="h-2.5 overflow-hidden rounded-full bg-surface-raised"
+              style={{ flexGrow: minutesOf(items), flexBasis: 0 }}
+            >
+              <Fill
+                share={done / Math.max(1, total)}
+                className={groups.length > 1 ? SECTION_DOT[section] : "bg-primary"}
+              />
             </View>
-            <View className="flex-row items-center justify-between gap-2">
-              <Text className="text-sm font-bold text-foreground">{time}</Text>
-              <View className="flex-row items-center gap-1">
-                {done === total && <Check size={14} strokeWidth={2.75} color={colors.success} />}
-                <Text
-                  className={`text-sm font-medium ${done === total ? "text-success" : "text-muted-foreground"}`}
-                >
-                  {t("overviewSectionProgress", { done, total })}
-                </Text>
-              </View>
-            </View>
-          </View>
-        );
-      })}
+          );
+        })}
+      </View>
     </View>
   );
 }

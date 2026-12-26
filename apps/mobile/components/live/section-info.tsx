@@ -11,7 +11,8 @@ import { Press } from "../press";
 export const minutesOf = (items: readonly DurationExercise[]) =>
   Math.max(1, Math.round(estimateDaySeconds(items) / 60));
 
-const DOT: Record<WorkoutSection, string> = {
+/** The colour of a section, beside its name or in a bar. */
+export const SECTION_DOT: Record<WorkoutSection, string> = {
   warmup: "bg-set-warmup",
   main: "bg-set-working",
   cooldown: "bg-muted-foreground",
@@ -25,7 +26,7 @@ export const SECTION_TEXT: Record<WorkoutSection, string> = {
 };
 
 export function SectionDot({ section }: { section: WorkoutSection }) {
-  return <View className={`size-2.5 shrink-0 rounded-full ${DOT[section]}`} />;
+  return <View className={`size-2.5 shrink-0 rounded-full ${SECTION_DOT[section]}`} />;
 }
 
 /** A section's name, and how much is in it. As a button it folds the section to its exercises' names. */
@@ -96,14 +97,12 @@ export function EnteringSection({
 }) {
   const t = useTranslations("WorkoutSections");
   return (
-    <View className="flex-row items-center gap-3 rounded-2xl bg-surface-raised p-3.5">
+    <View className="flex-row flex-wrap items-center gap-x-2 pb-1">
       <SectionDot section={section} />
-      <View className="flex-1">
-        <Text className="text-base font-bold text-foreground">{t("now", { section })}</Text>
-        <Text className="text-sm text-muted-foreground">
-          {t("nextSection", { count, minutes })}
-        </Text>
-      </View>
+      <Text className="text-base font-semibold text-foreground">{t("now", { section })}</Text>
+      <Text className="text-base text-muted-foreground">
+        {t("nextSection", { count, minutes })}
+      </Text>
     </View>
   );
 }

@@ -12,12 +12,15 @@ export function SyncLine({
   clientId,
   refused = false,
   short = false,
+  oneLine = false,
 }: {
   clientId: string;
   /** The account turned some of it down. */
   refused?: boolean;
   /** Beside a page's title. Offline the frame around the page says it already. */
   short?: boolean;
+  /** Where a second line would cover something. */
+  oneLine?: boolean;
 }) {
   const t = useTranslations("Live");
   const colors = useColors();
@@ -29,7 +32,10 @@ export function SyncLine({
   return (
     <View className="flex-row items-center gap-1.5">
       <Icon size={14} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
-      <Text className="shrink text-sm text-muted-foreground">
+      <Text
+        numberOfLines={oneLine ? 1 : undefined}
+        className="shrink text-sm text-muted-foreground"
+      >
         {t(refused ? "refused" : short ? "saving" : "savedHere")}
       </Text>
     </View>

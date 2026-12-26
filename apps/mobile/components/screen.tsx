@@ -64,6 +64,7 @@ const FLOATING = 64;
 export function Screen({
   children,
   footer,
+  narrow = false,
   refreshing,
   onRefresh,
   scroller,
@@ -72,6 +73,8 @@ export function Screen({
   children: ReactNode;
   /** Stays at the bottom, in thumb reach. */
   footer?: ReactNode;
+  /** The footer of a workout. */
+  narrow?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
   scroller?: Scroller;
@@ -120,7 +123,11 @@ export function Screen({
           </View>
         )}
       </View>
-      {footer && <Dock bottom={insets.bottom}>{footer}</Dock>}
+      {footer && (
+        <Dock narrow={narrow} bottom={insets.bottom}>
+          {footer}
+        </Dock>
+      )}
     </Frame>
   );
 }
@@ -149,15 +156,18 @@ export function Dock({
   children,
 }: {
   bottom: number;
-  /** As wide as a live workout, not as a page. */
+  /** For a workout: its few actions in the middle, and no line over them. */
   narrow?: boolean;
   children: ReactNode;
 }) {
   return (
-    <View className="border-t border-border bg-background" style={{ paddingBottom: bottom }}>
+    <View
+      className={`bg-background ${narrow ? "" : "border-t border-border"}`}
+      style={{ paddingBottom: bottom }}
+    >
       <View
-        className={`w-full gap-3 self-center px-4 py-3 md:px-6 ${
-          narrow ? "max-w-[1200px]" : "max-w-[1280px] lg:px-10"
+        className={`w-full self-center px-4 md:px-6 ${
+          narrow ? "max-w-2xl gap-2.5 pt-2 pb-3" : "max-w-[1280px] gap-3 py-3 lg:px-10"
         }`}
       >
         {children}

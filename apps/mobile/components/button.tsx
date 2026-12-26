@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
 import { Text } from "./text";
 import { Press } from "./press";
-import { useColors } from "./colors";
+import { type Color, useColors } from "./colors";
 
 const VARIANTS = {
   primary: { box: "bg-primary", text: "text-primary-foreground", icon: "primary-foreground" },
@@ -22,7 +22,11 @@ const VARIANTS = {
   ghost: { box: "", text: "text-foreground", icon: "foreground" },
   quiet: { box: "", text: "text-primary", icon: "primary" },
   quietDanger: { box: "", text: "text-danger", icon: "danger" },
-  danger: { box: "border border-danger/50", text: "text-danger", icon: "danger" },
+  danger: { box: "bg-danger/15", text: "text-danger", icon: "danger" },
+  /** Beside the page's own actions: there when it is needed. */
+  muted: { box: "", text: "text-muted-foreground", icon: "muted-foreground" },
+  /** On a warning. */
+  warning: { box: "bg-warning", text: "text-background", icon: "background" },
 } as const;
 
 type Props = {
@@ -30,12 +34,15 @@ type Props = {
   accessibilityLabel?: string;
   variant?: keyof typeof VARIANTS;
   icon?: LucideIcon;
+  iconColor?: Color;
   /** Its icon filled in, for one that plays or starts. */
   solid?: boolean;
   /** An icon after the label, for a step on. */
   iconAfter?: LucideIcon;
   /** The main action in a workout: taller, for one thumb. */
   large?: boolean;
+  /** What a workout is all about, such as logging the set: the largest there is. */
+  huge?: boolean;
   /** The one action of a card a page leads with. */
   hero?: boolean;
   /** Over the page, not in it: with a shadow. */
@@ -60,9 +67,11 @@ export function Button({
   accessibilityLabel,
   variant = "primary",
   icon: Icon,
+  iconColor,
   solid = false,
   iconAfter: After,
   large = false,
+  huge = false,
   hero = false,
   floating = false,
   link = false,
@@ -85,18 +94,18 @@ export function Button({
       onPress={onPress}
       className={`flex-row items-center justify-center gap-2 active:opacity-80 ${
         fit ? "" : "flex-1"
-      } ${hero ? "min-h-14 px-6 py-2" : large ? "min-h-14 px-4 py-2" : small ? "min-h-11 px-4 py-2" : "min-h-12 px-4 py-2.5"} rounded-full ${style.box} ${floating ? "shadow-lg" : ""} ${disabled ? "opacity-50" : ""}`}
+      } ${huge ? "min-h-16 px-4 py-2" : hero ? "min-h-14 px-6 py-2" : large ? "min-h-14 px-4 py-2" : small ? "min-h-11 px-4 py-2" : "min-h-12 px-4 py-2.5"} rounded-full ${style.box} ${floating ? "shadow-lg" : ""} ${disabled ? "opacity-50" : ""}`}
     >
       {Icon && (
         <Icon
-          size={small ? 16 : 20}
-          color={colors[style.icon]}
+          size={small ? 16 : huge ? 24 : 20}
+          color={colors[iconColor ?? style.icon]}
           fill={solid ? colors[style.icon] : "none"}
           style={{ flexShrink: 0 }}
         />
       )}
       <Text
-        className={`shrink text-center font-semibold ${small ? "text-sm" : hero ? "text-lg" : "text-base"} ${style.text}`}
+        className={`shrink text-center font-semibold ${small ? "text-sm" : hero || huge ? "text-lg" : "text-base"} ${style.text}`}
       >
         {label}
       </Text>
@@ -114,12 +123,14 @@ export function IconButton({
   quiet = false,
   wide = false,
   large = false,
+  huge = false,
   disabled = false,
   onPress,
 }: Omit<
   Props,
   | "accessibilityLabel"
   | "icon"
+  | "iconColor"
   | "iconAfter"
   | "fit"
   | "small"
@@ -143,11 +154,11 @@ export function IconButton({
       disabled={disabled}
       onPress={onPress}
       className={`items-center justify-center active:opacity-80 ${
-        wide ? "h-12 flex-1" : large ? "size-14" : "size-12"
+        wide ? "h-12 flex-1" : huge ? "size-16" : large ? "size-14" : "size-12"
       } rounded-full ${style.box} ${disabled ? "opacity-40" : ""}`}
     >
       <Icon
-        size={quiet ? 16 : 22}
+        size={quiet ? 16 : huge ? 26 : 22}
         color={colors[quiet ? "muted-foreground" : style.icon]}
         fill={solid ? colors[style.icon] : "none"}
       />
