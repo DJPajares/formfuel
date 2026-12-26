@@ -61,7 +61,7 @@ export function BackRow({ label, onPress }: { label: string; onPress: () => void
 
 /**
  * The top of a page: its title, with an optional line under it and actions beside it. On a phone a
- * tab's own page (`main`) also has the account button here; from a tablet up it is at the side.
+ * page without a way back (`main`) also has the account button here; from a tablet up it is at the side.
  */
 export function PageTitle({
   title,

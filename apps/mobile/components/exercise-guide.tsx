@@ -99,14 +99,16 @@ export function ExerciseGuide({
         )}
       </View>
       <View className="gap-2.5 rounded-xl border border-border bg-background p-2.5">
-        <MuscleZoom
-          key={exercise.exerciseId}
-          large
-          name={name}
-          primary={primaryMuscles}
-          secondary={secondaryMuscles}
-          className="aspect-[4/3] w-full max-w-sm self-center"
-        />
+        <View className="w-full max-w-sm self-center">
+          <MuscleZoom
+            key={exercise.exerciseId}
+            large
+            name={name}
+            primary={primaryMuscles}
+            secondary={secondaryMuscles}
+            className="aspect-[4/3] w-full"
+          />
+        </View>
         <View className="flex-row flex-wrap gap-x-4 gap-y-1 px-1">
           <Muscles message="mainMuscles" tags={primaryMuscles} />
           <Muscles message="alsoMuscles" tags={secondaryMuscles} />

@@ -63,7 +63,6 @@
     "targetHitHeadline": "Awesome week.",
     "targetHitBody": "{target, plural, one {You finished your planned session. Enjoy your recovery, or start your next rotation whenever you're ready.} other {You finished all # planned sessions. Enjoy your recovery, or start your next rotation whenever you're ready.}}",
     "fuelEmpty": "Tap Log a meal to add your first meal",
-    "streakSr": "{weeks, plural, one {# week streak} other {# weeks in a row}}",
     "inProgressBadge": "Workout in progress",
     "planName": "Your plan: {title}",
     "quickAdd": "Log a meal",
@@ -408,7 +407,8 @@
     "change": "Change",
     "pulseAnswer": "Energy {energy}, soreness {soreness}",
     "pulseChange": "Energy {energy}, soreness {soreness}. Change",
-    "pulseDone": "Done"
+    "pulseDone": "Done",
+    "saving": "Saving…"
   },
   "WorkoutSections": {
     "warmup": "Warm-up",

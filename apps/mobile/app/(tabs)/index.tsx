@@ -59,7 +59,7 @@ export default function TodayScreen() {
         main
         title={firstName ? t("greeting", { name: firstName }) : t("greetingFallback")}
       >
-        <SyncLine clientId={account.id} />
+        <SyncLine short clientId={account.id} />
       </PageTitle>
       <NamePrompt />
       <PlanGate retry={() => void refresh()} retrying={refreshing}>
@@ -148,6 +148,7 @@ function Plan({
   const { account } = useAccount();
   const wide = useWindowDimensions().width >= SIDEBAR_WIDTH;
   const open = useOpenWorkout(account.id);
+  const resume = open?.session.planDayId ? open : null;
   const finished = useFinishedHere(account.id);
   const seen = overviewOnDevice(overview, finished, today);
   // A copy saved in an earlier week can't tell this one.
@@ -162,7 +163,7 @@ function Plan({
   // Kept for this visit and until the date changes: coming back always opens on today.
   const [pick, setPick] = useState<{ date: string; madeOn: string } | null>(null);
   useFocusEffect(useCallback(() => () => setPick(null), []));
-  const pickable = seen.calendar !== null && !open;
+  const pickable = seen.calendar !== null && !resume;
   const picked = pickable && pick?.madeOn === today ? pick.date : today;
 
   const strip = (
@@ -179,8 +180,8 @@ function Plan({
       {!wide && strip}
       <View className="gap-3 md:gap-4 lg:flex-row">
         <View className="lg:w-[56%] lg:shrink lg:self-start xl:w-[60%] xl:self-stretch">
-          {open ? (
-            <ResumeCard workout={open} />
+          {resume ? (
+            <ResumeCard workout={resume} />
           ) : (
             <TodayHero overview={seen} today={today} picked={picked} />
           )}

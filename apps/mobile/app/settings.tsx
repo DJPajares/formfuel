@@ -30,7 +30,7 @@ export default function SettingsScreen() {
   const { view } = useAccount();
   return (
     <Screen>
-      <PageTitle title={t("title")} />
+      <PageTitle main title={t("title")} />
       <View className="max-w-2xl gap-6">
         {view === "coach" ? <SoloSection /> : <GymsSection />}
         <UnitsSection />

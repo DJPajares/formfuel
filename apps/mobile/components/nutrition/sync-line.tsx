@@ -1,3 +1,4 @@
+import { useNetworkState } from "expo-network";
 import CloudAlert from "lucide-react-native/icons/cloud-alert";
 import LoaderCircle from "lucide-react-native/icons/loader-circle";
 import { View } from "react-native";
@@ -10,21 +11,26 @@ import { useColors } from "../colors";
 export function SyncLine({
   clientId,
   refused = false,
+  short = false,
 }: {
   clientId: string;
   /** The account turned some of it down. */
   refused?: boolean;
+  /** Beside a page's title. Offline the frame around the page says it already. */
+  short?: boolean;
 }) {
   const t = useTranslations("Live");
   const colors = useColors();
   const waiting = useWaitingToSync(clientId);
+  const { isInternetReachable } = useNetworkState();
   if (!refused && !waiting) return null;
+  if (short && isInternetReachable === false) return null;
   const Icon = refused ? CloudAlert : LoaderCircle;
   return (
     <View className="flex-row items-center gap-1.5">
       <Icon size={14} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
       <Text className="shrink text-sm text-muted-foreground">
-        {t(refused ? "refused" : "savedHere")}
+        {t(refused ? "refused" : short ? "saving" : "savedHere")}
       </Text>
     </View>
   );

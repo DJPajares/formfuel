@@ -116,8 +116,10 @@ export function Ring({
       </View>
       {/* It has to stay inside the ring, however large the phone's text is. */}
       <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
         maxFontSizeMultiplier={1.2}
-        style={tabular}
+        style={[tabular, { maxWidth: size - stroke * 2 - 8 }]}
         className={`font-bold text-card-foreground ${text}`}
       >
         {label}

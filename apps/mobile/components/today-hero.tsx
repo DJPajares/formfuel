@@ -241,12 +241,11 @@ function Workout({
         <View className="flex-row flex-wrap items-center gap-x-3">{note}</View>
       </View>
       <View className="grow justify-center">
-        <MuscleZoom
-          large
-          name={title}
-          primary={tags}
-          className="aspect-[290/268] w-[72%] max-w-[260px] self-center md:w-72 md:max-w-72 lg:w-full lg:max-w-[420px]"
-        />
+        {/* The width is on a box of its own: React Native works out the height for the width
+            before its maximum. */}
+        <View className="w-[72%] max-w-[260px] self-center md:w-72 md:max-w-72 lg:w-full lg:max-w-[420px]">
+          <MuscleZoom large name={title} primary={tags} className="aspect-[290/268] w-full" />
+        </View>
       </View>
       {(tags.length > 0 || day?.description) && (
         <View className="gap-1 px-1">
