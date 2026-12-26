@@ -42,14 +42,17 @@ export function InboxPanel({ onBack, onOpen }: { onBack: () => void; onOpen: () 
       {problem ? (
         <Text className="px-2 py-6 text-center text-sm text-muted-foreground">{problem}</Text>
       ) : (
-        data?.items.map((item) => (
-          <Line
-            key={item.id}
-            item={item}
-            isNew={item.unread && item.at > seenBefore}
-            onOpen={onOpen}
-          />
-        ))
+        // A newer server can tell of things this version has no words for.
+        data?.items
+          .filter((item) => t.has(item.kind))
+          .map((item) => (
+            <Line
+              key={item.id}
+              item={item}
+              isNew={item.unread && item.at > seenBefore}
+              onOpen={onOpen}
+            />
+          ))
       )}
     </View>
   );

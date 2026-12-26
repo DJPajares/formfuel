@@ -22,7 +22,7 @@ export default function MyCalendarScreen() {
   const tCalendar = useTranslations("Calendar");
   const tStates = useTranslations("States");
   const today = useToday();
-  const { account } = useAccount();
+  const { account, overview } = useAccount();
   const [selected, setSelected] = useState(today);
   const [month, setMonth] = useState(monthOf(today).first);
   const [view, setView] = useState<CalendarView>("month");
@@ -114,7 +114,7 @@ export default function MyCalendarScreen() {
         <EntryPreview
           entry={opened}
           today={today}
-          entries={data?.entries ?? []}
+          entries={overview.data?.calendar?.entries ?? []}
           move={move}
           onClose={() => setOpenedId(null)}
         />

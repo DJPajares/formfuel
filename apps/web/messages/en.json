@@ -1727,11 +1727,12 @@
     "moveFrom": "Now on {date}",
     "moveThisWeek": "This week",
     "moveNextWeekTitle": "Next week",
-    "moveDayWith": "{date}, already has {titles}",
     "moveHint": "A dot marks a day that already has a workout.",
     "moveStarted": "This workout was already started, so it stays on its day.",
     "moveOther": "Move to another day",
-    "statusMoved": "{upcoming, select, yes {Moved from {date}} other {{status}, moved from {date}}}"
+    "statusMoved": "{upcoming, select, yes {Moved from {date}} other {{status}, moved from {date}}}",
+    "moveDay": "{date}{mark, select, today {, today} here {, its current day} other {}}{count, plural, =0 {} other {, already has {titles}}}",
+    "moveChanged": "Your calendar changed meanwhile, so this wasn't moved. Check it and try again."
   },
   "ClientHub": {
     "cardFailed": "Couldn't load this. Open it to try again.",

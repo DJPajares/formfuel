@@ -35,7 +35,13 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app-shell";
-import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
+import {
+  OverviewStates,
+  startHref,
+  useOpenWorkout,
+  useOverview,
+  useCalendarChanged,
+} from "@/components/client-plan";
 import { type ClientProgress, fetchClientProgress } from "@/components/client-progress-data";
 import { MacroLine } from "@/components/favorite-meals";
 import { LogMealSheet } from "@/components/log-meal-sheet";
@@ -147,7 +153,7 @@ export function ClientTodayDashboard() {
   );
   const syncState: SyncState = !online ? "offline" : (pendingCount ?? 0) > 0 ? "pending" : "synced";
 
-  const [load, retry, refreshOverview] = useOverview();
+  const [load, retry] = useOverview();
   const open = useOpenWorkout();
 
   // Today's food entries from Dexie (reactive & offline-first).
@@ -302,15 +308,8 @@ export function ClientTodayDashboard() {
         .catch(() => undefined);
     }
   }
-  const mover = useMoveWorkout({
-    clientId,
-    today,
-    entries: (load.kind === "ready" && load.assignment?.calendar?.entries) || [],
-    onMoved: () => {
-      refreshOverview();
-      refreshTargets();
-    },
-  });
+  useCalendarChanged(refreshTargets);
+  const mover = useMoveWorkout({ clientId, today });
 
   const router = useRouter();
   // A day picked on the strip, kept only for this visit and only until the date changes: coming back

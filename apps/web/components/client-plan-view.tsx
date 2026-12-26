@@ -39,7 +39,7 @@ export function ClientPlanView() {
   const { state: meState } = useMe();
   const clientId = meState.kind === "ready" ? meState.me.id : null;
 
-  const [load, retry, refresh] = useOverview();
+  const [load, retry] = useOverview();
   const open = useOpenWorkout();
   const [preview, setPreview] = useState<WorkoutPreview | null>(null);
   const previewOf = useScheduledPreview();
@@ -47,12 +47,7 @@ export function ClientPlanView() {
   const overview = load.kind === "ready" ? load.assignment : null;
   const calendar = overview?.calendar ?? null;
   const today = toLocalDateString();
-  const mover = useMoveWorkout({
-    clientId,
-    today,
-    entries: calendar?.entries ?? [],
-    onMoved: refresh,
-  });
+  const mover = useMoveWorkout({ clientId, today });
   const header = (
     <PageHeader
       title={t("title")}

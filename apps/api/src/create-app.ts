@@ -1365,10 +1365,20 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       if (!byClient) await requirePlanAuthority(store, user, clientId);
       const calendar = await calendarAssignment(clientId, await planOwner(user, clientId));
       if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
-      const { localDate } = c.req.valid("json");
+      const { localDate, from = null } = c.req.valid("json");
       const result = byClient
-        ? await store.moveScheduledByClient(clientId, calendar.id, scheduledId, localDate, now())
+        ? await store.moveScheduledByClient(
+            clientId,
+            calendar.id,
+            scheduledId,
+            localDate,
+            from,
+            now(),
+          )
         : await store.moveScheduled(clientId, calendar.id, scheduledId, localDate);
+      if (result === "changed") {
+        return c.json(errorBody("schedule_changed", "The calendar changed meanwhile."), 409);
+      }
       if (result === "outOfRange") {
         return c.json(
           errorBody("validation_error", "Pick a day from today to the end of next week."),

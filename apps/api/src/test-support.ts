@@ -40,6 +40,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createTokenVerifier } from "./auth/verify-token";
 import {
   clientMove,
+  movedFrom,
   definedFields,
   endedOnFor,
   MAX_CALENDAR_DAYS,
@@ -249,7 +250,7 @@ export function memoryStore(
       localDate: row.localDate,
       startedDate: started ? started.localDate : null,
       doneDate: done ? done.localDate : null,
-      movedFrom: row.clientMovedFrom ?? null,
+      movedFrom: movedFrom(row.clientMovedFrom ?? null, row.localDate),
     };
   };
   const scheduledOf = (clientId: string, assignmentId: string | null) =>
@@ -517,6 +518,7 @@ export function memoryStore(
       }
       for (const row of clientIds.flatMap((clientId) => scheduledOf(clientId, null))) {
         if (!row.clientMovedAt || row.clientMovedAt < since) continue;
+        if (row.clientMovedFrom === row.localDate) continue;
         const assignment = assignments.find((a) => a.id === row.assignmentId)!;
         if (plans.get(assignment.planId)?.ownerId !== userId) continue;
         events.push({
@@ -1118,9 +1120,12 @@ export function memoryStore(
       row.clientMovedFrom = null;
       return "moved";
     },
-    async moveScheduledByClient(clientId, assignmentId, id, localDate, now) {
+    async moveScheduledByClient(clientId, assignmentId, id, localDate, from, now) {
       const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
       if (!row) return "notFound";
+      if (from !== null && row.localDate !== from) {
+        return row.localDate === localDate ? "moved" : "changed";
+      }
       const move = clientMove(
         { localDate: row.localDate, movedFrom: row.clientMovedFrom ?? null },
         localDate,

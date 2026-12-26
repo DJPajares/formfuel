@@ -83,10 +83,12 @@ export const sendMove = (
   clientId: string,
   scheduledId: string,
   localDate: string,
+  /** For a client: the date it is on as far as they know, so their coach's change stays. */
+  from?: string,
 ) =>
   sendChange(accountId, (to) =>
     api.clients[":clientId"].schedule[":scheduledId"].$patch(
-      { param: { clientId, scheduledId }, json: { localDate } },
+      { param: { clientId, scheduledId }, json: { localDate, from } },
       to,
     ),
   );

@@ -4,6 +4,7 @@ import { toLocalDateString } from "@formfuel/shared";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { SubPageHeader } from "@/components/client-workspace";
+import { useCalendarChanged } from "@/components/client-plan";
 import { useMoveWorkout } from "@/components/move-workout";
 import { useMe } from "@/components/me-provider";
 import { type Load, ScheduleCalendar, useCalendarNav } from "@/components/schedule-calendar";
@@ -71,12 +72,8 @@ export function ClientCalendar() {
   };
   // Back from a workout: its status may have changed.
   useRevalidateOnReturn(refresh, load.kind === "ready");
-  const mover = useMoveWorkout({
-    clientId,
-    today,
-    entries: load.kind === "ready" ? load.value.entries : [],
-    onMoved: refresh,
-  });
+  useCalendarChanged(refresh);
+  const mover = useMoveWorkout({ clientId, today });
   const openDays = open && mover.openFor(open);
 
   const entries: Load<ScheduledEntry[]> =

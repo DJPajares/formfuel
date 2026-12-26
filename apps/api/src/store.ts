@@ -828,8 +828,10 @@ export interface Store {
     assignmentId: string,
     id: string,
     localDate: string,
+    /** The date it was on when the client chose: on another one by now, their coach moved it. */
+    from: string | null,
     now: Date,
-  ): Promise<MoveScheduledResult | "outOfRange">;
+  ): Promise<MoveScheduledResult | "outOfRange" | "changed">;
   /** Removes one of the assignment's scheduled workouts, unless it is done: a done one is history
    *  that past weeks count. Its calendar workout goes too once nothing else is scheduled with it
    *  and no session of it is in progress. */
@@ -1584,6 +1586,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
               select: {
                 id: true,
                 clientMovedAt: true,
+                clientMovedFrom: true,
                 localDate: true,
                 dayTitle: true,
                 assignment: { select: { clientId: true } },
@@ -1638,17 +1641,20 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             title: null,
             count: null,
           })),
-          ...moved.map((row) => ({
-            id: `workoutMoved:${row.id}`,
-            kind: "workoutMoved" as const,
-            view: "coach" as const,
-            at: row.clientMovedAt!,
-            personId: row.assignment.clientId,
-            personName: names.get(row.assignment.clientId) ?? "",
-            title: row.dayTitle,
-            count: null,
-            date: fromUtcDate(row.localDate),
-          })),
+          // Not one they trained on its planned date after all.
+          ...moved
+            .filter((row) => row.clientMovedFrom?.getTime() !== row.localDate.getTime())
+            .map((row) => ({
+              id: `workoutMoved:${row.id}`,
+              kind: "workoutMoved" as const,
+              view: "coach" as const,
+              at: row.clientMovedAt!,
+              personId: row.assignment.clientId,
+              personName: names.get(row.assignment.clientId) ?? "",
+              title: row.dayTitle,
+              count: null,
+              date: fromUtcDate(row.localDate),
+            })),
           ...scheduled.map((row) => ({
             id: `workoutsScheduled:${row.assignmentId}:${row.createdAt.getTime()}`,
             kind: "workoutsScheduled" as const,
@@ -2680,6 +2686,10 @@ const scheduledSelect = {
   },
 } as const;
 
+/** The planned date of a workout the client moved. Trained on that date after all, it isn't moved. */
+export const movedFrom = (plannedOn: string | null, localDate: string) =>
+  plannedOn === localDate ? null : plannedOn;
+
 function toScheduledRecord(row: {
   id: string;
   assignmentId: string;
@@ -2702,7 +2712,10 @@ function toScheduledRecord(row: {
     localDate: fromUtcDate(row.localDate),
     startedDate: started ? fromUtcDate(started.localDate) : null,
     doneDate: done ? fromUtcDate(done.localDate) : null,
-    movedFrom: row.clientMovedFrom ? fromUtcDate(row.clientMovedFrom) : null,
+    movedFrom: movedFrom(
+      row.clientMovedFrom && fromUtcDate(row.clientMovedFrom),
+      fromUtcDate(row.localDate),
+    ),
   };
 }
 
@@ -3563,7 +3576,7 @@ export function prismaAssignmentStore(
       return (await db.scheduledWorkout.count({ where })) > 0 ? "locked" : "notFound";
     },
 
-    async moveScheduledByClient(clientId, assignmentId, id, localDate, now) {
+    async moveScheduledByClient(clientId, assignmentId, id, localDate, from, now) {
       const db = getDb();
       const where = { id, assignment: { id: assignmentId, clientId } };
       const row = await db.scheduledWorkout.findFirst({
@@ -3571,9 +3584,12 @@ export function prismaAssignmentStore(
         select: { localDate: true, clientMovedFrom: true },
       });
       if (!row) return "notFound";
+      const on = fromUtcDate(row.localDate);
+      // Moved there already: the answer to the first try got lost.
+      if (from !== null && on !== from) return on === localDate ? "moved" : "changed";
       const move = clientMove(
         {
-          localDate: fromUtcDate(row.localDate),
+          localDate: on,
           movedFrom: row.clientMovedFrom && fromUtcDate(row.clientMovedFrom),
         },
         localDate,
@@ -3590,7 +3606,12 @@ export function prismaAssignmentStore(
           clientMovedFrom: move.movedFrom && toUtcDate(move.movedFrom),
         },
       });
-      return count > 0 ? "moved" : "locked";
+      if (count > 0) return "moved";
+      // Started, or moved or removed since it was read.
+      const started = await db.scheduledWorkout.count({
+        where: { ...where, sessions: { some: startedSessionWhere } },
+      });
+      return started > 0 ? "locked" : "changed";
     },
 
     async getScheduledSession(clientId, assignmentId, id) {

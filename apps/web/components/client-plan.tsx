@@ -7,6 +7,7 @@ import {
   type PlanOverview,
   scheduledOn,
   toLocalDateString,
+  type ScheduledEntry,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Dumbbell, ListChecks } from "lucide-react";
@@ -102,6 +103,40 @@ async function fetchOverview(clientId: string): Promise<Load> {
   return cached === undefined ? { kind: "failed" } : { kind: "ready", assignment: cached };
 }
 
+const calendarListeners = new Set<(overview: Load) => void>();
+
+/**
+ * After the client changed their own calendar: saves this week and next for offline use, also from
+ * a page that doesn't show them, and tells every page on screen.
+ */
+export async function calendarChanged(clientId: string): Promise<void> {
+  const next = await fetchOverview(clientId);
+  for (const listener of calendarListeners) listener(next);
+}
+
+/** Runs when the client changed their own calendar, while this page is on screen. */
+export function useCalendarChanged(onChanged: (overview: Load) => void): void {
+  const latest = useRef(onChanged);
+  useEffect(() => {
+    latest.current = onChanged;
+  });
+  useEffect(() => {
+    const listener = (overview: Load) => latest.current(overview);
+    calendarListeners.add(listener);
+    return () => void calendarListeners.delete(listener);
+  }, []);
+}
+
+/** This week's and next week's workouts, from the copy on this device. */
+export const cachedEntries = (clientId: string): readonly ScheduledEntry[] =>
+  readCachedOverview(clientId)?.calendar?.entries ?? [];
+
+/** The same, as they are now when the server answers. */
+export const freshEntries = async (clientId: string): Promise<readonly ScheduledEntry[]> => {
+  await fetchOverview(clientId);
+  return cachedEntries(clientId);
+};
+
 /** Workouts finished on this device that the server hasn't counted yet (offline or syncing). */
 async function unsyncedFinished(clientId: string): Promise<FinishedHere[]> {
   const items = await db.outbox
@@ -117,7 +152,7 @@ async function unsyncedFinished(clientId: string): Promise<FinishedHere[]> {
 }
 
 /** The signed-in client's active plan with Next up and this week's progress (PRD §8). */
-export function useOverview(): [Load<ClientOverview>, () => void, () => void] {
+export function useOverview(): [Load<ClientOverview>, () => void] {
   const { state } = useMe();
   const clientId = state.kind === "ready" ? state.me.id : null;
   // Tagged with the client it belongs to, so a different account never sees another's plan.
@@ -161,8 +196,8 @@ export function useOverview(): [Load<ClientOverview>, () => void, () => void] {
     activeClientRef.current = clientId;
   }, [clientId]);
 
-  /** Reads the plan again without hiding the one that shows. */
-  const refresh = () => {
+  // Silently refresh the active plan when returning via bfcache or foregrounding the app.
+  useRevalidateOnReturn(() => {
     if (!clientId) return;
     const reqClientId = clientId;
     void fetchOverview(reqClientId).then((next) => {
@@ -170,16 +205,17 @@ export function useOverview(): [Load<ClientOverview>, () => void, () => void] {
         setResult({ clientId: reqClientId, load: next });
       }
     });
-  };
-  // Also when returning via bfcache or foregrounding the app.
-  useRevalidateOnReturn(refresh, load.kind === "ready");
+  }, load.kind === "ready");
+  useCalendarChanged((next) => {
+    if (clientId && next.kind === "ready") setResult({ clientId, load: next });
+  });
 
   const retry = () => setResult(null);
   if (load.kind !== "ready" || !load.assignment) {
-    return [load as Load<ClientOverview>, retry, refresh];
+    return [load as Load<ClientOverview>, retry];
   }
   const assignment = overviewOnDevice(load.assignment, unsynced ?? [], toLocalDateString());
-  return [{ kind: "ready", assignment }, retry, refresh];
+  return [{ kind: "ready", assignment }, retry];
 }
 
 /** Opens live mode for a plan day; from a calendar date, the workout it marks done (§8.3). */

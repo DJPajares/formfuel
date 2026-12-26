@@ -270,8 +270,8 @@ describe("calendar schedule access (PRD §3.6)", () => {
   });
 });
 
-const moveAs = async (who: string, id: string, localDate: string) =>
-  (await s.call("PATCH", `${s.schedulePath()}/${id}`, who, { localDate })).status;
+const moveAs = async (who: string, id: string, localDate: string, from?: string) =>
+  (await s.call("PATCH", `${s.schedulePath()}/${id}`, who, { localDate, from })).status;
 const moved = async () =>
   (await s.read()).entries.map((e) => [e.localDate, (e as { movedFrom?: string }).movedFrom]);
 const inboxOf = async (who: string) => {
@@ -366,6 +366,7 @@ describe("calendar schedule (PRD §8.3)", () => {
     const SUN_NEXT = "2026-12-20";
 
     it("moves a missed workout, tells the coach, and undoes back to the planned date", async () => {
+      s.mem.links.push({ coachId: COACH_B, clientId: CLIENT_1, status: "active" });
       const { plan } = await s.calendarPlan();
       const wed = entry(plan.days[0]!.id, WED);
       await s.add(COACH_A, [wed]);
@@ -388,6 +389,29 @@ describe("calendar schedule (PRD §8.3)", () => {
       await s.add(COACH_A, [wed]);
       await moveAs(CLIENT_1, wed.id, FRI);
       expect(await moveAs(COACH_A, wed.id, TODAY)).toBe(204);
+      expect(await moved()).toEqual([[TODAY, null]]);
+      expect(await inboxOf(COACH_A)).toEqual([]);
+    });
+
+    it("never undoes over a date the coach picked meanwhile", async () => {
+      const { plan } = await s.calendarPlan();
+      const wed = entry(plan.days[0]!.id, WED);
+      await s.add(COACH_A, [wed]);
+      expect(await moveAs(CLIENT_1, wed.id, FRI, WED)).toBe(204);
+      // The same move again, when its answer got lost.
+      expect(await moveAs(CLIENT_1, wed.id, FRI, WED)).toBe(204);
+      await moveAs(COACH_A, wed.id, TODAY);
+      expect(await moveAs(CLIENT_1, wed.id, WED, FRI)).toBe(409);
+      expect(await moved()).toEqual([[TODAY, null]]);
+    });
+
+    it("says nothing about a move once it is trained on its planned date after all", async () => {
+      const { plan, assignmentId } = await s.calendarPlan();
+      const day = plan.days[0]!.id;
+      const today = entry(day, TODAY);
+      await s.add(COACH_A, [today]);
+      await moveAs(CLIENT_1, today.id, FRI);
+      await s.finish(assignmentId, day, today.id, TODAY);
       expect(await moved()).toEqual([[TODAY, null]]);
       expect(await inboxOf(COACH_A)).toEqual([]);
     });

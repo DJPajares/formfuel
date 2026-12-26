@@ -24,11 +24,12 @@ export function useClientMove(
   onMoved: () => Promise<unknown>,
 ): Move {
   const t = useTranslations("Calendar");
+  const tSchedule = useTranslations("Schedule");
   const { account, overview } = useAccount();
   const shortDate = useShortDate();
 
-  async function send(entry: ScheduledEntry, to: string) {
-    const outcome = await sendMove(account.id, account.id, entry.id, to);
+  async function send(entry: ScheduledEntry, from: string, to: string) {
+    const outcome = await sendMove(account.id, account.id, entry.id, to, from);
     // Also when it was refused: the calendar changed since it was shown.
     await Promise.all([overview.renew(), onMoved()]);
     return outcome;
@@ -36,7 +37,8 @@ export function useClientMove(
 
   return async (entry, to) => {
     setNotice(null);
-    const outcome = await send(entry, to);
+    const outcome = await send(entry, entry.localDate, to);
+    if (outcome === "refused") setNotice({ text: tSchedule("moveChanged") });
     if (outcome !== "ok") return outcome;
     const text = t("moved", { title: entry.title, date: shortDate(to) });
     AccessibilityInfo.announceForAccessibility(text);
@@ -44,8 +46,16 @@ export function useClientMove(
       text,
       undo: () => {
         setNotice(null);
-        void send(entry, entry.localDate).then((back) => {
-          if (back !== "ok") setNotice({ text: t("undoFailed") });
+        void send(entry, to, entry.localDate).then((back) => {
+          if (back === "ok") return;
+          setNotice({
+            text:
+              back === "refused"
+                ? tSchedule("moveChanged")
+                : back === "locked"
+                  ? t("locked")
+                  : t("undoFailed"),
+          });
         });
       },
     });
@@ -80,9 +90,10 @@ export function MoveDays({
     setError(null);
     const outcome = await move(entry, to);
     setBusy(null);
-    if (outcome === "ok") onDone();
+    // After `refused` the days on show are out of date: the notice says so.
+    if (outcome === "ok" || outcome === "refused") onDone();
     else if (outcome === "locked") setError(t("moveStarted"));
-    else setError(tCalendar(outcome === "refused" ? "refused" : "moveFailed"));
+    else setError(tCalendar("moveFailed"));
   }
 
   return (
@@ -107,14 +118,12 @@ export function MoveDays({
                 <View key={date} className="flex-1">
                   <Press
                     accessibilityRole="button"
-                    accessibilityLabel={
-                      others.length > 0
-                        ? t("moveDayWith", {
-                            date: label,
-                            titles: format.list(others.map((e) => e.title)),
-                          })
-                        : label
-                    }
+                    accessibilityLabel={t("moveDay", {
+                      date: label,
+                      mark: date === entry.localDate ? "here" : date === today ? "today" : "no",
+                      count: others.length,
+                      titles: format.list(others.map((e) => e.title)),
+                    })}
                     accessibilityState={{ disabled: off || busy !== null, busy: going }}
                     disabled={off || busy !== null}
                     onPress={() => void pick(date)}

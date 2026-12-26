@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
+import { cachedEntries, calendarChanged, freshEntries } from "@/components/client-plan";
 import { useShortDate } from "@/lib/short-date";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,77 +19,101 @@ import { utcDate } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type Outcome = "moved" | "started" | "failed";
+/** `changed`: their coach moved or removed it meanwhile. `failed`: it may not have arrived. */
+type Outcome = "moved" | "started" | "changed" | "failed";
 
-async function sendMove(clientId: string, scheduledId: string, localDate: string) {
+async function sendMove(
+  clientId: string,
+  scheduledId: string,
+  /** The date it is on as far as the client knows, so their coach's change is never undone. */
+  from: string,
+  localDate: string,
+): Promise<Outcome> {
   try {
     const res = await api.clients[":clientId"].schedule[":scheduledId"].$patch({
       param: { clientId, scheduledId },
-      json: { localDate },
+      json: { from, localDate },
     });
-    return res.ok ? "moved" : res.status === 409 ? "started" : "failed";
+    if (res.ok) return "moved";
+    if (res.status >= 500) return "failed";
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
+    return body?.error?.code === "session_locked" ? "started" : "changed";
   } catch {
     return "failed";
   }
 }
 
+const ERROR = { started: "moveStarted", changed: "moveChanged", failed: "moveFailed" } as const;
+
 /**
  * The client moving one of their own workouts to another day of this week or next (PRD §8.3):
- * `open` shows the days for a workout, one tap moves it, and the toast can undo it.
+ * `openFor` shows the days for a workout, one tap moves it, and the toast can undo it.
  */
 export function useMoveWorkout({
   clientId,
   today,
-  entries,
-  onMoved,
 }: {
   clientId: string | null;
   /** Null until the device's date is known. */
   today: string | null;
-  /** What else is on the calendar, to mark the days that have a workout. */
-  entries: readonly ScheduledEntry[];
-  /** Reads the calendar again. */
-  onMoved: () => void;
 }) {
   const t = useTranslations("Schedule");
   const shortDate = useShortDate();
-  const [entry, setEntry] = useState<ScheduledEntry | null>(null);
+  /** The workout to move, with this week's and next week's to mark the days that have one. */
+  const [open, setOpen] = useState<{
+    entry: ScheduledEntry;
+    entries: readonly ScheduledEntry[];
+  } | null>(null);
 
   async function move(target: ScheduledEntry, to: string): Promise<Outcome> {
     if (!clientId) return "failed";
-    const outcome = await sendMove(clientId, target.id, to);
-    if (outcome === "failed") return outcome;
-    // Also when it was started meanwhile: the calendar changed since it was shown.
-    onMoved();
-    if (outcome === "started") return outcome;
-    setEntry(null);
+    const send = async (from: string, date: string) => {
+      const outcome = await sendMove(clientId, target.id, from, date);
+      // Also when it didn't go through: it may have arrived, or the calendar changed.
+      await calendarChanged(clientId);
+      return outcome;
+    };
+    const outcome = await send(target.localDate, to);
+    if (outcome === "changed") {
+      // The days on show are out of date.
+      setOpen(null);
+      toast.error(t("moveChanged"));
+    }
+    if (outcome !== "moved") return outcome;
+    setOpen(null);
     toast(t("moved", { title: target.title, date: shortDate(to) }), {
       action: {
         label: t("undo"),
         onClick: () =>
-          void sendMove(clientId, target.id, target.localDate).then((back) => {
-            if (back !== "moved") toast.error(t("undoFailed"));
-            onMoved();
+          void send(to, target.localDate).then((back) => {
+            if (back !== "moved") toast.error(t(back === "failed" ? "undoFailed" : ERROR[back]));
           }),
       },
     });
     return outcome;
   }
 
+  function show(id: string, entry: ScheduledEntry) {
+    setOpen({ entry, entries: cachedEntries(id) });
+    void freshEntries(id).then((entries) =>
+      setOpen((now) => (now?.entry === entry ? { entry, entries } : now)),
+    );
+  }
+
   return {
     /** Shows the days for a workout, or null when it can't be moved. */
     openFor: (target: ScheduledEntry) =>
-      today && canClientMove(target, today) ? () => setEntry(target) : null,
+      clientId && today && canClientMove(target, today) ? () => show(clientId, target) : null,
     sheet: (
-      <Sheet open={entry !== null} onOpenChange={(isOpen) => !isOpen && setEntry(null)}>
+      <Sheet open={open !== null} onOpenChange={(isOpen) => !isOpen && setOpen(null)}>
         <SheetContent side="bottom" scrollable className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
-          {entry && today && (
+          {open && today && (
             <MoveDays
-              key={entry.id}
-              entry={entry}
+              key={open.entry.id}
+              entry={open.entry}
               today={today}
-              entries={entries}
-              onMove={(to) => move(entry, to)}
+              entries={open.entries}
+              onMove={(to) => move(open.entry, to)}
             />
           )}
         </SheetContent>
@@ -160,14 +185,12 @@ function MoveDays({
                     variant="ghost"
                     disabled={date < today || here || (busy !== null && busy !== date)}
                     aria-busy={busy === date}
-                    aria-label={
-                      others.length > 0
-                        ? t("moveDayWith", {
-                            date: label,
-                            titles: format.list(others.map((e) => e.title)),
-                          })
-                        : label
-                    }
+                    aria-label={t("moveDay", {
+                      date: label,
+                      mark: here ? "here" : date === today ? "today" : "no",
+                      count: others.length,
+                      titles: format.list(others.map((e) => e.title)),
+                    })}
                     onClick={() => void pick(date)}
                     className={cn(
                       "bg-surface hover:bg-foreground hover:text-background dark:hover:bg-foreground dark:hover:text-background flex h-17 w-full flex-col items-center justify-center gap-0 rounded-[1.125rem] p-0 tabular-nums",
@@ -195,11 +218,7 @@ function MoveDays({
         aria-live="polite"
         className={cn("text-sm", error ? "text-destructive" : "text-muted-foreground")}
       >
-        {error === "failed"
-          ? t("moveFailed")
-          : error === "started"
-            ? t("moveStarted")
-            : t("moveHint")}
+        {t(error ? ERROR[error] : "moveHint")}
       </p>
     </div>
   );
