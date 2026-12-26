@@ -7,20 +7,25 @@ import { endCoaching } from "../../lib/clients";
 import { Button } from "../button";
 import { FieldError } from "../field";
 import { Sheet } from "../sheet";
+import { useSince } from "./since";
 
-/** Asks before the coach stops coaching a client, then returns to the list. */
+/** Since when the coach coaches a client, and ending it: it asks first, then returns to the list. */
 export function EndCoachingSheet({
   clientId,
   name,
+  since,
   onClose,
 }: {
   clientId: string;
   name: string;
+  since: string | null;
   onClose: () => void;
 }) {
   const t = useTranslations("Clients");
+  const tHub = useTranslations("ClientHub");
+  const sinceWords = useSince();
   const { account } = useAccount();
-  const [step, setStep] = useState<"idle" | "ending" | "failed">("idle");
+  const [step, setStep] = useState<"info" | "asking" | "ending" | "failed">("info");
   const ending = step === "ending";
   // Stays open while ending, so a failure is never hidden.
   const close = () => {
@@ -35,6 +40,20 @@ export function EndCoachingSheet({
     router.dismissTo("/clients");
   }
 
+  if (step === "info") {
+    return (
+      <Sheet
+        title={tHub("coachingHeading")}
+        description={tHub("coachingSince", { since: sinceWords(since) })}
+        closeLabel={t("close")}
+        onClose={close}
+      >
+        <View className="flex-row">
+          <Button variant="danger" label={t("end")} onPress={() => setStep("asking")} />
+        </View>
+      </Sheet>
+    );
+  }
   return (
     <Sheet
       title={t("endConfirm", { name })}

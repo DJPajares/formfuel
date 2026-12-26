@@ -1,22 +1,12 @@
-import { addDays, weekOf } from "@formfuel/shared";
+import { addDays, daysBetween, weekMarks, weekOf } from "@formfuel/shared";
 import { useLocalSearchParams } from "expo-router";
-import type { LucideIcon } from "lucide-react-native";
-import ArrowRight from "lucide-react-native/icons/arrow-right";
-import Check from "lucide-react-native/icons/check";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
-import Dumbbell from "lucide-react-native/icons/dumbbell";
-import Heart from "lucide-react-native/icons/heart";
-import Sparkles from "lucide-react-native/icons/sparkles";
-import Trophy from "lucide-react-native/icons/trophy";
-import Zap from "lucide-react-native/icons/zap";
-import { type ReactNode, useState } from "react";
+import HeartPulse from "lucide-react-native/icons/heart-pulse";
+import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { Text } from "../../../components/text";
 import { useFormatter, useTranslations } from "use-intl";
-import { Press } from "../../../components/press";
 import { Button, IconButton } from "../../../components/button";
-import { Pill } from "../../../components/pill";
 import {
   CareSheet,
   PrsSheet,
@@ -25,17 +15,24 @@ import {
   WorkoutsSheet,
 } from "../../../components/clients/week-details";
 import { useColors } from "../../../components/colors";
-import { ClientTitle } from "../../../components/clients/client-title";
+import { SubPageTitle } from "../../../components/page-title";
+import { Press } from "../../../components/press";
 import { Screen } from "../../../components/screen";
 import { Section } from "../../../components/section";
-import { SpokenText } from "../../../components/spoken-text";
-import { Ring } from "../../../components/summary";
+import { CardHeading, Ring, SUMMARY_CARD, TrendLine } from "../../../components/summary";
+import { Text } from "../../../components/text";
+import { type StripDay, WeekStrip } from "../../../components/week-strip";
 import { useAccount } from "../../../lib/account";
 import { type ClientDigest, savedClient, useClientWeek } from "../../../lib/clients";
 import { calendarDate } from "../../../lib/dates";
+import { useDayWord } from "../../../lib/day-word";
+import { useProgress } from "../../../lib/progress";
 import { useToday } from "../../../lib/use-today";
 
-/** One week of a client: a calm overview, and each part in full one tap away (PRD §18). */
+/**
+ * One week of a client (PRD §18): the workouts as one big ring, a pain flag to review if there is
+ * one, then a card each for workouts, new bests, energy and food, opened in full by a tap.
+ */
 export default function ClientWeekScreen() {
   const t = useTranslations("Digest");
   const tClients = useTranslations("Clients");
@@ -44,18 +41,23 @@ export default function ClientWeekScreen() {
   const colors = useColors();
   const { account } = useAccount();
   const { clientId } = useLocalSearchParams<{ clientId: string }>();
-  const thisWeek = weekOf(useToday()).start;
+  const today = useToday();
+  const thisWeek = weekOf(today).start;
   /** Null: this week, also after a new one starts. */
   const [chosen, setChosen] = useState<string | null>(null);
   const week = chosen ?? thisWeek;
   const { data, failed, refresh, acknowledge } = useClientWeek(clientId, week);
   const [refreshing, setRefreshing] = useState(false);
   const self = clientId === account.id;
-  const name = self
-    ? tClients("you")
-    : savedClient(account.id, clientId)?.name || tClients("unnamed");
+  const name = savedClient(account.id, clientId)?.name?.trim();
   const short = (date: string) =>
     format.dateTime(calendarDate(date), { month: "short", day: "numeric", timeZone: "UTC" });
+  const end = addDays(week, 6);
+  // "Dec 21 – 27", and both months where the week has two.
+  const to =
+    end.slice(0, 7) === week.slice(0, 7)
+      ? format.dateTime(calendarDate(end), { day: "numeric", timeZone: "UTC" })
+      : short(end);
   const go = (days: number) => {
     const next = addDays(week, days);
     setChosen(next >= thisWeek ? null : next);
@@ -69,249 +71,292 @@ export default function ClientWeekScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void pull()}>
-      <ClientTitle clientId={clientId} name={name} title={t("heading")} />
-      <View className="flex-row items-center justify-between gap-2 rounded-full border border-border bg-surface p-1 md:w-96">
-        <IconButton icon={ChevronLeft} label={t("previousWeek")} onPress={() => go(-7)} />
-        <View className="flex-1 items-center">
-          <SpokenText className="text-base font-semibold text-foreground">
-            {week === thisWeek ? t("thisWeek") : t("pastWeek", { start: short(week) })}
-          </SpokenText>
-          <Text className="text-sm text-muted-foreground">
-            {t("range", { from: short(week), to: short(addDays(week, 6)) })}
+      <View className="gap-3">
+        <SubPageTitle
+          title={
+            self
+              ? t("titleSelf")
+              : name
+                ? t("title", { name: name.split(/\s+/)[0] ?? name })
+                : t("titleUnnamed")
+          }
+          description={t("range", { from: short(week), to })}
+          backLabel={tClients("backTo", {
+            name: self ? tClients("you") : name || tClients("unnamed"),
+          })}
+          to={{ pathname: "/clients/[clientId]", params: { clientId } }}
+        >
+          <IconButton
+            icon={ChevronLeft}
+            variant="secondary"
+            label={t("previousWeek")}
+            onPress={() => go(-7)}
+          />
+          <IconButton
+            icon={ChevronRight}
+            variant="secondary"
+            label={t("nextWeek")}
+            disabled={week === thisWeek}
+            onPress={() => go(7)}
+          />
+        </SubPageTitle>
+        {data && failed && (
+          <Text accessibilityLiveRegion="polite" className="px-1 text-sm text-muted-foreground">
+            {tStates("earlierCopy")}
           </Text>
-        </View>
-        <IconButton
-          icon={ChevronRight}
-          label={t("nextWeek")}
-          disabled={week === thisWeek}
-          onPress={() => go(7)}
-        />
+        )}
+        {data ? (
+          <Week
+            key={week}
+            clientId={clientId}
+            today={today}
+            digest={data}
+            acknowledge={acknowledge}
+          />
+        ) : data === null ? (
+          <Text className="text-base text-muted-foreground">{tClients("notFound")}</Text>
+        ) : failed ? (
+          <Section title={t("loadFailedTitle")} body={t("loadFailedBody")}>
+            <View className="flex-row">
+              <Button label={tStates("retry")} disabled={refreshing} onPress={() => void pull()} />
+            </View>
+          </Section>
+        ) : (
+          <ActivityIndicator
+            accessibilityLabel={tStates("loading")}
+            className="py-16"
+            size="large"
+            color={colors.primary}
+          />
+        )}
       </View>
-      {data ? (
-        <View className="gap-4">
-          <Week key={week} digest={data} self={self} acknowledge={acknowledge} />
-        </View>
-      ) : data === null ? (
-        <Text className="text-base text-muted-foreground">{tClients("notFound")}</Text>
-      ) : failed ? (
-        <Section title={t("loadFailedTitle")} body={t("loadFailedBody")}>
-          <View className="flex-row">
-            <Button label={tStates("retry")} disabled={refreshing} onPress={() => void pull()} />
-          </View>
-        </Section>
-      ) : (
-        <ActivityIndicator
-          accessibilityLabel={tStates("loading")}
-          className="py-16"
-          size="large"
-          color={colors.primary}
-        />
-      )}
     </Screen>
   );
 }
 
+const CARD = `gap-3 active:opacity-80 ${SUMMARY_CARD}`;
+/** As many bars as still can be told apart. */
+const MAX_BARS = 14;
+
 function Week({
+  clientId,
+  today,
   digest,
-  self,
   acknowledge,
 }: {
+  clientId: string;
+  today: string;
   digest: ClientDigest;
-  self: boolean;
   acknowledge: (noteId: string) => Promise<void>;
 }) {
   const t = useTranslations("Digest");
+  const tHub = useTranslations("ClientHub");
+  const tSchedule = useTranslations("Schedule");
   const tSessions = useTranslations("ClientSessions");
   const format = useFormatter();
-  const prWords = usePrWords();
+  const dayWord = useDayWord();
+  const colors = useColors();
   const [open, setOpen] = useState<"workouts" | "prs" | "care" | "readiness" | null>(null);
   const close = () => setOpen(null);
-  const { completed, target, workouts, missed, prs, flags, painFlags, readiness, foodLogDays } =
-    digest;
+  const { completed, target, workouts, prs, flags, painFlags, readiness, foodLogDays } = digest;
+  const missed = digest.missed.length;
   const hit = target !== null && completed >= target;
-  const latest = workouts.at(-1);
-  const top = prs[0];
   const toReview = flags.length;
-  const tone = hit ? "celebrate" : toReview > 0 ? "care" : "steady";
-  let mood = t(completed > 0 ? "moodInProgress" : "moodQuiet");
-  let headline =
-    target === null
-      ? t("headlineNoTarget", { count: completed })
-      : t("headlineInProgress", { done: completed, target });
-  if (hit) {
-    mood = t("moodTargetHit");
-    headline = t("headlineTargetHit");
-  } else if (toReview > 0) {
-    mood = t("moodCare");
-    headline = t("headlineCare", { count: toReview });
+  const isThisWeek = digest.weekStart === weekOf(today).start;
+  const weekday = (date: string) =>
+    format.dateTime(calendarDate(date), { weekday: "long", timeZone: "UTC" });
+
+  const days: StripDay[] = weekMarks({
+    weekStart: digest.weekStart,
+    today,
+    workouts,
+    missed: digest.missed,
+    entries: [],
+  }).map(({ date, mark }) => {
+    const started = workouts.some((w) => w.localDate === date && !w.completed);
+    const status = mark === "done" || mark === "missed" ? mark : started ? "inProgress" : null;
+    const day = weekday(date);
+    return {
+      date,
+      status,
+      label: status
+        ? tHub("dayMark", { day, status: tSchedule(`status_${status}`) })
+        : t("dayRest", { day }),
+    };
+  });
+
+  let headline = t("headlineNone");
+  if (hit) headline = t("headlineTargetHit");
+  else if (completed > 0) {
+    headline =
+      target === null
+        ? t("headlineDone", { count: completed })
+        : t(isThisWeek ? "headlineLeft" : "headlineShort", { count: target - completed });
   }
-  let care = t("careNoneSubline");
-  if (toReview > 0) care = t("careOpenSubline", { count: toReview });
-  else if (painFlags.total > 0 && !self) {
-    care = t("careReviewedSubline", { count: painFlags.total });
-  }
+
+  const latest = workouts.at(-1);
+  // One bar a planned workout: done, then missed, then still open.
+  const bars = Math.min(MAX_BARS, Math.max(target ?? 0, completed + missed));
   const energyBefore = digest.previousReadiness.energy;
-  const oneDigit = (value: number) => format.number(value, { maximumFractionDigits: 1 });
+  let energyNote = t("noCheckInsShort");
+  if (readiness.energy !== null) {
+    const change =
+      energyBefore === null ? null : Math.round((readiness.energy - energyBefore) * 10) / 10;
+    energyNote =
+      change === null
+        ? t("energyAverage")
+        : change === 0
+          ? t("energySame")
+          : t(change > 0 ? "energyUp" : "energyDown", {
+              delta: format.number(Math.abs(change), { maximumFractionDigits: 1 }),
+            });
+  }
 
   return (
     <>
-      <View className="rounded-4xl bg-card p-5 gap-5 md:flex-row md:items-center">
-        <Ring
-          tone={hit ? "success" : "primary"}
-          value={target ? completed / target : completed > 0 ? 1 : 0}
-          label={`${format.number(completed)}${target === null ? "" : t("ringTarget", { target })}`}
-          under={t("sessionsUnit")}
-        />
-        <View className="gap-2.5 md:flex-share">
-          <Pill
-            icon={Sparkles}
-            tone={({ celebrate: "success", care: "warning", steady: "primary" } as const)[tone]}
-            label={mood}
-          />
-          <View className="gap-1">
-            <Text
-              accessibilityRole="header"
-              className="text-xl font-semibold tracking-tight text-card-foreground"
+      <View className="gap-3 lg:flex-row lg:gap-4">
+        <View className={`items-center justify-center gap-4 pt-6 lg:flex-share ${SUMMARY_CARD}`}>
+          <View accessible>
+            <Ring
+              size={176}
+              value={target ? completed / target : completed > 0 ? 1 : 0}
+              tone={hit ? "success" : "primary"}
+              label={format.number(completed)}
+              under={
+                target === null
+                  ? t("workoutsUnit", { count: completed })
+                  : t("ofWorkouts", { target })
+              }
+            />
+          </View>
+          <Text
+            accessibilityRole="header"
+            className="text-center text-xl font-semibold tracking-tight text-card-foreground"
+          >
+            {headline}
+          </Text>
+          <View className="w-full">
+            <WeekStrip days={days} selected={today} today={today} label={t("rhythmStripLabel")} />
+          </View>
+        </View>
+
+        <View className="gap-3 lg:flex-share lg:gap-4">
+          {painFlags.total > 0 && (
+            <Press
+              accessibilityRole="button"
+              onPress={() => setOpen("care")}
+              className={`flex-row items-center gap-3 rounded-4xl p-[18px] active:opacity-80 ${
+                toReview > 0 ? "bg-danger/12" : "bg-card"
+              }`}
             >
-              {headline}
-            </Text>
-            <Text className="text-base text-muted-foreground md:text-sm">
-              {t("sublineSummary", { prs: prs.length, fuel: foodLogDays, openFlags: toReview })}
-            </Text>
-          </View>
-          <Rhythm digest={digest} />
-        </View>
-      </View>
-      <View className="gap-3.5 md:flex-row md:flex-wrap">
-        <Tile
-          icon={Dumbbell}
-          title={t("workouts")}
-          value={format.number(completed)}
-          unit={target === null ? t("noTarget") : t("ofPlanned", { target })}
-          line={
-            latest
-              ? t("latestWorkout", {
-                  title: latest.title ?? tSessions("untitled"),
-                  day: format.dateTime(calendarDate(latest.localDate), {
-                    weekday: "short",
-                    month: "short",
-                    day: "numeric",
-                    timeZone: "UTC",
-                  }),
-                })
-              : t("noWorkoutsYet")
-          }
-          onPress={() => setOpen("workouts")}
-        >
-          {missed.length > 0 && (
-            <Text className="text-sm font-medium text-warning">
-              {t("missedCount", { count: missed.length })}
-            </Text>
-          )}
-          <View className="flex-row gap-1.5" accessible={false} aria-hidden>
-            {Array.from({ length: Math.min(target ?? Math.max(completed, 4), 7) }, (_, i) => (
-              <View
-                key={i}
-                className={`h-2 flex-1 rounded-full ${i < completed ? "bg-primary" : "bg-surface-raised"}`}
+              <HeartPulse
+                size={24}
+                color={colors[toReview > 0 ? "danger" : "muted-foreground"]}
+                style={{ flexShrink: 0 }}
               />
-            ))}
-          </View>
-        </Tile>
-        <Tile
-          icon={Trophy}
-          tone="pr"
-          title={t("prs")}
-          value={t("prCountHeadline", { count: prs.length })}
-          colored={prs.length > 0}
-          line={
-            top
-              ? t("prHighlight", { exercise: top.exerciseName, value: prWords.value(top) })
-              : t("prNoneSubline")
-          }
-          onPress={() => setOpen("prs")}
-        >
-          <View className="flex-row flex-wrap gap-1.5">
-            {prs.length === 0 && <Pill small tone="quiet" label={t("prViewHistory")} />}
-            {prs.slice(0, 2).map((pr) => (
-              <Pill
-                key={`${pr.sessionId}:${pr.exerciseId}:${pr.kind}:${pr.loadKg}`}
-                small
-                tone="pr"
-                label={pr.exerciseName}
-              />
-            ))}
-          </View>
-        </Tile>
-        <Tile
-          icon={Heart}
-          tone={toReview > 0 ? "danger" : "success"}
-          title={t("careFlags")}
-          value={toReview > 0 ? t("careToReview", { count: toReview }) : t("careAllClear")}
-          colored
-          line={care}
-          onPress={() => setOpen("care")}
-        >
-          <Pill
-            small
-            tone={toReview > 0 ? "danger" : "success"}
-            label={t(toReview > 0 ? "careActionPill" : "careClearPill")}
-          />
-        </Tile>
-        <Tile
-          icon={Zap}
-          tone="coach"
-          title={t("readinessFuel")}
-          onPress={() => setOpen("readiness")}
-        >
-          <View className="flex-row items-center gap-4">
-            <View>
-              <Figure
-                value={readiness.energy === null ? t("noValueDash") : oneDigit(readiness.energy)}
-                unit={readiness.energy === null ? undefined : t("outOfFive")}
-              />
-              <Text className="text-sm text-muted-foreground">
-                {readiness.energy === null
-                  ? t("noCheckInsShort")
-                  : energyBefore === null
-                    ? t("energyShortLabel")
-                    : t("energyDeltaLabel", {
-                        delta: format.number(readiness.energy - energyBefore, {
-                          signDisplay: "exceptZero",
-                          minimumFractionDigits: 1,
-                          maximumFractionDigits: 1,
-                        }),
-                      })}
+              <Text className="flex-1 text-lg font-semibold text-foreground">
+                {toReview > 0
+                  ? t("painOpen", { count: toReview })
+                  : t("painReviewed", { count: painFlags.total })}
               </Text>
-            </View>
-            <View className="h-8 w-px bg-border" />
-            <View>
-              <Figure value={t("fuelShortValue", { days: foodLogDays })} />
-              <Text className="text-sm text-muted-foreground">{t("fuelShortLabel")}</Text>
-            </View>
-          </View>
-          <View className="flex-row items-center gap-1.5" accessible={false} aria-hidden>
-            {Array.from({ length: 7 }, (_, i) => (
-              <View
-                key={i}
-                className={`size-2.5 rounded-full ${i < foodLogDays ? "bg-success" : "bg-surface-raised"}`}
+              <ChevronRight
+                size={18}
+                color={colors["muted-foreground"]}
+                style={{ flexShrink: 0 }}
               />
-            ))}
-            <Text className="ml-1.5 text-sm text-muted-foreground">{t("fuelSevenDay")}</Text>
+            </Press>
+          )}
+
+          <Press accessibilityRole="button" onPress={() => setOpen("workouts")} className={CARD}>
+            <CardHeading
+              title={t("workouts")}
+              note={
+                latest &&
+                t("latestWorkout", {
+                  title: latest.title ?? tSessions("untitled"),
+                  // Yesterday only helps in the week it is in.
+                  day:
+                    daysBetween(latest.localDate, today) < 7
+                      ? dayWord(latest.localDate, today)
+                      : weekday(latest.localDate),
+                })
+              }
+              opens
+            />
+            {bars > 0 && (
+              <View className="flex-row gap-1.5 pt-1">
+                {Array.from({ length: bars }, (_, i) => (
+                  <View
+                    key={i}
+                    className={`h-2.5 flex-1 rounded-full ${
+                      i < completed
+                        ? hit
+                          ? "bg-success"
+                          : "bg-primary"
+                        : i < completed + missed
+                          ? "bg-warning"
+                          : "bg-surface-raised"
+                    }`}
+                  />
+                ))}
+              </View>
+            )}
+            <Text className="text-base text-muted-foreground">
+              {missed > 0
+                ? t("doneAndMissed", { done: completed, missed })
+                : t("done", { count: completed })}
+            </Text>
+          </Press>
+
+          <Press accessibilityRole="button" onPress={() => setOpen("prs")} className={CARD}>
+            <CardHeading
+              title={t("bests")}
+              note={prs.length > 0 ? format.number(prs.length) : null}
+              opens
+            />
+            {prs[0] ? (
+              <Best best={prs[0]} clientId={clientId} weekEnd={digest.weekEnd} />
+            ) : (
+              <Text className="text-base text-muted-foreground">{t("bestsNone")}</Text>
+            )}
+          </Press>
+
+          <View className="flex-row gap-3 lg:gap-4">
+            <Press
+              accessibilityRole="button"
+              onPress={() => setOpen("readiness")}
+              className={`flex-1 ${CARD}`}
+            >
+              <CardHeading title={t("energyShortLabel")} opens />
+              <Ring
+                size={92}
+                value={(readiness.energy ?? 0) / 5}
+                label={
+                  readiness.energy === null
+                    ? t("noValueDash")
+                    : format.number(readiness.energy, { maximumFractionDigits: 1 })
+                }
+                under={t("ofMax", { max: 5 })}
+              />
+              <Text className="text-base text-muted-foreground">{energyNote}</Text>
+            </Press>
+            <Press
+              accessibilityRole="button"
+              onPress={() => setOpen("readiness")}
+              className={`flex-1 ${CARD}`}
+            >
+              <CardHeading title={t("foodDaysHeading")} opens />
+              <Ring
+                size={92}
+                tone="success"
+                value={foodLogDays / 7}
+                label={format.number(foodLogDays)}
+                under={t("ofMax", { max: 7 })}
+              />
+              <Text className="text-base text-muted-foreground">{t("foodDaysNote")}</Text>
+            </Press>
           </View>
-        </Tile>
-      </View>
-      <View className="flex-row flex-wrap items-center justify-between gap-3 rounded-4xl bg-card px-5 py-4">
-        <View className="min-w-48 flex-1 gap-0.5">
-          <Text className="text-base font-medium text-card-foreground md:text-sm">
-            {toReview > 0 ? t("footerCareTitle", { count: toReview }) : t("footerClearTitle")}
-          </Text>
-          <Text className="text-base text-muted-foreground md:text-sm">
-            {t(toReview > 0 ? "footerCareBody" : "footerClearBody")}
-          </Text>
         </View>
-        {toReview > 0 && (
-          <Button fit small label={t("footerCareAction")} onPress={() => setOpen("care")} />
-        )}
       </View>
       {open === "workouts" && <WorkoutsSheet digest={digest} onClose={close} />}
       {open === "prs" && <PrsSheet digest={digest} onClose={close} />}
@@ -321,136 +366,50 @@ function Week({
   );
 }
 
-/** Each day with what was logged on it: a workout, a record, a pain flag. */
-function Rhythm({ digest: { weekStart, workouts } }: { digest: ClientDigest }) {
-  const t = useTranslations("Digest");
-  const tSessions = useTranslations("ClientSessions");
-  const format = useFormatter();
-  const colors = useColors();
-  return (
-    <View className="max-w-md flex-row gap-1">
-      {Array.from({ length: 7 }, (_, i) => {
-        const date = addDays(weekStart, i);
-        const onDay = workouts.filter((workout) => workout.localDate === date);
-        const done = onDay.some((workout) => workout.completed);
-        const begun = !done && onDay.length > 0;
-        const pr = onDay.some((workout) => workout.prCount > 0);
-        const flag = onDay.some((workout) => workout.painFlags > 0);
-        const weekday = (style: "narrow" | "long") =>
-          format.dateTime(calendarDate(date), { weekday: style, timeZone: "UTC" });
-        const day = weekday("long");
-        const title = onDay[0]?.title ?? tSessions("untitled");
-        return (
-          <View
-            key={date}
-            accessible
-            accessibilityLabel={[
-              done
-                ? t("dayWorkout", { day, title })
-                : begun
-                  ? t("dayWorkoutInProgress", { day, title })
-                  : t("dayRest", { day }),
-              pr && t("dayPrNote"),
-              flag && t("dayCareNote"),
-            ]
-              .filter(Boolean)
-              .join(", ")}
-            className={`flex-1 items-center gap-1 rounded-xl border py-1.5 ${
-              done || begun ? "border-border bg-surface-raised" : "border-transparent"
-            }`}
-          >
-            <Text className="text-sm font-medium text-muted-foreground">{weekday("narrow")}</Text>
-            <View
-              className={`size-6 items-center justify-center rounded-full ${
-                done
-                  ? "bg-primary"
-                  : begun
-                    ? "border-2 border-primary bg-primary/15"
-                    : "bg-surface-raised"
-              }`}
-            >
-              {done ? (
-                <Check size={14} strokeWidth={3} color={colors["primary-foreground"]} />
-              ) : (
-                !begun && <View className="size-1.5 rounded-full bg-muted-foreground/45" />
-              )}
-            </View>
-            <View className="h-3.5 flex-row items-center gap-0.5">
-              {pr && <Trophy size={12} color={colors.pr} />}
-              {flag && <Heart size={12} color={colors.danger} />}
-            </View>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
+const TREND_POINTS = 8;
 
-function Figure({ value, unit, tone }: { value: string; unit?: string; tone?: string }) {
-  return (
-    <View className="flex-row flex-wrap items-baseline gap-1.5">
-      <Text className={`text-2xl font-bold tracking-tight ${tone ?? "text-card-foreground"}`}>
-        {value}
-      </Text>
-      {unit && <Text className="text-sm font-medium text-muted-foreground">{unit}</Text>}
-    </View>
-  );
-}
-
-const TILE = {
-  primary: { box: "bg-primary/15", text: "text-primary" },
-  pr: { box: "bg-pr/15", text: "text-pr" },
-  danger: { box: "bg-danger/15", text: "text-danger" },
-  success: { box: "bg-success/15", text: "text-success" },
-  coach: { box: "bg-coach/15", text: "text-coach" },
-} as const;
-
-/** One part of the week, opened in full by a tap. */
-function Tile({
-  icon: Icon,
-  tone = "primary",
-  title,
-  value,
-  unit,
-  colored = false,
-  line,
-  onPress,
-  children,
+/** The week's first best, big, and how that lift moved up to it. */
+function Best({
+  best,
+  clientId,
+  weekEnd,
 }: {
-  icon: LucideIcon;
-  tone?: keyof typeof TILE;
-  title: string;
-  value?: string;
-  unit?: string;
-  /** The value takes the tone's color. */
-  colored?: boolean;
-  line?: string;
-  onPress: () => void;
-  children?: ReactNode;
+  best: ClientDigest["prs"][number];
+  clientId: string;
+  weekEnd: string;
 }) {
-  const colors = useColors();
+  const words = usePrWords();
+  const { account } = useAccount();
+  // The card is complete without it.
+  const progress = useProgress({ accountId: account.id, clientId }).data;
+  const measure = ({ reps: "bestReps", e1rm: "bestE1rmKg", load: "bestLoadKg" } as const)[
+    best.kind
+  ];
+  // Reps at a load can't be compared with the most reps at any load, so only bodyweight draws them.
+  const comparable = best.kind !== "reps" || best.loadKg === 0;
+  const trend = comparable
+    ? (progress?.exercises.find(({ exerciseId }) => exerciseId === best.exerciseId)?.points ?? [])
+        .filter((point) => point.localDate <= weekEnd)
+        .map((point) => point[measure])
+        .filter((value) => value !== null)
+        .slice(-TREND_POINTS)
+    : [];
   return (
-    <Press
-      accessibilityRole="button"
-      onPress={onPress}
-      className="gap-4 rounded-4xl bg-card p-5 active:opacity-80 md:w-[45%] md:grow"
-    >
-      <View className="flex-row items-center gap-2">
-        <View className={`size-7 items-center justify-center rounded-lg ${TILE[tone].box}`}>
-          <Icon size={16} color={colors[tone]} />
-        </View>
-        <Text className="flex-1 text-sm font-semibold text-muted-foreground">{title}</Text>
-        <ArrowRight size={16} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
+    <View className="flex-row items-center gap-5">
+      <View className="flex-[1.2]">
+        <Text
+          style={{ fontVariant: ["tabular-nums"] }}
+          className="text-3xl font-bold tracking-tight text-pr"
+        >
+          {words.value(best)}
+        </Text>
+        <Text className="text-base text-muted-foreground">{best.exerciseName}</Text>
       </View>
-      {value !== undefined && (
-        <View className="gap-1">
-          <Figure value={value} unit={unit} tone={colored ? TILE[tone].text : undefined} />
-          <Text numberOfLines={1} className="text-sm text-muted-foreground">
-            {line}
-          </Text>
+      {trend.length > 1 && (
+        <View className="flex-1">
+          <TrendLine values={trend} />
         </View>
       )}
-      {children}
-    </Press>
+    </View>
   );
 }

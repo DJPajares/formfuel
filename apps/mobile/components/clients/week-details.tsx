@@ -133,7 +133,7 @@ export function PrsSheet({ digest: { prs }, onClose }: Props) {
   const words = usePrWords();
   const day = useDay();
   return (
-    <Sheet title={t("prs")} closeLabel={t("close")} onClose={onClose}>
+    <Sheet title={t("bests")} closeLabel={t("close")} onClose={onClose}>
       <SheetBody>
         {prs.length === 0 && (
           <Text className="text-base text-muted-foreground">{t("prsEmptyBody")}</Text>
