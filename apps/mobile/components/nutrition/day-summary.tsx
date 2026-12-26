@@ -62,7 +62,7 @@ export function DaySummary({
     t(amount >= 0 ? "amountLeft" : "amountOver", { value: format(Math.abs(amount)) });
   const names = { proteinG: t("protein"), carbsG: t("carbs"), fatG: t("fat") };
   return (
-    <View className="gap-4 rounded-2xl border border-border bg-card p-5">
+    <View className="gap-4 rounded-4xl bg-card p-5">
       <View className="gap-2">
         <Text accessibilityRole="header" className="text-sm font-semibold text-muted-foreground">
           {heading}

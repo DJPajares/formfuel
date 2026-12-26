@@ -52,7 +52,7 @@ export function ScheduleCard({ draft, change }: Props) {
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
           onPress={show}
-          className="min-h-14 flex-row items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-2 active:opacity-80"
+          className="min-h-14 flex-row items-center gap-3 rounded-4xl bg-card px-3.5 py-2 active:opacity-80"
         >
           <CalendarDays size={20} color={colors.primary} style={{ flexShrink: 0 }} />
           <View className="flex-1">

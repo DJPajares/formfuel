@@ -88,7 +88,7 @@ export function CoachSwitch() {
         accessibilityRole="button"
         accessibilityLabel={t("trigger", { name: current.name })}
         onPress={start}
-        className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80"
+        className="flex-row items-center gap-3 rounded-4xl bg-card p-3 active:opacity-80"
       >
         <Avatar name={current.own ? me.data.displayName : current.name} />
         <View className="flex-1">

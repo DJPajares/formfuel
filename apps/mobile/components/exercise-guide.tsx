@@ -142,7 +142,6 @@ export function ExerciseGuide({
         {/* From tablets up the list stays beside it, so there is nothing to go back to. */}
         {(next || !beside) && (
           <Button
-            round
             variant={next && !action ? "primary" : "outline"}
             label={next ? t("next", { name: next.name }) : t("done")}
             onPress={() => (next ? onIndex(index + 1) : onDone())}

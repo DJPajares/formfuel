@@ -207,7 +207,7 @@ function ExerciseCard({ availability, exercise }: Row) {
   const { exerciseId, name } = exercise;
   const sets = availability.of(exerciseId);
   return (
-    <View className="gap-2.5 rounded-2xl border border-border bg-card px-4 py-3">
+    <View className="gap-2.5 rounded-4xl bg-card px-4 py-3">
       <View className="flex-row items-baseline justify-between gap-3">
         <Text className="shrink text-base font-semibold text-card-foreground">{name}</Text>
         <Status end availability={availability} exercise={exercise} />

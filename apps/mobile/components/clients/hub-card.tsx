@@ -23,14 +23,12 @@ export function HubCard({
     <Press
       accessibilityRole="link"
       onPress={onPress}
-      className="grow gap-3 rounded-2xl border border-border bg-card p-5 active:opacity-80"
+      className="grow gap-3 rounded-4xl bg-card p-5 active:opacity-80"
     >
       <View className="flex-row items-center justify-between gap-2">
         <View className="shrink flex-row items-center gap-2">
           {Icon && <Icon size={16} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />}
-          <Text className="shrink text-sm font-semibold tracking-wider text-muted-foreground uppercase">
-            {title}
-          </Text>
+          <Text className="shrink text-sm font-semibold text-muted-foreground">{title}</Text>
         </View>
         <ArrowRight size={16} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
       </View>

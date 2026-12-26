@@ -10,6 +10,8 @@
   --radius-xl: 16px;
   --radius-2xl: 20px;
   --radius-3xl: 24px;
+  /* A summary card, 18 px around its content. */
+  --radius-4xl: 26px;
 
   /* A phone needs a font file for each weight; app/_layout.tsx loads them. */
   --font-normal: "Geist_400Regular";

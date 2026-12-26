@@ -11,7 +11,6 @@ import { useMyStats } from "../lib/me";
 import { IconButton } from "./button";
 import { useColors } from "./colors";
 import { DisplayNameSheet } from "./display-name";
-import { ProfileGlow } from "./glow";
 import { useCount } from "./motion";
 
 /** The profile card, then the rest: under each other on a phone, side by side from tablets up. */
@@ -34,8 +33,7 @@ export function ProfileCard() {
   const name = me.data?.displayName.trim() ?? "";
   const week = stats?.client?.week;
   return (
-    <View className="overflow-hidden rounded-2xl border border-border bg-card">
-      <ProfileGlow />
+    <View className="overflow-hidden rounded-4xl bg-card">
       <View className="items-center gap-4 px-5 pt-6">
         <BigAvatar
           name={name}

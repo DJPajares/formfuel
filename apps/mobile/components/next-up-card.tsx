@@ -1,10 +1,8 @@
-import { type DeviceOverview, nextScheduledAfter } from "@formfuel/shared";
+import { type DeviceOverview } from "@formfuel/shared";
 import { useRouter } from "expo-router";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
-import Check from "lucide-react-native/icons/check";
 import Clock from "lucide-react-native/icons/clock";
 import ListChecks from "lucide-react-native/icons/list-checks";
-import Moon from "lucide-react-native/icons/moon";
 import Play from "lucide-react-native/icons/play";
 import RotateCcw from "lucide-react-native/icons/rotate-ccw";
 import Sparkles from "lucide-react-native/icons/sparkles";
@@ -12,16 +10,16 @@ import Trash2 from "lucide-react-native/icons/trash-2";
 import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "./text";
-import { useFormatter, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 import { useAccount } from "../lib/account";
-import { calendarDate, workoutPath } from "../lib/dates";
+import { workoutPath } from "../lib/dates";
 import { discardWorkout, restartWorkout } from "../lib/live";
 import { useBeside } from "./breakpoints";
 import { Button } from "./button";
-import { Hero } from "./glow";
 import { Pill } from "./pill";
 import type { Workout } from "../lib/workouts";
 import { useColors } from "./colors";
+import { HERO_CARD, HERO_TITLE, HeroAction } from "./today-hero";
 import { WorkoutPreview } from "./workout-preview";
 import { MuscleTags } from "./muscle-figure";
 import { MuscleZoom } from "./muscle-zoom";
@@ -31,7 +29,6 @@ import { SpokenText } from "./spoken-text";
 export function ResumeCard({ workout }: { workout: Workout }) {
   const t = useTranslations("Live");
   const tToday = useTranslations("Today");
-  const beside = useBeside();
   const router = useRouter();
   const [asking, setAsking] = useState<"restart" | "cancel" | null>(null);
   const { account, overview } = useAccount();
@@ -40,82 +37,71 @@ export function ResumeCard({ workout }: { workout: Workout }) {
   if (!planDayId) return null;
   const open = () => router.navigate(workoutPath(planDayId, scheduledWorkoutId));
   return (
-    <Hero tone="care" marked className="gap-4 md:p-6">
-      <Pill tone="warning" label={tToday("inProgressBadge")} />
-      <View className="gap-1">
-        <Text
-          accessibilityRole="header"
-          className="text-2xl font-bold tracking-tight text-card-foreground"
-        >
-          {planDayTitle ?? t("untitled")}
-        </Text>
-        {planTitle && (
-          <Text className="text-base text-muted-foreground md:text-sm">
-            {tToday("planName", { title: planTitle })}
+    <View className={HERO_CARD}>
+      <View className="grow justify-between gap-6">
+        <View className="gap-2 px-1">
+          <View className="flex-row items-center gap-2">
+            <View className="size-2 rounded-full bg-warning" />
+            <Text className="text-base font-medium text-warning">{tToday("inProgressBadge")}</Text>
+          </View>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} className={HERO_TITLE}>
+            {planDayTitle ?? t("untitled")}
           </Text>
+          {planTitle && (
+            <Text className="text-base text-muted-foreground">
+              {tToday("planName", { title: planTitle })}
+            </Text>
+          )}
+        </View>
+        {asking ? (
+          <View className="gap-3 rounded-2xl bg-surface-raised p-3.5">
+            <SpokenText urgent className="text-sm font-medium text-foreground">
+              {t(asking === "restart" ? "restartConfirmToday" : "cancelConfirmToday")}
+            </SpokenText>
+            <View className="flex-row gap-2">
+              <Button variant="card" label={t("keepGoing")} onPress={() => setAsking(null)} />
+              <Button
+                variant="danger"
+                label={t(asking === "restart" ? "restartWorkout" : "cancelWorkout")}
+                onPress={() => {
+                  setAsking(null);
+                  if (asking === "cancel") return discardWorkout(account.id, id);
+                  restartWorkout(account.id, id);
+                  open();
+                }}
+              />
+            </View>
+          </View>
+        ) : (
+          <View className="gap-2">
+            <HeroAction>
+              <Button hero solid icon={Play} label={t("resume")} onPress={open} />
+            </HeroAction>
+            <HeroAction>
+              <Button
+                variant="secondary"
+                icon={RotateCcw}
+                label={t("restart")}
+                accessibilityLabel={t("restartWorkout")}
+                onPress={() => setAsking("restart")}
+              />
+              <Button
+                variant="quietDanger"
+                icon={Trash2}
+                label={t("cancel")}
+                accessibilityLabel={t("cancelWorkout")}
+                onPress={() => setAsking("cancel")}
+              />
+            </HeroAction>
+          </View>
         )}
       </View>
-      {asking ? (
-        <>
-          <SpokenText urgent className="text-base font-medium text-card-foreground">
-            {t(asking === "restart" ? "restartConfirmToday" : "cancelConfirmToday")}
-          </SpokenText>
-          <View className="flex-row gap-2">
-            <Button variant="outline" label={t("keepGoing")} onPress={() => setAsking(null)} />
-            <Button
-              variant="danger"
-              label={t(asking === "restart" ? "restartWorkout" : "cancelWorkout")}
-              onPress={() => {
-                setAsking(null);
-                if (asking === "cancel") return discardWorkout(account.id, id);
-                restartWorkout(account.id, id);
-                open();
-              }}
-            />
-          </View>
-        </>
-      ) : (
-        <View className="gap-2 md:flex-row">
-          <View className="flex-row">
-            <Button round fit={beside} icon={Play} label={t("resume")} onPress={open} />
-          </View>
-          <View className="flex-row gap-2">
-            <Button
-              round
-              fit={beside}
-              variant="outline"
-              icon={RotateCcw}
-              label={t("restart")}
-              accessibilityLabel={t("restartWorkout")}
-              onPress={() => setAsking("restart")}
-            />
-            <Button
-              round
-              fit={beside}
-              variant="quietDanger"
-              icon={Trash2}
-              label={t("cancel")}
-              accessibilityLabel={t("cancelWorkout")}
-              onPress={() => setAsking("cancel")}
-            />
-          </View>
-        </View>
-      )}
-    </Hero>
+    </View>
   );
 }
 
-/** Next up: today's workout with what it trains and how long it takes, or a rest day. */
-export function NextUpCard({
-  overview,
-  today,
-  marked = false,
-}: {
-  overview: DeviceOverview;
-  today: string;
-  /** Outlined, among a plan's other workouts. */
-  marked?: boolean;
-}) {
+/** Next up on the Plan page: today's workout with what it trains and how long it takes. */
+export function NextUpCard({ overview }: { overview: DeviceOverview }) {
   const t = useTranslations("Today");
   const tDay = useTranslations("PlanDay");
   const tSchedule = useTranslations("Schedule");
@@ -125,11 +111,11 @@ export function NextUpCard({
   const beside = useBeside();
   const [previewing, setPreviewing] = useState(false);
   const { nextUp } = overview;
-  if (!nextUp) return <RestDay overview={overview} today={today} />;
+  if (!nextUp) return null;
   const { completed, target } = overview.week;
   if (!overview.calendar && target !== null && completed >= target) {
     return (
-      <Hero tone="celebrate" className="gap-4 md:p-6">
+      <View className="rounded-4xl bg-card p-5 gap-4 md:p-6">
         <Pill
           tone="success"
           icon={Sparkles}
@@ -143,7 +129,6 @@ export function NextUpCard({
         </View>
         <View className="flex-row">
           <Button
-            round
             fit={beside}
             variant="outline"
             icon={Play}
@@ -151,12 +136,12 @@ export function NextUpCard({
             onPress={() => router.navigate(workoutPath(nextUp.dayId))}
           />
         </View>
-      </Hero>
+      </View>
     );
   }
 
   return (
-    <Hero marked={marked} className="gap-4 md:p-6">
+    <View className="rounded-4xl bg-card p-5 gap-4 md:p-6">
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <Pill
           icon={overview.calendar ? CalendarDays : Sparkles}
@@ -196,14 +181,12 @@ export function NextUpCard({
       </View>
       <View className="flex-row gap-3">
         <Button
-          round
           fit={beside}
           icon={Play}
           label={t("start")}
           onPress={() => router.navigate(workoutPath(nextUp.dayId, overview.nextUpScheduledId))}
         />
         <Button
-          round
           fit
           variant="outline"
           icon={ListChecks}
@@ -224,53 +207,6 @@ export function NextUpCard({
           onClose={() => setPreviewing(false)}
         />
       )}
-    </Hero>
-  );
-}
-
-function RestDay({ overview, today }: { overview: DeviceOverview; today: string }) {
-  const tSchedule = useTranslations("Schedule");
-  const router = useRouter();
-  const format = useFormatter();
-  const beside = useBeside();
-  const next = nextScheduledAfter(overview, today);
-  const done = (overview.calendar?.entries ?? []).some(
-    (entry) => entry.localDate === today && entry.doneDate !== null,
-  );
-  return (
-    <Hero className="gap-4 md:p-6">
-      <Pill
-        tone="quiet"
-        icon={done ? Check : Moon}
-        label={tSchedule(done ? "doneTodayBadge" : "restBadge")}
-      />
-      <View className="gap-1">
-        <Text accessibilityRole="header" className="text-2xl font-bold text-card-foreground">
-          {tSchedule(done ? "doneToday" : "restHeadline")}
-        </Text>
-        <Text className="text-base text-muted-foreground">
-          {next
-            ? tSchedule("restNext", {
-                title: next.title,
-                date: format.dateTime(calendarDate(next.localDate), {
-                  weekday: "long",
-                  month: "short",
-                  day: "numeric",
-                  timeZone: "UTC",
-                }),
-              })
-            : tSchedule("restNothingNext")}
-        </Text>
-      </View>
-      <View className="flex-row">
-        <Button
-          fit={beside}
-          variant="outline"
-          icon={Play}
-          label={tSchedule("trainAnyway")}
-          onPress={() => router.navigate("/plan")}
-        />
-      </View>
-    </Hero>
+    </View>
   );
 }

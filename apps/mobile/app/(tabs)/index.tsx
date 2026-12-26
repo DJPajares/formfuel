@@ -1,18 +1,28 @@
-import { overviewOnDevice, type PlanOverview, weekOf } from "@formfuel/shared";
-import { type ReactNode, useState } from "react";
-import { AccessibilityInfo, View } from "react-native";
-import { Text } from "../../components/text";
+import {
+  addDays,
+  type DeviceOverview,
+  entryStatus,
+  overviewOnDevice,
+  type PlanOverview,
+  weekOf,
+} from "@formfuel/shared";
+import { useFocusEffect } from "expo-router";
+import { type ReactNode, useCallback, useState } from "react";
+import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { SIDEBAR_WIDTH } from "../../components/breakpoints";
 import { NamePrompt } from "../../components/display-name";
-import { Grid } from "../../components/grid";
-import { NextUpCard, ResumeCard } from "../../components/next-up-card";
+import { ResumeCard } from "../../components/next-up-card";
 import { type Notice, NoticeBar } from "../../components/notice-bar";
-import { PlanGate } from "../../components/plan-gate";
 import { SyncLine } from "../../components/nutrition/sync-line";
+import { PageTitle } from "../../components/page-title";
+import { PlanGate } from "../../components/plan-gate";
 import { Screen } from "../../components/screen";
+import { SUMMARY_CARD } from "../../components/summary";
 import { FuelCard, RecordCard } from "../../components/today-cards";
+import { TodayHero } from "../../components/today-hero";
 import { WeekCard } from "../../components/week-card";
-import { WeekSchedule } from "../../components/week-schedule";
+import { type StripDay, WeekStrip } from "../../components/week-strip";
 import { useAccount } from "../../lib/account";
 import { calendarDate } from "../../lib/dates";
 import { removeRecord, useFreshFood, useNutritionDay } from "../../lib/food";
@@ -20,11 +30,10 @@ import { useFinishedHere, useOpenWorkout } from "../../lib/live";
 import { type ClientProgress, useProgress } from "../../lib/progress";
 import { useToday } from "../../lib/use-today";
 
-/** The client's next workout, this week, today's food and the latest record (PRD §8). */
+/** This week's days, the workout of the picked one, then the week, today's food and a record (PRD §8). */
 export default function TodayScreen() {
   const t = useTranslations("Today");
   const tFood = useTranslations("Nutrition");
-  const format = useFormatter();
   const today = useToday();
   const { account, me, overview, inbox } = useAccount();
   const day = useNutritionDay(account.id, today);
@@ -46,27 +55,12 @@ export default function TodayScreen() {
       onRefresh={() => void refresh()}
       footer={notice && <NoticeBar notice={notice} onDismiss={() => setNotice(null)} />}
     >
-      <View className="flex-row flex-wrap items-center justify-between gap-3">
-        <View className="shrink">
-          <Text className="text-sm font-medium text-muted-foreground">
-            {format.dateTime(calendarDate(today), {
-              weekday: "long",
-              month: "short",
-              day: "numeric",
-              timeZone: "UTC",
-            })}
-          </Text>
-          <Text
-            accessibilityRole="header"
-            className="text-2xl font-bold tracking-tight text-foreground"
-          >
-            {firstName ? t("greeting", { name: firstName }) : t("greetingFallback")}
-          </Text>
-        </View>
-        <View className="h-10 justify-center rounded-full border border-border bg-card px-3">
-          <SyncLine clientId={account.id} />
-        </View>
-      </View>
+      <PageTitle
+        main
+        title={firstName ? t("greeting", { name: firstName }) : t("greetingFallback")}
+      >
+        <SyncLine clientId={account.id} />
+      </PageTitle>
       <NamePrompt />
       <PlanGate retry={() => void refresh()} retrying={refreshing}>
         {(plan) => (
@@ -93,6 +87,51 @@ export default function TodayScreen() {
   );
 }
 
+/** Which status speaks for a day with several workouts: what is still to do comes first. */
+const DAY_STATUS_ORDER = ["inProgress", "today", "missed", "upcoming", "done"] as const;
+
+/** This week's days, each with what it holds, also in words. */
+function useWeekDays(
+  overview: DeviceOverview,
+  today: string,
+  /** The dates with a finished workout, or null when that isn't known. */
+  trained: readonly string[] | null,
+): StripDay[] {
+  const t = useTranslations("Schedule");
+  const format = useFormatter();
+  const { start } = weekOf(today);
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(start, i);
+    const planned = (overview.calendar?.entries ?? [])
+      .filter((entry) => entry.localDate === date)
+      .map((entry) => ({ title: entry.title, status: entryStatus(entry, today) }));
+    const status = overview.calendar
+      ? (DAY_STATUS_ORDER.find((one) => planned.some((entry) => entry.status === one)) ?? null)
+      : trained?.includes(date)
+        ? "done"
+        : null;
+    const summary = overview.calendar
+      ? planned.map((entry) => `${entry.title} (${t(`status_${entry.status}`)})`).join(", ") ||
+        t("dayNothing")
+      : status && t("status_done");
+    const day = {
+      date: format.dateTime(calendarDate(date), {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        timeZone: "UTC",
+      }),
+      today: date === today ? "yes" : "no",
+    };
+    return {
+      date,
+      status,
+      // A rotation has no dates, so only what was done is said.
+      label: summary ? t("dayLabel", { ...day, summary }) : t("dayLabelPlain", day),
+    };
+  });
+}
+
 function Plan({
   overview,
   today,
@@ -105,29 +144,58 @@ function Plan({
   /** Today's food. */
   children: ReactNode;
 }) {
+  const t = useTranslations("Today");
   const { account } = useAccount();
+  const wide = useWindowDimensions().width >= SIDEBAR_WIDTH;
   const open = useOpenWorkout(account.id);
   const finished = useFinishedHere(account.id);
   const seen = overviewOnDevice(overview, finished, today);
   // A copy saved in an earlier week can't tell this one.
   const week = progress?.weeks.at(-1);
-  const current = progress && week?.weekStart === weekOf(today).start ? { progress, week } : null;
+  const current = week?.weekStart === weekOf(today).start ? week : null;
+  const days = useWeekDays(
+    seen,
+    today,
+    current && [...current.dates, ...finished.map(({ localDate }) => localDate)],
+  );
+
+  // Kept for this visit and until the date changes: coming back always opens on today.
+  const [pick, setPick] = useState<{ date: string; madeOn: string } | null>(null);
+  useFocusEffect(useCallback(() => () => setPick(null), []));
+  const pickable = seen.calendar !== null && !open;
+  const picked = pickable && pick?.madeOn === today ? pick.date : today;
+
+  const strip = (
+    <WeekStrip
+      days={days}
+      selected={picked}
+      today={today}
+      label={t("thisWeekHeading")}
+      onSelect={pickable ? (date) => setPick({ date, madeOn: today }) : undefined}
+    />
+  );
   return (
-    <View className="gap-4">
-      {open ? <ResumeCard workout={open} /> : <NextUpCard overview={seen} today={today} />}
-      {seen.calendar && <WeekSchedule overview={seen} today={today} />}
-      <Grid>
-        <WeekCard
-          overview={seen}
-          today={today}
-          streak={current?.progress.streak.current ?? 0}
-          trained={
-            current && [...current.week.dates, ...finished.map(({ localDate }) => localDate)]
-          }
-        />
-        {children}
-      </Grid>
-      <RecordCard record={progress?.recentPr ?? null} today={today} />
+    <View className="gap-3 md:gap-4">
+      {!wide && strip}
+      <View className="gap-3 md:gap-4 lg:flex-row">
+        <View className="lg:w-[56%] lg:shrink lg:self-start xl:w-[60%] xl:self-stretch">
+          {open ? (
+            <ResumeCard workout={open} />
+          ) : (
+            <TodayHero overview={seen} today={today} picked={picked} />
+          )}
+        </View>
+        <View className="gap-3 md:gap-4 lg:w-[44%] lg:shrink xl:w-[40%]">
+          {wide && <View className={SUMMARY_CARD}>{strip}</View>}
+          <View className="gap-3 md:flex-row md:gap-4 lg:flex-col">
+            <View className="md:flex-share lg:shrink-0">
+              <WeekCard overview={seen} today={today} progress={current && progress} />
+            </View>
+            <View className="md:flex-share lg:shrink-0">{children}</View>
+          </View>
+          <RecordCard progress={progress} today={today} />
+        </View>
+      </View>
     </View>
   );
 }

@@ -29,7 +29,7 @@ export function WeekSchedule({ overview, today }: { overview: DeviceOverview; to
           onPress={() => router.navigate("/calendar")}
         />
       </View>
-      <View className="rounded-2xl border border-border bg-card p-1.5">
+      <View className="rounded-4xl bg-card p-1.5">
         {entries.length === 0 ? (
           <Text className="p-2.5 text-base text-muted-foreground md:text-sm">
             {t("clientEmpty")}
@@ -80,7 +80,6 @@ function Entry({ entry, today }: { entry: ScheduledEntry; today: string }) {
       {start && dayId && (
         <Button
           small
-          round
           fit
           variant={now ? "primary" : "outline"}
           icon={Play}

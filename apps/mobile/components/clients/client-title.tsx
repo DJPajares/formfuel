@@ -17,7 +17,7 @@ export function ClientTitle({
         label={name}
         to={{ pathname: "/clients/[clientId]", params: { clientId } }}
       />
-      <PageTitle strong title={title} />
+      <PageTitle title={title} />
     </>
   );
 }

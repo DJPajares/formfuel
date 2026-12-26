@@ -229,9 +229,7 @@ export function Sheet({
                   ) : (
                     <>
                       {kicker && (
-                        <Text className="text-sm font-semibold tracking-wider text-primary uppercase">
-                          {kicker}
-                        </Text>
+                        <Text className="text-sm font-semibold text-primary">{kicker}</Text>
                       )}
                       <Text
                         accessibilityRole="header"

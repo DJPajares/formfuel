@@ -158,7 +158,7 @@ export default function NutritionScreen() {
         onRefresh={() => void refresh()}
         footer={notice && <NoticeBar notice={notice} undoLabel={t("undo")} />}
       >
-        <PageTitle title={t("title")} />
+        <PageTitle main title={t("title")} />
         {day.failed && (
           <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
             {day.loaded ? tStates("savedCopy") : t("loadFailedTitle")}

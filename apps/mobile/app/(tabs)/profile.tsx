@@ -27,7 +27,7 @@ function ClientProfile() {
   const tInvite = useTranslations("AcceptInvite");
   return (
     <Screen>
-      <PageTitle title={t("title")} />
+      <PageTitle main title={t("title")} />
       <ProfileColumns card={<ProfileCard />}>
         <LinkCard
           icon={TrendingUp}
@@ -57,7 +57,7 @@ function WhereITrain() {
   if (!data) return null;
   const { gyms, exercises, of } = data;
   return (
-    <View className="gap-3 rounded-2xl border border-border bg-card p-4">
+    <View className="gap-3 rounded-4xl bg-card p-4">
       <View className="min-h-11 flex-row items-center justify-between gap-3">
         <Text accessibilityRole="header" className="text-base font-semibold text-card-foreground">
           {t("profileTitle")}

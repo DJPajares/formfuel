@@ -75,7 +75,6 @@ export function WorkoutPreview({
       {start && dayId !== null && !reading && (
         <View className="flex-row">
           <Button
-            round
             icon={Play}
             label={start.label}
             accessibilityLabel={start.accessibilityLabel}
@@ -176,7 +175,6 @@ function Exercises({
         {!beside && (
           <View className="flex-row">
             <Button
-              round
               variant="soft"
               iconAfter={ChevronRight}
               label={t("learn")}

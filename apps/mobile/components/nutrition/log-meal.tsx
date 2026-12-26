@@ -113,7 +113,7 @@ function Foods({ level, onLog }: Props) {
               >
                 {tFood(`category_${category}`)}
               </Text>
-              <View className="overflow-hidden rounded-xl border border-border bg-card">
+              <View className="overflow-hidden rounded-xl bg-card">
                 {foods.map((food, i) => (
                   <MealRow
                     key={food.id}
@@ -211,7 +211,7 @@ function Hands({ level, onLog }: Props) {
             return (
               <View
                 key={portion}
-                className="w-[48%] grow justify-between gap-2 rounded-xl border border-border bg-card p-3"
+                className="w-[48%] grow justify-between gap-2 rounded-xl bg-card p-3"
               >
                 <View>
                   <Text className="text-base font-medium text-foreground">{name}</Text>

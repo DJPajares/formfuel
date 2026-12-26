@@ -22,10 +22,7 @@ export function WorkoutList({ days, activeId, canAdd, onSelect, onAdd }: Props) 
   return (
     <View className="gap-1">
       <View className="flex-row flex-wrap items-baseline justify-between gap-x-2 px-1 pb-1.5">
-        <Text
-          accessibilityRole="header"
-          className="text-sm font-bold tracking-wider text-muted-foreground uppercase"
-        >
+        <Text accessibilityRole="header" className="text-sm font-bold text-muted-foreground">
           {t("workouts")}
         </Text>
         <Text className="text-xs text-muted-foreground">{t("workoutsOrderHint")}</Text>
