@@ -47,22 +47,22 @@ export function NavBar({
     inputRange: [0, 1],
     outputRange: [NAV_BAR.padding + step / 2, NAV_BAR.padding + step * 1.5],
   });
-  const notch = (path: string, fill: string, inset: number) => (
+  const notch = (
     <View
       style={{
         position: "absolute",
-        top: inset,
-        right: inset,
-        bottom: inset,
-        left: inset,
-        borderRadius: NAV_BAR.radius - inset,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        borderRadius: NAV_BAR.radius,
         overflow: "hidden",
       }}
     >
       <Animated.View
         style={{
           position: "absolute",
-          left: -NAV_NOTCH.width / 2 - inset,
+          left: -NAV_NOTCH.width / 2,
           width: NAV_NOTCH.width,
           height: NAV_NOTCH.height,
           transform: [
@@ -78,7 +78,7 @@ export function NavBar({
         }}
       >
         <Svg width={NAV_NOTCH.width} height={NAV_NOTCH.height} viewBox={NAV_NOTCH.viewBox}>
-          <Path d={path} fill={fill} />
+          <Path d={NAV_NOTCH.outline} fill={colors["surface-raised"]} />
         </Svg>
       </Animated.View>
     </View>
@@ -114,8 +114,7 @@ export function NavBar({
               boxShadow: "0 8px 24px -6px rgba(0, 0, 0, 0.28)",
             }}
           />
-          {notch(NAV_NOTCH.outline, colors.border, 0)}
-          {notch(NAV_NOTCH.surface, colors.surface, 1)}
+          {notch}
         </View>
         <Animated.View
           pointerEvents="none"

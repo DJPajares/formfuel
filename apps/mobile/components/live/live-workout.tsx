@@ -797,7 +797,7 @@ function Header({
             <Text
               accessibilityRole="header"
               numberOfLines={1}
-              className="text-sm font-semibold tracking-wide text-primary uppercase"
+              className="text-sm font-semibold text-primary"
             >
               {title}
             </Text>
@@ -807,7 +807,6 @@ function Header({
             {onFinish && (
               <Button
                 fit
-                round
                 variant={done === total ? "primary" : "outline"}
                 label={t("finishShort")}
                 onPress={onFinish}

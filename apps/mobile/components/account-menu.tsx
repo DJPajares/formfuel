@@ -39,16 +39,15 @@ const VIEWS: AccountView[] = ["coach", "client"];
 const WIDTH = 288;
 const GAP = 8;
 
-/** Where its button is: in the header on phones, or at the foot of the rail or the sidebar. */
+/** Where its button is: beside the page's title on phones, or at the foot of the rail or the sidebar. */
 type Place = "header" | "rail" | "sidebar";
 
 /** The person's initials, in the shape and color of the view they are in: round, or a coach's. */
-function Avatar({ place }: { place: Place }) {
+function Avatar() {
   const colors = useColors();
   const { me, view, inbox } = useAccount();
   const initials = initialsOf(me.data?.displayName ?? "");
   const coach = view === "coach";
-  const edge = place === "header" ? "border-background" : "border-surface";
   return (
     <View
       className={`size-9 items-center justify-center border ${
@@ -66,21 +65,21 @@ function Avatar({ place }: { place: Place }) {
       )}
       {coach && (
         <View
-          className={`absolute -right-1.5 -bottom-1.5 size-5 items-center justify-center rounded-lg border-2 bg-coach ${edge}`}
+          className={`absolute -right-1.5 -bottom-1.5 size-5 items-center justify-center rounded-lg border-2 bg-coach border-background`}
         >
           <ClipboardList size={10} strokeWidth={2.75} color={colors["coach-foreground"]} />
         </View>
       )}
       {inbox.unread > 0 && (
         <View
-          className={`absolute -top-1 -right-1 size-4 rounded-full border-2 bg-primary ${edge}`}
+          className={`absolute -top-1 -right-1 size-4 rounded-full border-2 bg-primary border-background`}
         />
       )}
     </View>
   );
 }
 
-/** The person's account, on every page: the other view, notifications, theme, settings, sign out. */
+/** The person's account: the other view, notifications, theme, settings, sign out. */
 export function AccountMenu({ place }: { place: Place }) {
   const t = useTranslations("AccountMenu");
   const tNav = useTranslations("Nav");
@@ -134,7 +133,7 @@ export function AccountMenu({ place }: { place: Place }) {
           } ${open && place !== "header" ? "bg-surface-raised" : ""}`}
         >
           {place === "header" && canSwitch && arrows}
-          <Avatar place={place} />
+          <Avatar />
           {place === "rail" && canSwitch && (
             <View className="flex-row items-center gap-0.5">
               <Text

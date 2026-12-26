@@ -207,7 +207,7 @@ function ClientCalendar({
               )
             ) : (
               <View className="gap-4 xl:flex-row xl:items-start">
-                <View className="rounded-2xl border border-border bg-card p-2 md:p-3 xl:flex-share">
+                <View className="rounded-4xl bg-card p-2 md:p-3 xl:flex-share">
                   <MonthGrid
                     roomy
                     month={month}

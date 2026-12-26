@@ -56,7 +56,7 @@ export function Welcome() {
             accessibilityState={{ disabled: saving }}
             disabled={saving}
             onPress={start}
-            className={`min-h-24 justify-center gap-1 rounded-2xl border border-border bg-card p-4 active:opacity-80 lg:flex-share ${
+            className={`min-h-24 justify-center gap-1 rounded-4xl bg-card p-4 active:opacity-80 lg:flex-share ${
               saving ? "opacity-50" : ""
             }`}
           >

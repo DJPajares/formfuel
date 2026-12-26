@@ -11,7 +11,7 @@ import { calendarDate } from "../../lib/dates";
 import { useColors } from "../colors";
 import { Pill } from "../pill";
 import { Press } from "../press";
-import { Ring } from "../week-card";
+import { Ring } from "../summary";
 import { Avatar } from "./avatar";
 import { useSince } from "./since";
 
@@ -82,10 +82,9 @@ export function ClientCard({
           >
             <Ring
               still
-              small
-              tone={flagged ? "danger" : "primary"}
-              share={target ? Math.min(1, completed / target) : completed > 0 ? 1 : 0}
-              full={hit}
+              size={48}
+              tone={hit ? "success" : flagged ? "danger" : "primary"}
+              value={target ? completed / target : completed > 0 ? 1 : 0}
               label={
                 target === null
                   ? format.number(completed)

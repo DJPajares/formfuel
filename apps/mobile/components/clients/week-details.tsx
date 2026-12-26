@@ -57,7 +57,7 @@ export function usePrWords() {
 
 function Card({ children }: { children: ReactNode }) {
   return (
-    <View accessible className="gap-1 rounded-2xl border border-border bg-card p-4">
+    <View accessible className="gap-1 rounded-4xl bg-card p-4">
       {children}
     </View>
   );

@@ -75,7 +75,7 @@ function CoachCard({
   const shown = name || t("unnamed");
   const started = new Date(since);
   return (
-    <View className="gap-3 rounded-2xl border border-border bg-card p-4">
+    <View className="gap-3 rounded-4xl bg-card p-4">
       <View className="flex-row items-center gap-3">
         <Avatar name={name} coach large />
         <View className="flex-1 gap-0.5">

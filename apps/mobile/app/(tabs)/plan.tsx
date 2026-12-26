@@ -11,15 +11,14 @@ import { Button } from "../../components/button";
 import { useShortDate } from "../../components/calendar/words";
 import { useColors } from "../../components/colors";
 import { CoachSwitch } from "../../components/coach-switch";
-import { Hero } from "../../components/glow";
 import { Grid } from "../../components/grid";
 import { MuscleTags } from "../../components/muscle-figure";
 import { MuscleZoom } from "../../components/muscle-zoom";
 import { NextUpCard, ResumeCard } from "../../components/next-up-card";
-import { GroupLabel } from "../../components/page-title";
+import { GroupLabel, PageTitle } from "../../components/page-title";
 import { PlanGate } from "../../components/plan-gate";
 import { Screen } from "../../components/screen";
-import { Ring } from "../../components/week-card";
+import { Ring } from "../../components/summary";
 import { WeekSchedule } from "../../components/week-schedule";
 import { WorkoutPreview } from "../../components/workout-preview";
 import { useAccount } from "../../lib/account";
@@ -29,6 +28,7 @@ import { useToday } from "../../lib/use-today";
 
 /** The client's whole plan: what is next, this week, and every other workout (PRD §8). */
 export default function PlanScreen() {
+  const t = useTranslations("PlanPage");
   const { overview, inbox } = useAccount();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -40,6 +40,7 @@ export default function PlanScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
+      <PageTitle main title={t("title")} />
       <CoachSwitch />
       <PlanGate retry={() => void refresh()} retrying={refreshing}>
         {(plan) => <Plan plan={plan} />}
@@ -59,7 +60,7 @@ function Plan({ plan }: { plan: PlanOverview }) {
       {open && <ResumeCard workout={open} />}
       <PlanHero overview={overview} />
       {overview.calendar && <WeekSchedule overview={overview} today={today} />}
-      {overview.nextUp && <NextUpCard marked overview={overview} today={today} />}
+      {overview.nextUp && <NextUpCard overview={overview} />}
       <OtherWorkouts overview={overview} />
     </View>
   );
@@ -83,12 +84,10 @@ function PlanHero({ overview }: { overview: DeviceOverview }) {
         ? tSchedule("weekDone", { completed, target })
         : tDay("week", { completed, target });
   return (
-    <Hero tone={met ? "celebrate" : "steady"}>
+    <View className="rounded-4xl bg-card p-5">
       <View className="flex-row items-center gap-4">
         <View className="flex-1 gap-1">
-          <Text className="text-sm font-semibold tracking-wider text-primary uppercase">
-            {t("activePlan")}
-          </Text>
+          <Text className="text-sm font-semibold text-primary">{t("activePlan")}</Text>
           <Text
             accessibilityRole="header"
             className="text-2xl font-bold tracking-tight text-card-foreground"
@@ -101,8 +100,9 @@ function PlanHero({ overview }: { overview: DeviceOverview }) {
         </View>
         <View accessible accessibilityLabel={week}>
           <Ring
-            share={target ? Math.min(1, completed / target) : completed > 0 ? 1 : 0}
-            full={met}
+            size={64}
+            tone={met ? "success" : "primary"}
+            value={target ? completed / target : completed > 0 ? 1 : 0}
             label={
               target === null
                 ? format.number(completed)
@@ -111,7 +111,7 @@ function PlanHero({ overview }: { overview: DeviceOverview }) {
           />
         </View>
       </View>
-    </Hero>
+    </View>
   );
 }
 
@@ -186,12 +186,10 @@ function WorkoutCard({
   const tDay = useTranslations("PlanDay");
   const colors = useColors();
   return (
-    <View className="grow justify-between gap-4 rounded-2xl border border-border bg-card p-5">
+    <View className="grow justify-between gap-4 rounded-4xl bg-card p-5">
       <View className="gap-2.5">
         <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Text className="text-sm font-semibold tracking-wider text-muted-foreground uppercase">
-            {when}
-          </Text>
+          <Text className="text-sm font-semibold text-muted-foreground">{when}</Text>
           <View className="flex-row items-center gap-1">
             <Clock size={14} color={colors["muted-foreground"]} />
             <Text className="text-sm text-muted-foreground">
@@ -220,7 +218,6 @@ function WorkoutCard({
       <View className="flex-row gap-2 border-t border-border pt-3">
         <Button
           small
-          round
           variant="secondary"
           icon={ListChecks}
           label={t("preview")}
@@ -229,7 +226,6 @@ function WorkoutCard({
         />
         <Button
           small
-          round
           fit
           variant="soft"
           icon={Play}

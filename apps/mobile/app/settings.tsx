@@ -30,7 +30,7 @@ export default function SettingsScreen() {
   const { view } = useAccount();
   return (
     <Screen>
-      <PageTitle title={t("title")} />
+      <PageTitle main title={t("title")} />
       <View className="max-w-2xl gap-6">
         {view === "coach" ? <SoloSection /> : <GymsSection />}
         <UnitsSection />
@@ -120,7 +120,7 @@ function AccountSection() {
       <GroupLabel>{t("heading")}</GroupLabel>
       <View
         accessible
-        className="min-h-16 flex-row items-center gap-3.5 rounded-2xl border border-border bg-card px-4 py-3"
+        className="min-h-16 flex-row items-center gap-3.5 rounded-4xl bg-card px-4 py-3"
       >
         <View className="size-10 items-center justify-center rounded-xl bg-surface-raised">
           <Mail size={20} color={colors.primary} />
@@ -166,9 +166,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View className="gap-2.5">
       <GroupLabel>{title}</GroupLabel>
-      <View className="gap-3.5 rounded-2xl border border-border bg-card p-4 md:p-5">
-        {children}
-      </View>
+      <View className="gap-3.5 rounded-4xl bg-card p-4 md:p-5">{children}</View>
     </View>
   );
 }

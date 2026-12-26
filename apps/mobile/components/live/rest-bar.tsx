@@ -166,7 +166,7 @@ function RestOver({
               <Zap size={32} color={colors["energy-foreground"]} />
             </View>
           </View>
-          <Text className="text-sm font-bold tracking-widest text-energy-foreground uppercase">
+          <Text className="text-sm font-bold text-energy-foreground">
             {t(active ? "restOverKickerActive" : "restOverKicker")}
           </Text>
           <Text className="text-center text-3xl font-extrabold text-energy-foreground">

@@ -10,6 +10,8 @@ const VARIANTS = {
     text: "text-secondary-foreground",
     icon: "secondary-foreground",
   },
+  /** Secondary on a raised surface. */
+  card: { box: "bg-card", text: "text-card-foreground", icon: "foreground" },
   outline: {
     box: "border border-border bg-background dark:border-input dark:bg-input/30",
     text: "text-foreground",
@@ -34,10 +36,10 @@ type Props = {
   iconAfter?: LucideIcon;
   /** The main action in a workout: taller, for one thumb. */
   large?: boolean;
+  /** The one action of a card a page leads with. */
+  hero?: boolean;
   /** A quieter action in a card. */
   small?: boolean;
-  /** With round ends. */
-  round?: boolean;
   /**
    * As wide as its label, for a button beside a text or a field. Otherwise it takes its share of a
    * row, and a row that has no width of its own then pushes what is beside it to nothing.
@@ -55,8 +57,8 @@ export function Button({
   solid = false,
   iconAfter: After,
   large = false,
+  hero = false,
   small = false,
-  round = false,
   fit = false,
   disabled = false,
   onPress,
@@ -74,20 +76,18 @@ export function Button({
       onPress={onPress}
       className={`flex-row items-center justify-center gap-2 active:opacity-80 ${
         fit ? "" : "flex-1"
-      } ${large ? "min-h-14 px-4 py-2" : small ? "min-h-11 px-4 py-2" : "min-h-12 px-4 py-2.5"} ${
-        round ? "rounded-full" : large ? "rounded-2xl" : "rounded-xl"
-      } ${style.box} ${disabled ? "opacity-50" : ""}`}
+      } ${hero ? "min-h-14 px-6 py-2" : large ? "min-h-14 px-4 py-2" : small ? "min-h-11 px-4 py-2" : "min-h-12 px-4 py-2.5"} rounded-full ${style.box} ${disabled ? "opacity-50" : ""}`}
     >
       {Icon && (
         <Icon
-          size={small || solid ? 16 : 20}
+          size={small ? 16 : 20}
           color={colors[style.icon]}
           fill={solid ? colors[style.icon] : "none"}
           style={{ flexShrink: 0 }}
         />
       )}
       <Text
-        className={`shrink text-center ${small ? "text-sm" : "text-base"} ${large ? "font-bold" : "font-semibold"} ${style.text}`}
+        className={`shrink text-center font-semibold ${small ? "text-sm" : hero ? "text-lg" : "text-base"} ${style.text}`}
       >
         {label}
       </Text>
@@ -96,7 +96,7 @@ export function Button({
   );
 }
 
-/** A round or square button with only an icon. */
+/** A button with only an icon. */
 export function IconButton({
   label,
   icon: Icon,
@@ -106,10 +106,7 @@ export function IconButton({
   large = false,
   disabled = false,
   onPress,
-}: Omit<
-  Props,
-  "accessibilityLabel" | "icon" | "solid" | "iconAfter" | "fit" | "small" | "round"
-> & {
+}: Omit<Props, "accessibilityLabel" | "icon" | "solid" | "iconAfter" | "fit" | "small" | "hero"> & {
   icon: LucideIcon;
   quiet?: boolean;
   /** Takes its share of a row. */
@@ -125,8 +122,8 @@ export function IconButton({
       disabled={disabled}
       onPress={onPress}
       className={`items-center justify-center active:opacity-80 ${
-        wide ? "h-12 flex-1 rounded-xl" : large ? "size-14 rounded-2xl" : "size-12 rounded-full"
-      } ${style.box} ${disabled ? "opacity-40" : ""}`}
+        wide ? "h-12 flex-1" : large ? "size-14" : "size-12"
+      } rounded-full ${style.box} ${disabled ? "opacity-40" : ""}`}
     >
       <Icon size={quiet ? 16 : 22} color={colors[quiet ? "muted-foreground" : style.icon]} />
     </Press>

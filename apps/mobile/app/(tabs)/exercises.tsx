@@ -24,9 +24,9 @@ import { Button } from "../../components/button";
 import { ChipRow } from "../../components/chip-row";
 import { useColors } from "../../components/colors";
 import { EmptyState } from "../../components/empty-state";
-import { Hero } from "../../components/glow";
 import { Pill } from "../../components/pill";
 import { Popover } from "../../components/popover";
+import { PageTitle } from "../../components/page-title";
 import { SearchField } from "../../components/search-field";
 import { LoadState } from "../../components/calendar/load-state";
 import { NO_FILTERS } from "../../components/editor/exercise-filters";
@@ -110,16 +110,14 @@ export default function ExercisesScreen() {
 
   const top = (
     <View className="gap-5 pb-3">
-      <Hero className="gap-4 md:flex-row md:items-center md:p-6">
+      <PageTitle main title={t("title")} />
+      <View className="rounded-4xl bg-card p-5 gap-4 md:flex-row md:items-center md:p-6">
         <View className="gap-1 md:flex-share">
-          <Text className="text-sm font-semibold tracking-wider text-primary uppercase">
-            {t("heroEyebrow")}
-          </Text>
           <Text
             accessibilityRole="header"
-            className="text-2xl font-bold tracking-tight text-card-foreground"
+            className="text-lg font-semibold tracking-tight text-card-foreground"
           >
-            {t("title")}
+            {t("heroEyebrow")}
           </Text>
           {exercises && (
             <Text className="text-base text-muted-foreground md:text-sm">
@@ -134,7 +132,6 @@ export default function ExercisesScreen() {
         <View className="flex-row">
           <Button
             small
-            round
             fit={beside}
             icon={Plus}
             label={t("newExercise")}
@@ -145,7 +142,7 @@ export default function ExercisesScreen() {
             }}
           />
         </View>
-      </Hero>
+      </View>
       {!exercises && <LoadState answer={library} error={t("loadFailed")} />}
       {exercises && (
         <View className="gap-3">
@@ -358,7 +355,7 @@ function ExerciseCard({
       <Press
         accessibilityRole="button"
         onPress={onPress}
-        className="grow flex-row items-start gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80 md:gap-4 md:p-4"
+        className="grow flex-row items-start gap-3 rounded-4xl bg-card p-3 active:opacity-80 md:gap-4 md:p-4"
       >
         <View className="h-16 w-21 overflow-hidden rounded-xl bg-background">
           <MuscleFigure primary={exercise.primaryMuscles} secondary={exercise.secondaryMuscles} />

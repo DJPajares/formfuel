@@ -10,13 +10,13 @@ import { Chips } from "../../components/chips";
 import { ClientCard } from "../../components/clients/client-card";
 import { InviteSheet } from "../../components/clients/invite-sheet";
 import { useColors } from "../../components/colors";
+import { PageTitle } from "../../components/page-title";
 import { NamePrompt } from "../../components/display-name";
 import { EmptyState } from "../../components/empty-state";
-import { Hero } from "../../components/glow";
 import { Grid } from "../../components/grid";
 import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
-import { Ring } from "../../components/week-card";
+import { Ring } from "../../components/summary";
 import { useAccount } from "../../lib/account";
 import { hitTarget, useClients } from "../../lib/clients";
 
@@ -53,10 +53,8 @@ export default function ClientsScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void pull()}>
-      <Hero
-        tone={allHit ? "celebrate" : "steady"}
-        className="gap-4 md:flex-row md:items-center md:p-6"
-      >
+      <PageTitle main title={t("title")} />
+      <View className="rounded-4xl bg-card p-5 gap-4 md:flex-row md:items-center md:p-6">
         <View className="flex-row items-center gap-4 md:flex-share">
           {current && all.length > 0 && (
             <View
@@ -68,21 +66,19 @@ export default function ClientsScreen() {
               }
             >
               <Ring
-                share={target > 0 ? Math.min(1, done / target) : done > 0 ? 1 : 0}
-                full={allHit}
+                size={64}
+                tone={allHit ? "success" : "primary"}
+                value={target > 0 ? done / target : done > 0 ? 1 : 0}
                 label={target > 0 ? t("ringFraction", { done, target }) : format.number(done)}
               />
             </View>
           )}
           <View className="flex-1 gap-1">
-            <Text className="text-sm font-semibold tracking-wider text-primary uppercase">
-              {t("rosterEyebrow")}
-            </Text>
             <Text
               accessibilityRole="header"
-              className="text-2xl font-bold tracking-tight text-card-foreground"
+              className="text-lg font-semibold tracking-tight text-card-foreground"
             >
-              {t("title")}
+              {t("rosterEyebrow")}
             </Text>
             {current && all.length > 0 && (
               <Text className="text-base text-muted-foreground md:text-sm">
@@ -98,14 +94,13 @@ export default function ClientsScreen() {
         <View className="flex-row">
           <Button
             small
-            round
             fit={beside}
             icon={UserPlus}
             label={tInvite("start")}
             onPress={() => setInviting(true)}
           />
         </View>
-      </Hero>
+      </View>
       <NamePrompt />
       {clients && failed && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">

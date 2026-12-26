@@ -109,7 +109,7 @@ export function MuscleZoom({
         </View>
         <View
           className={`absolute items-center justify-center rounded-full border border-border bg-background ${
-            large ? "top-2 right-2 size-9" : "top-0.5 right-0.5 size-5"
+            large ? "top-2 right-2 size-8" : "top-0.5 right-0.5 size-5"
           }`}
         >
           <Maximize2 size={large ? 16 : 11} color={colors.foreground} />

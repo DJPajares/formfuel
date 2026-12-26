@@ -107,13 +107,13 @@ export function SupersetCard({
             importantForAccessibility="no-hide-descendants"
             className="flex-row gap-2"
           >
-            <Text className="w-14 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <Text className="w-14 text-xs font-semibold text-muted-foreground">
               {t("supersetRoundHeading")}
             </Text>
             {members.map((member) => (
               <Text
                 key={member.index}
-                className="flex-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                className="flex-1 text-xs font-semibold text-muted-foreground"
               >
                 {member.tag}
               </Text>

@@ -5,6 +5,8 @@ import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { Text } from "./text";
+import { AccountMenu } from "./account-menu";
+import { useBeside } from "./breakpoints";
 import { useColors } from "./colors";
 import { Press } from "./press";
 
@@ -57,50 +59,63 @@ export function BackRow({ label, onPress }: { label: string; onPress: () => void
   );
 }
 
-/** The top of a page: its title, with an optional line under it and an action beside it. */
+/**
+ * The top of a page: its title, with an optional line under it and actions beside it. On a phone a
+ * page without a way back (`main`) also has the account button here; from a tablet up it is at the side.
+ */
 export function PageTitle({
   title,
   description,
-  strong = false,
+  main = false,
   icon: Icon,
   children,
 }: {
   title: string;
   description?: string;
-  /** Heavier, on a page about a client. */
-  strong?: boolean;
+  main?: boolean;
   icon?: LucideIcon;
   /** Beside the title. */
   children?: ReactNode;
 }) {
   const colors = useColors();
+  const beside = useBeside();
   return (
-    <View className="flex-row items-center gap-3">
-      <View className="flex-1 gap-1">
-        <View className="flex-row items-center gap-2">
+    <View className={`gap-1 ${main ? "px-1 md:px-0" : ""}`}>
+      <View className="min-h-11 flex-row items-center justify-between gap-3">
+        <View className="shrink flex-row items-center gap-2">
           {Icon && <Icon size={24} color={colors.primary} style={{ flexShrink: 0 }} />}
           <Text
             accessibilityRole="header"
-            className={`shrink text-2xl tracking-tight text-foreground ${
-              strong ? "font-extrabold" : "font-semibold md:text-3xl"
+            numberOfLines={main ? 1 : undefined}
+            className={`shrink font-bold tracking-tight text-foreground ${
+              main ? "text-3xl md:text-4xl" : "text-2xl md:text-3xl"
             }`}
           >
             {title}
           </Text>
         </View>
-        {description && <Text className="text-base text-muted-foreground">{description}</Text>}
+        {(children || (main && !beside)) && (
+          <View className="flex-row items-center gap-2">
+            {children}
+            {main && !beside && (
+              <View className="-mr-1.5">
+                <AccountMenu place="header" />
+              </View>
+            )}
+          </View>
+        )}
       </View>
-      {children}
+      {description && <Text className="text-base text-muted-foreground">{description}</Text>}
     </View>
   );
 }
 
-/** A quiet label above a group of cards. */
+/** The title of a group of cards. */
 export function GroupLabel({ children }: { children: string }) {
   return (
     <Text
       accessibilityRole="header"
-      className="mx-1 shrink text-sm font-semibold tracking-wider text-muted-foreground uppercase"
+      className="mx-1 shrink text-lg font-semibold tracking-tight text-foreground"
     >
       {children}
     </Text>

@@ -106,10 +106,7 @@ export function TargetForm({
     <Part title={t("heading")} body={t("todayStatus", { dayType: t(`dayType_${loaded.dayType}`) })}>
       <View className="gap-4 md:flex-row">
         {DAY_TYPES.map((type) => (
-          <View
-            key={type}
-            className="gap-3 rounded-xl border border-border bg-card p-4 md:flex-share"
-          >
+          <View key={type} className="gap-3 rounded-xl bg-card p-4 md:flex-share">
             <Text accessibilityRole="header" className="text-base font-semibold text-foreground">
               {t(`${type}Title`)}
             </Text>

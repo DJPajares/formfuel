@@ -27,7 +27,7 @@ export function Consistency({
   const weeksOf = (count: number) => (count > 0 ? t("weeksCount", { count }) : t("streakNone"));
   const check = <Check size={12} strokeWidth={3} color={colors.background} />;
   return (
-    <View className="gap-4 rounded-2xl border border-border bg-card p-5">
+    <View className="gap-4 rounded-4xl bg-card p-5">
       <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
         <Text accessibilityRole="header" className="text-lg font-semibold text-card-foreground">
           {t("consistencyHeading")}

@@ -16,7 +16,6 @@ import { Text } from "../../../components/text";
 import { useFormatter, useTranslations } from "use-intl";
 import { Press } from "../../../components/press";
 import { Button, IconButton } from "../../../components/button";
-import { Hero } from "../../../components/glow";
 import { Pill } from "../../../components/pill";
 import {
   CareSheet,
@@ -30,7 +29,7 @@ import { ClientTitle } from "../../../components/clients/client-title";
 import { Screen } from "../../../components/screen";
 import { Section } from "../../../components/section";
 import { SpokenText } from "../../../components/spoken-text";
-import { Ring } from "../../../components/week-card";
+import { Ring } from "../../../components/summary";
 import { useAccount } from "../../../lib/account";
 import { type ClientDigest, savedClient, useClientWeek } from "../../../lib/clients";
 import { calendarDate } from "../../../lib/dates";
@@ -156,12 +155,12 @@ function Week({
 
   return (
     <>
-      <Hero tone={tone} className="gap-5 md:flex-row md:items-center">
+      <View className="rounded-4xl bg-card p-5 gap-5 md:flex-row md:items-center">
         <Ring
-          share={target ? Math.min(1, completed / target) : completed > 0 ? 1 : 0}
-          full={hit}
+          tone={hit ? "success" : "primary"}
+          value={target ? completed / target : completed > 0 ? 1 : 0}
           label={`${format.number(completed)}${target === null ? "" : t("ringTarget", { target })}`}
-          unit={t("sessionsUnit")}
+          under={t("sessionsUnit")}
         />
         <View className="gap-2.5 md:flex-share">
           <Pill
@@ -182,7 +181,7 @@ function Week({
           </View>
           <Rhythm digest={digest} />
         </View>
-      </Hero>
+      </View>
       <View className="gap-3.5 md:flex-row md:flex-wrap">
         <Tile
           icon={Dumbbell}
@@ -301,7 +300,7 @@ function Week({
           </View>
         </Tile>
       </View>
-      <View className="flex-row flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-4">
+      <View className="flex-row flex-wrap items-center justify-between gap-3 rounded-4xl bg-card px-5 py-4">
         <View className="min-w-48 flex-1 gap-0.5">
           <Text className="text-base font-medium text-card-foreground md:text-sm">
             {toReview > 0 ? t("footerCareTitle", { count: toReview }) : t("footerClearTitle")}
@@ -311,7 +310,7 @@ function Week({
           </Text>
         </View>
         {toReview > 0 && (
-          <Button fit small round label={t("footerCareAction")} onPress={() => setOpen("care")} />
+          <Button fit small label={t("footerCareAction")} onPress={() => setOpen("care")} />
         )}
       </View>
       {open === "workouts" && <WorkoutsSheet digest={digest} onClose={close} />}
@@ -434,15 +433,13 @@ function Tile({
     <Press
       accessibilityRole="button"
       onPress={onPress}
-      className="gap-4 rounded-2xl border border-border bg-card p-5 active:opacity-80 md:w-[45%] md:grow"
+      className="gap-4 rounded-4xl bg-card p-5 active:opacity-80 md:w-[45%] md:grow"
     >
       <View className="flex-row items-center gap-2">
         <View className={`size-7 items-center justify-center rounded-lg ${TILE[tone].box}`}>
           <Icon size={16} color={colors[tone]} />
         </View>
-        <Text className="flex-1 text-sm font-semibold tracking-wide text-muted-foreground uppercase">
-          {title}
-        </Text>
+        <Text className="flex-1 text-sm font-semibold text-muted-foreground">{title}</Text>
         <ArrowRight size={16} color={colors["muted-foreground"]} style={{ flexShrink: 0 }} />
       </View>
       {value !== undefined && (

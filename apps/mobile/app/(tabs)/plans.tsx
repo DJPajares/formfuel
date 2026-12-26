@@ -24,6 +24,7 @@ import { Screen } from "../../components/screen";
 import { Section } from "../../components/section";
 import { Sheet, SheetBody } from "../../components/sheet";
 import { SpokenText } from "../../components/spoken-text";
+import { PageTitle } from "../../components/page-title";
 import { useAccount } from "../../lib/account";
 import {
   copyPlan,
@@ -105,21 +106,14 @@ export default function PlansScreen() {
     <>
       <Screen refreshing={refreshing} onRefresh={() => void pull()}>
         <View className="gap-3 md:flex-row md:items-end md:gap-4">
-          <View className="flex-row items-end gap-3 md:flex-share">
-            <View className="flex-1">
-              <Text
-                accessibilityRole="header"
-                className="text-3xl font-extrabold tracking-tight text-foreground md:text-4xl"
-              >
-                {t("title")}
-              </Text>
-              {plans && (
-                <Text className="mt-1.5 text-base text-muted-foreground">
-                  {t("summary", { plans: plans.length, clients: people.size })}
-                </Text>
-              )}
-            </View>
-            {hasPlans && !beside && newPlan}
+          <View className="md:flex-share">
+            <PageTitle
+              main
+              title={t("title")}
+              description={plans && t("summary", { plans: plans.length, clients: people.size })}
+            >
+              {hasPlans && !beside && newPlan}
+            </PageTitle>
           </View>
           {hasPlans && (
             <View className="flex-row md:w-80">
@@ -233,7 +227,7 @@ function PlanNudge({
   if (!first) return null;
   const name = (picking ?? first).displayName || t("unnamed");
   return (
-    <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-2 lg:max-w-xl lg:shrink">
+    <View className="flex-row items-center gap-3 rounded-4xl bg-card p-2 lg:max-w-xl lg:shrink">
       <Avatar name={(picking ?? first).displayName} id={(picking ?? first).id} small />
       <SpokenText className="flex-1 text-base text-card-foreground md:text-sm">
         {picking
@@ -331,7 +325,7 @@ function PlanCard({
           ? t("whoTwo", { first, second })
           : t("whoMore", { first, second, count: names.length - 2 });
   return (
-    <View className="grow rounded-2xl border border-border bg-card">
+    <View className="grow rounded-4xl bg-card">
       <Press
         accessibilityRole="link"
         onPress={onPress}

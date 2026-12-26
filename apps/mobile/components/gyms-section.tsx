@@ -71,7 +71,7 @@ function Gyms({
     exercises.filter((exercise) => of(exercise.exerciseId)?.gymIds.includes(gymId)).length;
   return (
     <>
-      <View className="rounded-2xl border border-border bg-card p-1.5">
+      <View className="rounded-4xl bg-card p-1.5">
         {gyms.map((gym) => (
           <View key={gym.id} className="min-h-14 flex-row items-center gap-3 pl-3">
             <View className="size-9 items-center justify-center rounded-xl bg-primary/15">
@@ -108,7 +108,7 @@ function Gyms({
       <Press
         accessibilityRole="link"
         onPress={() => router.navigate("/gyms/exercises")}
-        className="min-h-14 flex-row items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 active:opacity-80"
+        className="min-h-14 flex-row items-center gap-3 rounded-4xl bg-card px-4 py-3 active:opacity-80"
       >
         <View className="flex-1">
           <Text className="text-base font-medium text-card-foreground">

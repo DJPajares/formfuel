@@ -81,7 +81,7 @@ export function Screen({
         {...bar}
         {...scroller?.props}
         className="flex-1"
-        contentContainerClassName={`${PAGE} gap-6`}
+        contentContainerClassName={`${PAGE} gap-4 md:gap-6`}
         contentContainerStyle={{ paddingBottom: (footer ? 0 : insets.bottom) + 32 }}
         keyboardShouldPersistTaps="handled"
         // Android makes room for the keyboard by itself here; these are for iOS.

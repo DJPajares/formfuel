@@ -9,7 +9,7 @@ import { calendarDate } from "../../lib/dates";
 import { useBeside } from "../breakpoints";
 import { useColors } from "../colors";
 import { HubCard } from "./hub-card";
-import { Ring } from "../week-card";
+import { Ring } from "../summary";
 
 const MARK: Record<DayMark, string> = {
   done: "bg-primary",
@@ -87,8 +87,9 @@ export function ClientWeek({
         <View className="flex-row items-center gap-5">
           <View accessible={false} aria-hidden>
             <Ring
-              share={target ? Math.min(1, completed / target) : completed > 0 ? 1 : 0}
-              full={target !== null && completed >= target}
+              size={64}
+              tone={target !== null && completed >= target ? "success" : "primary"}
+              value={target ? completed / target : completed > 0 ? 1 : 0}
               label={
                 target === null ? format.number(completed) : t("ring", { done: completed, target })
               }

@@ -78,7 +78,7 @@ export function SetCard({
   const title = t("set", { number });
   const shownLoad = (kg: number | null) => (kg === null ? "" : String(toDisplayLoad(kg, unit)));
   return (
-    <View className="gap-2 rounded-2xl border border-border bg-card p-3">
+    <View className="gap-2 rounded-4xl bg-card p-3">
       <View className="flex-row items-center justify-between">
         {mode === "duration" ? (
           <Text className="text-base font-bold text-foreground">{title}</Text>

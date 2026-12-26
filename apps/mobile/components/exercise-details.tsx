@@ -64,8 +64,10 @@ export function ExerciseDetails({
     >
       <SheetBody>
         <ExerciseDemo exercise={exercise} />
-        <View className="aspect-[290/268] w-full max-w-xs self-center overflow-hidden rounded-2xl border border-border bg-background">
-          <MuscleFigure large primary={primaryMuscles} secondary={secondaryMuscles} />
+        <View className="w-full max-w-xs self-center">
+          <View className="aspect-[290/268] w-full overflow-hidden rounded-2xl border border-border bg-background">
+            <MuscleFigure large primary={primaryMuscles} secondary={secondaryMuscles} />
+          </View>
         </View>
         <MuscleLists primary={primaryMuscles} secondary={secondaryMuscles} />
         <Text accessibilityRole="header" className="text-sm font-semibold text-muted-foreground">

@@ -83,7 +83,7 @@ export function FoodList({
       )}
       <View className="gap-2">
         {entries.length > 0 && (
-          <View className="overflow-hidden rounded-2xl border border-border bg-card">
+          <View className="overflow-hidden rounded-4xl bg-card">
             {entries.map((entry, i) => {
               const name = entry.name ?? t("unnamedEntry");
               return (

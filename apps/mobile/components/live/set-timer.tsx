@@ -301,10 +301,7 @@ function FullScreen({
           className={`flex-1 items-center gap-6 ${lying ? "flex-row justify-center" : "flex-col"}`}
         >
           <View className={`items-center justify-center gap-4 ${lying ? "" : "flex-1"}`}>
-            <SpokenText
-              urgent
-              className={`text-center text-sm font-bold tracking-widest uppercase ${KICKER[phase]}`}
-            >
+            <SpokenText urgent className={`text-center text-sm font-bold ${KICKER[phase]}`}>
               {t(
                 phase === "ready"
                   ? "setTimerGetReady"

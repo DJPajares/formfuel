@@ -95,7 +95,6 @@ export function SessionOverview({
       action={
         beside && (
           <Button
-            round
             variant="soft"
             iconAfter={shown === focus && done > 0 ? undefined : ArrowRight}
             label={t(shown === focus && done > 0 ? "overviewBackToSets" : "overviewGoToExercise")}
@@ -131,7 +130,7 @@ export function SessionOverview({
   return (
     <View className="gap-4">
       <View className="gap-1">
-        <Text className="text-sm font-semibold tracking-wider text-primary uppercase">
+        <Text className="text-sm font-semibold text-primary">
           {t("overviewMeta", {
             done,
             total: exercises.reduce((sum, { sets }) => sum + sets.length, 0),

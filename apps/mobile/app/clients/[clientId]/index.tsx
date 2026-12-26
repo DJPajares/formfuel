@@ -131,7 +131,7 @@ function Client({ clientId }: { clientId: string }) {
               accessibilityRole="button"
               accessibilityHint={tClients("end")}
               onPress={() => setEnding(true)}
-              className="min-h-14 flex-row items-center gap-3 rounded-2xl border border-border bg-card px-5 py-3 active:opacity-80"
+              className="min-h-14 flex-row items-center gap-3 rounded-4xl bg-card px-5 py-3 active:opacity-80"
             >
               <Settings2 size={20} color={colors["muted-foreground"]} />
               <View className="flex-1">
