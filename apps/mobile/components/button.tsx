@@ -49,6 +49,8 @@ type Props = {
    * row, and a row that has no width of its own then pushes what is beside it to nothing.
    */
   fit?: boolean;
+  /** For one that shows and hides something. */
+  expanded?: boolean;
   disabled?: boolean;
   onPress: () => void;
 };
@@ -66,6 +68,7 @@ export function Button({
   link = false,
   small = false,
   fit = false,
+  expanded,
   disabled = false,
   onPress,
 }: Props) {
@@ -77,7 +80,7 @@ export function Button({
       key={fit ? "fit" : "share"}
       accessibilityRole={link ? "link" : "button"}
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, expanded }}
       disabled={disabled}
       onPress={onPress}
       className={`flex-row items-center justify-center gap-2 active:opacity-80 ${
@@ -115,7 +118,15 @@ export function IconButton({
   onPress,
 }: Omit<
   Props,
-  "accessibilityLabel" | "icon" | "iconAfter" | "fit" | "small" | "hero" | "floating" | "link"
+  | "accessibilityLabel"
+  | "icon"
+  | "iconAfter"
+  | "fit"
+  | "small"
+  | "hero"
+  | "floating"
+  | "link"
+  | "expanded"
 > & {
   icon: LucideIcon;
   quiet?: boolean;

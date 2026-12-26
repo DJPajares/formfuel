@@ -29,7 +29,9 @@ const ICONS = { training: Dumbbell, rest: Moon };
 export function DayTypePicker({ day }: { day: NutritionDay }) {
   const t = useTranslations("Nutrition");
   const words = useFoodWords(day.level);
-  const narrow = useWindowDimensions().width < NARROW_WIDTH;
+  const { width, fontScale } = useWindowDimensions();
+  // The page's title and the account button share the line.
+  const narrow = width < NARROW_WIDTH || fontScale > 1.15;
   const { dayType, source, target, otherTarget } = day;
   return (
     <Popover
@@ -67,7 +69,12 @@ export function DayTypePicker({ day }: { day: NutritionDay }) {
                 value: type,
                 label: t(`dayType_${type}`),
                 icon: ICONS[type],
-                detail: its ? words.kcal(its.kcal) : t("noTargetShort"),
+                // Hand portions never show calories (PRD §12.3).
+                detail: !its
+                  ? t("noTargetShort")
+                  : day.level === "portions"
+                    ? undefined
+                    : words.kcal(its.kcal),
               };
             })}
             value={dayType}
@@ -76,7 +83,6 @@ export function DayTypePicker({ day }: { day: NutritionDay }) {
           {source === "override" && (
             <View className="flex-row">
               <Button
-                small
                 variant="ghost"
                 icon={RotateCcw}
                 label={t("resetAuto")}

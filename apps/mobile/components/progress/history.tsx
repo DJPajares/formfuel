@@ -100,6 +100,12 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
     readinessSoreness !== null && t("readinessSoreness", { value: readinessSoreness });
   const readiness =
     energy && soreness ? t("readinessBoth", { energy, soreness }) : energy || soreness;
+  const title = workout.title ?? t("untitled");
+  const date = format.dateTime(calendarDate(workout.localDate), {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  });
+  const toggle = t(open ? "hideSets" : "showSets");
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
     <View className={`gap-3 ${SUMMARY_CARD}`}>
@@ -108,14 +114,11 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
           accessibilityRole="header"
           className="text-lg font-semibold tracking-tight text-card-foreground"
         >
-          {workout.title ?? t("untitled")}
+          {title}
         </Text>
         <Text className="text-base text-muted-foreground md:text-sm">
           {t("summary", {
-            date: format.dateTime(calendarDate(workout.localDate), {
-              dateStyle: "medium",
-              timeZone: "UTC",
-            }),
+            date,
             minutes,
             sets: sets.length,
             volume: words.volume(workout.volumeKg),
@@ -140,13 +143,12 @@ function WorkoutCard({ workout, unit }: { workout: PastWorkout; unit: LoadUnit }
       )}
       <Press
         accessibilityRole="button"
+        accessibilityLabel={[toggle, title, date].join(", ")}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
         className="-mb-2 -ml-2 h-11 flex-row items-center gap-1 self-start rounded-full px-3 active:opacity-80"
       >
-        <Text className="text-sm font-medium text-card-foreground">
-          {t(open ? "hideSets" : "showSets")}
-        </Text>
+        <Text className="text-sm font-medium text-card-foreground">{toggle}</Text>
         <Chevron size={16} color={colors.foreground} />
       </Press>
       {open && (

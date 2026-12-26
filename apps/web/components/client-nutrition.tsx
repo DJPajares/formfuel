@@ -297,6 +297,7 @@ export function ClientNutrition() {
         />
       )),
     <DayTypePicker
+      level={level}
       resolvedDayType={resolved.dayType}
       source={resolved.source}
       targets={data}
@@ -312,6 +313,7 @@ export function ClientNutrition() {
  * popover why it is that, both targets to pick from, and the way back to automatic.
  */
 function DayTypePicker({
+  level,
   resolvedDayType,
   source,
   targets,
@@ -319,6 +321,7 @@ function DayTypePicker({
   onSelect,
   onReset,
 }: {
+  level: NutritionLevel;
   resolvedDayType: DayType;
   source: DayTypeSource;
   targets: Record<DayType, NutritionTargetDto | null>;
@@ -383,9 +386,12 @@ function DayTypePicker({
                   <Icon className="size-4 shrink-0" aria-hidden="true" />
                   {t(`dayType_${type}`)}
                 </span>
-                <span className={cn("text-sm font-normal tabular-nums", active && "opacity-80")}>
-                  {target ? formatEnergy(tUnits, target.kcal) : t("noTargetShort")}
-                </span>
+                {/* Hand portions never show calories (PRD §12.3). */}
+                {(!target || level !== "portions") && (
+                  <span className={cn("text-sm font-normal tabular-nums", active && "opacity-80")}>
+                    {target ? formatEnergy(tUnits, target.kcal) : t("noTargetShort")}
+                  </span>
+                )}
               </ToggleGroupItem>
             );
           })}

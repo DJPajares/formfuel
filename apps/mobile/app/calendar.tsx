@@ -1,4 +1,4 @@
-import { monthOf, type ScheduledEntry } from "@formfuel/shared";
+import { monthOf } from "@formfuel/shared";
 import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "../components/text";
@@ -26,7 +26,8 @@ export default function MyCalendarScreen() {
   const [view, setView] = useState<CalendarView>("month");
   const calendar = useCalendar(account.id, month);
   const { data, failed } = calendar;
-  const [opened, setOpened] = useState<ScheduledEntry | null>(null);
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  const opened = data?.entries.find((entry) => entry.id === openedId);
   const [refreshing, setRefreshing] = useState(false);
   const onDay = data?.entries.filter((entry) => entry.localDate === selected) ?? [];
 
@@ -71,7 +72,7 @@ export default function MyCalendarScreen() {
                   onSelect={show}
                   today={today}
                   entries={data.entries}
-                  onOpen={setOpened}
+                  onOpen={(entry) => setOpenedId(entry.id)}
                 />
               )
             ) : (
@@ -94,14 +95,14 @@ export default function MyCalendarScreen() {
                   entries={data ? onDay : undefined}
                   answer={calendar}
                   empty={t("clientDayRest")}
-                  onOpen={setOpened}
+                  onOpen={(entry) => setOpenedId(entry.id)}
                 />
               </View>
             )}
           </>
         )}
       </Screen>
-      {opened && <EntryPreview entry={opened} today={today} onClose={() => setOpened(null)} />}
+      {opened && <EntryPreview entry={opened} today={today} onClose={() => setOpenedId(null)} />}
     </>
   );
 }

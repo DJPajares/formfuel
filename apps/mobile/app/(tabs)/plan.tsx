@@ -161,7 +161,8 @@ function Weeks({
   const t = useTranslations("PlanPage");
   const tSchedule = useTranslations("Schedule");
   const format = useFormatter();
-  const [opened, setOpened] = useState<ScheduledEntry | null>(null);
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  const opened = entries.find((entry) => entry.id === openedId);
   const part = (
     date: string,
     how: { weekday?: "short" | "long"; month?: "long"; day?: "numeric" },
@@ -186,7 +187,7 @@ function Weeks({
             ? undefined
             : { text: tSchedule(`status_${status}`), shown: <StatusLabel status={status} /> }
         }
-        onOpen={() => setOpened(entry)}
+        onOpen={() => setOpenedId(id)}
         start={
           now && dayId
             ? {
@@ -216,7 +217,7 @@ function Weeks({
           <WorkoutList title={t("nextWeek")}>{after.map(row)}</WorkoutList>
         </View>
       )}
-      {opened && <EntryPreview entry={opened} today={today} onClose={() => setOpened(null)} />}
+      {opened && <EntryPreview entry={opened} today={today} onClose={() => setOpenedId(null)} />}
     </View>
   );
 }

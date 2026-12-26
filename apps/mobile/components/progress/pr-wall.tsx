@@ -82,6 +82,7 @@ export function PrWall({
             small
             fit
             variant="secondary"
+            expanded={all}
             label={all ? t("showFewer") : t("showAll", { count: exercises.length })}
             onPress={() => setAll(!all)}
           />
