@@ -7,8 +7,10 @@ import { View } from "react-native";
 import { Text } from "./text";
 import { AccountMenu } from "./account-menu";
 import { useBeside } from "./breakpoints";
+import { IconButton } from "./button";
 import { useColors } from "./colors";
 import { Press } from "./press";
+import { SpokenText } from "./spoken-text";
 
 /** The way back to the page above this one, for a page that no tab opens. */
 export function BackLink({
@@ -106,6 +108,54 @@ export function PageTitle({
         )}
       </View>
       {description && <Text className="text-base text-muted-foreground">{description}</Text>}
+    </View>
+  );
+}
+
+/** The top of a page you step into: a round way back, the title, and its few actions. */
+export function SubPageTitle({
+  title,
+  description,
+  backLabel,
+  to,
+  back = true,
+  children,
+}: {
+  title: string;
+  description?: string;
+  /** Where back goes, for screen readers. */
+  backLabel: string;
+  to: Href;
+  /** False where the page above is beside this one. */
+  back?: boolean;
+  /** At the end. */
+  children?: ReactNode;
+}) {
+  return (
+    <View className="min-h-11 flex-row items-center gap-3">
+      {back && (
+        <IconButton
+          icon={ChevronLeft}
+          variant="secondary"
+          label={backLabel}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace(to))}
+        />
+      )}
+      <View className="flex-1">
+        <Text
+          accessibilityRole="header"
+          numberOfLines={2}
+          className="text-2xl leading-8 font-bold tracking-tight text-foreground md:text-3xl md:leading-9"
+        >
+          {title}
+        </Text>
+        {description && (
+          <SpokenText numberOfLines={1} className="text-base text-muted-foreground">
+            {description}
+          </SpokenText>
+        )}
+      </View>
+      {children && <View className="flex-row items-center gap-2">{children}</View>}
     </View>
   );
 }

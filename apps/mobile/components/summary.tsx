@@ -40,7 +40,7 @@ export function CardHeading({
 }) {
   const colors = useColors();
   return (
-    <View className="flex-row items-center justify-between gap-3">
+    <View className={`flex-row items-center justify-between ${note ? "gap-3" : "gap-1"}`}>
       <Text
         accessibilityRole="header"
         className="shrink text-lg font-semibold tracking-tight text-card-foreground"
@@ -65,11 +65,13 @@ export function CardHeading({
 
 /** The width of the line and the size of the number, by how large the ring is. */
 const ringLook = (size: number) =>
-  size >= 104
-    ? { stroke: 12, text: "text-3xl leading-9 tracking-tight" }
-    : size >= 80
-      ? { stroke: 10, text: "text-2xl leading-7 tracking-tight" }
-      : { stroke: 6, text: "text-sm" };
+  size >= 160
+    ? { stroke: 18, text: "text-6xl leading-[60px] tracking-tighter" }
+    : size >= 104
+      ? { stroke: 12, text: "text-3xl leading-9 tracking-tight" }
+      : size >= 80
+        ? { stroke: 10, text: "text-2xl leading-7 tracking-tight" }
+        : { stroke: 6, text: size >= 56 ? "text-base" : "text-sm" };
 
 /** A progress ring that fills when it appears, unless it is `still`: one of many. */
 export function Ring({
@@ -125,7 +127,10 @@ export function Ring({
         {label}
       </Text>
       {under && (
-        <Text maxFontSizeMultiplier={1.2} className="text-sm text-muted-foreground">
+        <Text
+          maxFontSizeMultiplier={1.2}
+          className={`${size >= 160 ? "text-base" : "text-sm"} text-muted-foreground`}
+        >
           {under}
         </Text>
       )}
@@ -170,11 +175,14 @@ const COUNT = 22;
  */
 export function WeekColumns({
   weeks,
+  tight = false,
 }: {
   weeks: readonly Pick<
     ClientProgress["weeks"][number],
     "weekStart" | "completed" | "target" | "met"
   >[];
+  /** In a card half as wide. */
+  tight?: boolean;
 }) {
   const format = useFormatter();
   const colors = useColors();
@@ -183,7 +191,7 @@ export function WeekColumns({
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      className="flex-row items-end gap-1.5"
+      className={`flex-row items-end ${tight ? "gap-1" : "gap-1.5"}`}
       style={{ height: COLUMNS }}
     >
       {weeks.map(({ weekStart, completed, target, met }) => (

@@ -1,27 +1,38 @@
-import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
-import { Text } from "../text";
-import { useFormatter, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 import type { PainFlag } from "../../lib/clients";
-import { calendarDate } from "../../lib/dates";
+import { useDayWord } from "../../lib/day-word";
+import { useToday } from "../../lib/use-today";
 import { Button } from "../button";
-import { useColors } from "../colors";
 import { FieldError } from "../field";
+import { GroupLabel } from "../page-title";
+import { Text } from "../text";
 
-/** The pain flags the coach hasn't acknowledged, from any workout, finished or not (PRD §15). */
+/**
+ * The pain flags the coach hasn't reviewed, from any workout, finished or not (PRD §15). Nothing
+ * when there are none.
+ */
 export function PainFlags({
   flags,
   acknowledge,
+  newest = false,
+  onChangePlan,
 }: {
+  /** Oldest first, as the API sends them. */
   flags: readonly PainFlag[];
   acknowledge: (noteId: string) => Promise<void>;
+  /** Only the newest one at first, with a button for the others. */
+  newest?: boolean;
+  /** Opens where the coach adapts the next session. */
+  onChangePlan?: () => void;
 }) {
   const t = useTranslations("PainFlags");
-  const format = useFormatter();
-  const colors = useColors();
+  const dayWord = useDayWord();
+  const today = useToday();
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [all, setAll] = useState(!newest);
 
   async function press(id: string) {
     setBusy(id);
@@ -38,47 +49,55 @@ export function PainFlags({
     }
   }
 
+  if (flags.length === 0) return null;
   return (
-    <View className="gap-3">
-      <View className="flex-row items-center gap-2">
-        <TriangleAlert size={20} color={colors.danger} />
-        <Text accessibilityRole="header" className="text-lg font-semibold text-foreground">
-          {t("heading", { count: flags.length })}
-        </Text>
-      </View>
-      {flags.map((flag) => {
+    <View className="gap-2.5">
+      {/* One flag speaks for itself. */}
+      {flags.length > 1 && <GroupLabel>{t("heading", { count: flags.length })}</GroupLabel>}
+      {(all ? flags : flags.slice(-1)).map((flag) => {
         const about = flag.wholeWorkout ? t("wholeWorkout") : (flag.subjectName ?? t("anExercise"));
-        const date = format.dateTime(calendarDate(flag.localDate), {
-          dateStyle: "medium",
-          timeZone: "UTC",
+        const from = t("from", {
+          workout: flag.sessionTitle ?? t("untitled"),
+          day: dayWord(flag.localDate, today),
+          about,
         });
         return (
-          <View key={flag.id} className="gap-3 rounded-2xl border border-danger/50 bg-card p-4">
-            <View accessible className="gap-1">
-              <Text className="text-sm text-muted-foreground">
-                {t("context", {
-                  date,
-                  workout: flag.sessionTitle ?? t("untitled"),
-                  about,
-                })}
+          <View key={flag.id} className="gap-3.5 rounded-4xl bg-danger/12 p-[18px]">
+            <View accessible className="gap-1.5">
+              <Text className="text-xl leading-7 font-semibold tracking-tight text-foreground">
+                {t("quote", { text: flag.body })}
               </Text>
-              <Text className="text-base text-card-foreground">{flag.body}</Text>
+              <Text className="text-base text-muted-foreground">{from}</Text>
             </View>
             {failed === flag.id && <FieldError>{t("failed")}</FieldError>}
-            <View className="flex-row">
+            <View className="flex-row flex-wrap gap-2">
               <Button
-                variant="outline"
+                fit
+                variant="secondary"
                 label={t(busy === flag.id ? "acknowledging" : "acknowledge")}
                 accessibilityLabel={
-                  busy === flag.id ? t("acknowledging") : t("acknowledgeLabel", { about, date })
+                  busy === flag.id ? t("acknowledging") : `${t("acknowledge")}, ${from}`
                 }
                 disabled={busy !== null}
                 onPress={() => void press(flag.id)}
               />
+              {onChangePlan && (
+                <Button fit variant="ghost" label={t("changeNext")} onPress={onChangePlan} />
+              )}
             </View>
           </View>
         );
       })}
+      {!all && flags.length > 1 && (
+        <View className="flex-row">
+          <Button
+            fit
+            variant="ghost"
+            label={t("seeAll", { count: flags.length })}
+            onPress={() => setAll(true)}
+          />
+        </View>
+      )}
     </View>
   );
 }

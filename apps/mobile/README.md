@@ -13,6 +13,8 @@ client, opens in the web app.
 - The pieces of a summary card (`components/summary.tsx`) are the web's: filled cards without an outline,
   a sentence-case title, rings, bars, weekly columns and a trend line. A page without a way back starts with
   `PageTitle main`, which holds the account button on phones; there is no bar with the logo.
+  A page you step into starts with `SubPageTitle`. From 1280 px (`TWO_PANE_WIDTH`) a client opens beside
+  the list (`components/clients/roster.tsx`).
 - Today shows the copy saved on the phone first, then refreshes (`lib/use-answer.ts`). Saved copies
   are removed on sign-out.
 - Coach and client view switch on Profile. Only the client list is saved on the phone: a client's own
