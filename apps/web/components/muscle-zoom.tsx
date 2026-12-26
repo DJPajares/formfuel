@@ -35,6 +35,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
@@ -119,8 +120,15 @@ export function MuscleZoom({
     return <span className={cn("relative inline-flex shrink-0", className)}>{children}</span>;
   }
   return (
-    // With `actionsRef` the view stays until it asks to go, once the figure is back in its place.
-    <Dialog open={open} onOpenChange={setOpen} actionsRef={actions}>
+    <Dialog
+      open={open}
+      onOpenChange={(next, details) => {
+        // The view stays until it asks to go, once the figure is back in its place.
+        if (!next) details.preventUnmountOnClose();
+        setOpen(next);
+      }}
+      actionsRef={actions}
+    >
       <DialogTrigger
         ref={trigger}
         aria-label={t("openFor", { name })}
@@ -158,7 +166,7 @@ export function MuscleZoom({
             name={name}
             primary={primary}
             secondary={secondary}
-            onClose={() => setOpen(false)}
+            onClose={() => actions.current?.close()}
             onGone={() => actions.current?.unmount()}
           />
         </DialogPrimitive.Popup>
@@ -207,6 +215,7 @@ function MuscleZoomView({
   const shown = useRef<View>("both");
   const small = useRef<SVGElement | null>(null);
   const isIn = useRef(false);
+  const fadeOut = useRef<Animation>(null);
   const drag = useRef<{ id: number; x: number; y: number; at: number } | null>(null);
 
   /** What moves a body from its place beside the other into `box`, in window coordinates. */
@@ -279,6 +288,8 @@ function MuscleZoomView({
   function enter() {
     const reopened = isIn.current;
     isIn.current = true;
+    fadeOut.current?.cancel();
+    fadeOut.current = null;
     // Closing left them on the way; from here on they are where they were asked to be.
     move(pair.current, reopened && !isStill() ? OPEN_MS : 0, { transform: "none" });
     if (isStill() || (!reopened && !toSmall(0))) {
@@ -302,8 +313,11 @@ function MuscleZoomView({
 
   /** Starts the way out, and says how long it takes. */
   function leave(): number {
+    // A finger that is still down has nothing to pull any more.
+    drag.current = null;
     if (isStill() || !toSmall(CLOSE_MS)) {
-      root.current?.animate({ opacity: [1, 0] }, { duration: FADE_MS, fill: "forwards" });
+      fadeOut.current =
+        root.current?.animate({ opacity: [1, 0] }, { duration: FADE_MS, fill: "forwards" }) ?? null;
       return FADE_MS;
     }
     move(pair.current, CLOSE_MS, { transform: "none" });
@@ -342,8 +356,11 @@ function MuscleZoomView({
   // A finger drags the figure down, and off it goes.
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "touch" || !event.isPrimary || !open) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("button")) return;
     // The names scroll when there are many.
-    if ((event.target as HTMLElement).closest("button, [data-zoom-names]")) return;
+    const names = target.closest("[data-zoom-names]");
+    if (names && names.scrollHeight > names.clientHeight + 1) return;
     drag.current = {
       id: event.pointerId,
       x: event.clientX,
@@ -394,7 +411,7 @@ function MuscleZoomView({
         onClick={onClose}
       />
       {/* Full screen on phones; from tablets up a large window in the middle. */}
-      <div className="absolute inset-0 isolate m-auto flex touch-none flex-col gap-4 p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] md:h-[min(92dvh,50rem)] md:w-[min(44rem,calc(100%-3rem))] md:p-6">
+      <div className="absolute inset-0 isolate m-auto flex touch-none flex-col gap-[16px] p-[16px] pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] md:h-[min(92dvh,50rem)] md:w-[min(44rem,calc(100%-3rem))] md:p-6">
         <div
           ref={panel}
           aria-hidden="true"
@@ -407,10 +424,10 @@ function MuscleZoomView({
           <DialogDescription className="sr-only">{t("description")}</DialogDescription>
         </div>
 
-        <div className="phone-landscape:flex-row flex min-h-0 flex-1 flex-col gap-4">
+        <div className="phone-landscape:flex-row flex min-h-0 flex-1 flex-col gap-[16px]">
           <div
             ref={stage}
-            className="pointer-events-none relative z-10 flex min-h-0 min-w-0 flex-1 items-center justify-center pb-7 [container-type:size]"
+            className="pointer-events-none relative z-10 flex min-h-[min(180px,40dvh)] min-w-0 flex-1 items-center justify-center pb-7 [container-type:size]"
           >
             <div
               ref={pair}
@@ -441,11 +458,11 @@ function MuscleZoomView({
 
           <div
             data-around=""
-            className="phone-landscape:w-72 phone-landscape:shrink-0 phone-landscape:justify-end flex flex-col gap-4"
+            className="phone-landscape:w-[min(18rem,50%)] phone-landscape:shrink-0 phone-landscape:justify-end flex min-h-0 flex-col gap-[16px]"
           >
-            <div
+            <ScrollShadow
               data-zoom-names=""
-              className="phone-landscape:max-h-none phone-landscape:min-h-0 flex max-h-[28dvh] touch-pan-y flex-col gap-2.5 overflow-y-auto md:items-center"
+              className="phone-landscape:max-h-none flex max-h-[28dvh] min-h-0 touch-none flex-col gap-2.5 data-scroll-end:touch-pan-y data-scroll-start:touch-pan-y md:items-center"
             >
               <MuscleGroup
                 label={also.length > 0 ? t("main") : t("targets")}
@@ -457,9 +474,9 @@ function MuscleZoomView({
                 dot="bg-muscle-secondary"
                 names={also.map((m) => tMuscles(m))}
               />
-            </div>
-            {/* In reach of a thumb on phones. */}
-            <div className="flex shrink-0 gap-3">
+            </ScrollShadow>
+            {/* In reach of a thumb on phones. With large text, Close gets a line of its own. */}
+            <div className="flex shrink-0 flex-wrap justify-end gap-[12px]">
               <ToggleGroup
                 aria-label={t("side")}
                 value={[view]}
@@ -469,13 +486,13 @@ function MuscleZoomView({
                   setView(next as View);
                   show(next as View, isStill() ? 0 : OPEN_MS);
                 }}
-                className="bg-background grid h-14 flex-1 grid-cols-3 gap-1 rounded-full border p-1 md:hidden"
+                className="bg-background grid h-[56px] min-w-[8.5rem] flex-1 grid-cols-3 gap-[4px] rounded-full border p-[4px] md:hidden"
               >
                 {VIEWS.map((option) => (
                   <ToggleGroupItem
                     key={option}
                     value={option}
-                    className="text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:text-foreground h-full rounded-full text-base font-semibold"
+                    className="text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground hover:text-foreground h-full min-w-0 rounded-full px-0 text-base font-semibold"
                   >
                     {t(option)}
                   </ToggleGroupItem>
@@ -487,7 +504,7 @@ function MuscleZoomView({
                 variant="outline"
                 size="icon"
                 aria-label={t("close")}
-                className="size-14 shrink-0 rounded-full md:absolute md:top-4 md:right-4 md:size-12 lg:size-12"
+                className="size-[56px] shrink-0 rounded-full md:absolute md:top-4 md:right-4 md:size-12 lg:size-12"
                 onClick={onClose}
               >
                 <X className="size-5" />

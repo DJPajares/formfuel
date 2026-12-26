@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { useTranslations } from "use-intl";
 import { useReducedMotion } from "../lib/use-reduced-motion";
+import { useScrollbar } from "../lib/use-scrollbar";
 import { useBeside } from "./breakpoints";
 import { IconButton } from "./button";
 import { Segments } from "./choices";
@@ -149,18 +150,25 @@ function createMoves() {
 function createPull({ drag }: ReturnType<typeof createMoves>) {
   let around = { close: () => {}, still: true };
   let inNames = false;
+  let over = false;
   let content = 0;
   let room = 0;
-  const back = () =>
+  const back = () => {
+    if (over) return;
     Animated.spring(drag, {
       toValue: { x: 0, y: 0 },
       speed: 24,
       bounciness: 0,
       useNativeDriver: true,
     }).start();
+  };
   return {
     update: (next: typeof around) => {
       around = next;
+    },
+    /** On its way out, the figure no longer listens to a finger, which would stop it there. */
+    stop: () => {
+      over = true;
     },
     /** Before the names hear of the touch, if it is on them at all. */
     onTouch: () => {
@@ -185,7 +193,7 @@ function createPull({ drag }: ReturnType<typeof createMoves>) {
         !inNames && dy > 5 && dy > Math.abs(dx),
       onPanResponderMove: (_event, { dx, dy }) => {
         // Up gives a little; down it comes along.
-        if (!around.still) drag.setValue({ x: dx * 0.6, y: dy > 0 ? dy : dy * 0.2 });
+        if (!around.still && !over) drag.setValue({ x: dx * 0.6, y: dy > 0 ? dy : dy * 0.2 });
       },
       onPanResponderRelease: (_event, { dy, vy }) =>
         dy > PULL || (dy > 24 && vy > FLICK) ? around.close() : back(),
@@ -231,6 +239,7 @@ function ZoomView({
   const [settled, setSettled] = useState(false);
   const [view, setView] = useState<Side>("both");
   const closing = useRef(false);
+  const bar = useScrollbar();
 
   const show = (next: Side, ms: number) => {
     setView(next);
@@ -239,7 +248,10 @@ function ZoomView({
     ).start();
   };
   // A tablet, or a phone that was turned, has no switch to come back from one side with.
-  if (beside && view !== "both") show("both", 0);
+  if (beside && view !== "both") setView("both");
+  useEffect(() => {
+    if (beside) for (const side of SIDES) alone[side].setValue(0);
+  }, [beside, alone]);
 
   const onReady = useEffectEvent(() => {
     onAway(true);
@@ -265,6 +277,8 @@ function ZoomView({
   // Left while open, such as by a sign-out.
   useEffect(() => () => onAway(false), [onAway]);
 
+  const onStage = () =>
+    stage.current?.measureInWindow((x, y, width, height) => setRoom({ x, y, width, height }));
   const gone = () => {
     onAway(false);
     // The small one is drawn again before this goes, so there is no gap between them.
@@ -273,8 +287,10 @@ function ZoomView({
   const close = () => {
     if (closing.current) return;
     closing.current = true;
+    pull.stop();
     if (still) return to(fade, 0, FADE_MS).start(gone);
-    // Its place may have changed, such as when the phone was turned.
+    // Both places may have changed, such as when the phone was turned.
+    onStage();
     measure((box) => {
       if (box.width > 0 && box.height > 0) setTarget(box);
       requestAnimationFrame(() =>
@@ -305,9 +321,6 @@ function ZoomView({
     open.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 0, 1] }),
     until(60),
   );
-  const onStage = () =>
-    stage.current?.measureInWindow((x, y, width, height) => setRoom({ x, y, width, height }));
-
   return (
     <Modal
       transparent
@@ -374,6 +387,8 @@ function ZoomView({
                 accessibilityLabel={t("description")}
                 onLayout={onStage}
                 className="z-10 flex-1"
+                // Large text leaves the figure some room; the names scroll.
+                style={!short && { minHeight: 160 }}
               >
                 {room && (
                   <Bodies
@@ -391,9 +406,10 @@ function ZoomView({
               </View>
               <Animated.View
                 style={{ opacity: words, width: short ? 288 : undefined }}
-                className="gap-4"
+                className="shrink gap-4"
               >
                 <ScrollView
+                  {...bar}
                   {...pull.names}
                   alwaysBounceVertical={false}
                   className="grow-0"
