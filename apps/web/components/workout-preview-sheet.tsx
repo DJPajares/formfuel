@@ -100,10 +100,8 @@ export function WorkoutPreviewSheet({
             <SheetHeader
               className={cn("p-0 pr-12 text-left", selected !== null && "max-md:sr-only")}
             >
-              <SheetDescription className="text-primary text-sm font-semibold tracking-wider uppercase tabular-nums">
-                {target.meta}
-              </SheetDescription>
-              <SheetTitle className="text-xl font-bold tracking-tight">{target.title}</SheetTitle>
+              <SheetDescription className="text-sm tabular-nums">{target.meta}</SheetDescription>
+              <SheetTitle className="text-2xl font-bold tracking-tight">{target.title}</SheetTitle>
             </SheetHeader>
 
             {target.status && (

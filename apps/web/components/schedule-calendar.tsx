@@ -213,7 +213,7 @@ function DayPanel({
   return (
     <section
       aria-labelledby="schedule-day"
-      className="bg-surface flex flex-col gap-2.5 rounded-2xl border p-3 md:p-4"
+      className="bg-surface flex flex-col gap-2.5 rounded-[1.625rem] p-4"
     >
       <Heading
         id="schedule-day"
@@ -408,7 +408,7 @@ export function ScheduleCalendar({
               }}
               aria-busy={entriesLoad.kind === "loading"}
               className={cn(
-                "bg-surface w-full rounded-2xl border p-2 transition-opacity md:p-3 xl:min-w-0 xl:flex-1",
+                "bg-surface w-full rounded-[1.625rem] p-2 transition-opacity md:p-3 xl:min-w-0 xl:flex-1",
                 entriesLoad.kind === "loading" && "opacity-70",
               )}
               classNames={{
@@ -465,8 +465,8 @@ export function ScheduleCalendar({
                   <li
                     key={date}
                     className={cn(
-                      "bg-surface flex min-h-12 min-w-0 items-start gap-2 rounded-xl border p-2 md:min-h-72 md:flex-col",
-                      isToday && "border-primary/60",
+                      "bg-surface flex min-h-12 min-w-0 items-start gap-2 rounded-2xl p-2 md:min-h-72 md:flex-col",
+                      isToday && "ring-primary ring-2",
                     )}
                   >
                     <span

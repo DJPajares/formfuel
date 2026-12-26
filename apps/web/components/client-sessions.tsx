@@ -162,7 +162,7 @@ export function ClientSessions({
   } else {
     body = (
       <>
-        <ul className="flex flex-col gap-3">
+        <ul className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 lg:gap-4">
           {load.sessions.map((session) => (
             <li key={session.id}>
               <SessionCard session={session} unit={unit} acknowledged={acknowledged} />
@@ -173,8 +173,8 @@ export function ClientSessions({
         {load.nextBefore && (
           <Button
             type="button"
-            variant="outline"
-            className="h-11 w-full md:w-auto md:self-start"
+            variant="secondary"
+            className="h-11 self-center rounded-full px-5 font-semibold"
             focusableWhenDisabled
             disabled={older === "loading"}
             onClick={() => void loadOlder()}
@@ -188,9 +188,9 @@ export function ClientSessions({
 
   return (
     <section aria-labelledby="client-sessions" className="flex flex-col gap-3">
-      <h3 id="client-sessions" className="text-base font-semibold">
+      <h2 id="client-sessions" className="px-1 text-lg font-semibold tracking-tight">
         {t("heading")}
-      </h3>
+      </h2>
       {body}
     </section>
   );
@@ -222,9 +222,9 @@ function SessionCard({
   const setsId = `sets-${session.id}`;
 
   return (
-    <article className="bg-surface flex flex-col gap-3 rounded-lg border p-4">
+    <article className="summary-card flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h4 className="font-medium">{title}</h4>
+        <h3 className="text-lg font-semibold tracking-tight">{title}</h3>
         <p className="text-muted-foreground text-base tabular-nums md:text-sm">
           {t("summary", {
             date,
@@ -271,7 +271,7 @@ function SessionCard({
       <Button
         type="button"
         variant="ghost"
-        className="h-11 gap-1 self-start px-2"
+        className="-mb-2 -ml-2 h-11 gap-1 self-start rounded-full px-3"
         aria-expanded={open}
         aria-controls={setsId}
         onClick={() => setOpen((value) => !value)}
@@ -349,14 +349,14 @@ function ExerciseSets({ sets, unit }: { sets: LoggedSet[]; unit: LoadUnit }) {
         return (
           <div key={`${head.exercisePosition}:${head.exerciseId}`} className="flex flex-col gap-2">
             <div className="flex flex-col">
-              <h5 className="font-medium">{head.exerciseName}</h5>
+              <h4 className="font-semibold">{head.exerciseName}</h4>
               {head.swappedFromName && (
                 <p className="text-muted-foreground text-sm">
                   {t("swappedFrom", { name: head.swappedFromName })}
                 </p>
               )}
             </div>
-            <ol className="flex flex-col divide-y rounded-md border">
+            <ol className="flex flex-col divide-y">
               {group.map(({ set, number }) => {
                 const label =
                   number === null
@@ -365,7 +365,7 @@ function ExerciseSets({ sets, unit }: { sets: LoggedSet[]; unit: LoadUnit }) {
                 return (
                   <li
                     key={set.id}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-3 py-2"
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-2"
                   >
                     <span className="text-muted-foreground text-sm">{label}</span>
                     <span className="font-medium tabular-nums">
@@ -416,7 +416,10 @@ function SessionNotes({
         return (
           <li
             key={note.id}
-            className={cn("flex flex-col gap-1 rounded-md border p-3", open && "border-danger")}
+            className={cn(
+              "flex flex-col gap-1 rounded-2xl p-3.5",
+              open ? "bg-danger/15" : "bg-surface-raised",
+            )}
           >
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               {pain && (

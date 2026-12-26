@@ -139,8 +139,8 @@
 }
 
 /* A page with its own sticky bottom bar (the plan builder's add bar) drops the bottom page fade,
-   so the bar is never washed out. */
-body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
+   so the bar is never washed out. A page left behind stays mounted, hidden: its bar doesn't count. */
+body:has([data-page-sticky-bottom]:not([style*="display: none"] *)) [data-page-fade="end"] {
   display: none;
 }
 
@@ -280,34 +280,6 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
 
 .digest-fade-in {
   animation: digest-fade-up 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.digest-hero-celebrate {
-  background-image:
-    radial-gradient(
-      circle at 85% 15%,
-      color-mix(in oklch, var(--primary) 16%, transparent),
-      transparent 55%
-    ),
-    radial-gradient(
-      circle at 12% 90%,
-      color-mix(in oklch, var(--success) 11%, transparent),
-      transparent 50%
-    );
-}
-
-.digest-hero-care {
-  background-image:
-    radial-gradient(
-      circle at 85% 15%,
-      color-mix(in oklch, var(--warning) 15%, transparent),
-      transparent 55%
-    ),
-    radial-gradient(
-      circle at 12% 90%,
-      color-mix(in oklch, var(--primary) 10%, transparent),
-      transparent 50%
-    );
 }
 
 .digest-hero-steady {

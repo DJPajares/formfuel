@@ -13,7 +13,7 @@ import { checkInOn, refreshCheckIns, saveCheckIn } from "@/lib/offline/food";
 import { cn } from "@/lib/utils";
 
 const OPTION =
-  "border-border bg-surface-raised/40 text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-foreground h-14 min-w-0 px-2 text-base lg:h-11";
+  "bg-surface-raised text-muted-foreground hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background h-14 min-w-0 rounded-2xl px-2 text-base lg:h-12";
 
 /**
  * The check-in level (PRD §12.3): one tap for how eating went today, and one for protein. Saved
@@ -55,7 +55,7 @@ export function NutritionCheckIn({ clientId, localDate }: { clientId: string; lo
           </h2>
           <p className="text-muted-foreground max-w-prose text-sm">{t("checkInBody")}</p>
         </div>
-        <SyncStatus state={syncState} />
+        {syncState === "pending" && <SyncStatus state={syncState} />}
       </div>
       <ToggleGroup
         aria-label={t("checkInLabel")}
@@ -67,21 +67,17 @@ export function NutritionCheckIn({ clientId, localDate }: { clientId: string; lo
         className="grid w-full grid-cols-3 gap-2"
       >
         {CHECK_IN_RESULTS.map((result) => (
-          <ToggleGroupItem key={result} value={result} variant="outline" className={OPTION}>
+          <ToggleGroupItem key={result} value={result} className={OPTION}>
             {t(`checkIn_${result}`)}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
       <Toggle
-        variant="outline"
         pressed={proteinHit}
         onPressedChange={(pressed) => answer({ proteinHit: pressed ? true : null })}
         className={cn(OPTION, "w-full gap-2")}
       >
-        <Check
-          className={cn("size-5", proteinHit ? "text-primary" : "opacity-40")}
-          aria-hidden="true"
-        />
+        <Check className={cn("size-5", !proteinHit && "opacity-40")} aria-hidden="true" />
         {t("checkInProtein")}
       </Toggle>
       {/* One persistent live region; the trailing no-break space alternates so a repeat is announced. */}
