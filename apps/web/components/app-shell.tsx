@@ -26,6 +26,7 @@ import {
 import { AccountMenu } from "@/components/account-menu";
 import { BrandMark } from "@/components/brand-mark";
 import { useInbox } from "@/components/inbox";
+import { NavBubble } from "@/components/nav-bubble";
 import { NamePrompt } from "@/components/name-prompt";
 import { ErrorState, LoadingState } from "@/components/states";
 import { OfflineStatus, useOnline } from "@/components/sync-status";
@@ -126,6 +127,8 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
   }
 
   const isCoach = view === "coach";
+  const isCurrent = ({ href }: { href: string }) =>
+    pathname === href || pathname.startsWith(`${href}/`);
 
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
@@ -167,7 +170,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
       <nav
         aria-label={t(isCoach ? "coachLabel" : "clientLabel")}
         className={cn(
-          "bg-surface fixed inset-x-0 bottom-0 z-20 border-t pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:flex-none md:flex-col md:gap-4 md:overflow-y-auto md:border-t-0 md:border-r md:pt-[calc(1rem+env(safe-area-inset-top))] md:pb-[calc(1rem+env(safe-area-inset-bottom))] lg:w-64 lg:px-3",
+          "bg-background md:bg-surface fixed inset-x-0 bottom-0 z-20 h-(--shell-bottom) pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] md:sticky md:top-0 md:flex md:h-dvh md:w-24 md:flex-none md:flex-col md:gap-4 md:overflow-y-auto md:border-r md:px-0 md:pt-[calc(1rem+env(safe-area-inset-top))] md:pb-[calc(1rem+env(safe-area-inset-bottom))] lg:w-64 lg:px-3",
           isCoach && "md:border-r-coach/35",
         )}
       >
@@ -185,33 +188,46 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
           </span>
           <OfflineStatus className="px-1 lg:px-0" />
         </div>
-        <ul className="grid grid-cols-4 md:flex md:flex-col md:gap-1 md:px-2 lg:px-0">
-          {NAV[view].map(({ key, href, icon: Icon }) => {
-            const current = pathname === href || pathname.startsWith(`${href}/`);
-            return (
-              <li key={key}>
-                <Link
-                  href={href}
-                  aria-current={current ? "page" : undefined}
-                  className={cn(
-                    "text-muted-foreground focus-visible:ring-ring flex h-16 flex-col items-center justify-center gap-1 rounded-lg text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-inset",
-                    "hover:text-foreground md:hover:bg-surface-raised lg:h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3",
-                    current && "text-foreground md:bg-surface-raised font-semibold",
-                  )}
-                >
-                  <Icon
+        <div className="relative isolate mx-auto max-w-md md:mx-0 md:max-w-none">
+          <NavBubble index={NAV[view].findIndex(isCurrent)} coach={isCoach} />
+          <ul className="grid grid-cols-4 px-5 md:flex md:flex-col md:gap-1 md:px-2 lg:px-0">
+            {NAV[view].map((item) => {
+              const { key, href, icon: Icon } = item;
+              const current = isCurrent(item);
+              return (
+                // On phone the current tab's icon sits on the circle; the others pass under it.
+                <li key={key} className={cn(current && "relative z-2")}>
+                  <Link
+                    href={href}
+                    aria-current={current ? "page" : undefined}
                     className={cn(
-                      "size-6 lg:size-5",
-                      current && (isCoach ? "text-coach" : "text-primary"),
+                      "text-muted-foreground focus-visible:ring-ring flex h-16 flex-col items-center justify-center gap-1 rounded-lg text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-inset",
+                      "hover:text-foreground md:hover:bg-surface-raised lg:h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3",
+                      current && "text-foreground md:bg-surface-raised font-semibold",
+                      // The circle stands out above the bar, and is part of the link there too.
+                      current &&
+                        "before:absolute before:-top-4.5 before:left-1/2 before:size-12 before:-translate-x-1/2 before:rounded-full md:before:hidden",
                     )}
-                    aria-hidden="true"
-                  />
-                  {t(key)}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                  >
+                    <Icon
+                      className={cn(
+                        "ease-nav size-6 transition-[translate,color] duration-[350ms,150ms] md:transition-none lg:size-5",
+                        // Waits for the circle to be under it.
+                        current && "-translate-y-3.5 delay-75 md:translate-y-0",
+                        current &&
+                          (isCoach
+                            ? "text-coach-foreground md:text-coach"
+                            : "text-primary-foreground md:text-primary"),
+                      )}
+                      aria-hidden="true"
+                    />
+                    {t(key)}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
         {me && (
           <div className="hidden md:mt-auto md:flex md:px-2 lg:px-0">
             <AccountMenu me={me} view={view} placement="sidebar" inbox={inbox} />
@@ -222,7 +238,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
       <main
         id="main"
         tabIndex={-1}
-        className="min-w-0 flex-1 px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none md:px-6 md:pt-[calc(1.5rem+env(safe-area-inset-top))] md:pb-6 lg:px-10 lg:pt-[calc(2rem+env(safe-area-inset-top))] lg:pb-8"
+        className="min-w-0 flex-1 px-4 pt-4 pb-[calc(var(--shell-bottom)+2rem)] outline-none md:px-6 md:pt-[calc(1.5rem+env(safe-area-inset-top))] md:pb-6 lg:px-10 lg:pt-[calc(2rem+env(safe-area-inset-top))] lg:pb-8"
       >
         <PageScrollShadow>
           <div className="isolate mx-auto flex w-full max-w-[1200px] flex-col gap-6">

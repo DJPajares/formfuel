@@ -49,6 +49,8 @@
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
+  /* Goes a little past its end and settles: the bottom nav. */
+  --ease-nav: cubic-bezier(0.3, 1.3, 0.5, 1);
   --radius-sm: calc(var(--radius) * 0.5);
   --radius-md: calc(var(--radius) * 0.75);
   --radius-lg: var(--radius);
@@ -59,9 +61,11 @@
 }
 
 :root {
-  /* App shell chrome: the phone's sticky header and fixed bottom nav (none from md up). */
+  /* App shell chrome: the phone's sticky header and floating bottom nav (none from md up). On a
+     phone with a home indicator the bar sits just over it, not a whole safe area higher. */
   --shell-top: calc(3.5rem + env(safe-area-inset-top));
-  --shell-bottom: calc(4rem + 1px + env(safe-area-inset-bottom));
+  --nav-gap: max(0.75rem, env(safe-area-inset-bottom) - 0.5rem);
+  --shell-bottom: calc(4rem + var(--nav-gap));
   --page-fade: 3rem;
   color-scheme: dark;
   --radius: 0.75rem;
@@ -247,6 +251,13 @@ body:has([data-page-sticky-bottom]) [data-page-fade="end"] {
   /* Its bodies are in the enlarged view (MuscleZoom), and come back when that closes. */
   .muscle-map[data-away] > * {
     visibility: hidden;
+  }
+}
+
+/* The bottom nav's circle ducks into the bar and pops back up while it slides to another tab. */
+@keyframes nav-pop {
+  35% {
+    transform: translateY(8px) scale(0.8);
   }
 }
 

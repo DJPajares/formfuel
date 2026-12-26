@@ -28,3 +28,4 @@ export * from "./progress";
 export * from "./clients";
 export * from "./plan-draft";
 export * from "./exercise-search";
+export * from "./nav-bar";
