@@ -131,15 +131,21 @@ export interface GymFinding {
   was: GymStatus;
 }
 
-/** Adds what was just found out. Saying it again, or the opposite, keeps what was known before. */
+/**
+ * Adds what was just found out. Saying it again, or the opposite, keeps what was known before, unless
+ * the gym was changed by hand in between: then that is what was known.
+ */
 export function addGymFinding(
   findings: readonly GymFinding[],
   found: GymFinding,
 ): readonly GymFinding[] {
   const before = findings.find(({ exerciseId }) => exerciseId === found.exerciseId);
   if (!before) return [...findings, found];
-  if (before.said === found.said) return findings;
-  return findings.map((one) => (one === before ? { ...before, said: found.said } : one));
+  const byHand = found.gymId === before.gymId && found.was !== before.said;
+  // The same thing twice from two quick taps carries the same `was`.
+  const was = byHand ? found.was : before.was;
+  if (before.said === found.said && before.was === was) return findings;
+  return findings.map((one) => (one === before ? { ...before, said: found.said, was } : one));
 }
 
 /**

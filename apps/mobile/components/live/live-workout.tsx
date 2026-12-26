@@ -129,7 +129,8 @@ export function LiveWorkout({
   const bar = useScrollbar();
   const beside = useBeside();
   const alerts = useAlertState();
-  const [listOpen, setListOpen] = useState(workout === null);
+  // Also after a start with nothing logged yet, so the questions before the start are at hand.
+  const [listOpen, setListOpen] = useState(!workout?.sets.length);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
   /** What the notes are open for: they close when the workout or the exercise changes. */
@@ -549,6 +550,8 @@ export function LiveWorkout({
               setDrafts({});
               setPicked(null);
               setStraightInto(null);
+              setSelected(null);
+              setListOpen(true);
               setAsk(null);
             }}
             onCancel={() => {

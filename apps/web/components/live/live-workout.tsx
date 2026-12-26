@@ -5,7 +5,6 @@ import {
   formatDuration,
   gymOf,
   isMuscle,
-  moveGymFinding,
   statusAt,
   latestSetsByExercise,
   loadBasisOf,
@@ -66,7 +65,7 @@ import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status"
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatLoad } from "@/lib/format";
 import { SPRING_SNAPPY } from "@/lib/motion";
-import { saveExerciseGyms, useAvailability } from "@/lib/offline/availability";
+import { pickSessionGym, saveExerciseGyms, useAvailability } from "@/lib/offline/availability";
 import { db, type LocalLoggedSet, type LocalWorkoutSession } from "@/lib/offline/db";
 import { discardEmpty, watchWorkout } from "@/lib/offline/pull";
 import { flushSyncQuick } from "@/lib/offline/sync";
@@ -83,7 +82,6 @@ import {
   keepGymFinding,
   type BeforeStart as BeforeStartAnswers,
   setReadiness,
-  setSessionGym,
   startRest,
   startSession,
   swapExercise,
@@ -865,22 +863,8 @@ function Session({
 
   /** Picks the gym, and corrects what this workout found out if it was said of another one. */
   async function pickGym(gymId: string | null) {
-    if (!session) {
-      setAnswers((prev) => ({ ...prev, gymId }));
-      return;
-    }
-    const moved = (session.gymFindings ?? []).map((finding) =>
-      moveGymFinding(availability?.byExercise.get(finding.exerciseId), finding, gymId),
-    );
-    await setSessionGym(
-      session.id,
-      gymId,
-      moved.map(({ finding }) => finding),
-    );
-    for (const { sets, finding } of moved) {
-      const name = exerciseName(finding.exerciseId);
-      if (sets && name) await saveExerciseGyms(clientId, { id: finding.exerciseId, name }, sets);
-    }
+    if (session) await pickSessionGym(clientId, session.id, gymId, exerciseName);
+    else setAnswers((prev) => ({ ...prev, gymId }));
   }
 
   function pickSwap(option: Parameters<typeof swapExercise>[2]) {

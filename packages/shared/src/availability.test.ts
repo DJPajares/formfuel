@@ -126,6 +126,15 @@ describe("gym findings", () => {
     expect(moveGymFinding(sets, known, "lp").sets).toBeNull();
   });
 
+  it("goes back to what was set by hand between two sets", () => {
+    const [again] = addGymFinding([found], { ...found, was: "no" });
+    expect(again).toEqual({ ...found, was: "no" });
+    expect(moveGymFinding({ gymIds: ["lp"], notGymIds: [] }, again!, "home").sets).toEqual({
+      gymIds: ["home"],
+      notGymIds: ["lp"],
+    });
+  });
+
   it("leaves a gym changed by hand since as it is", () => {
     const moved = moveGymFinding({ gymIds: [], notGymIds: ["lp"] }, found, "home");
     expect(moved.sets).toEqual({ gymIds: ["home"], notGymIds: ["lp"] });

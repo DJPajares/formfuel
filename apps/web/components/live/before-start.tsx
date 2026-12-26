@@ -117,7 +117,9 @@ function GymQuestion({
     <div ref={ref} className="flex min-w-0 flex-1 flex-col gap-2.5">
       {open ? (
         <>
-          <Question id={id}>{t("whereAsk")}</Question>
+          <div className="flex">
+            <Question id={id}>{t("whereAsk")}</Question>
+          </div>
           <ToggleGroup
             aria-labelledby={id}
             value={needsPick ? [] : [gym?.id ?? ELSEWHERE]}
@@ -153,13 +155,12 @@ function GymQuestion({
           >
             {label}
           </Answer>
-          {gym && missing > 0 && (
-            <p className="text-warning -mt-2 pb-1 pl-7.5 text-sm">
-              {t("missingHere", { count: missing })}
-            </p>
-          )}
         </>
       )}
+      {/* Always there, so a screen reader says it when the gym is picked. */}
+      <p aria-live="polite" className="text-warning -mt-2 pb-1 pl-7.5 text-sm empty:sr-only">
+        {!open && gym && missing > 0 && t("missingHere", { count: missing })}
+      </p>
     </div>
   );
 }
@@ -219,7 +220,7 @@ function ReadinessQuestion({
           <Button
             type="button"
             variant="ghost"
-            className="text-primary -my-3 h-12 shrink-0 px-2 text-base md:text-sm lg:h-12"
+            className="text-primary -mt-3 h-12 shrink-0 px-2 text-base md:text-sm lg:h-12"
             onClick={() => {
               keepFocus();
               setChanging(false);
@@ -279,7 +280,7 @@ function ReadinessQuestion({
 function Question({ id, children }: { id: string; children: ReactNode }) {
   const t = useTranslations("Live");
   return (
-    <p className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+    <p className="flex min-w-0 grow flex-wrap items-baseline justify-between gap-x-3">
       <span id={id} className="text-base font-semibold">
         {children}
       </span>

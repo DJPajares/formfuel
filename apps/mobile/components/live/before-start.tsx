@@ -79,7 +79,9 @@ function GymPick({
   if (needsPick || changing) {
     return (
       <View className="gap-2.5 md:flex-1">
-        <Title>{t("whereAsk")}</Title>
+        <View className="flex-row">
+          <Title>{t("whereAsk")}</Title>
+        </View>
         <Chips
           label={t("whereAsk")}
           options={[
@@ -157,7 +159,7 @@ function Readiness({
       <View className="flex-row items-center gap-2">
         <Title>{t("pulseTitle")}</Title>
         {changing && (
-          <View className="-my-3">
+          <View className="-mt-3">
             <Button fit variant="quiet" label={t("pulseDone")} onPress={() => setChanging(false)} />
           </View>
         )}

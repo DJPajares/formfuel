@@ -1,4 +1,10 @@
-import { cleanGymSets, type GymRecord, type GymSets } from "@formfuel/shared";
+import {
+  cleanGymSets,
+  type GymFinding,
+  type GymRecord,
+  type GymSets,
+  moveGymFinding,
+} from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect } from "react";
 import { api } from "@/lib/api";
@@ -8,7 +14,7 @@ import { requestSync, syncUser } from "./sync";
 // Exercise availability by gym (2026-12-12). Each exercise's gyms are saved on the device first
 // and synced in the background, so they change mid-workout with no signal (PRD §20.1). The gym
 // list itself is edited online (Settings › Where you train) and kept on the device for offline
-// reads. The gym picked for a workout is kept with that workout (workout.ts).
+// reads. The gym picked for a workout is kept with that workout.
 
 const rowKey = (clientId: string, exerciseId: string) => `${clientId}:${exerciseId}`;
 const gymsKey = (clientId: string) => `${clientId}:gyms`;
@@ -32,21 +38,55 @@ export async function saveExerciseGyms(
   exercise: AvailabilityExercise,
   sets: GymSets,
 ): Promise<void> {
+  await db.transaction("rw", db.availability, db.outbox, () => putInTx(clientId, exercise, sets));
+  requestSync();
+}
+
+async function putInTx(
+  clientId: string,
+  exercise: AvailabilityExercise,
+  sets: GymSets,
+): Promise<void> {
   const key = rowKey(clientId, exercise.id);
   const clean = cleanGymSets(sets);
-  await db.transaction("rw", db.availability, db.outbox, async () => {
-    const existing = await db.availability.get(key);
-    await db.availability.put({
-      key,
-      clientId,
-      exerciseId: exercise.id,
-      name: exercise.name,
-      primaryMuscles: [...(exercise.primaryMuscles ?? existing?.primaryMuscles ?? [])],
-      gymIds: clean.gymIds,
-      notGymIds: clean.notGymIds,
-      updatedAt: new Date().toISOString(),
-    });
-    await enqueue("exerciseAvailability", key, clientId);
+  const existing = await db.availability.get(key);
+  await db.availability.put({
+    key,
+    clientId,
+    exerciseId: exercise.id,
+    name: exercise.name,
+    primaryMuscles: [...(exercise.primaryMuscles ?? existing?.primaryMuscles ?? [])],
+    gymIds: clean.gymIds,
+    notGymIds: clean.notGymIds,
+    updatedAt: new Date().toISOString(),
+  });
+  await enqueue("exerciseAvailability", key, clientId);
+}
+
+/**
+ * Picks the gym of a workout, null for somewhere else, and corrects what the workout found out if
+ * it was said of another gym: all of it or nothing. The pick itself stays on this device.
+ */
+export async function pickSessionGym(
+  clientId: string,
+  sessionId: string,
+  gymId: string | null,
+  nameOf: (exerciseId: string) => string | undefined,
+): Promise<void> {
+  await db.transaction("rw", db.workoutSessions, db.availability, db.outbox, async () => {
+    const session = await db.workoutSessions.get(sessionId);
+    if (!session) return;
+    const gymFindings: GymFinding[] = [];
+    for (const found of session.gymFindings ?? []) {
+      const { exerciseId: id } = found;
+      const row = await db.availability.get(rowKey(clientId, id));
+      const known = { gymIds: row?.gymIds ?? [], notGymIds: row?.notGymIds ?? [] };
+      const { sets, finding } = moveGymFinding(known, found, gymId);
+      gymFindings.push(finding);
+      // Without a name the next read from the server fills it in.
+      if (sets) await putInTx(clientId, { id, name: row?.name ?? nameOf(id) ?? "" }, sets);
+    }
+    await db.workoutSessions.update(sessionId, { gymId, gymFindings });
   });
   requestSync();
 }

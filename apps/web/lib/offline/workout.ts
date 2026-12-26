@@ -133,15 +133,6 @@ export async function setReadiness(
   requestSync();
 }
 
-/** Picks the gym of a session, null for somewhere else. Stays on this device. */
-export async function setSessionGym(
-  sessionId: string,
-  gymId: string | null,
-  gymFindings: readonly GymFinding[],
-): Promise<void> {
-  await db.workoutSessions.update(sessionId, { gymId, gymFindings });
-}
-
 /** Keeps what a session found out about its gym, in case another gym is picked later. */
 export async function keepGymFinding(sessionId: string, finding: GymFinding): Promise<void> {
   await db.transaction("rw", db.workoutSessions, async () => {
