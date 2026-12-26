@@ -1,8 +1,13 @@
 "use client";
 
-import { initialsOf, toLocalDateString, weekOf } from "@formfuel/shared";
-import { ArrowRight, Heart, Sparkles, Users } from "lucide-react";
-import { useReducedMotion } from "motion/react";
+import {
+  type ClientNeed,
+  clientNeed,
+  initialsOf,
+  toLocalDateString,
+  weekOf,
+} from "@formfuel/shared";
+import { ChevronRight, Users } from "lucide-react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -10,14 +15,17 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
 import { ClientDashboardPage } from "@/components/client-pages";
+import { clientPageHref, dashboardHref } from "@/components/client-workspace";
 import { EmptyState } from "@/components/empty-state";
 import { InviteClient } from "@/components/invite-client";
 import { isSolo, useMe } from "@/components/me-provider";
 import { ErrorState, LoadingState } from "@/components/states";
-import { Button } from "@/components/ui/button";
+import { Ring, RingNumber, type Tone } from "@/components/summary";
+import { buttonVariants } from "@/components/ui/button";
 import { fetchDigest } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
-import { SPRING_GENTLE, SPRING_RING } from "@/lib/motion";
+import { useDayWord } from "@/lib/day-word";
+import { SPRING_GENTLE } from "@/lib/motion";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
@@ -29,24 +37,14 @@ interface Client {
 
 interface Activity {
   clientId: string;
+  hasPlan: boolean;
   week: { completed: number; target: number | null };
   lastSessionDate: string | null;
   foodLogDays: number;
   openPainFlags: number;
 }
 
-interface RosterCardEntry {
-  id: string;
-  name: string;
-  subtitle: string;
-  avatarText: string;
-  isSelf: boolean;
-}
-
 type Load = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; clients: Client[] };
-type RosterFilter = "all" | "care" | "hit";
-
-const CLIENTS_PATH = "/coach/clients";
 
 /** Moves focus to what replaced the control the user just pressed. */
 const focusOnMount = (element: HTMLElement | null) => element?.focus();
@@ -61,24 +59,19 @@ async function fetchClients(): Promise<Load> {
 }
 
 /** This week's activity for each client, plus the coach's own solo week when coaching themselves. */
-async function fetchActivity(
-  selfId: string | null,
-): Promise<{ ok: boolean; map: Map<string, Activity> }> {
+async function fetchActivity(selfId: string | null): Promise<Map<string, Activity> | null> {
   const today = toLocalDateString();
   const [clientsRes, selfDigest] = await Promise.all([
     api.coach.clients.activity.$get({ query: { date: today } }).catch(() => null),
     selfId ? fetchDigest(selfId, weekOf(today).start) : Promise.resolve(null),
   ]);
 
+  // Without the clients' own rows nobody can be called on track.
+  if (!clientsRes?.ok) return null;
   const map = new Map<string, Activity>();
-  let ok = false;
-  if (clientsRes?.ok) {
-    ok = true;
-    const rows: Activity[] = await clientsRes.json();
-    for (const row of rows) map.set(row.clientId, row);
-  }
+  const rows: Activity[] = await clientsRes.json();
+  for (const row of rows) map.set(row.clientId, row);
   if (selfId && selfDigest) {
-    ok = true;
     const completedWorkouts = selfDigest.workouts.filter((w) => w.completed);
     let lastSessionDate = completedWorkouts.at(-1)?.localDate ?? null;
     // Current-week digest only contains Mon–Sun sessions; fall back to all-time latest session
@@ -94,94 +87,25 @@ async function fetchActivity(
     }
     map.set(selfId, {
       clientId: selfId,
+      // Your own entry is never in "need you", so this isn't asked for.
+      hasPlan: true,
       week: { completed: selfDigest.completed, target: selfDigest.target },
       lastSessionDate,
       foodLogDays: selfDigest.foodLogDays,
       openPainFlags: selfDigest.painFlags.open,
     });
   }
-  return { ok, map };
-}
-
-/** A calendar date as the client recorded it, never shifted by a time zone. */
-const utcDate = (localDate: string) => new Date(`${localDate}T00:00:00Z`);
-
-function ProgressRing({
-  done,
-  target,
-  size,
-  tone,
-  srLabel,
-}: {
-  done: number;
-  target: number | null;
-  size: "lg" | "sm";
-  tone: "primary" | "success" | "danger";
-  srLabel: string;
-}) {
-  const t = useTranslations("Clients");
-  const format = useFormatter();
-  const reducedMotion = useReducedMotion();
-  const r = size === "lg" ? 30 : 21;
-  const box = size === "lg" ? 72 : 52;
-  const stroke = size === "lg" ? 6 : 5;
-  const circ = 2 * Math.PI * r;
-  const pct = target && target > 0 ? Math.min(1, done / target) : done > 0 ? 1 : 0;
-  const offset = circ * (1 - pct);
-  const strokeVar =
-    tone === "success" ? "var(--success)" : tone === "danger" ? "var(--danger)" : "var(--primary)";
-
-  return (
-    <div
-      className="relative flex shrink-0 items-center justify-center"
-      style={{ width: box, height: box }}
-    >
-      <svg
-        className="-rotate-90"
-        width={box}
-        height={box}
-        viewBox={`0 0 ${box} ${box}`}
-        aria-hidden="true"
-      >
-        <circle
-          cx={box / 2}
-          cy={box / 2}
-          r={r}
-          fill="none"
-          stroke="var(--surface-raised)"
-          strokeWidth={stroke}
-        />
-        <m.circle
-          cx={box / 2}
-          cy={box / 2}
-          r={r}
-          fill="none"
-          stroke={strokeVar}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={circ}
-          initial={reducedMotion !== false ? false : { strokeDashoffset: circ }}
-          animate={{ strokeDashoffset: offset }}
-          transition={reducedMotion !== false ? { duration: 0 } : SPRING_RING}
-        />
-      </svg>
-      <span aria-hidden="true" className="absolute text-sm font-bold tabular-nums">
-        {target !== null ? t("ringFraction", { done, target }) : format.number(done)}
-      </span>
-      <span className="sr-only">{srLabel}</span>
-    </div>
-  );
+  return map;
 }
 
 /**
- * Coach's Clients root page ("Your Roster") and focused client workspace:
- * - Root view: calm Roster Pulse Hero, simple filter chips (All / Needs care / Target hit),
- *   and human-centered Client Cards (with solo "You" rendered as the same card, always on top).
- * - Selected client view: that client's dashboard (see client-dashboard.tsx).
+ * Coach's Clients page: the week across every client, who needs the coach and why, then everyone
+ * else. A selected client (`?client=`) takes the page's place, and from xl sits beside the list.
  */
 export function CoachClients() {
   const t = useTranslations("Clients");
   const format = useFormatter();
+  const dayWord = useDayWord();
   const searchParams = useSearchParams();
   const selectedId = searchParams.get("client");
   const { state: meState } = useMe();
@@ -191,7 +115,6 @@ export function CoachClients() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   // Set by the coaching page after ending coaching, so the roster can say so.
   const ended = searchParams.get("ended") === "1";
-  const [filter, setFilter] = useState<RosterFilter>("all");
   const [activity, setActivity] = useState<Map<string, Activity>>(new Map());
 
   const activeSelfIdRef = useRef(selfId);
@@ -209,10 +132,10 @@ export function CoachClients() {
         const [clients, rows] = await Promise.all([fetchClients(), fetchActivity(requestSelfId)]);
         if (activeSelfIdRef.current !== requestSelfId) return;
         if (silent) {
-          if (rows.ok) setActivity(rows.map);
+          if (rows) setActivity(rows);
           if (clients.kind === "ready") setLoad(clients);
         } else {
-          setActivity(rows.map);
+          setActivity(rows ?? new Map());
           setLoad(clients);
         }
       } finally {
@@ -223,14 +146,12 @@ export function CoachClients() {
   );
 
   useEffect(() => {
-    // A selected client's dashboard loads its own data.
-    if (selectedId) return;
     let active = true;
     inFlightRef.current = true;
     void Promise.all([fetchClients(), fetchActivity(selfId)])
       .then(([clients, rows]) => {
         if (!active) return;
-        setActivity(rows.map);
+        setActivity(rows ?? new Map());
         setLoad(clients);
       })
       .finally(() => {
@@ -239,178 +160,83 @@ export function CoachClients() {
     return () => {
       active = false;
     };
-  }, [selectedId, selfId]);
+  }, [selfId]);
 
   // Silently refresh when returning via bfcache or foregrounding the app, keeping existing data on error.
-  useRevalidateOnReturn(
-    () => {
-      if (!selectedId && !inFlightRef.current) void fetchBoth(true);
-    },
-    !selectedId && load.kind === "ready",
-  );
+  useRevalidateOnReturn(() => {
+    if (!inFlightRef.current) void fetchBoth(true);
+  }, load.kind === "ready");
+
+  // Back from a client: what happened there may have moved them.
+  const previousId = useRef(selectedId);
+  useEffect(() => {
+    if (previousId.current && !selectedId) void fetchBoth(true);
+    previousId.current = selectedId;
+  }, [selectedId, fetchBoth]);
 
   const refresh = useCallback(async () => {
     setLoad((prev) => (prev.kind === "ready" ? prev : { kind: "loading" }));
     await fetchBoth(false);
   }, [fetchBoth]);
 
-  const nameOf = (client: Client) => client.name || t("unnamed");
-  const sinceOf = (client: Client) =>
-    t("since", { date: format.dateTime(new Date(client.since), { dateStyle: "medium" }) });
-
-  // A client's dashboard when one is selected via ?client=<id> (PRD §13).
-  if (selectedId) return <ClientDashboardPage key={selectedId} clientId={selectedId} />;
-
-  // Root Roster Pulse view
+  const today = toLocalDateString();
   const clients = load.kind === "ready" ? load.clients : [];
-  const rosterIds = [...(selfId ? [selfId] : []), ...clients.map((c) => c.clientId)];
-  let totalDone = 0;
-  let totalTarget = 0;
-  let hasAnyTarget = false;
-  let hitCount = 0;
-  let careCount = 0;
-  let totalCareNotes = 0;
+  const loaded = activity.size > 0;
+  // Your own week isn't in the clients' total.
+  const rows = clients.flatMap((client) => activity.get(client.clientId) ?? []);
+  const done = rows.reduce((sum, row) => sum + row.week.completed, 0);
+  const target = rows.reduce((sum, row) => sum + (row.week.target ?? 0), 0);
+  const hitTarget = ({ week }: Activity) => week.target !== null && week.completed >= week.target;
 
-  for (const id of rosterIds) {
-    const row = activity.get(id);
-    if (!row) continue;
-    totalDone += row.week.completed;
-    if (row.week.target !== null) {
-      totalTarget += row.week.target;
-      hasAnyTarget = true;
-      if (row.week.completed >= row.week.target) hitCount++;
-    }
-    if (row.openPainFlags > 0) {
-      careCount++;
-      totalCareNotes += row.openPainFlags;
-    }
-  }
-
-  const selfHasName = Boolean(selfDisplayName?.trim());
-  const selfEntry: RosterCardEntry | null = selfId
-    ? {
-        id: selfId,
-        name: selfDisplayName?.trim() || t("you"),
-        subtitle: t("youHint"),
-        avatarText: initialsOf(selfDisplayName || t("you")),
-        isSelf: true,
-      }
-    : null;
-
-  const clientEntries: RosterCardEntry[] = clients.map((client) => {
-    const name = nameOf(client);
+  const entries = clients.map((client) => {
+    const row = activity.get(client.clientId);
     return {
       id: client.clientId,
-      name,
-      subtitle: sinceOf(client),
-      avatarText: initialsOf(name),
-      isSelf: false,
+      name: client.name || t("unnamed"),
+      row,
+      need: row
+        ? clientNeed({ ...row, since: toLocalDateString(new Date(client.since)) }, today)
+        : null,
     };
   });
+  const needed = entries
+    .flatMap((entry) => (entry.need ? [{ ...entry, need: entry.need }] : []))
+    .toSorted((a, b) => NEED_ORDER[a.need.kind] - NEED_ORDER[b.need.kind]);
+  const steady = entries.filter((entry) => !entry.need);
 
-  // When coaching yourself, "You" is rendered as the exact same card and stays on top always.
-  const allEntries: RosterCardEntry[] = [...(selfEntry ? [selfEntry] : []), ...clientEntries];
-  const visibleEntries: RosterCardEntry[] = allEntries.filter((entry) => {
-    const row = activity.get(entry.id);
-    if (filter === "care") return (row?.openPainFlags ?? 0) > 0;
-    if (filter === "hit") {
-      return (
-        row?.week.target !== null && row !== undefined && row.week.completed >= row.week.target
-      );
-    }
-    return true;
-  });
+  const trained = (row: Activity) =>
+    row.lastSessionDate
+      ? t("trained", { day: dayWord(row.lastSessionDate, today) })
+      : t("activityNever");
+  const needLine = (need: ClientNeed) =>
+    need.kind === "pain"
+      ? t("needPain", { count: need.count })
+      : need.kind === "noPlan"
+        ? t("needPlan")
+        : need.days === null
+          ? t("activityNever")
+          : t("needIdle", { days: need.days });
 
-  const allTargetsHit = hasAnyTarget && totalTarget > 0 && totalDone >= totalTarget;
-
-  return (
-    <m.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={SPRING_GENTLE}
-      className="flex w-full flex-col gap-5"
-    >
-      <PageHeader title={t("title")} />
-
-      {/* Roster Pulse Hero */}
-      <section
-        className={cn(
-          "bg-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 md:p-6",
-          allTargetsHit ? "digest-hero-celebrate" : "digest-hero-steady",
-        )}
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-4">
-          {rosterIds.length > 0 && activity.size > 0 && (
-            <ProgressRing
-              done={totalDone}
-              target={hasAnyTarget ? totalTarget : null}
-              size="lg"
-              tone={allTargetsHit ? "success" : "primary"}
-              srLabel={
-                hasAnyTarget
-                  ? t("rosterRingLabel", { done: totalDone, target: totalTarget })
-                  : t("rosterRingLabelNoTarget", { done: totalDone })
-              }
-            />
-          )}
-          <div className="min-w-0 space-y-1">
-            <h2 className="text-xl font-bold tracking-tight">{t("rosterEyebrow")}</h2>
-            {load.kind === "ready" && rosterIds.length > 0 && activity.size > 0 && (
-              <p className="text-muted-foreground text-base md:text-sm">
-                {t("rosterSummary", {
-                  clients: rosterIds.length,
-                  hit: hitCount,
-                  care: totalCareNotes,
-                })}
-              </p>
-            )}
-          </div>
-        </div>
-
-        <InviteClient className="w-full shrink-0 sm:w-auto" />
-      </section>
+  const roster = (
+    <div className="@container flex w-full flex-col gap-3">
+      <PageHeader
+        title={t("title")}
+        // Beside a client, whose name is then the page's heading.
+        level={selectedId ? "h2" : "h1"}
+        actions={<InviteClient compact />}
+      />
 
       {/* Announced, and focused so keyboard users land on it after ending coaching. */}
       <p
         ref={ended ? focusOnMount : undefined}
         tabIndex={-1}
-        className="text-muted-foreground text-sm outline-none empty:hidden"
+        className="text-muted-foreground px-1 text-sm outline-none empty:hidden"
         aria-live="polite"
       >
         {ended ? t("ended") : ""}
       </p>
 
-      {/* Calm Filter Chips */}
-      {clients.length > 0 && (
-        <fieldset className="flex flex-wrap items-center gap-2 border-0 p-0">
-          <legend className="sr-only">{t("filterLabel")}</legend>
-          {(
-            [
-              { id: "all", label: t("filterAll", { count: rosterIds.length }) },
-              { id: "care", label: t("filterCare", { count: careCount }) },
-              { id: "hit", label: t("filterHit", { count: hitCount }) },
-            ] as const
-          ).map((chip) => {
-            const active = filter === chip.id;
-            return (
-              <Button
-                key={chip.id}
-                type="button"
-                variant={active ? "default" : "outline"}
-                aria-pressed={active}
-                className="h-11 rounded-full px-4 text-sm font-semibold lg:h-10"
-                onClick={() => setFilter(chip.id)}
-              >
-                {chip.label}
-              </Button>
-            );
-          })}
-        </fieldset>
-      )}
-
-      {/* States & Roster Grid */}
       {load.kind === "loading" && <LoadingState rows={3} />}
-
       {load.kind === "failed" && (
         <ErrorState
           title={t("loadFailedTitle")}
@@ -419,174 +245,313 @@ export function CoachClients() {
         />
       )}
 
-      {load.kind === "ready" && visibleEntries.length === 0 && clients.length === 0 && (
+      {/* Everyone's week together */}
+      {load.kind === "ready" && rows.length > 0 && (
+        <section aria-labelledby="roster-week" className="summary-card flex items-center gap-5">
+          <Ring
+            value={target > 0 ? done / target : done > 0 ? 1 : 0}
+            tone={target > 0 && done >= target ? "success" : "primary"}
+          >
+            <RingNumber
+              value={format.number(done)}
+              label={target > 0 ? t("ofTarget", { target }) : t("doneLabel")}
+            />
+          </Ring>
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <h2 id="roster-week" className="text-lg leading-snug font-semibold tracking-tight">
+              {t("rosterHeading")}
+            </h2>
+            <dl className="grid max-w-md grid-cols-2 gap-2">
+              <Stat
+                value={format.number(rows.length)}
+                label={t("statClients", { count: rows.length })}
+              />
+              <Stat value={format.number(rows.filter(hitTarget).length)} label={t("statHit")} />
+            </dl>
+          </div>
+        </section>
+      )}
+
+      {load.kind === "ready" && clients.length === 0 && !selfId && (
         <EmptyState icon={Users} title={t("emptyTitle")} description={t("emptyBody")} />
       )}
 
-      {load.kind === "ready" && visibleEntries.length > 0 && (
-        <nav aria-label={t("listLabel")}>
-          <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-            {visibleEntries.map((entry) => {
-              const row = activity.get(entry.id);
-              const done = row?.week.completed ?? 0;
-              const target = row?.week.target ?? null;
-              const openFlags = row?.openPainFlags ?? 0;
-              const hit = target !== null && done >= target;
-              const tone: "success" | "danger" | "primary" = hit
-                ? "success"
-                : openFlags > 0
-                  ? "danger"
-                  : "primary";
-
-              const lastLabel = row?.lastSessionDate
-                ? t("activityLast", {
-                    date: format.dateTime(utcDate(row.lastSessionDate), {
-                      month: "short",
-                      day: "numeric",
-                      timeZone: "UTC",
-                    }),
-                  })
-                : t("activityNever");
-
-              const ringSr =
-                target !== null
-                  ? t("activityWeek", { completed: done, target })
-                  : t("activityWeekNoTarget", { completed: done });
-
-              return (
-                <li key={entry.id}>
-                  <Link
-                    href={`${CLIENTS_PATH}?client=${entry.id}`}
-                    className={cn(
-                      "bg-surface digest-tile focus-visible:ring-ring flex h-full flex-col justify-between gap-4 rounded-2xl border p-5 outline-none focus-visible:ring-2",
-                      entry.isSelf && "border-primary/35",
-                    )}
-                  >
-                    {/* Top: Avatar, Name, Mini Ring */}
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-bold",
-                            tone === "success" && "bg-success/15 text-success",
-                            tone === "danger" && "bg-danger/15 text-danger",
-                            tone === "primary" && "bg-primary/15 text-primary",
-                          )}
-                        >
-                          {entry.avatarText}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <h2 className="truncate text-base font-semibold tracking-tight">
-                              {entry.name}
-                            </h2>
-                            {entry.isSelf && selfHasName && (
-                              <span className="bg-set-working/15 text-set-working shrink-0 rounded-full px-2 py-0.5 text-sm font-semibold">
-                                {t("you")}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-muted-foreground truncate text-sm">{entry.subtitle}</p>
-                        </div>
-                      </div>
-                      {row && (
-                        <ProgressRing
-                          done={done}
-                          target={target}
-                          size="sm"
-                          tone={tone}
-                          srLabel={ringSr}
-                        />
-                      )}
-                    </div>
-
-                    {/* Middle: Calm Status Pills + Meta */}
-                    <div className="flex flex-col gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {openFlags > 0 && (
-                          <span className="bg-danger/15 text-danger inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-semibold">
-                            <Heart className="size-3.5" aria-hidden="true" />
-                            {t("statusCare", { count: openFlags })}
-                          </span>
-                        )}
-                        {hit ? (
-                          <span className="bg-success/15 text-success inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-semibold">
-                            <Sparkles className="size-3.5" aria-hidden="true" />
-                            {t("statusTargetHit")}
-                          </span>
-                        ) : (
-                          row &&
-                          openFlags === 0 && (
-                            <span className="bg-primary/15 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-medium">
-                              {t("statusInProgress")}
-                            </span>
-                          )
-                        )}
-                      </div>
-
-                      {row && (
-                        <p className="text-muted-foreground text-sm tabular-nums">
-                          {t("cardMeta", { last: lastLabel, days: row.foodLogDays })}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Bottom: Mini Session Bar + Open Cue */}
-                    <div className="flex items-center justify-between gap-3 border-t pt-3 text-sm">
-                      <div
-                        className="flex max-w-[120px] flex-1 items-center gap-1"
-                        aria-hidden="true"
-                      >
-                        {target !== null &&
-                          Array.from({ length: Math.min(target, 7) }, (_, i) => (
-                            <span
-                              key={i}
-                              className={cn(
-                                "h-1.5 flex-1 rounded-full",
-                                i < done
-                                  ? tone === "success"
-                                    ? "bg-success"
-                                    : tone === "danger"
-                                      ? "bg-danger"
-                                      : "bg-primary"
-                                  : "bg-surface-raised",
-                              )}
-                            />
-                          ))}
-                      </div>
-                      <span className="text-primary inline-flex items-center gap-1 font-semibold">
-                        {t("openClient")}
-                        <ArrowRight className="size-4" aria-hidden="true" />
-                      </span>
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      )}
-
-      {load.kind === "ready" &&
-        allEntries.length > 0 &&
-        visibleEntries.length === 0 &&
-        filter !== "all" && (
-          <div className="bg-surface flex flex-col items-center gap-3 rounded-2xl border p-6 text-center">
-            <h2 className="text-base font-semibold">{t("filterEmptyTitle")}</h2>
-            <p className="text-muted-foreground max-w-sm text-base md:text-sm">
-              {t("filterEmptyBody")}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 rounded-full px-5 text-sm font-semibold lg:h-10"
-              onClick={() => setFilter("all")}
-            >
-              {t("filterReset")}
-            </Button>
-          </div>
+      <nav aria-label={t("listLabel")} className="flex flex-col gap-3 empty:hidden">
+        {/* Solo mode: your own week, always first */}
+        {load.kind === "ready" && selfId && (
+          <ClientRow
+            id={selfId}
+            name={selfDisplayName?.trim() || t("you")}
+            row={activity.get(selfId)}
+            line={loaded && activity.has(selfId) ? trained(activity.get(selfId)!) : t("youHint")}
+            badge={selfDisplayName?.trim() ? t("you") : undefined}
+            selected={selectedId === selfId}
+          />
         )}
+
+        {needed.length > 0 && (
+          <section aria-labelledby="roster-need" className="mt-3 flex flex-col gap-2.5">
+            <h2 id="roster-need" className="px-1 text-lg font-semibold tracking-tight">
+              {t("needHeading", { count: needed.length })}
+            </h2>
+            <ul className="grid grid-cols-1 gap-2 @3xl:grid-cols-2 @3xl:gap-3">
+              {needed.map(({ id, name, row, need }) => (
+                <li key={id}>
+                  <ClientRow
+                    id={id}
+                    name={name}
+                    row={row}
+                    line={needLine(need)}
+                    tone={need.kind === "pain" ? "danger" : "warning"}
+                    action={
+                      need.kind === "pain"
+                        ? {
+                            href: clientPageHref(id, "history"),
+                            text: t("review"),
+                            label: t("reviewLabel", { name }),
+                          }
+                        : need.kind === "noPlan"
+                          ? {
+                              href: clientPageHref(id, "plan"),
+                              text: t("addPlan"),
+                              label: t("addPlanLabel", { name }),
+                            }
+                          : undefined
+                    }
+                    selected={selectedId === id}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {load.kind === "ready" && steady.length > 0 && (
+          <section aria-labelledby="roster-steady" className="mt-3 flex flex-col gap-2.5">
+            <h2 id="roster-steady" className="px-1 text-lg font-semibold tracking-tight">
+              {loaded ? t("steadyHeading", { count: steady.length }) : t("listLabel")}
+            </h2>
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.75rem,1fr))] gap-3 @2xl:grid-cols-3 @5xl:grid-cols-4">
+              {steady.map(({ id, name, row }) => (
+                <li key={id}>
+                  <ClientCard
+                    id={id}
+                    name={name}
+                    row={row}
+                    line={row ? trained(row) : ""}
+                    hit={row ? hitTarget(row) : false}
+                    selected={selectedId === id}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </nav>
+    </div>
+  );
+
+  return (
+    <m.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={SPRING_GENTLE}
+      className={cn(
+        "w-full",
+        selectedId && "xl:grid xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] xl:items-start xl:gap-8",
+      )}
+    >
+      <div className={cn(selectedId && "hidden xl:block")}>{roster}</div>
+      {selectedId && (
+        <ClientDashboardPage
+          key={selectedId}
+          clientId={selectedId}
+          onReviewed={() => void fetchBoth(true)}
+        />
+      )}
     </m.div>
+  );
+}
+
+const NEED_ORDER: Record<ClientNeed["kind"], number> = { pain: 0, noPlan: 1, idle: 2 };
+
+const dashboardLink =
+  "outline-none after:absolute after:inset-0 after:rounded-[1.625rem] focus-visible:after:ring-3 focus-visible:after:ring-ring";
+/** The client shown beside the list. */
+const selectedCard = "ring-primary ring-2 ring-inset";
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="flex flex-col-reverse">
+      <dt className="text-muted-foreground text-sm">{label}</dt>
+      <dd className="text-2xl leading-tight font-bold tracking-tight tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+/** A client's initials inside the ring of their week. */
+function ClientRing({ name, row, tone }: { name: string; row?: Activity; tone: Tone }) {
+  const t = useTranslations("Clients");
+  const { completed = 0, target = null } = row?.week ?? {};
+  return (
+    <Ring
+      value={target ? completed / target : completed > 0 ? 1 : 0}
+      size={60}
+      stroke={6}
+      tone={tone}
+    >
+      <span aria-hidden="true" className="text-base font-semibold">
+        {initialsOf(name)}
+      </span>
+      {row && (
+        <span className="sr-only">
+          {target !== null
+            ? t("activityWeek", { completed, target })
+            : t("activityWeekNoTarget", { completed })}
+        </span>
+      )}
+    </Ring>
+  );
+}
+
+/** One client as a line: what they need, and the page that settles it. */
+function ClientRow({
+  id,
+  name,
+  row,
+  line,
+  tone,
+  badge,
+  action,
+  selected,
+}: {
+  id: string;
+  name: string;
+  row?: Activity;
+  line: string;
+  /** Set when the client needs the coach. */
+  tone?: "danger" | "warning";
+  badge?: string;
+  action?: { href: string; text: string; label: string };
+  selected: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "summary-card relative flex h-full items-center gap-3.5 p-3.5",
+        selected && selectedCard,
+      )}
+    >
+      <ClientRing name={name} row={row} tone={tone ?? "primary"} />
+      <div className="min-w-0 flex-1">
+        <h3 className="flex items-center gap-2 text-lg leading-snug font-semibold">
+          <Link
+            href={dashboardHref(id)}
+            aria-current={selected ? "page" : undefined}
+            className={cn("line-clamp-2 wrap-break-word", dashboardLink)}
+          >
+            {name}
+          </Link>
+          {badge && (
+            <span className="bg-primary/15 text-primary shrink-0 rounded-full px-2 py-0.5 text-sm">
+              {badge}
+            </span>
+          )}
+        </h3>
+        <p
+          className={cn(
+            "text-base leading-snug",
+            tone === "danger"
+              ? "text-danger"
+              : tone === "warning"
+                ? "text-warning"
+                : "text-muted-foreground",
+          )}
+        >
+          {line}
+        </p>
+      </div>
+      {action ? (
+        <Link
+          href={action.href}
+          aria-label={action.label}
+          className={buttonVariants({
+            variant: "secondary",
+            className: "relative z-10 h-11 rounded-full px-4 text-base font-semibold",
+          })}
+        >
+          {action.text}
+        </Link>
+      ) : (
+        <ChevronRight className="text-muted-foreground mr-1 size-5 shrink-0" aria-hidden="true" />
+      )}
+    </div>
+  );
+}
+
+/** One client on track, as a small card: their week, when they last trained, and food days. */
+function ClientCard({
+  id,
+  name,
+  row,
+  line,
+  hit,
+  selected,
+}: {
+  id: string;
+  name: string;
+  row?: Activity;
+  line: string;
+  hit: boolean;
+  selected: boolean;
+}) {
+  const t = useTranslations("Clients");
+  const format = useFormatter();
+  return (
+    <div className={cn("summary-card relative h-full p-4", selected && selectedCard)}>
+      <div className="flex items-center justify-between gap-2">
+        <ClientRing name={name} row={row} tone={hit ? "success" : "primary"} />
+        {row && (
+          <span aria-hidden="true" className="text-right tabular-nums">
+            <span className="block text-2xl leading-tight font-bold tracking-tight">
+              {row.week.target !== null
+                ? t("ringFraction", { done: row.week.completed, target: row.week.target })
+                : format.number(row.week.completed)}
+            </span>
+            <span className={cn("text-sm", hit ? "text-success" : "text-muted-foreground")}>
+              {t(hit ? "statusTargetHit" : "workoutsUnit")}
+            </span>
+          </span>
+        )}
+      </div>
+      <h3 className="mt-3 text-lg leading-snug font-semibold">
+        <Link
+          href={dashboardHref(id)}
+          aria-current={selected ? "page" : undefined}
+          className={cn("block truncate", dashboardLink)}
+        >
+          {name}
+        </Link>
+      </h3>
+      <p className="text-muted-foreground text-base leading-snug">{line}</p>
+      {row && (
+        <>
+          <div aria-hidden="true" className="mt-3 mb-1.5 flex gap-1">
+            {Array.from({ length: 7 }, (_, i) => (
+              <span
+                key={i}
+                className={cn(
+                  "h-2 flex-1 rounded-full",
+                  i < row.foodLogDays ? "bg-success" : "bg-surface-raised",
+                )}
+              />
+            ))}
+          </div>
+          <p className="text-muted-foreground text-sm">
+            {t("foodDays", { days: row.foodLogDays })}
+          </p>
+        </>
+      )}
+    </div>
   );
 }

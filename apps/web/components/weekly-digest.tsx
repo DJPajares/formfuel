@@ -1,23 +1,24 @@
 "use client";
 
-import { addDays, type LoadUnit, toLocalDateString, weekOf } from "@formfuel/shared";
 import {
-  ArrowRight,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Dumbbell,
-  Heart,
-  Sparkles,
-  Trophy,
-  Zap,
-} from "lucide-react";
+  addDays,
+  daysBetween,
+  type LoadUnit,
+  toLocalDateString,
+  weekMarks,
+  weekOf,
+} from "@formfuel/shared";
+import { ChevronLeft, ChevronRight, HeartPulse } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { type ClientProgress, fetchClientProgress } from "@/components/client-progress-data";
+import { type ClientIdentity, dashboardHref, SubPageHeader } from "@/components/client-workspace";
 import { ErrorState, LoadingState } from "@/components/states";
+import { CardHeading, Ring, RingNumber, TrendLine } from "@/components/summary";
 import { Button } from "@/components/ui/button";
+import { type StripDay, WeekStrip } from "@/components/week-strip";
 import {
   type Digest,
   digestSectionHref,
@@ -25,24 +26,23 @@ import {
   parseWeekParam,
   utcDate,
 } from "@/components/weekly-digest-data";
+import { useDayWord } from "@/lib/day-word";
 import { formatLoad } from "@/lib/format";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { cn } from "@/lib/utils";
 
-const RING_RADIUS = 42;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-
 /**
- * Coach's Weekly Pulse root dashboard (PRD §18): a calm, glanceable overview of a client's week
- * with an animated progress ring, 7-day rhythm strip, and 4 tappable gateway tiles that open
- * dedicated detail pages (Workouts, Wins & PRs, Care & Flags, Readiness & Fuel).
+ * Coach: one client's week (PRD §18). The week's workouts as one big ring, a pain flag to review if
+ * there is one, then a card each for workouts, new bests, energy and food, opening that part's page.
  */
-export function WeeklyDigest({ clientId, unit }: { clientId: string; unit: LoadUnit }) {
+export function WeeklyDigest({ who, unit }: { who: ClientIdentity; unit: LoadUnit }) {
+  const { clientId } = who;
   const t = useTranslations("Digest");
+  const tClients = useTranslations("Clients");
   const format = useFormatter();
-  const id = useId();
   const searchParams = useSearchParams();
-  const thisWeek = weekOf(toLocalDateString()).start;
+  const today = toLocalDateString();
+  const thisWeek = weekOf(today).start;
   const paramWeek = searchParams.get("week");
   const baseWeek = parseWeekParam(paramWeek, thisWeek);
   const [override, setOverride] = useState<{ param: string | null; week: string } | null>(null);
@@ -88,11 +88,6 @@ export function WeeklyDigest({ clientId, unit }: { clientId: string; unit: LoadU
     day: "numeric",
     timeZone: "UTC",
   });
-  const weekStartShort = format.dateTime(utcDate(week), {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
   const isAtLatestWeek = week >= thisWeek;
 
   let body;
@@ -106,527 +101,340 @@ export function WeeklyDigest({ clientId, unit }: { clientId: string; unit: LoadU
       />
     );
   } else {
-    body = <DigestPulseBody clientId={clientId} week={week} digest={digest} unit={unit} />;
+    body = <DigestBody clientId={clientId} week={week} today={today} digest={digest} unit={unit} />;
   }
 
+  const weekButton = "size-11 rounded-full";
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 id={`${id}-title`} className="text-lg font-semibold tracking-tight">
-          {t("heading")}
-        </h3>
-
-        {/* Pill week switcher: 44 px touch targets on phone/tablet, 36 px at lg */}
-        <div className="bg-surface inline-flex shrink-0 items-center gap-1 rounded-full border p-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 rounded-full lg:size-9"
-            aria-label={t("previousWeek")}
-            onClick={() => shiftWeek(-7)}
-          >
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </Button>
-          <div aria-live="polite" className="min-w-[140px] px-2 text-center">
-            <div className="text-sm leading-tight font-semibold">
-              {isAtLatestWeek ? t("thisWeek") : t("pastWeek", { start: weekStartShort })}
-            </div>
-            <div className="text-muted-foreground text-sm leading-tight tabular-nums">{range}</div>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 rounded-full lg:size-9"
-            aria-label={t("nextWeek")}
-            disabled={isAtLatestWeek}
-            onClick={() => shiftWeek(7)}
-          >
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
-
+    <div className="flex w-full flex-col gap-3">
+      <SubPageHeader
+        title={
+          who.self
+            ? t("titleSelf")
+            : who.named
+              ? t("title", { name: who.name.split(/\s+/)[0] ?? who.name })
+              : t("titleUnnamed")
+        }
+        description={range}
+        backHref={dashboardHref(clientId)}
+        backLabel={tClients("backTo", { name: who.name })}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon"
+              className={weekButton}
+              aria-label={t("previousWeek")}
+              onClick={() => shiftWeek(-7)}
+            >
+              <ChevronLeft className="size-5" aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon"
+              className={weekButton}
+              aria-label={t("nextWeek")}
+              disabled={isAtLatestWeek}
+              onClick={() => shiftWeek(7)}
+            >
+              <ChevronRight className="size-5" aria-hidden="true" />
+            </Button>
+          </>
+        }
+      />
+      <p className="sr-only" aria-live="polite">
+        {range}
+      </p>
       {body}
-    </section>
+    </div>
   );
 }
 
-function DigestPulseBody({
+const cardClass =
+  "summary-card focus-visible:ring-ring flex min-w-0 flex-col outline-none focus-visible:ring-3";
+
+function DigestBody({
   clientId,
   week,
+  today,
   digest,
   unit,
 }: {
   clientId: string;
   week: string;
+  today: string;
   digest: Digest;
   unit: LoadUnit;
 }) {
   const t = useTranslations("Digest");
   const ts = useTranslations("ClientSessions");
+  const tHub = useTranslations("ClientHub");
+  const tSchedule = useTranslations("Schedule");
   const format = useFormatter();
+  const dayWord = useDayWord();
 
-  const targetMet = digest.target !== null && digest.completed >= digest.target;
-  const hasOpenCare = digest.painFlags.open > 0;
-  const moodTone: "celebrate" | "care" | "steady" = targetMet
-    ? "celebrate"
-    : hasOpenCare
-      ? "care"
-      : "steady";
+  // The best's trend line comes from the client's progress; the card is complete without it.
+  const [progress, setProgress] = useState<ClientProgress | null>(null);
+  const hasBests = digest.prs.length > 0;
+  useEffect(() => {
+    if (!hasBests) return;
+    let active = true;
+    void fetchClientProgress(clientId).then((next) => {
+      if (active) setProgress(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [clientId, hasBests]);
 
-  const heroGlowClass =
-    moodTone === "celebrate"
-      ? "digest-hero-celebrate"
-      : moodTone === "care"
-        ? "digest-hero-care"
-        : "digest-hero-steady";
+  const { completed, target, painFlags, readiness, previousReadiness } = digest;
+  const missed = digest.missed.length;
+  const targetMet = target !== null && completed >= target;
+  const isThisWeek = week === weekOf(today).start;
+  // Yesterday and weekday names only help in the week they are in.
+  const day = (localDate: string) =>
+    daysBetween(localDate, today) < 7
+      ? dayWord(localDate, today)
+      : format.dateTime(utcDate(localDate), {
+          weekday: "long",
+          timeZone: "UTC",
+        });
 
-  const moodPillText = targetMet
-    ? t("moodTargetHit")
-    : hasOpenCare
-      ? t("moodCare")
-      : digest.completed > 0
-        ? t("moodInProgress")
-        : t("moodQuiet");
+  const days: StripDay[] = weekMarks({
+    weekStart: digest.weekStart,
+    today,
+    workouts: digest.workouts,
+    missed: digest.missed,
+    entries: [],
+  }).map(({ date, mark }) => {
+    const name = format.dateTime(utcDate(date), { weekday: "long", timeZone: "UTC" });
+    const started = digest.workouts.some((w) => w.localDate === date && !w.completed);
+    const status = mark === "done" || mark === "missed" ? mark : started ? "inProgress" : null;
+    return {
+      date,
+      status,
+      label: status
+        ? tHub("dayMark", { day: name, status: tSchedule(`status_${status}`) })
+        : t("dayRest", { day: name }),
+    };
+  });
 
   const headline = targetMet
     ? t("headlineTargetHit")
-    : hasOpenCare
-      ? t("headlineCare", { count: digest.painFlags.open })
-      : digest.target !== null
-        ? t("headlineInProgress", { done: digest.completed, target: digest.target })
-        : t("headlineNoTarget", { count: digest.completed });
+    : completed === 0
+      ? t("headlineNone")
+      : target === null
+        ? t("headlineDone", { count: completed })
+        : isThisWeek
+          ? t("headlineLeft", { count: target - completed })
+          : t("headlineShort", { count: target - completed });
 
-  const pct =
-    digest.target && digest.target > 0
-      ? Math.min(1, digest.completed / digest.target)
-      : digest.completed > 0
-        ? 1
-        : 0;
-  const dashOffset = RING_CIRCUMFERENCE * (1 - pct);
+  const latest = digest.workouts.at(-1);
+  // One bar a planned workout: done, then missed, then still open.
+  const bars = Math.min(14, Math.max(target ?? 0, completed + missed));
+  const workoutsLine = [
+    t("done", { count: completed }),
+    ...(missed > 0 ? [t("missed", { count: missed })] : []),
+  ];
 
-  // Build 7-day rhythm strip from Monday (digest.weekStart) to Sunday.
-  const workoutsByDate = new Map<string, Digest["workouts"]>();
-  for (const w of digest.workouts) {
-    const existing = workoutsByDate.get(w.localDate) ?? [];
-    existing.push(w);
-    workoutsByDate.set(w.localDate, existing);
-  }
+  const best = digest.prs[0];
+  const bestValue =
+    best &&
+    (best.kind === "reps"
+      ? best.loadKg === 0
+        ? t("prDetailBodyweight", { reps: best.reps })
+        : t("prDetailSet", { reps: best.reps, load: formatLoad(format, best.loadKg, unit) })
+      : formatLoad(format, best.value, unit));
+  // Reps at a load can't be compared with the most reps at any load, so only bodyweight draws them.
+  const comparable = best?.kind !== "reps" || best.loadKg === 0;
+  const bestTrend = (
+    (comparable ? progress : null)?.exercises.find((ex) => ex.exerciseId === best?.exerciseId)
+      ?.points ?? []
+  )
+    .filter((point) => point.localDate <= digest.weekEnd)
+    .flatMap((point) => {
+      const value =
+        best?.kind === "reps"
+          ? point.bestReps
+          : best?.kind === "e1rm"
+            ? point.bestE1rmKg
+            : point.bestLoadKg;
+      return value === null ? [] : [value];
+    })
+    .slice(-8);
 
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const localDate = addDays(digest.weekStart, i);
-    const list = workoutsByDate.get(localDate) ?? [];
-    const done = list.some((w) => w.completed);
-    const inProgress = !done && list.length > 0;
-    const hasPr = list.some((w) => w.prCount > 0);
-    const hasCare = list.some((w) => w.painFlags > 0);
-    const firstTitle = list[0]?.title ?? null;
-    const shortLabel = format.dateTime(utcDate(localDate), { weekday: "narrow", timeZone: "UTC" });
-    const fullWeekday = format.dateTime(utcDate(localDate), { weekday: "short", timeZone: "UTC" });
-    return { localDate, shortLabel, fullWeekday, done, inProgress, hasPr, hasCare, firstTitle };
-  });
-
-  const latestWorkout = digest.workouts.at(-1) ?? null;
-  const topPr = digest.prs[0] ?? null;
-  const topPrDisplay = topPr
-    ? topPr.kind === "reps"
-      ? topPr.loadKg === 0
-        ? t("prDetailBodyweight", { reps: topPr.reps })
-        : t("prDetailSet", { reps: topPr.reps, load: formatLoad(format, topPr.loadKg, unit) })
-      : formatLoad(format, topPr.value, unit)
-    : null;
-
-  const { readiness, previousReadiness } = digest;
-  const energyDelta =
+  const energyChange =
     readiness.energy !== null && previousReadiness.energy !== null
-      ? format.number(readiness.energy - previousReadiness.energy, {
-          signDisplay: "exceptZero",
-          minimumFractionDigits: 1,
-          maximumFractionDigits: 1,
-        })
+      ? Math.round((readiness.energy - previousReadiness.energy) * 10) / 10
       : null;
-
-  const shortDay = (localDate: string) =>
-    format.dateTime(utcDate(localDate), {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    });
-
-  const workoutsHref = digestSectionHref(clientId, "workouts", week);
-  const prsHref = digestSectionHref(clientId, "prs", week);
-  const careHref = digestSectionHref(clientId, "care", week);
-  const readinessHref = digestSectionHref(clientId, "readiness", week);
-
-  const plannedSlots = digest.target ?? Math.max(digest.completed, 4);
+  const energyNote =
+    readiness.energy === null
+      ? t("noCheckInsShort")
+      : energyChange === null
+        ? t("energyAverage")
+        : energyChange === 0
+          ? t("energySame")
+          : t(energyChange > 0 ? "energyUp" : "energyDown", {
+              delta: format.number(Math.abs(energyChange), { maximumFractionDigits: 1 }),
+            });
 
   return (
-    <div className="digest-fade-in @container flex flex-col gap-4">
-      {/* Hero Story Card */}
-      <div
-        className={cn("bg-surface relative overflow-hidden rounded-2xl border p-5", heroGlowClass)}
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start lg:gap-4">
+      <section
+        aria-labelledby="week-headline"
+        className="summary-card flex flex-col items-center gap-4 pt-6 text-center lg:row-span-2 lg:h-full lg:justify-center"
       >
-        <div className="flex flex-col items-start gap-5 @md:flex-row @md:items-center">
-          {/* Weekly Rhythm Ring */}
-          <div className="relative flex size-28 shrink-0 items-center justify-center">
-            <svg className="size-28 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
-              <circle
-                cx="50"
-                cy="50"
-                r={RING_RADIUS}
-                fill="none"
-                stroke="var(--surface-raised)"
-                strokeWidth="8"
-              />
-              <circle
-                cx="50"
-                cy="50"
-                r={RING_RADIUS}
-                fill="none"
-                stroke={moodTone === "celebrate" ? "var(--success)" : "var(--primary)"}
-                strokeWidth="8"
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE.toFixed(1)}
-                strokeDashoffset={dashOffset.toFixed(1)}
-                className="digest-ring-progress"
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-2xl leading-none font-bold tracking-tight tabular-nums">
-                {format.number(digest.completed)}
-                {digest.target !== null && (
-                  <span className="text-muted-foreground text-sm font-medium">
-                    {t("ringTarget", { target: digest.target })}
-                  </span>
-                )}
-              </span>
-              <span className="text-muted-foreground mt-1 text-sm font-medium">
-                {t("sessionsUnit")}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-            <span
-              className={cn(
-                "inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold",
-                moodTone === "celebrate" && "bg-success/15 text-success",
-                moodTone === "care" && "bg-warning/15 text-warning",
-                moodTone === "steady" && "bg-primary/15 text-primary",
-              )}
-            >
-              <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
-              {moodPillText}
-            </span>
-
-            <div>
-              <h4 className="text-xl leading-snug font-semibold tracking-tight">{headline}</h4>
-              <p className="text-muted-foreground mt-1 text-base leading-relaxed md:text-sm">
-                {t("sublineSummary", {
-                  prs: digest.prs.length,
-                  fuel: digest.foodLogDays,
-                  openFlags: digest.painFlags.open,
-                })}
-              </p>
-            </div>
-
-            {/* 7-Day Rhythm Strip (visual summary — avoids clipping on 360 px and redundant tab stops) */}
-            <ul aria-label={t("rhythmStripLabel")} className="grid w-full grid-cols-7 gap-1 pt-1">
-              {days.map((d) => (
-                <li
-                  key={d.localDate}
-                  className={cn(
-                    "flex min-w-0 flex-col items-center gap-1 rounded-xl border px-0.5 py-1.5",
-                    d.done || d.inProgress
-                      ? "bg-surface-raised border-border"
-                      : "border-transparent",
-                  )}
-                >
-                  <span className="text-muted-foreground text-sm font-medium" aria-hidden="true">
-                    {d.shortLabel}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "flex size-6 items-center justify-center rounded-full",
-                      d.done && "bg-primary text-primary-foreground",
-                      d.inProgress && "border-primary bg-primary/15 border-2",
-                      !d.done && !d.inProgress && "bg-surface-raised text-muted-foreground",
-                    )}
-                  >
-                    {d.done ? (
-                      <Check className="size-3.5 stroke-[2.5]" />
-                    ) : (
-                      !d.inProgress && (
-                        <span className="bg-muted-foreground/45 size-1.5 rounded-full" />
-                      )
-                    )}
-                  </span>
-                  <span className="flex h-3.5 items-center gap-0.5" aria-hidden="true">
-                    {d.hasPr && <Trophy className="text-pr size-3" />}
-                    {d.hasCare && <Heart className="text-danger size-3" />}
-                  </span>
-                  <span className="sr-only">
-                    {d.done
-                      ? t("dayWorkout", {
-                          day: d.fullWeekday,
-                          title: d.firstTitle ?? ts("untitled"),
-                        })
-                      : d.inProgress
-                        ? t("dayWorkoutInProgress", {
-                            day: d.fullWeekday,
-                            title: d.firstTitle ?? ts("untitled"),
-                          })
-                        : t("dayRest", { day: d.fullWeekday })}
-                    {d.hasPr ? ` ${t("dayPrNote")}` : ""}
-                    {d.hasCare ? ` ${t("dayCareNote")}` : ""}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </div>
-
-      {/* 4 Calm Gateway Tiles -> Dedicated Detail Pages */}
-      <nav aria-label={t("breakdownLabel")} className="grid grid-cols-1 gap-3.5 @md:grid-cols-2">
-        {/* Tile 1: Workouts */}
-        <Link
-          href={workoutsHref}
-          className="bg-surface digest-tile focus-visible:ring-ring flex flex-col justify-between gap-4 rounded-2xl border p-5 outline-none focus-visible:ring-2"
+        <Ring
+          value={target ? completed / target : completed > 0 ? 1 : 0}
+          size={176}
+          stroke={18}
+          tone={targetMet ? "success" : "primary"}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-muted-foreground inline-flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
-              <span className="bg-primary/15 text-primary flex size-7 items-center justify-center rounded-lg">
-                <Dumbbell className="size-4" aria-hidden="true" />
-              </span>
-              {t("workouts")}
-            </span>
-            <ArrowRight className="text-muted-foreground size-4" aria-hidden="true" />
-          </div>
+          <span className="block text-6xl leading-none font-bold tracking-tighter">
+            {format.number(completed)}
+          </span>
+          <span className="text-muted-foreground mt-1 block text-base">
+            {target !== null
+              ? t("ofWorkouts", { target })
+              : t("workoutsUnit", { count: completed })}
+          </span>
+        </Ring>
+        <h2 id="week-headline" className="text-xl leading-snug font-semibold tracking-tight">
+          {headline}
+        </h2>
+        <WeekStrip
+          days={days}
+          selected={today}
+          today={today}
+          label={t("rhythmStripLabel")}
+          className="w-full"
+        />
+      </section>
 
-          <div>
-            <div className="flex items-baseline gap-1.5 text-2xl font-bold tracking-tight tabular-nums">
-              <span>{format.number(digest.completed)}</span>
-              <span className="text-muted-foreground text-sm font-medium">
-                {digest.target !== null ? t("ofPlanned", { target: digest.target }) : t("noTarget")}
-              </span>
-            </div>
-            <p className="text-muted-foreground mt-1 truncate text-sm">
-              {latestWorkout
-                ? t("latestWorkout", {
-                    title: latestWorkout.title ?? ts("untitled"),
-                    day: shortDay(latestWorkout.localDate),
-                  })
-                : t("noWorkoutsYet")}
-            </p>
-            {digest.missed.length > 0 && (
-              <p className="text-warning mt-0.5 text-sm font-medium">
-                {t("missedCount", { count: digest.missed.length })}
-              </p>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 pt-1" aria-hidden="true">
-            {Array.from({ length: Math.min(plannedSlots, 7) }, (_, i) => (
-              <span
-                key={i}
-                className={cn(
-                  "h-2 flex-1 rounded-full",
-                  i < digest.completed ? "bg-primary" : "bg-surface-raised",
-                )}
-              />
-            ))}
-          </div>
-        </Link>
-
-        {/* Tile 2: Wins & PRs */}
-        <Link
-          href={prsHref}
-          className="bg-surface digest-tile focus-visible:ring-ring flex flex-col justify-between gap-4 rounded-2xl border p-5 outline-none focus-visible:ring-2"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-muted-foreground inline-flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
-              <span className="bg-pr/15 text-pr flex size-7 items-center justify-center rounded-lg">
-                <Trophy className="size-4" aria-hidden="true" />
-              </span>
-              {t("prs")}
-            </span>
-            <ArrowRight className="text-muted-foreground size-4" aria-hidden="true" />
-          </div>
-
-          <div>
-            <div
-              className={cn(
-                "text-2xl font-bold tracking-tight tabular-nums",
-                digest.prs.length > 0 && "text-pr",
-              )}
-            >
-              {t("prCountHeadline", { count: digest.prs.length })}
-            </div>
-            <p className="text-muted-foreground mt-1 truncate text-sm">
-              {topPr && topPrDisplay
-                ? t("prHighlight", { exercise: topPr.exerciseName, value: topPrDisplay })
-                : t("prNoneSubline")}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {digest.prs.length > 0 ? (
-              digest.prs.slice(0, 2).map((pr) => (
-                <span
-                  key={`${pr.sessionId}:${pr.exerciseId}:${pr.kind}:${pr.loadKg}`}
-                  className="bg-pr/15 text-pr max-w-full truncate rounded-full px-2.5 py-0.5 text-sm font-medium"
-                >
-                  {pr.exerciseName}
-                </span>
-              ))
-            ) : (
-              <span className="bg-surface-raised text-muted-foreground rounded-full px-2.5 py-0.5 text-sm font-medium">
-                {t("prViewHistory")}
-              </span>
-            )}
-          </div>
-        </Link>
-
-        {/* Tile 3: Care & Flags */}
-        <Link
-          href={careHref}
-          className="bg-surface digest-tile focus-visible:ring-ring flex flex-col justify-between gap-4 rounded-2xl border p-5 outline-none focus-visible:ring-2"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-muted-foreground inline-flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
-              <span
-                className={cn(
-                  "flex size-7 items-center justify-center rounded-lg",
-                  hasOpenCare ? "bg-danger/15 text-danger" : "bg-success/15 text-success",
-                )}
-              >
-                <Heart className="size-4" aria-hidden="true" />
-              </span>
-              {t("careFlags")}
-            </span>
-            <ArrowRight className="text-muted-foreground size-4" aria-hidden="true" />
-          </div>
-
-          <div>
-            <div
-              className={cn(
-                "text-2xl font-bold tracking-tight tabular-nums",
-                hasOpenCare ? "text-danger" : "text-success",
-              )}
-            >
-              {hasOpenCare
-                ? t("careToReview", { count: digest.painFlags.open })
-                : t("careAllClear")}
-            </div>
-            <p className="text-muted-foreground mt-1 truncate text-sm">
-              {hasOpenCare
-                ? t("careOpenSubline", { count: digest.painFlags.open })
-                : digest.painFlags.total > 0
-                  ? t("careReviewedSubline", { count: digest.painFlags.total })
-                  : t("careNoneSubline")}
-            </p>
-          </div>
-
-          <div className="pt-1">
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-medium",
-                hasOpenCare ? "bg-danger/15 text-danger" : "bg-success/15 text-success",
-              )}
-            >
-              {hasOpenCare ? t("careActionPill") : t("careClearPill")}
-            </span>
-          </div>
-        </Link>
-
-        {/* Tile 4: Readiness & Fuel */}
-        <Link
-          href={readinessHref}
-          className="bg-surface digest-tile focus-visible:ring-ring flex flex-col justify-between gap-4 rounded-2xl border p-5 outline-none focus-visible:ring-2"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-muted-foreground inline-flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
-              <span className="bg-set-working/15 text-set-working flex size-7 items-center justify-center rounded-lg">
-                <Zap className="size-4" aria-hidden="true" />
-              </span>
-              {t("readinessFuel")}
-            </span>
-            <ArrowRight className="text-muted-foreground size-4" aria-hidden="true" />
-          </div>
-
-          <div className="flex items-baseline gap-4">
-            <div>
-              <div className="text-2xl font-bold tracking-tight tabular-nums">
-                {readiness.energy !== null
-                  ? format.number(readiness.energy, { maximumFractionDigits: 1 })
-                  : t("noValueDash")}
-                {readiness.energy !== null && (
-                  <span className="text-muted-foreground text-sm font-medium">
-                    {t("outOfFive")}
-                  </span>
-                )}
-              </div>
-              <div className="text-muted-foreground text-sm">
-                {readiness.energy === null
-                  ? t("noCheckInsShort")
-                  : energyDelta !== null
-                    ? t("energyDeltaLabel", { delta: energyDelta })
-                    : t("energyShortLabel")}
-              </div>
-            </div>
-
-            <div className="bg-border h-8 w-px" aria-hidden="true" />
-
-            <div>
-              <div className="text-2xl font-bold tracking-tight tabular-nums">
-                {t("fuelShortValue", { days: digest.foodLogDays })}
-              </div>
-              <div className="text-muted-foreground text-sm">{t("fuelShortLabel")}</div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 pt-1" aria-hidden="true">
-            {Array.from({ length: 7 }, (_, i) => (
-              <span
-                key={i}
-                className={cn(
-                  "size-2.5 rounded-full",
-                  i < digest.foodLogDays ? "bg-success" : "bg-surface-raised",
-                )}
-              />
-            ))}
-            <span className="text-muted-foreground ml-1.5 text-sm">{t("fuelSevenDay")}</span>
-          </div>
-        </Link>
-      </nav>
-
-      {/* Calm Contextual Footer Strip */}
-      <div className="bg-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-4">
-        <div className="min-w-0">
-          <div className="text-base font-medium md:text-sm">
-            {hasOpenCare
-              ? t("footerCareTitle", { count: digest.painFlags.open })
-              : t("footerClearTitle")}
-          </div>
-          <p className="text-muted-foreground mt-0.5 text-base md:text-sm">
-            {hasOpenCare ? t("footerCareBody") : t("footerClearBody")}
-          </p>
-        </div>
-        {hasOpenCare && (
+      <nav aria-label={t("breakdownLabel")} className="grid grid-cols-2 gap-3 lg:gap-4">
+        {painFlags.total > 0 && (
           <Link
-            href={careHref}
-            className="bg-primary text-primary-foreground focus-visible:ring-ring focus-visible:ring-offset-surface inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition-transform outline-none focus-visible:ring-2 focus-visible:ring-offset-2 motion-safe:active:scale-95 lg:h-10"
+            href={digestSectionHref(clientId, "care", week)}
+            className={cn(
+              cardClass,
+              "col-span-2 flex-row items-center gap-3 text-lg font-semibold",
+              painFlags.open > 0 && "bg-danger/12",
+            )}
           >
-            {t("footerCareAction")}
-            <ArrowRight className="size-4" aria-hidden="true" />
+            <HeartPulse
+              className={cn(
+                "size-6 shrink-0",
+                painFlags.open > 0 ? "text-danger" : "text-muted-foreground",
+              )}
+              aria-hidden="true"
+            />
+            <span className="min-w-0 flex-1">
+              {painFlags.open > 0
+                ? t("painOpen", { count: painFlags.open })
+                : t("painReviewed", { count: painFlags.total })}
+            </span>
+            <ChevronRight className="text-muted-foreground size-4.5 shrink-0" aria-hidden="true" />
           </Link>
         )}
-      </div>
+
+        <Link
+          href={digestSectionHref(clientId, "workouts", week)}
+          className={cn(cardClass, "col-span-2 gap-3")}
+        >
+          <CardHeading
+            title={t("workouts")}
+            note={
+              latest &&
+              t("latestWorkout", {
+                title: latest.title ?? ts("untitled"),
+                day: day(latest.localDate),
+              })
+            }
+            opens
+          />
+          {bars > 0 && (
+            <div className="flex gap-1.5 pt-1" aria-hidden="true">
+              {Array.from({ length: bars }, (_, i) => (
+                <span
+                  key={i}
+                  className={cn(
+                    "h-2.5 flex-1 rounded-full",
+                    i < completed
+                      ? targetMet
+                        ? "bg-success"
+                        : "bg-primary"
+                      : i < completed + missed
+                        ? "bg-warning"
+                        : "bg-surface-raised",
+                  )}
+                />
+              ))}
+            </div>
+          )}
+          <p className="text-muted-foreground text-base">{format.list(workoutsLine)}</p>
+        </Link>
+
+        <Link
+          href={digestSectionHref(clientId, "prs", week)}
+          className={cn(cardClass, "col-span-2 gap-3")}
+        >
+          <CardHeading
+            title={t("bests")}
+            note={hasBests ? format.number(digest.prs.length) : undefined}
+            opens
+          />
+          {best ? (
+            <div className="flex items-center gap-5">
+              <div className="flex min-w-0 flex-[1.2] flex-col">
+                <span className="text-pr text-3xl leading-tight font-bold tracking-tight tabular-nums">
+                  {bestValue}
+                </span>
+                <span className="text-muted-foreground text-base leading-snug">
+                  {best.exerciseName}
+                </span>
+              </div>
+              {bestTrend.length >= 2 && (
+                <span className="min-w-0 flex-1">
+                  <TrendLine values={bestTrend} />
+                </span>
+              )}
+            </div>
+          ) : (
+            <p className="text-muted-foreground text-base">{t("bestsNone")}</p>
+          )}
+        </Link>
+
+        <Link
+          href={digestSectionHref(clientId, "readiness", week)}
+          className={cn(cardClass, "gap-3")}
+        >
+          <CardHeading title={t("energyShortLabel")} opens />
+          <Ring value={(readiness.energy ?? 0) / 5} size={92} stroke={10}>
+            <RingNumber
+              value={
+                readiness.energy !== null
+                  ? format.number(readiness.energy, { maximumFractionDigits: 1 })
+                  : t("noValueDash")
+              }
+              label={t("ofMax", { max: 5 })}
+            />
+          </Ring>
+          <p className="text-muted-foreground text-base leading-snug">{energyNote}</p>
+        </Link>
+
+        <Link
+          href={digestSectionHref(clientId, "readiness", week)}
+          className={cn(cardClass, "gap-3")}
+        >
+          <CardHeading title={t("foodDaysHeading")} opens />
+          <Ring value={digest.foodLogDays / 7} size={92} stroke={10} tone="success">
+            <RingNumber value={format.number(digest.foodLogDays)} label={t("ofMax", { max: 7 })} />
+          </Ring>
+          <p className="text-muted-foreground text-base leading-snug">{t("foodDaysNote")}</p>
+        </Link>
+      </nav>
     </div>
   );
 }

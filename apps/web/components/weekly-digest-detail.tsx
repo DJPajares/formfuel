@@ -1,11 +1,12 @@
 "use client";
 
 import { addDays, type LoadUnit, toDisplayLoad, toLocalDateString, weekOf } from "@formfuel/shared";
-import { ArrowLeft, Check, Heart, Trophy } from "lucide-react";
+import { Check, Heart, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { createContext, use, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { SubPageHeader } from "@/components/client-workspace";
 import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -127,7 +128,7 @@ export function WeeklyDigestDetail({
   if (digest === undefined || meState.kind === "loading") {
     return (
       <div className="flex w-full flex-col gap-5">
-        <SubPageHeader title={t("heading")} subtitle={range} backHref={backHref} />
+        <DetailHeader title={t("heading")} subtitle={range} backHref={backHref} />
         <LoadingState rows={3} />
       </div>
     );
@@ -136,7 +137,7 @@ export function WeeklyDigestDetail({
   if (digest === null) {
     return (
       <div className="flex w-full flex-col gap-5">
-        <SubPageHeader title={t("heading")} subtitle={range} backHref={backHref} />
+        <DetailHeader title={t("heading")} subtitle={range} backHref={backHref} />
         <ErrorState
           title={t("loadFailedTitle")}
           description={t("loadFailedBody")}
@@ -178,7 +179,7 @@ export function WeeklyDigestDetail({
   );
 }
 
-function SubPageHeader({
+function DetailHeader({
   title,
   subtitle,
   backHref,
@@ -192,30 +193,16 @@ function SubPageHeader({
   const t = useTranslations("Digest");
   const clientName = use(ClientNameContext);
   return (
-    <header className="flex flex-col items-start gap-3 border-b pb-4 md:flex-row md:items-center md:justify-between">
-      <div className="flex w-full min-w-0 flex-col items-start gap-3 md:flex-row md:items-center">
-        <Link
-          href={backHref}
-          className="bg-surface-raised text-foreground focus-visible:ring-ring inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-opacity outline-none hover:opacity-85 focus-visible:ring-2 lg:h-10"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          {t("backToPulse")}
-        </Link>
-        <div className="min-w-0">
-          {clientName && (
-            <p className="text-muted-foreground truncate text-sm font-medium">{clientName}</p>
-          )}
-          <h1
-            ref={headingRef}
-            tabIndex={headingRef ? -1 : undefined}
-            className="text-lg font-semibold tracking-tight outline-none"
-          >
-            {title}
-          </h1>
-          <p className="text-muted-foreground text-sm tabular-nums">{subtitle}</p>
-        </div>
-      </div>
-    </header>
+    <div className="flex flex-col gap-2">
+      <SubPageHeader
+        title={title}
+        description={clientName ?? undefined}
+        backHref={backHref}
+        backLabel={t("backToWeek")}
+        headingRef={headingRef}
+      />
+      <p className="text-muted-foreground px-1 text-base tabular-nums">{subtitle}</p>
+    </div>
   );
 }
 
@@ -252,10 +239,10 @@ function WorkoutsDetail({
 
   return (
     <>
-      <SubPageHeader title={t("workoutsPageTitle")} subtitle={subtitle} backHref={backHref} />
+      <DetailHeader title={t("workoutsPageTitle")} subtitle={subtitle} backHref={backHref} />
 
       {digest.workouts.length === 0 ? (
-        <div className="bg-surface flex flex-col items-center gap-2 rounded-2xl border p-8 text-center">
+        <div className="summary-card flex flex-col items-center gap-2 p-8 text-center">
           <h2 className="text-base font-semibold">{t("workoutsEmptyTitle")}</h2>
           <p className="text-muted-foreground max-w-sm text-base md:text-sm">
             {t("workoutsEmptyBody")}
@@ -266,11 +253,11 @@ function WorkoutsDetail({
           {digest.workouts.map((session) => (
             <li
               key={session.id}
-              className="bg-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-4 md:p-5"
+              className="summary-card flex flex-wrap items-center justify-between gap-4"
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-primary text-sm font-semibold tracking-wide uppercase tabular-nums">
+                  <span className="text-primary text-sm font-semibold tabular-nums">
                     {day(session.localDate)}
                   </span>
                   <span
@@ -303,7 +290,7 @@ function WorkoutsDetail({
                 {session.prCount > 0 && (
                   <Link
                     href={digestSectionHref(clientId, "prs", week)}
-                    className="bg-pr/15 text-pr border-pr/30 focus-visible:ring-ring inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 font-semibold outline-none focus-visible:ring-2 lg:min-h-8 lg:px-3"
+                    className="bg-pr/15 text-pr focus-visible:ring-ring inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 font-semibold outline-none focus-visible:ring-2 lg:min-h-8 lg:px-3"
                   >
                     <Trophy className="size-4" aria-hidden="true" />
                     {t("prBadge", { count: session.prCount })}
@@ -312,7 +299,7 @@ function WorkoutsDetail({
                 {session.painFlags > 0 && (
                   <Link
                     href={digestSectionHref(clientId, "care", week)}
-                    className="bg-danger/15 text-danger border-danger/30 focus-visible:ring-ring inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 font-semibold outline-none focus-visible:ring-2 lg:min-h-8 lg:px-3"
+                    className="bg-danger/15 text-danger focus-visible:ring-ring inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 font-semibold outline-none focus-visible:ring-2 lg:min-h-8 lg:px-3"
                   >
                     <Heart className="size-4" aria-hidden="true" />
                     {t("careNoteBadge", { count: session.painFlags })}
@@ -326,19 +313,13 @@ function WorkoutsDetail({
 
       {digest.missed.length > 0 && (
         <section aria-labelledby="digest-missed" className="flex flex-col gap-3">
-          <h2
-            id="digest-missed"
-            className="text-muted-foreground text-sm font-semibold tracking-wider uppercase"
-          >
+          <h2 id="digest-missed" className="text-muted-foreground text-sm font-semibold">
             {t("missedHeading")}
           </h2>
           <ul className="flex flex-col gap-3">
             {digest.missed.map((entry) => (
-              <li
-                key={entry.id}
-                className="bg-surface flex flex-wrap items-center gap-2 rounded-2xl border p-4 md:p-5"
-              >
-                <span className="text-primary text-sm font-semibold tracking-wide uppercase tabular-nums">
+              <li key={entry.id} className="summary-card flex flex-wrap items-center gap-2">
+                <span className="text-primary text-sm font-semibold tabular-nums">
                   {day(entry.localDate)}
                 </span>
                 <span className="bg-warning/15 text-warning rounded-full px-2.5 py-0.5 text-sm font-medium">
@@ -383,10 +364,10 @@ function PrsDetail({
 
   return (
     <>
-      <SubPageHeader title={t("prsPageTitle")} subtitle={subtitle} backHref={backHref} />
+      <DetailHeader title={t("prsPageTitle")} subtitle={subtitle} backHref={backHref} />
 
       {digest.prs.length === 0 ? (
-        <div className="bg-surface flex flex-col items-center gap-2 rounded-2xl border p-8 text-center">
+        <div className="summary-card flex flex-col items-center gap-2 p-8 text-center">
           <div className="bg-surface-raised text-muted-foreground flex size-11 items-center justify-center rounded-full">
             <Trophy className="size-5" aria-hidden="true" />
           </div>
@@ -425,7 +406,7 @@ function PrsDetail({
             return (
               <li
                 key={`${pr.sessionId}:${pr.exerciseId}:${pr.kind}:${pr.loadKg}`}
-                className="bg-surface flex flex-col justify-between gap-4 rounded-2xl border p-5"
+                className="summary-card flex flex-col justify-between gap-4"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -556,7 +537,7 @@ function CareDetail({
 
   return (
     <>
-      <SubPageHeader
+      <DetailHeader
         title={t("carePageTitle")}
         subtitle={subtitle}
         backHref={backHref}
@@ -582,7 +563,7 @@ function CareDetail({
           {failed && <ErrorNotice>{t("careReviewFailed")}</ErrorNotice>}
 
           {weekFlags.length === 0 && reviewed.length === 0 && (
-            <div className="bg-surface flex flex-col items-center gap-2 rounded-2xl border p-8 text-center">
+            <div className="summary-card flex flex-col items-center gap-2 p-8 text-center">
               <div className="bg-success/15 text-success flex size-11 items-center justify-center rounded-full">
                 <Heart className="size-5" aria-hidden="true" />
               </div>
@@ -597,15 +578,12 @@ function CareDetail({
 
           {weekFlags.length > 0 && (
             <section className="flex flex-col gap-3">
-              <h2 className="text-muted-foreground text-sm font-semibold tracking-wider uppercase">
+              <h2 className="text-muted-foreground text-sm font-semibold">
                 {t("careOpenHeading")}
               </h2>
               <ul className="flex flex-col gap-3">
                 {weekFlags.map((flag) => (
-                  <li
-                    key={flag.id}
-                    className="bg-surface border-danger/30 flex flex-col gap-3 rounded-2xl border p-5"
-                  >
+                  <li key={flag.id} className="summary-card  flex flex-col gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="bg-danger/15 text-danger rounded-full px-2.5 py-0.5 text-sm font-semibold">
@@ -647,14 +625,14 @@ function CareDetail({
 
           {reviewed.length > 0 && (
             <section className="flex flex-col gap-3">
-              <h2 className="text-muted-foreground text-sm font-semibold tracking-wider uppercase">
+              <h2 className="text-muted-foreground text-sm font-semibold">
                 {t("careReviewedHeading")}
               </h2>
               <ul className="flex flex-col gap-3">
                 {reviewed.map((flag) => (
                   <li
                     key={flag.id}
-                    className="bg-surface-raised/60 flex flex-col gap-2 rounded-2xl border p-5"
+                    className="bg-surface-raised/60 flex flex-col gap-2 rounded-[1.625rem] p-4.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -724,19 +702,19 @@ function ReadinessDetail({
 
   return (
     <>
-      <SubPageHeader title={t("readinessPageTitle")} subtitle={subtitle} backHref={backHref} />
+      <DetailHeader title={t("readinessPageTitle")} subtitle={subtitle} backHref={backHref} />
 
       {readiness.checks === 0 ? (
-        <div className="bg-surface rounded-2xl border p-6 text-center">
+        <div className="summary-card p-6 text-center">
           <p className="text-muted-foreground text-base md:text-sm">{t("noReadiness")}</p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Energy Card */}
-            <article className="bg-surface rounded-2xl border p-5">
+            <article className="summary-card">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-muted-foreground text-sm font-semibold tracking-wider uppercase">
+                <span className="text-muted-foreground text-sm font-semibold">
                   {t("energyAvgTitle")}
                 </span>
                 {energyDiff !== null && (
@@ -786,9 +764,9 @@ function ReadinessDetail({
             </article>
 
             {/* Soreness Card */}
-            <article className="bg-surface rounded-2xl border p-5">
+            <article className="summary-card">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-muted-foreground text-sm font-semibold tracking-wider uppercase">
+                <span className="text-muted-foreground text-sm font-semibold">
                   {t("sorenessAvgTitle")}
                 </span>
                 {sorenessDiff !== null && (
@@ -844,7 +822,7 @@ function ReadinessDetail({
       )}
 
       {/* Fuel Consistency Card (honest 7-slot meter: API returns count 0–7, not specific weekdays) */}
-      <article className="bg-surface flex flex-col gap-4 rounded-2xl border p-5">
+      <article className="summary-card flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold">{t("fuelConsistencyTitle")}</h2>

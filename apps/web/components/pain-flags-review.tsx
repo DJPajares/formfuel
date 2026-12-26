@@ -1,12 +1,16 @@
 "use client";
 
-import { TriangleAlert } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { toLocalDateString } from "@formfuel/shared";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { ErrorState } from "@/components/states";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { useDayWord } from "@/lib/day-word";
+import { useRevalidateOnReturn } from "@/lib/use-revalidate";
+import { cn } from "@/lib/utils";
 
 interface PainFlag {
   id: string;
@@ -35,13 +39,19 @@ async function fetchFlags(clientId: string): Promise<PainFlag[] | null> {
 export function PainFlagsReview({
   clientId,
   onAcknowledged,
+  changeHref,
+  allHref,
 }: {
   clientId: string;
   /** After each acknowledgement, with the flag's id. */
-  onAcknowledged: (noteId: string) => void;
+  onAcknowledged?: (noteId: string) => void;
+  /** Where the coach adapts the next session; shown beside "Reviewed" when set. */
+  changeHref?: string;
+  /** Shows only the newest flag, with this link to the others. */
+  allHref?: string;
 }) {
   const t = useTranslations("PainFlags");
-  const format = useFormatter();
+  const dayWord = useDayWord();
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   // undefined while loading; null when the load failed.
@@ -62,6 +72,16 @@ export function PainFlagsReview({
     };
   }, [clientId]);
 
+  // Flags logged meanwhile show on return; a failed check keeps the ones already here.
+  useRevalidateOnReturn(
+    () => {
+      void fetchFlags(clientId).then((next) => {
+        if (next) setFlags(next);
+      });
+    },
+    Boolean(flags) && busy === null,
+  );
+
   async function acknowledge(noteId: string) {
     setBusy(noteId);
     setFailed(false);
@@ -77,7 +97,7 @@ export function PainFlagsReview({
         setStatus(t("acknowledgedStatus", { count: left.length }));
         return left;
       });
-      onAcknowledged(noteId);
+      onAcknowledged?.(noteId);
       // The pressed button is gone: keep keyboard focus in this section.
       heading.current?.focus();
     } catch {
@@ -99,55 +119,82 @@ export function PainFlagsReview({
   }
   if (flags.length === 0 && !status) return null;
 
-  const date = (localDate: string) =>
-    format.dateTime(new Date(`${localDate}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
+  const today = toLocalDateString();
+  // Oldest first, as the API sends them.
+  const shown = allHref ? flags.slice(-1) : flags;
 
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
-      <h3
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2.5">
+      {/* One flag speaks for itself; its heading stays for screen readers and for focus. */}
+      <h2
         id={`${id}-title`}
         ref={heading}
         tabIndex={-1}
-        className="flex items-center gap-2 text-base font-semibold outline-none"
+        className={cn(
+          "px-1 text-lg font-semibold tracking-tight outline-none",
+          flags.length < 2 && "sr-only",
+        )}
       >
-        <TriangleAlert className="text-danger size-5" aria-hidden="true" />
         {t("heading", { count: flags.length })}
-      </h3>
-      <p aria-live="polite" className="text-muted-foreground text-sm empty:hidden">
+      </h2>
+      <p aria-live="polite" className="text-muted-foreground px-1 text-sm empty:hidden">
         {status}
       </p>
-      {flags.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {flags.map((flag) => (
-            <li
-              key={flag.id}
-              className="bg-surface border-danger flex flex-col gap-3 rounded-lg border p-4 md:flex-row md:items-start"
-            >
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <p className="text-muted-foreground text-sm">
-                  {t("context", {
-                    date: date(flag.localDate),
+      {shown.length > 0 && (
+        <ul className="flex flex-col gap-2.5">
+          {shown.map((flag) => (
+            <li key={flag.id} className="summary-card bg-danger/12 flex flex-col gap-3.5">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <p className="text-xl leading-snug font-semibold tracking-tight wrap-break-word whitespace-pre-line">
+                  {t("quote", { text: flag.body })}
+                </p>
+                <p className="text-muted-foreground text-base leading-snug">
+                  {t("from", {
                     workout: flag.sessionTitle ?? t("untitled"),
+                    day: dayWord(flag.localDate, today),
                     about: flag.wholeWorkout
                       ? t("wholeWorkout")
                       : (flag.subjectName ?? t("anExercise")),
                   })}
                 </p>
-                <p className="text-base break-words whitespace-pre-line md:text-sm">{flag.body}</p>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 shrink-0 md:px-4"
-                focusableWhenDisabled
-                disabled={busy === flag.id}
-                onClick={() => void acknowledge(flag.id)}
-              >
-                {busy === flag.id ? t("acknowledging") : t("acknowledge")}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="bg-surface-raised h-11 rounded-full px-5 text-base font-semibold"
+                  focusableWhenDisabled
+                  disabled={busy === flag.id}
+                  onClick={() => void acknowledge(flag.id)}
+                >
+                  {busy === flag.id ? t("acknowledging") : t("acknowledge")}
+                </Button>
+                {changeHref && (
+                  <Link
+                    href={changeHref}
+                    className={buttonVariants({
+                      variant: "ghost",
+                      className: "h-11 rounded-full px-4 text-base font-semibold",
+                    })}
+                  >
+                    {t("changeNext")}
+                  </Link>
+                )}
+              </div>
             </li>
           ))}
         </ul>
+      )}
+      {allHref && flags.length > 1 && (
+        <Link
+          href={allHref}
+          className={buttonVariants({
+            variant: "ghost",
+            className: "h-11 self-start rounded-full px-4 text-base font-semibold",
+          })}
+        >
+          {t("seeAll", { count: flags.length })}
+        </Link>
       )}
       {failed && <ErrorNotice>{t("failed")}</ErrorNotice>}
     </section>

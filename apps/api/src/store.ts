@@ -518,6 +518,8 @@ export interface ActiveAssignmentRecord extends AssignmentRecord {
 /** One active client's week, for the coach's client list (PRD §13). */
 export interface ClientActivityRecord {
   clientId: string;
+  /** Whether this coach has a plan running for them. */
+  hasPlan: boolean;
   /** The active plan's weekly target; null without a plan or target. */
   weeklyTarget: number | null;
   /** The active assignment's schedule mode; rotation without a plan. */
@@ -3886,6 +3888,7 @@ export function prismaAssignmentStore(
         const assignment = assignments.find((row) => row.clientId === clientId);
         return {
           clientId,
+          hasPlan: assignment !== undefined,
           weeklyTarget: assignment?.plan.weeklyTarget ?? null,
           scheduleMode: assignment?.scheduleMode ?? "rotation",
           scheduled:
