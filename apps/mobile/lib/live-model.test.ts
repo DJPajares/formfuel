@@ -44,3 +44,25 @@ it("doesn't count a logged set the plan has lost, so what is left stays open", (
   expect(nextSetOf(first)).toBeUndefined();
   expect(nextSetOf(second)).toBeDefined();
 });
+
+it("starts from the plan's new target, but not for an exercise done in its place", () => {
+  const last = new Map([
+    [0, { reps: 4, loadKg: 95, prescribed: { loadKg: 95, repMin: 5, repMax: 5 } }],
+  ]);
+  const setOf = (swaps: object) =>
+    liveExercises({
+      day: { exercises: [exercise(0, 1)] } as unknown as WorkoutDayRecord,
+      workout: { sets: [], place: { swaps } } as unknown as Workout,
+      previous: new Map([
+        ["exercise-0", last],
+        ["lunge", last],
+      ]),
+      drafts: {},
+      unit: "kg",
+    })[0]!.sets[0]!;
+  expect(setOf({})).toMatchObject({ values: { loadKg: 100 }, start: { reason: "target" } });
+  expect(setOf({ 0: { id: "lunge", name: "Lunge" } })).toMatchObject({
+    values: { loadKg: 95 },
+    start: { reason: null },
+  });
+});

@@ -1,0 +1,20 @@
+name: Fingerprint check
+on: { push: { branches: ["claude/emulator-check-*"] } }
+permissions: { contents: read }
+jobs:
+  fp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - working-directory: apps/mobile
+        run: |
+          npx expo-updates runtimeversion:resolve --platform android 2>/dev/null > /tmp/a.json
+          python3 -c "
+          import json
+          d=json.load(open('/tmp/a.json')); print('FP',d['runtimeVersion'])
+          for s in d['fingerprintSources']: print('FP',str(s.get('filePath',s.get('id')))[-60:],s['hash'][:8])"
