@@ -32,6 +32,13 @@ updates:
       # together with Node. Minor and patch updates still come.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # Prisma 8 is a different ORM: no `prisma generate` or `@prisma/client`, and it can't read our
+      # partial unique indexes. Moving is a rewrite of the API's data layer, not a version bump.
+      # Prisma 7 gets fixes until 22 June 2028. Minor and patch updates still come.
+      - dependency-name: prisma
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/*"
+        update-types: ["version-update:semver-major"]
     # pnpm refuses releases younger than its minimumReleaseAge (1 day by default), so
     # let new versions settle before Dependabot proposes them.
     cooldown:

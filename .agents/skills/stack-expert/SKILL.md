@@ -106,7 +106,10 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 
 ## Prisma (`packages/db`)
 
-- Check the installed major first. Prisma 7+ reads CLI connection settings from `prisma.config.ts`
+- Stay on Prisma 7 (supported until 22 June 2028). Prisma 8 drops `prisma generate` and
+  `@prisma/client`, and `prisma7Schema` rejects our partial unique indexes. `npx prisma` without
+  `@7` now fetches 8, so run the workspace's own copy through pnpm.
+- Check the installed major first. Prisma 7 reads CLI connection settings from `prisma.config.ts`
   (`datasource.url` = `DIRECT_URL` for migrations) and connects at runtime through a driver adapter
   (`@prisma/adapter-pg`) with the pooled `DATABASE_URL`. Prisma 6 and earlier use
   `url`/`directUrl` in `schema.prisma`.
