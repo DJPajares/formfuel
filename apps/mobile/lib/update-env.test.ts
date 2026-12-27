@@ -9,9 +9,11 @@ it("publishes updates with the same environment as the trial build", () => {
     JSON.parse(read("eas.json")) as { build: { trial: { env: Record<string, string> } } }
   ).build.trial;
   const published = Object.fromEntries(
-    [...read(".eas/workflows/publish-update.yml").matchAll(/^ +(EXPO_PUBLIC_\w+): (.+)$/gm)].map(
-      ([, name, value]) => [name, value],
-    ),
+    [
+      ...read("../../.github/workflows/publish-update.yml").matchAll(
+        /^ +(EXPO_PUBLIC_\w+): (.+)$/gm,
+      ),
+    ].map(([, name, value]) => [name, value]),
   );
   expect(published).toEqual(env);
 });
