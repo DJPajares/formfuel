@@ -207,6 +207,18 @@ export const CalendarWorkoutsSchema = z
         next: z.iso.date().nullable(),
       }),
     ),
+    /** The calendar's last workout, done or not; null when it holds none. */
+    lastDate: z.iso.date().nullable(),
+    /** Its last four weeks to repeat, by the dates their planner chose. */
+    lastWeeks: z.array(
+      z.object({
+        id: z.uuid(),
+        localDate: z.iso.date(),
+        /** Null once its copy was tidied away. */
+        dayId: z.uuid().nullable(),
+        title: z.string(),
+      }),
+    ),
   })
   .openapi("CalendarWorkouts");
 

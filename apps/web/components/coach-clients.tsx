@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  byNeed,
   type ClientNeed,
   clientNeed,
   initialsOf,
@@ -22,7 +23,7 @@ import { isSolo, useMe } from "@/components/me-provider";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Ring, RingNumber, type Tone } from "@/components/summary";
 import { buttonVariants } from "@/components/ui/button";
-import { fetchDigest } from "@/components/weekly-digest-data";
+import { fetchDigest, utcDate } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
 import { useDayWord } from "@/lib/day-word";
 import { SPRING_GENTLE } from "@/lib/motion";
@@ -38,6 +39,8 @@ interface Client {
 interface Activity {
   clientId: string;
   hasPlan: boolean;
+  /** Its last planned date; null without a calendar. */
+  calendar: { lastDate: string | null } | null;
   week: { completed: number; target: number | null };
   lastSessionDate: string | null;
   foodLogDays: number;
@@ -89,6 +92,7 @@ async function fetchActivity(selfId: string | null): Promise<Map<string, Activit
       clientId: selfId,
       // Your own entry is never in "need you", so this isn't asked for.
       hasPlan: true,
+      calendar: null,
       week: { completed: selfDigest.completed, target: selfDigest.target },
       lastSessionDate,
       foodLogDays: selfDigest.foodLogDays,
@@ -201,21 +205,41 @@ export function CoachClients() {
   });
   const needed = entries
     .flatMap((entry) => (entry.need ? [{ ...entry, need: entry.need }] : []))
-    .toSorted((a, b) => NEED_ORDER[a.need.kind] - NEED_ORDER[b.need.kind]);
+    .toSorted((a, b) => byNeed(a.need, b.need));
   const steady = entries.filter((entry) => !entry.need);
 
   const trained = (row: Activity) =>
     row.lastSessionDate
       ? t("trained", { day: dayWord(row.lastSessionDate, today) })
       : t("activityNever");
-  const needLine = (need: ClientNeed) =>
-    need.kind === "pain"
-      ? t("needPain", { count: need.count })
-      : need.kind === "noPlan"
-        ? t("needPlan")
-        : need.days === null
-          ? t("activityNever")
-          : t("needIdle", { days: need.days });
+  const needLine = (need: ClientNeed) => {
+    if (need.kind === "pain") return t("needPain", { count: need.count });
+    if (need.kind === "noPlan") return t("needPlan");
+    if (need.kind === "idle")
+      return need.days === null ? t("activityNever") : t("needIdle", { days: need.days });
+    if (need.lastDate === null) return t("needWorkouts");
+    return t(need.kind === "ended" ? "needEnded" : "needEnding", {
+      date: format.dateTime(utcDate(need.lastDate), {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      }),
+    });
+  };
+  /** The page that settles it; none for a client who only has to train. */
+  const needAction = (need: ClientNeed, id: string, name: string) => {
+    if (need.kind === "pain")
+      return {
+        href: clientPageHref(id, "history"),
+        text: t("review"),
+        label: t("reviewLabel", { name }),
+      };
+    if (need.kind === "idle") return undefined;
+    const plan = clientPageHref(id, "plan");
+    return need.kind === "noPlan" || need.lastDate === null
+      ? { href: plan, text: t("addPlan"), label: t("addPlanLabel", { name }) }
+      : { href: `${plan}?repeat=1`, text: t("repeat"), label: t("repeatLabel", { name }) };
+  };
 
   const roster = (
     <div className="@container flex w-full flex-col gap-3">
@@ -303,21 +327,7 @@ export function CoachClients() {
                     row={row}
                     line={needLine(need)}
                     tone={need.kind === "pain" ? "danger" : "warning"}
-                    action={
-                      need.kind === "pain"
-                        ? {
-                            href: clientPageHref(id, "history"),
-                            text: t("review"),
-                            label: t("reviewLabel", { name }),
-                          }
-                        : need.kind === "noPlan"
-                          ? {
-                              href: clientPageHref(id, "plan"),
-                              text: t("addPlan"),
-                              label: t("addPlanLabel", { name }),
-                            }
-                          : undefined
-                    }
+                    action={needAction(need, id, name)}
                     selected={selectedId === id}
                   />
                 </li>
@@ -372,8 +382,6 @@ export function CoachClients() {
     </m.div>
   );
 }
-
-const NEED_ORDER: Record<ClientNeed["kind"], number> = { pain: 0, noPlan: 1, idle: 2 };
 
 const dashboardLink =
   "outline-none after:absolute after:inset-0 after:rounded-[1.625rem] focus-visible:after:ring-3 focus-visible:after:ring-ring";

@@ -165,7 +165,7 @@ export function useCalendar(clientId: string, month: string) {
 }
 export type CalendarData = NonNullable<ReturnType<typeof useCalendar>["data"]>;
 
-/** Every workout on the client's calendar, on any date, to add again. */
+/** Every workout on the client's calendar, on any date, to add again, and its last weeks to repeat. */
 export function useCalendarWorkouts(clientId: string) {
   const { account } = useAccount();
   const load = useCallback(
@@ -175,7 +175,7 @@ export function useCalendarWorkouts(clientId: string) {
         as(session),
       );
       if (!res.ok) throw new Error("workouts_failed");
-      return (await res.json()).workouts;
+      return res.json();
     },
     [clientId],
   );

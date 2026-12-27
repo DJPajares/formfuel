@@ -116,6 +116,8 @@ export const ClientActivitySchema = z
     clientId: z.uuid(),
     /** Whether the coach has a plan running for them. */
     hasPlan: z.boolean(),
+    /** Their calendar's last planned date (null: nothing on it); null without a calendar. */
+    calendar: z.object({ lastDate: z.iso.date().nullable() }).nullable(),
     /** Finished sessions in the week, and the active plan's weekly target (null: none). */
     week: z.object({ completed: z.int().min(0), target: z.int().nullable() }),
     /** The date of the client's last finished session, or null. */

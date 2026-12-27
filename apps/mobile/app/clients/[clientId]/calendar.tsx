@@ -2,6 +2,7 @@ import { monthOf, type ScheduledEntry } from "@formfuel/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
 import Plus from "lucide-react-native/icons/plus";
+import Repeat from "lucide-react-native/icons/repeat";
 import { useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
 import { Text } from "../../../components/text";
@@ -14,6 +15,7 @@ import { EntrySheet } from "../../../components/calendar/entry-sheet";
 import { LoadState } from "../../../components/calendar/load-state";
 import { MonthGrid } from "../../../components/calendar/month-grid";
 import { type CalendarView, ViewChoice, WeekList } from "../../../components/calendar/week-list";
+import { RepeatWeeksSheet } from "../../../components/calendar/repeat-weeks-sheet";
 import { useShortDate } from "../../../components/calendar/words";
 import { type Notice, NoticeBar } from "../../../components/notice-bar";
 import { ClientTitle } from "../../../components/clients/client-title";
@@ -26,22 +28,37 @@ import { useToday } from "../../../lib/use-today";
 
 /** A client's training calendar for the coach who plans it, or their own in solo mode (PRD §8.3). */
 export default function CalendarScreen() {
-  const { clientId, planId } = useLocalSearchParams<{ clientId: string; planId?: string }>();
-  return <ClientCalendar key={clientId} clientId={clientId} planId={planId ?? null} />;
+  const { clientId, planId, repeat } = useLocalSearchParams<{
+    clientId: string;
+    planId?: string;
+    repeat?: string;
+  }>();
+  return (
+    <ClientCalendar
+      key={clientId}
+      clientId={clientId}
+      planId={planId ?? null}
+      repeat={repeat === "1"}
+    />
+  );
 }
 
 type Open =
   | { sheet: "entry"; entry: ScheduledEntry }
   | { sheet: "session" }
-  | { sheet: "plan"; planId: string | null };
+  | { sheet: "plan"; planId: string | null }
+  | { sheet: "repeat" };
 
 function ClientCalendar({
   clientId,
   planId,
+  repeat,
 }: {
   clientId: string;
   /** A plan to add, picked on its own page. */
   planId: string | null;
+  /** Opened from a client whose plan runs out: straight to repeating their last weeks. */
+  repeat: boolean;
 }) {
   const t = useTranslations("Calendar");
   const tClients = useTranslations("Clients");
@@ -56,7 +73,9 @@ function ClientCalendar({
   const [view, setView] = useState<CalendarView>("month");
   const calendar = useCalendar(clientId, month);
   const { data, failed } = calendar;
-  const [open, setOpen] = useState<Open | null>(planId === null ? null : { sheet: "plan", planId });
+  const [open, setOpen] = useState<Open | null>(
+    planId !== null ? { sheet: "plan", planId } : repeat ? { sheet: "repeat" } : null,
+  );
   const [notice, setNotice] = useState<Notice | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -162,14 +181,26 @@ function ClientCalendar({
                   {t(self ? "introSelf" : "intro")}
                 </Text>
               </View>
-              <Button
-                fit
-                small
-                icon={Plus}
-                label={t("addPlan")}
-                disabled={!data}
-                onPress={() => openSheet({ sheet: "plan", planId: null })}
-              />
+              <View className="flex-row flex-wrap gap-2">
+                {data && !data.rotation && (
+                  <Button
+                    fit
+                    small
+                    variant="secondary"
+                    icon={Repeat}
+                    label={t("repeatWeeks")}
+                    onPress={() => openSheet({ sheet: "repeat" })}
+                  />
+                )}
+                <Button
+                  fit
+                  small
+                  icon={Plus}
+                  label={t("addPlan")}
+                  disabled={!data}
+                  onPress={() => openSheet({ sheet: "plan", planId: null })}
+                />
+              </View>
             </View>
             {data && failed && (
               <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
@@ -264,6 +295,21 @@ function ClientCalendar({
               done({ text: t("added", { date: shortDate(entry.localDate) }) });
               // A new one is empty: its exercises come next.
               if (entry.title) edit(entry.id);
+            }
+            return outcome;
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {data && open?.sheet === "repeat" && (
+        <RepeatWeeksSheet
+          clientId={clientId}
+          today={today}
+          onAdd={async (repeated) => {
+            const outcome = await calendar.add({ entries: repeated, calendarTitle });
+            if (outcome === "ok") {
+              show(repeated[0]!.localDate);
+              done({ text: t("filled", { count: repeated.length }) });
             }
             return outcome;
           }}

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { type ClientPlan, clientNeed, initialsOf, planStatus, weekMarks } from "./clients";
+import {
+  byNeed,
+  type ClientNeed,
+  type ClientPlan,
+  clientNeed,
+  initialsOf,
+  planStatus,
+  weekMarks,
+} from "./clients";
 
 const today = "2026-12-24"; // A Thursday.
 
@@ -111,5 +119,40 @@ describe("clientNeed", () => {
     expect(clientNeed({ ...joined, lastSessionDate: null }, today)).toBeNull();
     // Trained before, under another coach.
     expect(clientNeed({ ...joined, lastSessionDate: "2026-11-01" }, today)).toBeNull();
+  });
+
+  it("names a calendar with nothing left before being idle", () => {
+    const idle = { ...client, lastSessionDate: null };
+    expect(clientNeed({ ...idle, calendar: { lastDate: "2026-12-23" } }, today)).toEqual({
+      kind: "ended",
+      lastDate: "2026-12-23",
+    });
+    expect(clientNeed({ ...idle, calendar: { lastDate: null } }, today)).toEqual({
+      kind: "ended",
+      lastDate: null,
+    });
+  });
+
+  it("names a calendar with nothing after the coming week, once nothing else needs them", () => {
+    const ending = { ...client, calendar: { lastDate: "2026-12-31" } };
+    expect(clientNeed(ending, today)).toEqual({ kind: "endingSoon", lastDate: "2026-12-31" });
+    expect(clientNeed({ ...ending, lastSessionDate: "2026-12-10" }, today)?.kind).toBe("idle");
+    expect(clientNeed({ ...client, calendar: { lastDate: "2027-01-01" } }, today)).toBeNull();
+    expect(clientNeed({ ...client, calendar: null }, today)).toBeNull();
+  });
+
+  it("sorts the most pressing reason first", () => {
+    const needs: ClientNeed[] = [
+      { kind: "endingSoon", lastDate: today },
+      { kind: "idle", days: 9 },
+      { kind: "ended", lastDate: null },
+      { kind: "pain", count: 1 },
+    ];
+    expect(needs.toSorted(byNeed).map(({ kind }) => kind)).toEqual([
+      "pain",
+      "ended",
+      "idle",
+      "endingSoon",
+    ]);
   });
 });

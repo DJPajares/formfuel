@@ -57,7 +57,7 @@ export function AddSessionSheet({
   const newTitle = title.trim();
   const addNew = () => void add({ title: newTitle }, `new:${newTitle}`);
 
-  const onCalendar = workouts.data ?? [];
+  const onCalendar = workouts.data?.workouts ?? [];
   const query = filter.trim().toLowerCase();
   const shown = onCalendar.filter((workout) => workout.title.toLowerCase().includes(query));
   return (

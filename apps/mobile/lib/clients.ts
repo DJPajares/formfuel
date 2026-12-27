@@ -42,6 +42,7 @@ const loadSelf = async (session: Session, clientId: string, date: string) => {
     since: null,
     // Your own entry is never one that needs you.
     hasPlan: true,
+    calendar: null,
     week: { completed, target },
     lastSessionDate,
     foodLogDays,

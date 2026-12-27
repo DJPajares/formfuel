@@ -7,6 +7,7 @@ import { useColors } from "./colors";
 /** A row of options, one of which is on. */
 export function Choices<T extends string | number>({
   strong = false,
+  raised = false,
   filled = false,
   label,
   options,
@@ -15,6 +16,8 @@ export function Choices<T extends string | number>({
 }: {
   /** Filled, with the one that is on in the main color. */
   strong?: boolean;
+  /** On a sheet, whose own color is the usual one of a strong option that is off. */
+  raised?: boolean;
   /** Without outlines: the one that is on is the only light or dark one. */
   filled?: boolean;
   label: string;
@@ -72,7 +75,7 @@ export function Choices<T extends string | number>({
             onPress={() => onChange(option)}
             className={`min-h-12 flex-1 flex-row items-center justify-center gap-2 px-2 py-2 active:opacity-80 ${
               strong
-                ? `rounded-2xl ${on ? "bg-primary" : "bg-surface-raised"}`
+                ? `rounded-2xl ${on ? "bg-primary" : raised ? "bg-card" : "bg-surface-raised"}`
                 : `rounded-xl border ${on ? "border-primary bg-primary/15" : "border-border"}`
             }`}
           >
