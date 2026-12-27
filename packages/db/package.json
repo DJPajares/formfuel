@@ -4,29 +4,41 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./orm": "./src/orm.ts",
+    "./orm-client": "./src/orm-client.ts"
   },
   "scripts": {
-    "build": "prisma generate",
-    "generate": "prisma generate",
-    "migrate": "prisma migrate deploy && prisma generate",
-    "migrate:prod": "PRISMA_ENV_FILE=.env.production prisma migrate deploy && prisma generate",
-    "migrate:dev": "prisma migrate dev",
-    "seed": "prisma db seed",
-    "seed:prod": "PRISMA_ENV_FILE=.env.production prisma db seed",
+    "build": "pnpm generate",
+    "generate": "prisma7 generate && node scripts/contract-schema.ts && prisma contract emit",
+    "migrate": "prisma7 migrate deploy && pnpm generate",
+    "migrate:deploy": "prisma7 migrate deploy",
+    "migrate:prod": "PRISMA_ENV_FILE=.env.production prisma7 migrate deploy && pnpm generate",
+    "migrate:dev": "prisma7 migrate dev",
+    "seed": "prisma7 db seed",
+    "seed:prod": "PRISMA_ENV_FILE=.env.production prisma7 db seed",
     "lint": "oxlint --deny-warnings --ignore-pattern 'src/generated/**' .",
-    "typecheck": "prisma generate && tsc --noEmit",
+    "typecheck": "pnpm generate && tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1"
+    "@prisma/client": "^7.10.1",
+    "@prisma/orm-family-sql": "^8.0.1",
+    "@prisma/orm-framework": "^8.0.1",
+    "@prisma/orm-postgres": "^8.0.1",
+    "@prisma/orm-target-postgres": "^8.0.1",
+    "@prisma/orm-toolchain": "^8.0.1",
+    "pg": "^8.22.0",
+    "temporal-polyfill": "^1.0.8"
   },
   "devDependencies": {
     "@formfuel/config": "workspace:*",
     "@formfuel/shared": "workspace:*",
+    "@prisma/prisma7": "^7.10.1",
     "@types/node": "^24.19.5",
-    "prisma": "^7.10.1",
+    "@types/pg": "^8.20.0",
+    "prisma": "^8.0.1",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

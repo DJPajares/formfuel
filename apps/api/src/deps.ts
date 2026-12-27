@@ -1,6 +1,8 @@
 import { getDb } from "@formfuel/db";
+import { getOrm } from "@formfuel/db/orm";
 import type { AuthDeps } from "./auth/middleware";
 import { createTokenVerifier, type TokenVerifier } from "./auth/verify-token";
+import { createServices } from "./services";
 import { prismaStore } from "./store";
 
 /**
@@ -22,3 +24,6 @@ export function authFromEnv(): AuthDeps {
     store: prismaStore(getDb),
   };
 }
+
+/** The areas on Prisma 8. Like the store, they connect with DATABASE_URL on first use. */
+export const servicesFromEnv = () => createServices(getOrm);

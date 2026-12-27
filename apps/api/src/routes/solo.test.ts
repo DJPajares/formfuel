@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../create-app";
-import { CLIENT_1, COACH_A, memoryStore, testKeys } from "../test-support";
+import { CLIENT_1, COACH_A, memoryStore, testKeys, noServices } from "../test-support";
 
 // Solo mode (PRD §19): a user coaches themselves, and a coach they later accept sees their
 // history only after accepting.
@@ -18,6 +18,7 @@ async function setup() {
   const keys = await testKeys();
   const mem = memoryStore();
   const app = createApp({
+    services: noServices,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => new Date("2026-11-30T02:00:00.000Z"),

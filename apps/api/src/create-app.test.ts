@@ -2,7 +2,7 @@ import { Prisma } from "@formfuel/db";
 import { describe, expect, it, vi } from "vitest";
 import { HTTPException } from "hono/http-exception";
 import { createApp, originMatcher, parseOrigins } from "./create-app";
-import { memoryStore } from "./test-support";
+import { memoryStore, noServices } from "./test-support";
 
 const WEB = "http://localhost:3000";
 
@@ -10,6 +10,7 @@ function makeApp() {
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   return createApp({
+    services: noServices,
     webOrigins: [WEB],
     auth: { verifyToken: () => Promise.reject(new Error("unused")), store: memoryStore().store },
   });

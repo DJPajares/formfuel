@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../create-app";
-import { CLIENT_1, CLIENT_2, COACH_A, COACH_B, memoryStore, testKeys } from "../test-support";
+import {
+  CLIENT_1,
+  CLIENT_2,
+  COACH_A,
+  COACH_B,
+  memoryStore,
+  testKeys,
+  noServices,
+} from "../test-support";
 
 // DELETE /me: only ever the caller's account (PRD §3.6), and never someone else's history (PRD §5).
 
@@ -46,6 +54,7 @@ async function setup() {
   await mem.store.updateUser(COACH_A, { isCoach: true });
   await mem.store.updateUser(COACH_B, { isCoach: true });
   const app = createApp({
+    services: noServices,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => NOW,

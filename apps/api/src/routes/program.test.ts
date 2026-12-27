@@ -8,6 +8,7 @@ import {
   type MemoryExercise,
   memoryStore,
   testKeys,
+  noServices,
 } from "../test-support";
 
 // Programs of blocks (PRD §8.5): a coach queues copies of their plans for a client; each block has
@@ -67,6 +68,7 @@ async function setup() {
   }
   let clock = new Date(`${TODAY}T02:00:00Z`);
   const app = createApp({
+    services: noServices,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => clock,

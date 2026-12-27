@@ -1,5 +1,5 @@
 import { Prisma } from "@formfuel/db";
-import { OpenAPIHono } from "@hono/zod-openapi";
+import { sqlStateOf } from "@formfuel/db/orm";
 import { swaggerUI } from "@hono/swagger-ui";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
@@ -17,6 +17,7 @@ import {
 import { getInboxRoute, INBOX_DAYS, INBOX_LIMIT, markInboxSeenRoute } from "./routes/inbox";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
+import type { Services } from "./services";
 import type { NoteReplyRecord, SessionDetailRecord, SyncStatus } from "./store";
 import {
   addDays,
@@ -31,7 +32,6 @@ import {
   scheduledWeek,
   sortScheduled,
   isInviteOpen,
-  GYM_LIMITS,
   normalizeSupersetGroups,
   type PersonalRecord,
   personalRecordsBySession,
@@ -49,6 +49,7 @@ import {
   OPEN_WORKOUT_DAYS,
 } from "@formfuel/shared";
 
+import { createRouter } from "./router";
 import { hashInviteToken, newInviteToken } from "./invite-token";
 import { assignmentOverview, scheduledRef, toScheduledDto } from "./assignment-overview";
 import { assignPlanRoute, getAssignmentRoute } from "./routes/assignments";
@@ -87,12 +88,7 @@ import {
   RECENT_FOOD_MAX,
   syncRoute,
 } from "./routes/food";
-import {
-  createGymRoute,
-  deleteGymRoute,
-  listExerciseAvailabilityRoute,
-  renameGymRoute,
-} from "./routes/availability";
+import { availabilityRoutes } from "./routes/availability";
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { deleteMeRoute, getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
@@ -145,6 +141,8 @@ export interface AppOptions {
   webOrigins: string[];
   /** Token verification and data access for signed-in routes. */
   auth: AuthDeps;
+  /** The areas that have moved out of `auth.store` (ADR 0005). */
+  services: Services;
   /** The clock, so tests can move past an invite's expiry. */
   now?: () => Date;
 }
@@ -194,7 +192,7 @@ function escapeRegExp(value: string): string {
 function safeErrorCode(err: unknown): string | undefined {
   if (err instanceof Prisma.PrismaClientKnownRequestError) return err.code;
   if (err instanceof Prisma.PrismaClientInitializationError) return err.errorCode;
-  return undefined;
+  return sqlStateOf(err);
 }
 
 const replyDto = (reply: NoteReplyRecord) => ({
@@ -220,14 +218,8 @@ const sessionDto = (
   })),
 });
 
-export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptions) {
-  const app = new OpenAPIHono<AuthEnv>({
-    defaultHook: (result, c) => {
-      if (!result.success) {
-        return c.json(errorBody("validation_error", "The request is not valid."), 422);
-      }
-    },
-  });
+export function createApp({ webOrigins, auth, services, now = () => new Date() }: AppOptions) {
+  const app = createRouter();
 
   app.use("*", requestId());
 
@@ -828,45 +820,6 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       requireSelf(c.get("user"), clientId);
       return c.json({ favorites: await store.listFavoriteMeals(clientId) }, 200);
     })
-    .openapi(listExerciseAvailabilityRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      // The client edits it (through /sync); their active coach reads it.
-      await requireClientAccess(store, c.get("user"), clientId);
-      return c.json(await store.listExerciseAvailability(clientId), 200);
-    })
-    .openapi(createGymRoute, async (c) => {
-      const result = await store.createGym(
-        c.get("user").id,
-        c.req.valid("json").name,
-        GYM_LIMITS.maxPerUser,
-      );
-      if (result === "full") {
-        return c.json(
-          errorBody("too_many_gyms", `You can have up to ${GYM_LIMITS.maxPerUser} gyms.`),
-          409,
-        );
-      }
-      if (result === "duplicate") {
-        return c.json(errorBody("gym_exists", "You already have a gym with this name."), 409);
-      }
-      return c.json(result, 201);
-    })
-    .openapi(renameGymRoute, async (c) => {
-      const { gymId } = c.req.valid("param");
-      const result = await store.renameGym(c.get("user").id, gymId, c.req.valid("json").name);
-      if (result === "notFound") return c.json(errorBody("not_found", "Gym not found."), 404);
-      if (result === "duplicate") {
-        return c.json(errorBody("gym_exists", "You already have a gym with this name."), 409);
-      }
-      return c.json(result, 200);
-    })
-    .openapi(deleteGymRoute, async (c) => {
-      const { gymId } = c.req.valid("param");
-      if (!(await store.deleteGym(c.get("user").id, gymId))) {
-        return c.json(errorBody("not_found", "Gym not found."), 404);
-      }
-      return c.body(null, 204);
-    })
     .openapi(syncRoute, async (c) => {
       // Every record belongs to the caller: the client id comes from the token, never the body.
       const clientId = c.get("user").id;
@@ -916,10 +869,10 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           status =
             yes === undefined || no === undefined
               ? "stale"
-              : await store.syncExerciseAvailability(
+              : await services.gyms.syncAvailability(
                   clientId,
                   { exerciseId: id, gymIds: yes, notGymIds: no, updatedAt },
-                  (gymIds ??= await store.listGymIds(clientId)),
+                  (gymIds ??= await services.gyms.listIds(clientId)),
                 );
         } else if (kind === "note") {
           status = await store.syncNote(
@@ -1632,7 +1585,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
         );
       }
       return c.json({ planId: result.planId }, 201);
-    });
+    })
+    .route("/", availabilityRoutes(store, services.gyms));
 }
 
 export type AppType = ReturnType<typeof createApp>;

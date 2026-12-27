@@ -1,0 +1,39 @@
+# 0005. Move to Prisma 8 and split the API into services
+
+- Status: Accepted · Date: 2026-12-27 · Decider: DJPajares
+- PRD: §3.2, §3.3 (backend and data)
+
+## Context
+
+Prisma 8 is a different ORM from Prisma 7: another query API, no `prisma generate` and no
+`@prisma/client`. Every query has to be rewritten to use it. At the same time nearly all of the API's
+data code sits in one file (`store.ts`, about 5,500 lines), most handlers in another
+(`create-app.ts`), and tests run against a second, in-memory implementation of the store, so real
+queries are mostly untested. Since every query is touched anyway, the owner chose to simplify the
+backend as part of the upgrade.
+
+## Decision
+
+- Keep one API and one database. No separate services to deploy.
+- Each area gets one service, `apps/api/src/services/<area>.ts`, that holds its queries and the rules
+  around them. Its handlers live with its route definitions in `src/routes/<area>.ts`. Pure rules
+  shared with the apps stay in `packages/shared`.
+- Areas move one at a time, one PR each. Prisma 7 and 8 run side by side on the same database
+  meanwhile. A transaction never spans both clients, so code that shares one moves together.
+- A moved area is tested through the real app on a real Postgres. Its half of the `Store` interface and
+  of the in-memory store is deleted in the same PR.
+- Prisma 7 owns the schema and migrations until the last area has moved. Then Prisma 8 adopts the
+  database, and Prisma 7, `store.ts` and the in-memory store are removed.
+- Order: gyms and exercise availability (done, the pilot), nutrition, exercises, profile and inbox,
+  then plans, relationships, calendar and program together or in close steps, workouts and progress,
+  account deletion, and last the seed and migrations.
+
+## Consequences
+
+- No schema or behavior change while areas move, and each PR can be reverted on its own.
+- Until the end there are two clients, so up to two small connection pools per API instance.
+- Prisma 8 can't read a partial `@@unique`, so it gets a copy of the schema without the two of them
+  (`packages/db/scripts/contract-schema.ts`). The database still enforces both.
+- The database carries no Prisma 8 signature yet. Adopting it creates a `prisma` schema, which on the
+  shared `wProject` needs checking against the other apps first.
+- The API tests need a local Postgres (`pnpm db:up`), and CI runs one.

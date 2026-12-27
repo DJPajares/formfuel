@@ -9,6 +9,7 @@ import {
   type MemoryExercise,
   memoryStore,
   testKeys,
+  noServices,
 } from "../test-support";
 
 // Calendar scheduling (PRD §8.3): a coach, or a solo user, places plan days on the client's own
@@ -56,6 +57,7 @@ async function setup() {
     mem.users.set(id, { id, displayName: id, unitPreference: "kg", isCoach });
   }
   const app = createApp({
+    services: noServices,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => new Date(`${TODAY}T02:00:00Z`),

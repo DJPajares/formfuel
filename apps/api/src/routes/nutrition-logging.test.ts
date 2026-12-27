@@ -1,6 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../create-app";
-import { CLIENT_1, CLIENT_2, COACH_A, COACH_B, memoryStore, testKeys } from "../test-support";
+import {
+  CLIENT_1,
+  CLIENT_2,
+  COACH_A,
+  COACH_B,
+  memoryStore,
+  testKeys,
+  noServices,
+} from "../test-support";
 
 // Low-effort food logging (PRD §12.3): tracking level, meal picks, recent food and check-ins.
 
@@ -74,6 +82,7 @@ describe("low-effort food logging API", () => {
       selfCoached: true,
     });
     const app = createApp({
+      services: noServices,
       webOrigins: [],
       auth: { verifyToken: keys.verifyToken, store: memory.store },
     });

@@ -130,7 +130,8 @@ both the API and the web app (for offline computation).
 
 ## 3.3 Platform (data, auth, storage, hosting)
 
-- **Database:** Supabase Postgres, accessed only by the API through Prisma (`packages/db`).
+- **Database:** Supabase Postgres, accessed only by the API through Prisma (`packages/db`; moving from Prisma 7 to 8,
+  ADR 0005).
 - **Auth:** Supabase Auth (email magic link and Google). The web app obtains the session; the API
   verifies the Supabase access token on every request.
 - **Storage:** Supabase Storage for exercise images (public, read-only bucket).

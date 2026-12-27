@@ -9,6 +9,7 @@ import {
   type MemoryExercise,
   memoryStore,
   testKeys,
+  noServices,
 } from "../test-support";
 
 // Live workout mode (PRD §9) and its offline sync (PRD §20.1).
@@ -80,6 +81,7 @@ async function setup() {
     mem.users.set(id, { id, displayName: id, unitPreference: "kg", isCoach });
   }
   const app = createApp({
+    services: noServices,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => clock,

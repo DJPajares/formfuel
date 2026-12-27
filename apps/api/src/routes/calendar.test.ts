@@ -8,6 +8,7 @@ import {
   type MemoryExercise,
   memoryStore,
   testKeys,
+  noServices,
 } from "../test-support";
 
 // The simple planning model (PRD §8.3): a coach puts workouts on a client's calendar, a plan's
@@ -71,6 +72,7 @@ async function setup() {
     selfCoached: true,
   });
   const app = createApp({
+    services: noServices,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => new Date(`${TODAY}T02:00:00Z`),
