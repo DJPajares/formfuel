@@ -131,34 +131,50 @@ export function planFill<T>({
 export const REPEAT_WEEKS = [1, 2, 4] as const;
 export type RepeatWeeks = (typeof REPEAT_WEEKS)[number];
 
-/** The dates a calendar's last weeks can be repeated from, ending with its last workout's week. */
-export function repeatRange(lastDate: string, weeks: RepeatWeeks = 4) {
-  const { start, end } = weekOf(lastDate);
+/** The dates of a calendar's last weeks, ending with the week of its last planned workout. */
+export function repeatRange(lastPlanned: string, weeks: RepeatWeeks = 4) {
+  const { start, end } = weekOf(lastPlanned);
   return { from: addDays(start, -7 * (weeks - 1)), to: end };
 }
 
+/** A workout of a calendar's last weeks, on the date its planner chose. */
+interface PlannedWorkout {
+  id: string;
+  localDate: string;
+  dayId: string | null;
+  title: string;
+}
+
+const lastOf = (days: readonly { localDate: string }[]) =>
+  days.reduce((last, { localDate }) => (localDate > last ? localDate : last), "");
+
 /**
- * Repeating a calendar's last weeks (PRD §8.3): the same workouts on the same weekdays, in the
- * weeks after its last workout, or from next week on when that is already over. A workout whose own
- * copy is gone takes the calendar's workout with the same title; `missing` names those with none.
+ * Repeating a calendar's last weeks (PRD §8.3): the same workouts on the weekdays they were planned
+ * on, in the weeks after its last workout, or from next week on when that is already over. A
+ * workout whose own copy is gone takes the calendar's workout with the same title; `missing` names
+ * those with none.
  */
 export function repeatLastWeeks(input: {
+  /** The last date a workout is on, which can be later than planned: moved, or done late. */
   lastDate: string;
   today: string;
   weeks: RepeatWeeks;
-  entries: readonly { id: string; localDate: string; dayId: string | null; title: string }[];
+  lastWeeks: readonly PlannedWorkout[];
   /** The workouts still on the calendar, each title once. */
   workouts: readonly { dayId: string; title: string }[];
 }): { fill: { localDate: string; dayId: string; title: string }[]; missing: string[] } {
-  const { from, to } = repeatRange(input.lastDate, input.weeks);
-  const after = addDays(to, 1);
+  if (input.lastWeeks.length === 0) return { fill: [], missing: [] };
+  const lastPlanned = lastOf(input.lastWeeks);
+  const { from, to } = repeatRange(lastPlanned, input.weeks);
+  const last = input.lastDate > lastPlanned ? input.lastDate : lastPlanned;
+  const after = addDays(weekOf(last).end, 1);
   const thisWeek = weekOf(input.today).start;
   const soonest = thisWeek === input.today ? thisWeek : addDays(thisWeek, 7);
   const shift = daysBetween(from, after > soonest ? after : soonest);
   const byTitle = new Map(input.workouts.map(({ title, dayId }) => [title, dayId]));
   const fill: { localDate: string; dayId: string; title: string }[] = [];
   const missing = new Set<string>();
-  for (const { localDate, dayId, title } of sortScheduled(input.entries)) {
+  for (const { localDate, dayId, title } of sortScheduled(input.lastWeeks)) {
     if (localDate < from || localDate > to) continue;
     const source = dayId ?? byTitle.get(title);
     if (source) fill.push({ localDate: addDays(localDate, shift), dayId: source, title });
@@ -182,13 +198,12 @@ export function groupByWeek<T extends { localDate: string }>(
 }
 
 /** The choices of `REPEAT_WEEKS` that reach back to a week with workouts, and fit in one write. */
-export function repeatChoices(
-  lastDate: string,
-  entries: readonly { localDate: string }[],
-): RepeatWeeks[] {
+export function repeatChoices(lastWeeks: readonly { localDate: string }[]): RepeatWeeks[] {
+  if (lastWeeks.length === 0) return [];
+  const lastPlanned = lastOf(lastWeeks);
   return REPEAT_WEEKS.filter((weeks) => {
-    const { from, to } = repeatRange(lastDate, weeks);
-    const inRange = entries.filter(({ localDate }) => localDate >= from && localDate <= to);
+    const { from, to } = repeatRange(lastPlanned, weeks);
+    const inRange = lastWeeks.filter(({ localDate }) => localDate >= from && localDate <= to);
     return (
       inRange.length <= SCHEDULE_WRITE_MAX &&
       inRange.some(({ localDate }) => localDate < addDays(from, 7))

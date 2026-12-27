@@ -8,7 +8,7 @@ import {
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
-import { type NewEntry, type Outcome, useLastWeeks } from "../../lib/calendar";
+import { type NewEntry, type Outcome, useCalendarWorkouts } from "../../lib/calendar";
 import { calendarDate } from "../../lib/dates";
 import { Button } from "../button";
 import { Choices } from "../choices";
@@ -31,19 +31,23 @@ export function RepeatWeeksSheet({
 }) {
   const t = useTranslations("Calendar");
   const format = useFormatter();
-  const lastWeeks = useLastWeeks(clientId);
+  const answer = useCalendarWorkouts(clientId);
+  // The first answer stays: one asked for again after a lost save would already hold the new weeks,
+  // and a retry would add more after them.
+  const [held, setHeld] = useState(answer.data);
+  if (!held && answer.data) setHeld(answer.data);
   const [picked, setPicked] = useState<RepeatWeeks | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // One set of ids for the same workouts, so a retry after a lost answer never adds them twice.
   const ids = useRef<{ key: string; ids: string[] }>({ key: "", ids: [] });
 
-  const { lastDate = null, entries = [], workouts = [] } = lastWeeks.data ?? {};
-  const choices = lastDate === null ? [] : repeatChoices(lastDate, entries);
+  const { lastDate = null, lastWeeks = [], workouts = [] } = held ?? {};
+  const choices = repeatChoices(lastWeeks);
   const weeks = picked ?? (choices.includes(2) ? 2 : choices[0]);
   const { fill, missing } =
     lastDate !== null && weeks !== undefined
-      ? repeatLastWeeks({ lastDate, today, weeks, entries, workouts })
+      ? repeatLastWeeks({ lastDate, today, weeks, lastWeeks, workouts })
       : { fill: [], missing: [] };
 
   async function submit() {
@@ -69,8 +73,8 @@ export function RepeatWeeksSheet({
       }}
     >
       <SheetBody>
-        {!lastWeeks.data ? (
-          <LoadState answer={lastWeeks} error={t("loadFailed")} />
+        {!held ? (
+          <LoadState answer={answer} error={t("loadFailed")} />
         ) : choices.length === 0 || weeks === undefined ? (
           <Text className="text-base text-muted-foreground">{t("repeatNothing")}</Text>
         ) : (
@@ -126,10 +130,10 @@ export function RepeatWeeksSheet({
                 {t("repeatMissing", { count: missing.length, titles: missing.join(", ") })}
               </Text>
             )}
-            {error && <FieldError>{error}</FieldError>}
           </>
         )}
       </SheetBody>
+      {error && <FieldError>{error}</FieldError>}
       {weeks !== undefined && (
         <View className="flex-row">
           <Button

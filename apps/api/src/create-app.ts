@@ -26,7 +26,9 @@ import {
   isScheduledLive,
   SCHEDULE_RANGE_MAX_DAYS,
   scheduledStatus,
+  repeatRange,
   scheduledWeek,
+  sortScheduled,
   isInviteOpen,
   GYM_LIMITS,
   normalizeSupersetGroups,
@@ -1406,7 +1408,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const { date } = c.req.valid("query");
       const assignment = await store.findActiveAssignment(clientId, c.get("user").id);
       if (assignment?.scheduleMode !== "calendar")
-        return c.json({ workouts: [], lastDate: null }, 200);
+        return c.json({ workouts: [], lastDate: null, lastWeeks: [] }, 200);
       // Every date, not only the weeks Today shows: each date is its own copy of a workout.
       const entries = await store.listScheduled(
         clientId,
@@ -1435,7 +1437,24 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const workouts = [...byTitle.values()].toSorted(
         (a, b) => (a.next ?? "~").localeCompare(b.next ?? "~") || a.title.localeCompare(b.title),
       );
-      return c.json({ workouts, lastDate: entries.at(-1)?.localDate ?? null }, 200);
+      const planned = sortScheduled(
+        entries.map(({ id, plannedOn, planDayId, title }) => ({
+          id,
+          localDate: plannedOn,
+          dayId: planDayId,
+          title,
+        })),
+      );
+      const lastPlanned = planned.at(-1)?.localDate;
+      const from = lastPlanned && repeatRange(lastPlanned).from;
+      return c.json(
+        {
+          workouts,
+          lastDate: entries.at(-1)?.localDate ?? null,
+          lastWeeks: from ? planned.filter(({ localDate }) => localDate >= from) : [],
+        },
+        200,
+      );
     })
     .openapi(addScheduledRoute, async (c) => {
       const { clientId } = c.req.valid("param");

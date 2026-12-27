@@ -389,6 +389,8 @@ export interface ScheduledWorkoutRecord {
   doneDate: string | null;
   /** The date it was planned on, when the client moved it to another day themselves. */
   movedFrom: string | null;
+  /** The date its planner chose, wherever the client moved or trained it. */
+  plannedOn: string;
 }
 
 /** New scheduled workouts, with ids from the device that placed them (UUIDv7). */
@@ -2866,6 +2868,7 @@ const scheduledSelect = {
   planDayId: true,
   dayTitle: true,
   localDate: true,
+  originalLocalDate: true,
   clientMovedFrom: true,
   planDay: { select: { title: true } },
   sessions: {
@@ -2885,6 +2888,7 @@ function toScheduledRecord(row: {
   planDayId: string | null;
   dayTitle: string;
   localDate: Date;
+  originalLocalDate: Date | null;
   clientMovedFrom: Date | null;
   planDay: { title: string } | null;
   sessions: { localDate: Date; completedAt: Date | null }[];
@@ -2901,6 +2905,7 @@ function toScheduledRecord(row: {
     localDate: fromUtcDate(row.localDate),
     startedDate: started ? fromUtcDate(started.localDate) : null,
     doneDate: done ? fromUtcDate(done.localDate) : null,
+    plannedOn: fromUtcDate(row.clientMovedFrom ?? row.originalLocalDate ?? row.localDate),
     movedFrom: movedFrom(
       row.clientMovedFrom && fromUtcDate(row.clientMovedFrom),
       fromUtcDate(row.localDate),

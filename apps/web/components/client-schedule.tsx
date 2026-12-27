@@ -411,7 +411,8 @@ export function ClientSchedule({
   /** The same for "Repeat weeks" and `?repeat=`. */
   function closeRepeat() {
     setRepeating(false);
-    if (repeatParam) window.history.replaceState(null, "", pathname);
+    if (repeatParam && window.location.pathname === pathname)
+      window.history.replaceState(null, "", pathname);
   }
 
   const calendarTitle = self ? t("calendarTitleSelf") : t("calendarTitle", { name });

@@ -367,7 +367,7 @@ who were already on it, until their coach adds workouts to their calendar.
   take: weeks or months. Workouts already on those dates that aren't done are replaced. The plan is
   not kept as part of the client's calendar afterwards.
 - **Repeating weeks:** the coach can repeat a calendar's last 1, 2 or 4 weeks: the same workouts on
-  the same weekdays, in the weeks after its last workout, or from next week on when that has passed.
+  the weekdays they were planned on, in the weeks after its last workout, or from next week on when that has passed.
   The dates are shown before they are added, and nothing already planned changes.
 - **Single sessions:** on any date from today on, the coach can add a new, empty session, a
   workout already on the client's calendar, or one workout from any of their plans.

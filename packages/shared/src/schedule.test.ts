@@ -323,7 +323,7 @@ describe("repeating a calendar's last weeks", () => {
   const input = {
     lastDate: "2026-12-24",
     today: "2026-12-22",
-    entries,
+    lastWeeks: entries,
     workouts: [
       { dayId: "push-2", title: "Push" },
       { dayId: "pull-2", title: "Pull" },
@@ -361,10 +361,16 @@ describe("repeating a calendar's last weeks", () => {
     }
   });
 
+  it("starts after a workout done late, with each one still on its planned weekday", () => {
+    const { fill } = repeatLastWeeks({ ...input, lastDate: "2026-12-28", weeks: 1 });
+    expect(fill.map(({ localDate }) => localDate)).toEqual(["2027-01-04", "2027-01-07"]);
+  });
+
   it("offers only the weeks the calendar reaches back to", () => {
-    expect(repeatChoices("2026-12-24", entries)).toEqual([1, 2]);
-    expect(repeatChoices("2026-12-24", entries.slice(2))).toEqual([1]);
+    expect(repeatChoices([])).toEqual([]);
+    expect(repeatChoices(entries)).toEqual([1, 2]);
+    expect(repeatChoices(entries.slice(2))).toEqual([1]);
     const month = [...entries, { localDate: "2026-12-05" }];
-    expect(repeatChoices("2026-12-24", month)).toEqual([1, 2, 4]);
+    expect(repeatChoices(month)).toEqual([1, 2, 4]);
   });
 });

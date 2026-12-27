@@ -4,7 +4,6 @@ import {
   groupByWeek,
   repeatChoices,
   repeatLastWeeks,
-  repeatRange,
   type RepeatWeeks,
   toLocalDateString,
   uuidv7,
@@ -28,7 +27,6 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { utcDate } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
-import type { ScheduledEntry } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 
 /** What a calendar's last weeks held. */
@@ -36,28 +34,20 @@ interface LastWeeks {
   /** Null when nothing is on the calendar. */
   lastDate: string | null;
   workouts: { dayId: string; title: string }[];
-  entries: ScheduledEntry[];
+  lastWeeks: { id: string; localDate: string; dayId: string | null; title: string }[];
 }
 
 type Repeated = { id: string; localDate: string; dayId: string }[];
 
 async function fetchLastWeeks(clientId: string): Promise<Load<LastWeeks>> {
   try {
-    const param = { clientId };
-    const listed = await api.clients[":clientId"].calendar.workouts.$get({
-      param,
+    const res = await api.clients[":clientId"].calendar.workouts.$get({
+      param: { clientId },
       query: { date: toLocalDateString() },
     });
-    if (!listed.ok) return { kind: "failed" };
-    const { workouts, lastDate } = await listed.json();
-    if (lastDate === null) return { kind: "ready", value: { lastDate, workouts, entries: [] } };
-    const res = await api.clients[":clientId"].schedule.$get({
-      param,
-      query: repeatRange(lastDate),
-    });
     if (!res.ok) return { kind: "failed" };
-    const { entries } = await res.json();
-    return { kind: "ready", value: { lastDate, workouts, entries } };
+    const { workouts, lastDate, lastWeeks } = await res.json();
+    return { kind: "ready", value: { lastDate, workouts, lastWeeks } };
   } catch {
     return { kind: "failed" };
   }
@@ -76,8 +66,10 @@ export function RepeatWeeksSheet({
   onAdd: (entries: Repeated) => Promise<"added" | "full" | "failed">;
 }) {
   const t = useTranslations("Schedule");
+  // It stays open while saving: closed, a failure would go unseen and a second try could add twice.
+  const [saving, setSaving] = useState(false);
   return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
+    <Sheet open={open} onOpenChange={(next) => !next && !saving && onClose()}>
       <SheetContent
         side="bottom"
         closeLabel={t("close")}
@@ -91,7 +83,17 @@ export function RepeatWeeksSheet({
             {t("repeatWeeksBody")}
           </SheetDescription>
         </SheetHeader>
-        {open && <RepeatBody clientId={clientId} onAdd={onAdd} />}
+        {open && (
+          <RepeatBody
+            clientId={clientId}
+            onAdd={async (entries) => {
+              setSaving(true);
+              const outcome = await onAdd(entries);
+              setSaving(false);
+              return outcome;
+            }}
+          />
+        )}
       </SheetContent>
     </Sheet>
   );
@@ -139,8 +141,8 @@ function RepeatBody({
       </div>
     );
   }
-  const { lastDate, workouts, entries } = load.value;
-  const choices = lastDate === null ? [] : repeatChoices(lastDate, entries);
+  const { lastDate, workouts, lastWeeks } = load.value;
+  const choices = repeatChoices(lastWeeks);
   if (lastDate === null || choices.length === 0) {
     return (
       <p className="text-muted-foreground px-5 pb-6 text-base md:text-sm">{t("repeatNothing")}</p>
@@ -151,7 +153,7 @@ function RepeatBody({
     lastDate,
     today: toLocalDateString(),
     weeks,
-    entries,
+    lastWeeks,
     workouts,
   });
 
@@ -226,10 +228,10 @@ function RepeatBody({
             {t("repeatMissing", { count: missing.length, titles: missing.join(", ") })}
           </p>
         )}
-        {state === "failed" && <ErrorNotice>{t("repeatFailed")}</ErrorNotice>}
-        {state === "full" && <ErrorNotice>{t("calendarFull")}</ErrorNotice>}
       </ScrollShadow>
       <SheetFooter className="px-5 pt-3">
+        {state === "failed" && <ErrorNotice>{t("repeatFailed")}</ErrorNotice>}
+        {state === "full" && <ErrorNotice>{t("calendarFull")}</ErrorNotice>}
         <Button
           type="button"
           className="h-12 rounded-xl text-base font-semibold md:ml-auto md:h-10 md:text-sm"

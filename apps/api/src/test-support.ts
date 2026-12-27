@@ -255,6 +255,7 @@ export function memoryStore(
       startedDate: started ? started.localDate : null,
       doneDate: done ? done.localDate : null,
       movedFrom: movedFrom(row.clientMovedFrom ?? null, row.localDate),
+      plannedOn: row.clientMovedFrom ?? row.originalLocalDate ?? row.localDate,
     };
   };
   const scheduledOf = (clientId: string, assignmentId: string | null) =>

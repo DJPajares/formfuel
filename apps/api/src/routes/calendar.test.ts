@@ -469,11 +469,13 @@ describe("POST /clients/{clientId}/calendar", () => {
     const [entry] = (await s.schedule()).entries;
     const overview = await s.call("GET", `/clients/${CLIENT_1}/assignment?date=${TODAY}`, CLIENT_1);
     const { assignment } = (await overview.json()) as { assignment: { id: string } };
-    const at = `${TODAY}T01:00:00.000Z`;
+    // Planned for today, done tomorrow.
+    const late = "2026-12-03";
+    const at = `${late}T01:00:00.000Z`;
     const record = {
       kind: "workoutSession",
       id: newId(),
-      localDate: TODAY,
+      localDate: late,
       assignmentId: assignment.id,
       planDayId: entry!.dayId,
       planDayTitle: "Upper",
@@ -484,6 +486,15 @@ describe("POST /clients/{clientId}/calendar", () => {
       deletedAt: null,
     };
     await s.call("POST", "/sync", CLIENT_1, { records: [record] });
+    const listed = await s.call(
+      "GET",
+      `/clients/${CLIENT_1}/calendar/workouts?date=${late}`,
+      COACH_A,
+    );
+    expect(await listed.json()).toMatchObject({
+      lastDate: late,
+      lastWeeks: [{ id: entry!.id, localDate: TODAY, dayId: entry!.dayId, title: "Upper" }],
+    });
     const dayAfterAdding = async (localDate: string) => {
       const res = await s.add([{ id: newId(), localDate, title: "Mobility" }], { localDate });
       expect(res.status).toBe(201);
@@ -794,6 +805,6 @@ describe("GET /clients/{clientId}/calendar/workouts", () => {
   it("is empty without a calendar", async () => {
     const res = await workouts(COACH_A, CLIENT_3);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ workouts: [], lastDate: null });
+    expect(await res.json()).toEqual({ workouts: [], lastDate: null, lastWeeks: [] });
   });
 });

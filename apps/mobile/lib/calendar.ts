@@ -5,7 +5,6 @@ import {
   planFill,
   planTrainingWeekdays,
   repeatFill,
-  repeatRange,
   SCHEDULE_RANGE_MAX_DAYS,
   type ScheduledEntry,
   toLocalDateString,
@@ -166,31 +165,7 @@ export function useCalendar(clientId: string, month: string) {
 }
 export type CalendarData = NonNullable<ReturnType<typeof useCalendar>["data"]>;
 
-/** What a calendar's last weeks held, to repeat them; `lastDate` is null when nothing is on it. */
-export function useLastWeeks(clientId: string) {
-  const { account } = useAccount();
-  const load = useCallback(
-    async (session: Session) => {
-      const listed = await api.clients[":clientId"].calendar.workouts.$get(
-        { param: { clientId }, query: { date: toLocalDateString() } },
-        as(session),
-      );
-      if (!listed.ok) throw new Error("workouts_failed");
-      const { workouts, lastDate } = await listed.json();
-      if (lastDate === null) return { lastDate, workouts, entries: [] };
-      const res = await api.clients[":clientId"].schedule.$get(
-        { param: { clientId }, query: repeatRange(lastDate) },
-        as(session),
-      );
-      if (!res.ok) throw new Error("schedule_failed");
-      return { lastDate, workouts, entries: (await res.json()).entries };
-    },
-    [clientId],
-  );
-  return useAnswer(null, account.id, load);
-}
-
-/** Every workout on the client's calendar, on any date, to add again. */
+/** Every workout on the client's calendar, on any date, to add again, and its last weeks to repeat. */
 export function useCalendarWorkouts(clientId: string) {
   const { account } = useAccount();
   const load = useCallback(
@@ -200,7 +175,7 @@ export function useCalendarWorkouts(clientId: string) {
         as(session),
       );
       if (!res.ok) throw new Error("workouts_failed");
-      return (await res.json()).workouts;
+      return res.json();
     },
     [clientId],
   );
