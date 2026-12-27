@@ -4,6 +4,7 @@ import { Copy, Plus, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { FLOATING_ACTION, FloatingAction } from "@/components/floating-action";
 import { PageHeader } from "@/components/app-shell";
 import { toast } from "sonner";
 import { isSolo, useMe } from "@/components/me-provider";
@@ -81,7 +82,9 @@ export function PlansLibrary() {
   const [query, setQuery] = useState("");
   const [pickFor, setPickFor] = useState<string | null>(null);
   const [assigning, setAssigning] = useState<PlanSummary | null>(null);
-  const [newOpen, setNewOpen] = useState(false);
+  // Which of the two "New plan" buttons has its menu open.
+  const [newOpen, setNewOpen] = useState<"page" | "floating" | null>(null);
+  const [newButton, setNewButton] = useState<HTMLButtonElement | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -320,17 +323,26 @@ export function PlansLibrary() {
   );
   const nudgeClient = pickForClient ?? clientsWithoutPlan[0] ?? null;
 
-  const newPlanMenu = (
-    <Popover open={newOpen} onOpenChange={setNewOpen}>
+  const newPlanMenu = (place: "page" | "floating") => (
+    <Popover open={newOpen === place} onOpenChange={(isOpen) => setNewOpen(isOpen ? place : null)}>
       <PopoverTrigger
         render={
           <Button
+            ref={place === "page" ? setNewButton : undefined}
             type="button"
-            className="h-11 gap-2 rounded-xl px-4 text-base font-semibold md:text-sm"
+            className={
+              place === "page"
+                ? "h-11 gap-2 rounded-xl px-4 text-base font-semibold md:text-sm"
+                : FLOATING_ACTION
+            }
           />
         }
       >
-        <Plus className="size-5" aria-hidden="true" />
+        <Plus
+          className={place === "page" ? "size-5" : "size-5.5"}
+          strokeWidth={place === "page" ? 2 : 2.5}
+          aria-hidden="true"
+        />
         {t("newPlan")}
       </PopoverTrigger>
       <PopoverContent align="end" className="bg-card w-80 gap-0 rounded-2xl p-1.5 shadow-xl">
@@ -393,7 +405,7 @@ export function PlansLibrary() {
           <PageHeader
             title={t("title")}
             description={t("summary", { clients: clientsTraining, plans: plans.length })}
-            actions={hasPlans && newPlanMenu}
+            actions={hasPlans && newPlanMenu("page")}
           />
         </div>
         {hasPlans && (
@@ -439,6 +451,12 @@ export function PlansLibrary() {
           </>
         )}
       </div>
+
+      {hasPlans && (
+        <FloatingAction anchor={newButton} hold={newOpen === "floating"}>
+          {newPlanMenu("floating")}
+        </FloatingAction>
+      )}
 
       {hasPlans ? (
         <>

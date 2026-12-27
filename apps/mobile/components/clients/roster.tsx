@@ -16,6 +16,7 @@ import { useColors } from "../colors";
 import { NamePrompt } from "../display-name";
 import { EmptyState } from "../empty-state";
 import { Grid } from "../grid";
+import { MainAction } from "../main-action";
 import { GroupLabel, PageTitle } from "../page-title";
 import { Pill } from "../pill";
 import { Press } from "../press";
@@ -101,14 +102,16 @@ export function Roster({
   return (
     <View className="gap-3">
       <PageTitle main title={t("title")}>
-        <Button
-          small
-          fit
-          icon={UserPlus}
-          label={t("invite")}
-          accessibilityLabel={t("inviteLabel")}
-          onPress={() => setInviting(true)}
-        />
+        <MainAction icon={UserPlus} label={t("inviteLabel")} onPress={() => setInviting(true)}>
+          <Button
+            small
+            fit
+            icon={UserPlus}
+            label={t("invite")}
+            accessibilityLabel={t("inviteLabel")}
+            onPress={() => setInviting(true)}
+          />
+        </MainAction>
       </PageTitle>
       <NamePrompt />
       {clients && failed && (

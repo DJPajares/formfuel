@@ -4,6 +4,7 @@ import { formatInviteCode } from "@formfuel/shared";
 import { Check, Copy, Share2, UserPlus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useState, useSyncExternalStore } from "react";
+import { FLOATING_ACTION, FloatingAction } from "@/components/floating-action";
 import { ErrorNotice } from "@/components/error-notice";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
 import { Button } from "@/components/ui/button";
@@ -36,13 +37,14 @@ export function InviteClient({
   compact = false,
   className,
 }: {
-  /** One word, for the end of a page title. */
+  /** One word, for the end of a page title. On a phone it then also floats over the page. */
   compact?: boolean;
   className?: string;
 }) {
   const t = useTranslations("Invite");
   const format = useFormatter();
   const [step, setStep] = useState<Step>({ kind: "closed" });
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
   const [name, setName] = useState("");
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   const canShare = useSyncExternalStore(
@@ -89,6 +91,7 @@ export function InviteClient({
   return (
     <>
       <Button
+        ref={setButton}
         size="lg"
         className={cn(
           "h-11 gap-2 rounded-full px-5 text-sm font-semibold motion-safe:active:scale-[0.99]",
@@ -100,6 +103,17 @@ export function InviteClient({
         <UserPlus className="size-4" aria-hidden="true" />
         {t(compact ? "startShort" : "start")}
       </Button>
+      {compact && (
+        <FloatingAction anchor={button}>
+          <Button
+            className={FLOATING_ACTION}
+            onClick={() => setStep({ kind: "form", status: "idle" })}
+          >
+            <UserPlus className="size-5.5" aria-hidden="true" />
+            {t("start")}
+          </Button>
+        </FloatingAction>
+      )}
 
       <Sheet
         open={step.kind !== "closed"}

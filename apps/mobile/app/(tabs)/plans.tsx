@@ -16,6 +16,7 @@ import { CalendarSheet } from "../../components/plans/calendar-sheet";
 import { DeleteSheet } from "../../components/plans/delete-sheet";
 import { Avatar } from "../../components/clients/avatar";
 import { Grid } from "../../components/grid";
+import { MainAction } from "../../components/main-action";
 import { MoreMenu } from "../../components/more-menu";
 import { SearchField } from "../../components/search-field";
 import { LoadState } from "../../components/calendar/load-state";
@@ -93,7 +94,15 @@ export default function PlansScreen() {
 
   const hasPlans = plans !== undefined && plans.length > 0;
   const newPlan = (
-    <Button small fit icon={Plus} label={t("newPlan")} onPress={() => setOpen({ sheet: "new" })} />
+    <MainAction icon={Plus} label={t("newPlan")} onPress={() => setOpen({ sheet: "new" })}>
+      <Button
+        small
+        fit
+        icon={Plus}
+        label={t("newPlan")}
+        onPress={() => setOpen({ sheet: "new" })}
+      />
+    </MainAction>
   );
 
   async function pull() {

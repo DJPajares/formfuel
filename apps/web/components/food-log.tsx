@@ -20,6 +20,7 @@ import { Copy, Plus, Star } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { FLOATING_ACTION } from "@/components/floating-action";
 import { FavoritesSheet, MacroLine, SaveFavoriteSheet } from "@/components/favorite-meals";
 import { FoodEntrySheet } from "@/components/food-entry-sheet";
 import { LogMealSheet } from "@/components/log-meal-sheet";
@@ -586,7 +587,10 @@ export function FoodLog({
       <Button
         type="button"
         data-page-sticky-bottom="below-lg"
-        className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(var(--shell-bottom)+1.75rem)] z-10 h-14 gap-2 rounded-full pr-6 pl-5 text-lg font-semibold shadow-lg shadow-black/20 md:right-6 md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] lg:hidden"
+        className={cn(
+          FLOATING_ACTION,
+          "fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(var(--shell-bottom)+1.75rem)] z-10 md:right-6 md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] lg:hidden",
+        )}
         onClick={() => setLogOpen(true)}
       >
         <Plus className="size-5.5" strokeWidth={2.5} aria-hidden="true" />

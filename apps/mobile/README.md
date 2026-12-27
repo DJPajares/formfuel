@@ -12,6 +12,8 @@ client, opens in the web app.
   or turns (see `global.css`). The same goes for a `flex-1` that code switches on (`beside ? "flex-1" : ""`).
 - A page's one main action can float over its bottom corner: `Screen`'s `floating`. The page then ends
   early enough to clear it.
+- When that action also has a button in the page, wrap the button in `MainAction` instead: on a phone it
+  floats only while the button is out of view.
 - The pieces of a summary card (`components/summary.tsx`) are the web's: filled cards without an outline,
   a sentence-case title, rings, bars, weekly columns and a trend line. A page without a way back starts with
   `PageTitle main`, which holds the account button on phones; there is no bar with the logo.
