@@ -4,8 +4,6 @@ import {
   blockCalendar,
   type DayType,
   E1RM_MAX_REPS,
-  cleanGymSets,
-  type ExerciseAvailabilityRecord,
   type FavoriteMealRecord,
   type FoodEntryRecord,
   incomingWins,
@@ -38,6 +36,7 @@ import {
   remainingLength,
 } from "@formfuel/shared";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
+import type { Services } from "./services";
 import { createTokenVerifier } from "./auth/verify-token";
 import {
   clientMove,
@@ -59,7 +58,6 @@ import {
   type ScheduledWorkoutRecord,
   isAcknowledgedBy,
   removedAfterFinish,
-  sameGymName,
   sortAssignees,
   sortProgram,
   type Store,
@@ -69,6 +67,19 @@ import {
   type NoteReplyRecord,
   type SessionDetailRecord,
 } from "./store";
+
+/** For tests on the in-memory store: an area that has moved to a service needs a real database. */
+export const noServices = new Proxy({} as Services, {
+  get: (_services, area) =>
+    new Proxy(
+      {},
+      {
+        get() {
+          throw new Error(`The ${String(area)} service needs a database: use test-database.ts.`);
+        },
+      },
+    ),
+});
 
 export interface StoredInvite {
   id: string;
@@ -295,11 +306,6 @@ export function memoryStore(
   const favoriteMeals = new Map<string, FavoriteMealRecord & { clientId: string }>();
   const loggedSets = new Map<string, LoggedSetRecord>();
   /** Where a client can do an exercise, by `${clientId}:${exerciseId}`. */
-  const availability = new Map<string, ExerciseAvailabilityRecord & { clientId: string }>();
-  /** Each person's gyms, oldest first. */
-  const gyms: { id: string; userId: string; name: string }[] = [];
-  const gymIdsOf = (userId: string) =>
-    new Set(gyms.filter((gym) => gym.userId === userId).map((gym) => gym.id));
   /** Coaches' replies to notes, one per coach on each note. */
   const replies: (NoteReplyRecord & { noteId: string; seenAt: Date | null })[] = [];
   const repliesTo = (noteId: string, repliesBy: string | null) =>
@@ -716,7 +722,7 @@ export function memoryStore(
           x.scheduledWorkoutId = null;
         }
       }
-      for (const table of [foodEntries, favoriteMeals, checkIns, availability]) {
+      for (const table of [foodEntries, favoriteMeals, checkIns]) {
         removeRows<{ clientId: string }>(table, mine);
       }
       for (const table of [nutritionTargets, nutritionLevels, weeklyTargets]) {
@@ -724,7 +730,6 @@ export function memoryStore(
       }
       removeRows(notes, (note) => note.authorId === id);
       removeWhere(mealPicks, (pick) => mine(pick) || pick.coachId === id);
-      removeWhere(gyms, (gym) => gym.userId === id);
       removeWhere(links, (link) => mine(link) || link.coachId === id);
       removeWhere(invites, (invite) => invite.coachId === id);
       for (const invite of invites) {
@@ -2033,104 +2038,6 @@ export function memoryStore(
     async syncFavoriteMeal(clientId, record) {
       return lww(favoriteMeals, clientId, record);
     },
-    async listExerciseAvailability(clientId) {
-      const mineSessions = new Set(
-        sessions.filter((x) => x.clientId === clientId && !x.deletedAt).map((x) => x.id),
-      );
-      const rows = [...availability.values()].filter((row) => row.clientId === clientId);
-      const known = gymIdsOf(clientId);
-      const ids = new Set([
-        ...[...plans.entries()]
-          .filter(
-            ([id, plan]) =>
-              plan.forClientId === clientId ||
-              assignments.some((a) => a.planId === id && a.clientId === clientId),
-          )
-          .map(([, plan]) => plan)
-          .flatMap((plan) => plan.detail.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))),
-        ...[...loggedSets.values()]
-          .filter((set) => !set.deletedAt && mineSessions.has(set.sessionId))
-          .map((set) => set.exerciseId),
-        ...rows.map((row) => row.exerciseId),
-      ]);
-      const list = [...ids]
-        .flatMap((id) => {
-          const exercise = exercises.get(id);
-          if (!exercise) return [];
-          const row = availability.get(`${clientId}:${id}`);
-          const sets = row ? cleanGymSets(row, known) : { gymIds: [], notGymIds: [] };
-          return [
-            {
-              exerciseId: id,
-              name: exercise.name,
-              primaryMuscles: exercise.primaryMuscles,
-              gymIds: sets.gymIds,
-              notGymIds: sets.notGymIds,
-              updatedAt: row ? row.updatedAt : null,
-            },
-          ];
-        })
-        .toSorted(
-          (a, b) => a.name.localeCompare(b.name) || a.exerciseId.localeCompare(b.exerciseId),
-        );
-      return {
-        gyms: gyms
-          .filter((gym) => gym.userId === clientId)
-          .map((gym) => ({ id: gym.id, name: gym.name })),
-        exercises: list,
-      };
-    },
-    async listGymIds(userId) {
-      return gymIdsOf(userId);
-    },
-    async syncExerciseAvailability(clientId, record, knownGymIds) {
-      const exercise = exercises.get(record.exerciseId);
-      if (!exercise) return "forbidden";
-      if (
-        exercise.ownerCoachId !== null &&
-        exercise.ownerCoachId !== clientId &&
-        !links.some(
-          (l) =>
-            l.coachId === exercise.ownerCoachId &&
-            l.clientId === clientId &&
-            l.status !== "invited",
-        )
-      ) {
-        return "forbidden";
-      }
-      const key = `${clientId}:${record.exerciseId}`;
-      if (!incomingWins(availability.get(key) ?? null, record.updatedAt)) return "stale";
-      availability.set(key, {
-        exerciseId: record.exerciseId,
-        ...cleanGymSets(record, knownGymIds),
-        updatedAt: new Date(record.updatedAt).toISOString(),
-        clientId,
-      });
-      return "applied";
-    },
-    async createGym(userId, name, max) {
-      const mine = gyms.filter((gym) => gym.userId === userId);
-      if (mine.length >= max) return "full";
-      if (mine.some((gym) => sameGymName(gym.name, name))) return "duplicate";
-      const gym = { id: uuidv7(), userId, name };
-      gyms.push(gym);
-      return { id: gym.id, name };
-    },
-    async renameGym(userId, gymId, name) {
-      const gym = gyms.find((g) => g.id === gymId && g.userId === userId);
-      if (!gym) return "notFound";
-      if (gyms.some((g) => g.userId === userId && g.id !== gymId && sameGymName(g.name, name))) {
-        return "duplicate";
-      }
-      gym.name = name;
-      return { id: gym.id, name };
-    },
-    async deleteGym(userId, gymId) {
-      const index = gyms.findIndex((g) => g.id === gymId && g.userId === userId);
-      if (index < 0) return false;
-      gyms.splice(index, 1);
-      return true;
-    },
     async getWorkoutDay(clientId, dayId) {
       // Any of the client's current plans (one per coach), as the Prisma store.
       const assignment = assignments.find(
@@ -2527,8 +2434,6 @@ export function memoryStore(
     checkIns,
     loggedSets,
     notes,
-    availability,
-    gyms,
   };
 }
 

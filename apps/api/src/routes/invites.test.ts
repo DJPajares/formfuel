@@ -4,7 +4,15 @@ import { createApp } from "../create-app";
 import { hashInviteToken } from "../invite-token";
 import { Prisma } from "@formfuel/db";
 import { prismaRelationshipStore } from "../store";
-import { CLIENT_1, CLIENT_2, COACH_A, COACH_B, memoryStore, testKeys } from "../test-support";
+import {
+  CLIENT_1,
+  CLIENT_2,
+  COACH_A,
+  COACH_B,
+  memoryStore,
+  testKeys,
+  noServices,
+} from "../test-support";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -17,6 +25,7 @@ async function setup() {
   const mem = memoryStore();
   let clock = new Date("2026-11-29T10:00:00.000Z");
   const app = createApp({
+    services: noServices,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => clock,

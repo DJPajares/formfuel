@@ -8,6 +8,7 @@ import {
   memoryStore,
   testKeys,
   type Link,
+  noServices,
 } from "../test-support";
 import {
   requireActiveCoachOf,
@@ -25,6 +26,7 @@ async function setup(links: Link[] = []) {
   const keys = await testKeys();
   const mem = memoryStore(links);
   const app = createApp({
+    services: noServices,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
   });
@@ -110,6 +112,7 @@ describe("CORS preflight", () => {
     const keys = await testKeys();
     vi.spyOn(console, "info").mockImplementation(() => {});
     const app = createApp({
+      services: noServices,
       webOrigins: ["http://localhost:3000"],
       auth: { verifyToken: keys.verifyToken, store: memoryStore().store },
     });

@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../create-app";
-import { CLIENT_1, CLIENT_2, COACH_A, COACH_B, memoryStore, testKeys } from "../test-support";
+import {
+  CLIENT_1,
+  CLIENT_2,
+  COACH_A,
+  COACH_B,
+  memoryStore,
+  testKeys,
+  noServices,
+} from "../test-support";
 
 // GET /me/stats: the profile's counts. It reads only the caller's own data (PRD §3.6).
 
@@ -35,6 +43,7 @@ async function setup() {
   await mem.store.ensureUser(CLIENT_1, { displayName: "Cam" });
   await mem.store.ensureUser(CLIENT_2, { displayName: "Dee" });
   const app = createApp({
+    services: noServices,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => new Date("2026-12-02T02:00:00.000Z"),

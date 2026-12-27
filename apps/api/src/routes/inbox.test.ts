@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../create-app";
-import { CLIENT_1, CLIENT_2, COACH_A, COACH_B, memoryStore, testKeys } from "../test-support";
+import {
+  CLIENT_1,
+  CLIENT_2,
+  COACH_A,
+  COACH_B,
+  memoryStore,
+  testKeys,
+  noServices,
+} from "../test-support";
 
 // GET /me/inbox and POST /me/inbox/seen: the caller's own notifications. A coach sees only their
 // active clients' activity, a client only what their active coach added (PRD §3.6). Notes and
@@ -100,6 +108,7 @@ async function setup() {
     });
   }
   const app = createApp({
+    services: noServices,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => NOW,

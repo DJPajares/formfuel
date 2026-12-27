@@ -49,12 +49,12 @@ the shared project:
   Production must use a dedicated project, or gate first-user creation (for example on a
   FormFuel-specific `app_metadata` claim). Record the choice in an ADR.
 
-| Variable                                   | Where to find it                                                                                            |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_URL` | Dashboard: Project Settings > API > Project URL                                                             |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`     | Dashboard: Project Settings > API Keys > publishable (or legacy anon) key                                   |
-| `DATABASE_URL`                             | Dashboard: Connect > ORMs > Prisma: the pooled connection string (port 6543, add `?pgbouncer=true`)         |
-| `DIRECT_URL`                               | Same screen: the direct or session connection string (port 5432). `prisma.config.ts` adds `schema=formfuel` |
+| Variable                                   | Where to find it                                                                                             |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_URL` | Dashboard: Project Settings > API > Project URL                                                              |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`     | Dashboard: Project Settings > API Keys > publishable (or legacy anon) key                                    |
+| `DATABASE_URL`                             | Dashboard: Connect > ORMs > Prisma: the pooled connection string (port 6543, add `?pgbouncer=true`)          |
+| `DIRECT_URL`                               | Same screen: the direct or session connection string (port 5432). `prisma7.config.ts` adds `schema=formfuel` |
 
 **First-time setup**
 
@@ -107,7 +107,7 @@ tokens with the project's public JWKS. Don't add it to any env file.
 | `SHADOW_DATABASE_URL` | `postgresql://formfuel:formfuel_dev@localhost:54330/formfuel_shadow` (db only)                      |
 | `POSTGRES_PORT`       | Optional, set in your shell for `pnpm db:up`: host port, default `54330` (change the URLs to match) |
 
-`SHADOW_DATABASE_URL` is only for `prisma migrate dev`, which wipes it. Never point it at a shared
+`SHADOW_DATABASE_URL` is only for `prisma7 migrate dev`, which wipes it. Never point it at a shared
 database, and never set it in Vercel.
 
 ## Vercel

@@ -1,6 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../create-app";
-import { CLIENT_1, CLIENT_2, COACH_A, COACH_B, memoryStore, testKeys } from "../test-support";
+import {
+  CLIENT_1,
+  CLIENT_2,
+  COACH_A,
+  COACH_B,
+  memoryStore,
+  testKeys,
+  noServices,
+} from "../test-support";
 
 describe("clients and nutrition targets API", () => {
   let keys: Awaited<ReturnType<typeof testKeys>>;
@@ -39,7 +47,11 @@ describe("clients and nutrition targets API", () => {
       unitPreference: "lb",
       isCoach: false,
     });
-    const app = createApp({ webOrigins: [], auth: { verifyToken: keys.verifyToken, store } });
+    const app = createApp({
+      services: noServices,
+      webOrigins: [],
+      auth: { verifyToken: keys.verifyToken, store },
+    });
     const tokenCoachA = await keys.sign(COACH_A);
     const tokenCoachB = await keys.sign(COACH_B);
     const tokenClient1 = await keys.sign(CLIENT_1);

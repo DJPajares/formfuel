@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../create-app";
-import { CLIENT_1, CLIENT_2, COACH_A, COACH_B, memoryStore, testKeys } from "../test-support";
+import {
+  CLIENT_1,
+  CLIENT_2,
+  COACH_A,
+  COACH_B,
+  memoryStore,
+  testKeys,
+  noServices,
+} from "../test-support";
 
 // GET /clients/:clientId/progress: client's own workout progress (PRD §3.6, §11).
 
@@ -132,6 +140,7 @@ async function setup() {
   });
 
   const app = createApp({
+    services: noServices,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => new Date("2026-12-10T02:00:00.000Z"),

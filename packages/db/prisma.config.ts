@@ -1,48 +1,19 @@
-import { existsSync } from "node:fs";
-import { defineConfig } from "prisma/config";
+import {
+  defineConfig as defineOrmConfig,
+  postgres17,
+  postgresDriver,
+  prisma7Schema,
+} from "@prisma/orm-postgres/config";
+import { definePrismaConfig } from "prisma/config";
 
-// Prisma CLI settings. Migrations use the direct connection (port 5432); the app connects at
-// runtime through the pooled DATABASE_URL in src/index.ts. `prisma generate` needs no database,
-// so an empty URL is fine in CI.
-const envFile = process.env.PRISMA_ENV_FILE;
-if (envFile) {
-  const candidates = [
-    new URL(`./${envFile}`, import.meta.url),
-    new URL(`../../${envFile}`, import.meta.url),
-  ];
-  const found = candidates.find((url) => existsSync(url));
-  if (!found) {
-    throw new Error(`Missing ${envFile} (checked packages/db/${envFile} and ${envFile}).`);
-  }
-  process.loadEnvFile(found);
-} else {
-  try {
-    process.loadEnvFile(new URL("./.env", import.meta.url));
-  } catch {
-    // No local .env (CI, Vercel): variables come from the environment.
-  }
-}
-
-// Prisma keeps its _prisma_migrations table in the connection's schema. Force `formfuel` so it
-// never lands in Supabase's exposed `public` schema, even if DIRECT_URL lacks the parameter.
-function migrationUrl(raw: string | undefined): string {
-  if (!raw) return "";
-  const url = new URL(raw);
-  url.searchParams.set("schema", "formfuel");
-  return url.toString();
-}
-
-export default defineConfig({
-  schema: "prisma/schema.prisma",
-  migrations: {
-    path: "prisma/migrations",
-    seed: "tsx prisma/seed.ts",
-  },
-  datasource: {
-    url: migrationUrl(process.env.DIRECT_URL),
-    // Only `prisma migrate dev` uses it. Local only (docker-compose.yml): Prisma wipes it.
-    ...(process.env.SHADOW_DATABASE_URL && {
-      shadowDatabaseUrl: migrationUrl(process.env.SHADOW_DATABASE_URL),
+// Prisma 8 CLI settings, used only for `prisma contract emit`: it turns the schema into the contract
+// that src/orm.ts loads. Prisma 7 still owns the schema and migrations (prisma7.config.ts, ADR 0005).
+export default definePrismaConfig({
+  orm: defineOrmConfig({
+    // Written by scripts/contract-schema.ts.
+    contract: prisma7Schema("src/generated/prisma8/schema.prisma", {
+      requiredCapabilities: [...postgres17, ...postgresDriver],
     }),
-  },
+    output: "src/generated/prisma8",
+  }),
 });

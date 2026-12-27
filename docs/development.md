@@ -59,8 +59,12 @@ Exercise images are muscle maps drawn in the browser from each exercise's muscle
 Create a new migration after changing `packages/db/prisma/schema.prisma`:
 
 ```bash
-pnpm --filter @formfuel/db exec prisma migrate dev --name <short_name>
+pnpm --filter @formfuel/db exec prisma7 migrate dev --name <short_name>
+pnpm --filter @formfuel/db generate
 ```
+
+Prisma 7 (`prisma7`) owns the schema and migrations while the API moves to Prisma 8, area by area
+([ADR 0005](decisions/0005-prisma-8-and-services.md)). `generate` updates both clients.
 
 Never edit a migration that has been applied anywhere; add a new one.
 
@@ -73,7 +77,7 @@ Run from the repository root. Turborepo runs each task in every package that def
 | `pnpm dev`                          | Web app on port 3000 and API on port 4000, with hot reload                       |
 | `pnpm lint`                         | oxlint in every package (config in `.oxlintrc.json`)                             |
 | `pnpm typecheck`                    | `tsc --noEmit` in every package                                                  |
-| `pnpm test`                         | Vitest unit tests                                                                |
+| `pnpm test`                         | Vitest. The API tests need the local Postgres (`pnpm db:up`)                     |
 | `pnpm build`                        | Production builds of web and API                                                 |
 | `pnpm format` / `pnpm format:check` | Prettier write / check                                                           |
 | `pnpm db:migrate`                   | Apply Prisma migrations (development) and generate the client                    |
@@ -89,6 +93,9 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 CI runs the same steps on every pull request (`.github/workflows/quality.yml`); the `Quality gates`
 check is required to merge. A pre-commit hook (Husky + lint-staged) formats and lints staged files.
 
+The API tests create and migrate their own database, `formfuel_test`, on the local Postgres. Set
+`TEST_DATABASE_URL` to use another local one; its name must end in `_test`.
+
 ## Testing offline behavior
 
 1. Run `pnpm build` and start the web app in production mode (`pnpm --filter @formfuel/web start`):
@@ -101,13 +108,13 @@ To test on an iPhone, deploy a Vercel preview (each PR gets one) and add it to t
 
 ## Troubleshooting
 
-| Symptom                                      | Fix                                                                           |
-| -------------------------------------------- | ----------------------------------------------------------------------------- |
-| `prisma migrate` hangs or fails on port 6543 | Migrations need `DIRECT_URL` (port 5432), not the pooled URL                  |
-| API returns 401 locally                      | Check `SUPABASE_URL` matches the project the web app signs in to              |
-| CORS error in the browser                    | Set `WEB_ORIGIN=http://localhost:3000` for the API                            |
-| Stale UI after deploy                        | The service worker serves the old shell once; reload twice or clear site data |
-| `.claude/skills` is a text file on Windows   | `git config core.symlinks true` (Developer Mode on), then re-checkout         |
+| Symptom                                       | Fix                                                                           |
+| --------------------------------------------- | ----------------------------------------------------------------------------- |
+| `prisma7 migrate` hangs or fails on port 6543 | Migrations need `DIRECT_URL` (port 5432), not the pooled URL                  |
+| API returns 401 locally                       | Check `SUPABASE_URL` matches the project the web app signs in to              |
+| CORS error in the browser                     | Set `WEB_ORIGIN=http://localhost:3000` for the API                            |
+| Stale UI after deploy                         | The service worker serves the old shell once; reload twice or clear site data |
+| `.claude/skills` is a text file on Windows    | `git config core.symlinks true` (Developer Mode on), then re-checkout         |
 
 ## Change a coach's plan
 

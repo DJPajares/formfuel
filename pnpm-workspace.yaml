@@ -7,6 +7,7 @@ allowBuilds:
   esbuild: true
   "@prisma/engines": true
   prisma: true
+  "@prisma/prisma7": true
   "@swc/core": false
   "@parcel/watcher": false
 
@@ -15,4 +16,8 @@ minimumReleaseAgeExclude:
 
 permissions:
   expo-sqlite:
+    skills: false
+  "@prisma/orm-postgres":
+    skills: false
+  prisma:
     skills: false

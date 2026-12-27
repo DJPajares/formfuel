@@ -1,5 +1,10 @@
 import { GYM_LIMITS, normalizeGymName } from "@formfuel/shared";
 import { createRoute, z } from "@hono/zod-openapi";
+import { requireClientAccess } from "../auth/access";
+import { errorBody } from "../errors";
+import { createRouter } from "../router";
+import type { GymService } from "../services/gyms";
+import type { Store } from "../store";
 
 // Exercise availability by gym (2026-12-12). A person names their gyms here (Settings › Where you
 // train); each exercise's gyms are written through POST /sync (kind exerciseAvailability). The
@@ -116,3 +121,43 @@ export const deleteGymRoute = createRoute({
     422: error("The request is not valid"),
   },
 });
+
+/** Mounted by createApp, which signs the caller in first. */
+export function availabilityRoutes(store: Store, gyms: GymService) {
+  return createRouter()
+    .openapi(listExerciseAvailabilityRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      // The client edits it (through /sync); their active coach reads it.
+      await requireClientAccess(store, c.get("user"), clientId);
+      return c.json(await gyms.listAvailability(clientId), 200);
+    })
+    .openapi(createGymRoute, async (c) => {
+      const result = await gyms.create(c.get("user").id, c.req.valid("json").name);
+      if (result === "full") {
+        return c.json(
+          errorBody("too_many_gyms", `You can have up to ${GYM_LIMITS.maxPerUser} gyms.`),
+          409,
+        );
+      }
+      if (result === "duplicate") {
+        return c.json(errorBody("gym_exists", "You already have a gym with this name."), 409);
+      }
+      return c.json(result, 201);
+    })
+    .openapi(renameGymRoute, async (c) => {
+      const { gymId } = c.req.valid("param");
+      const result = await gyms.rename(c.get("user").id, gymId, c.req.valid("json").name);
+      if (result === "notFound") return c.json(errorBody("not_found", "Gym not found."), 404);
+      if (result === "duplicate") {
+        return c.json(errorBody("gym_exists", "You already have a gym with this name."), 409);
+      }
+      return c.json(result, 200);
+    })
+    .openapi(deleteGymRoute, async (c) => {
+      const { gymId } = c.req.valid("param");
+      if (!(await gyms.remove(c.get("user").id, gymId))) {
+        return c.json(errorBody("not_found", "Gym not found."), 404);
+      }
+      return c.body(null, 204);
+    });
+}

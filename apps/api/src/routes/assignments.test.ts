@@ -8,6 +8,7 @@ import {
   type MemoryExercise,
   memoryStore,
   testKeys,
+  noServices,
 } from "../test-support";
 
 const EX_PRESS = "0193a8f0-0000-7000-8000-000000000101";
@@ -57,6 +58,7 @@ describe("plan assignment and rotation API", () => {
     }
     let clock = new Date("2026-11-26T02:00:00Z");
     const app = createApp({
+      services: noServices,
       webOrigins: [],
       auth: { verifyToken: keys.verifyToken, store: memory.store },
       now: () => clock,

@@ -8,6 +8,7 @@ import {
   type MemoryExercise,
   memoryStore,
   testKeys,
+  noServices,
 } from "../test-support";
 
 const EX_SQUAT = "0193a8f0-0000-7000-8000-000000000201";
@@ -117,6 +118,7 @@ describe("custom exercises API", () => {
       mem.users.set(id, { id, displayName: id, unitPreference: "kg", isCoach });
     }
     const app = createApp({
+      services: noServices,
       webOrigins: [],
       auth: { verifyToken: keys.verifyToken, store: mem.store },
     });

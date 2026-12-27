@@ -1,6 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../create-app";
-import { CLIENT_1, CLIENT_2, COACH_A, COACH_B, memoryStore, testKeys } from "../test-support";
+import {
+  CLIENT_1,
+  CLIENT_2,
+  COACH_A,
+  COACH_B,
+  memoryStore,
+  testKeys,
+  noServices,
+} from "../test-support";
 
 const ENTRY_ID = "0193a8f0-1111-7000-8000-000000000001";
 const ENTRY_ID_2 = "0193a8f0-1111-7000-8000-000000000002";
@@ -64,6 +72,7 @@ describe("food log and sync API", () => {
       { coachId: COACH_OTHER, clientId: CLIENT_2, status: "active" },
     ]);
     const app = createApp({
+      services: noServices,
       webOrigins: [],
       auth: { verifyToken: keys.verifyToken, store: memory.store },
     });

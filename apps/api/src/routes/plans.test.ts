@@ -7,6 +7,7 @@ import {
   type MemoryExercise,
   memoryStore,
   testKeys,
+  noServices,
 } from "../test-support";
 
 const EX_SQUAT = "0193a8f0-0000-7000-8000-000000000101";
@@ -79,7 +80,11 @@ describe("plans and exercises API", () => {
       unitPreference: "kg",
       isCoach: false,
     });
-    const app = createApp({ webOrigins: [], auth: { verifyToken: keys.verifyToken, store } });
+    const app = createApp({
+      services: noServices,
+      webOrigins: [],
+      auth: { verifyToken: keys.verifyToken, store },
+    });
     const tokenA = await keys.sign(COACH_A);
     const tokenB = await keys.sign(COACH_B);
     const tokenClient = await keys.sign(CLIENT_1);
