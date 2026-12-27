@@ -233,19 +233,21 @@ export function useClientWeek(clientId: string, week: string) {
   };
 }
 
-/** A single-use link for a new client (PRD §14.1), or null when it couldn't be made. */
+/** A single-use link for a new client (PRD §14.1), "full" when the coach's plan has no room (§14.3), or
+ * null when it couldn't be made. */
 export async function createInvite(accountId: string, name: string) {
   try {
     const session = await currentSession();
     if (session?.user.id !== accountId) return null;
     const clientName = name.trim();
     const res = await api.invites.$post({ json: clientName ? { clientName } : {} }, as(session));
+    if (res.status === 409) return "full";
     return res.status === 201 ? await res.json() : null;
   } catch {
     return null;
   }
 }
-export type Invite = NonNullable<Awaited<ReturnType<typeof createInvite>>>;
+export type Invite = Exclude<Awaited<ReturnType<typeof createInvite>>, "full" | null>;
 
 /** Ends coaching a client, who keeps their history. False when it couldn't be done. */
 export async function endCoaching(accountId: string, clientId: string): Promise<boolean> {

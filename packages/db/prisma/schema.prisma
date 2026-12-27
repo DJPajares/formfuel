@@ -118,6 +118,15 @@ enum CoachingFormat {
   @@schema("formfuel")
 }
 
+/// A coach's plan (PRD §14.3). Only the client limit differs. Changed by hand until plans can be bought.
+enum CoachPlan {
+  free
+  pro
+  plus
+
+  @@schema("formfuel")
+}
+
 /// One account per person. `id` is the Supabase Auth user id; identity (email, provider) stays
 /// in Supabase and is not copied here. No time zone: dates are the client's own calendar dates,
 /// recorded by their device (PRD §8).
@@ -130,6 +139,8 @@ model User {
   /// Solo mode (PRD §19): plans and nutrition targets for themselves. In effect while they train
   /// with themselves (`trainingWithId` is their own id, or no coach is connected).
   selfCoached         Boolean        @default(false)
+  /// Which plan they coach on. Only used for coaches.
+  coachPlan           CoachPlan      @default(free)
   /// Whose plan the client trains with: one of their active coaches, or themselves in solo mode.
   /// Only the client sees or sets it; coaches are never told. Null or stale: their oldest active
   /// coach, else solo.

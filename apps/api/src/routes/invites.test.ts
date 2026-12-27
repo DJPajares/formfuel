@@ -89,6 +89,51 @@ describe("POST /invites", () => {
   });
 });
 
+/** Connects `count` made-up clients to a coach. */
+function connect(count: number, coachId: string) {
+  for (let i = 0; i < count; i += 1) {
+    const clientId = `0193a8f0-1000-7000-8000-${String(i).padStart(12, "0")}`;
+    s.mem.links.push({ coachId, clientId, status: "active" });
+  }
+}
+const planOf = async (as: string) => (await s.call("GET", "/me/coach-plan", as)).json();
+
+describe("coach plans (PRD §14.3)", () => {
+  it("starts on free and counts only the coach's own connected clients", async () => {
+    connect(2, COACH_A);
+    connect(1, COACH_B);
+    s.mem.links.push({ coachId: COACH_A, clientId: CLIENT_1, status: "ended" });
+    expect(await planOf(COACH_A)).toEqual({ plan: "free", clients: 2 });
+  });
+
+  it("stops new invites at the limit, and allows them again on a bigger plan", async () => {
+    connect(3, COACH_A);
+    const full = await s.invite(COACH_A);
+    expect(full.res.status).toBe(409);
+    expect(full.body).toMatchObject({ error: { code: "client_limit" } });
+    expect(s.mem.invites).toHaveLength(0);
+
+    s.mem.coachPlans.set(COACH_A, "pro");
+    expect(await planOf(COACH_A)).toEqual({ plan: "pro", clients: 3 });
+    expect((await s.invite(COACH_A)).res.status).toBe(201);
+  });
+
+  it("keeps every client over the limit, and honors invites already sent", async () => {
+    const { token } = (await s.invite(COACH_A)).body;
+    connect(4, COACH_A);
+    expect((await s.call("POST", "/invites/accept", CLIENT_1, { token })).status).toBe(200);
+    expect(await planOf(COACH_A)).toEqual({ plan: "free", clients: 5 });
+  });
+
+  it("is only for signed-in coaches, who can't change it themselves", async () => {
+    expect((await s.call("GET", "/me/coach-plan")).status).toBe(401);
+    expect((await s.call("GET", "/me/coach-plan", CLIENT_1)).status).toBe(403);
+    expect((await s.call("PUT", "/me/coach-plan", COACH_A, { plan: "plus" })).status).toBe(404);
+    expect((await s.call("PATCH", "/me", COACH_A, { coachPlan: "plus" })).status).toBe(422);
+    expect(await planOf(COACH_A)).toEqual({ plan: "free", clients: 0 });
+  });
+});
+
 describe("POST /invites/lookup", () => {
   it("shows who sent an open invite, without signing in or the coach's label", async () => {
     const { body } = await s.invite(COACH_A, { clientName: "Mika" });

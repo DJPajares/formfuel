@@ -4,6 +4,7 @@ import { formatInviteCode } from "@formfuel/shared";
 import { Check, Copy, Share2, UserPlus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { type FormEvent, useState, useSyncExternalStore } from "react";
+import { CoachPlanUse } from "@/components/coach-plan-section";
 import { FLOATING_ACTION, FloatingAction } from "@/components/floating-action";
 import { ErrorNotice } from "@/components/error-notice";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils";
 type Step =
   | { kind: "closed" }
   | { kind: "form"; status: "idle" | "creating" | "failed" }
+  | { kind: "full" }
   | { kind: "ready"; url: string; code: string; clientName: string | null; expiresAt: string };
 
 /** Moves focus to what replaced the control the user just pressed. */
@@ -42,6 +44,7 @@ export function InviteClient({
   className?: string;
 }) {
   const t = useTranslations("Invite");
+  const tPlan = useTranslations("CoachPlan");
   const format = useFormatter();
   const [step, setStep] = useState<Step>({ kind: "closed" });
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
@@ -65,6 +68,7 @@ export function InviteClient({
     try {
       const clientName = name.trim();
       const res = await api.invites.$post({ json: clientName ? { clientName } : {} });
+      if (res.status === 409) return setStep({ kind: "full" });
       if (res.status !== 201) return setStep({ kind: "form", status: "failed" });
       const invite = await res.json();
       setStep({
@@ -171,6 +175,30 @@ export function InviteClient({
                 </Button>
               </div>
             </form>
+          )}
+
+          {step.kind === "full" && (
+            <div className="flex flex-col gap-4 px-4 pt-4">
+              <SheetHeader className="p-0 pr-12 text-left">
+                <SheetTitle
+                  ref={focusOnMount}
+                  tabIndex={-1}
+                  className="text-xl font-bold tracking-tight outline-none"
+                >
+                  {tPlan("fullTitle")}
+                </SheetTitle>
+                <SheetDescription className="text-muted-foreground text-base md:text-sm">
+                  {tPlan("full")}
+                </SheetDescription>
+              </SheetHeader>
+              <CoachPlanUse brief />
+              <Button
+                className="h-11 w-full rounded-full sm:w-auto sm:self-start sm:px-6"
+                onClick={close}
+              >
+                {t("done")}
+              </Button>
+            </div>
           )}
 
           {step.kind === "ready" && (

@@ -22,6 +22,7 @@ import {
   addDays,
   blockFits,
   canTrainWith,
+  canInvite,
   inviteExpiresAt,
   isScheduledLive,
   SCHEDULE_RANGE_MAX_DAYS,
@@ -95,6 +96,7 @@ import {
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
 import { deleteMeRoute, getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
+import { getCoachPlanRoute } from "./routes/coach-plan";
 import { getCoachProfileRoute, saveCoachProfileRoute } from "./routes/coach-profile";
 import {
   acknowledgePainFlagRoute,
@@ -286,6 +288,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
   app.use("/me/coaches/*", signedIn);
   app.use("/me/training-with", signedIn);
   app.use("/me/coach-profile", signedIn);
+  app.use("/me/coach-plan", signedIn);
   app.use("/me/stats", signedIn);
   app.use("/me/inbox", signedIn);
   app.use("/me/inbox/seen", signedIn);
@@ -372,6 +375,12 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a Profile."), 403);
       const profile = await store.saveCoachProfile(user.id, c.req.valid("json"));
       return c.json({ profile }, 200);
+    })
+    .openapi(getCoachPlanRoute, async (c) => {
+      // Only the caller's own plan and count: no ids in the request (PRD §3.6).
+      const user = c.get("user");
+      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a plan."), 403);
+      return c.json(await store.coachPlan(user.id), 200);
     })
     .openapi(getInboxRoute, async (c) => {
       // Only the caller's own inbox: no ids in the request (PRD §3.6).
@@ -464,6 +473,13 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
     .openapi(createInviteRoute, async (c) => {
       const user = c.get("user");
       if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches can invite."), 403);
+      const { plan, clients } = await store.coachPlan(user.id);
+      if (!canInvite(plan, clients)) {
+        return c.json(
+          errorBody("client_limit", "You have as many clients as your plan allows."),
+          409,
+        );
+      }
       const token = newInviteToken();
       const invite = await store.createInvite({
         coachId: user.id,

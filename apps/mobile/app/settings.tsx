@@ -7,6 +7,7 @@ import { useTranslations } from "use-intl";
 import { useBeside } from "../components/breakpoints";
 import { Button } from "../components/button";
 import { Segments } from "../components/choices";
+import { CoachPlanSection } from "../components/coach-plan";
 import { useColors } from "../components/colors";
 import { DeleteAccountSheet } from "../components/delete-account";
 import { FieldError } from "../components/field";
@@ -32,6 +33,7 @@ export default function SettingsScreen() {
     <Screen>
       <PageTitle main title={t("title")} />
       <View className="max-w-2xl gap-6">
+        {view === "coach" && <CoachPlanSection />}
         {view === "coach" ? <SoloSection /> : <GymsSection />}
         <UnitsSection />
         <ThemeSection />

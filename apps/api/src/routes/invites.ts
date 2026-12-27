@@ -57,6 +57,7 @@ export const createInviteRoute = createRoute({
     },
     401: unauthorized,
     403: error("The caller isn't a coach"),
+    409: error("The coach has as many clients as their plan allows"),
     422: invalid,
   },
 });

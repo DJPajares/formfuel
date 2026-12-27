@@ -7,6 +7,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
 import { createInvite, type Invite } from "../../lib/clients";
 import { inviteUrl } from "../../lib/web";
+import { CoachPlanUse } from "../coach-plan";
 import { Button } from "../button";
 import { Field, FieldError } from "../field";
 import { Sheet, SheetBody } from "../sheet";
@@ -17,10 +18,12 @@ import { Sheet, SheetBody } from "../sheet";
  */
 export function InviteSheet({ onClose }: { onClose: () => void }) {
   const t = useTranslations("Invite");
+  const tPlan = useTranslations("CoachPlan");
   const format = useFormatter();
   const { account } = useAccount();
   const [name, setName] = useState("");
   const [invite, setInvite] = useState<Invite | null>(null);
+  const [full, setFull] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<"create" | "share" | null>(null);
 
@@ -30,7 +33,8 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
     setFailed(null);
     const made = await createInvite(account.id, name);
     setBusy(false);
-    if (made) setInvite(made);
+    if (made === "full") setFull(true);
+    else if (made) setInvite(made);
     else setFailed("create");
   }
 
@@ -77,6 +81,23 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
               Share.share({ message: t("message", { url, code }) }).catch(() => setFailed("share"));
             }}
           />
+        </View>
+      </Sheet>
+    );
+  }
+  if (full) {
+    return (
+      <Sheet
+        title={tPlan("fullTitle")}
+        description={tPlan("full")}
+        closeLabel={t("close")}
+        onClose={onClose}
+      >
+        <SheetBody>
+          <CoachPlanUse brief />
+        </SheetBody>
+        <View className="flex-row">
+          <Button label={t("done")} onPress={onClose} />
         </View>
       </Sheet>
     );

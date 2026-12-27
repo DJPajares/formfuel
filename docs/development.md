@@ -50,7 +50,8 @@ shell, which wins over `packages/db/.env`:
 DIRECT_URL="postgresql://..." pnpm db:migrate
 ```
 
-Do this after merging any PR that adds a migration. Deploys don't run migrations.
+Do this after merging any PR that adds a migration, or before it when the PR says so. Deploys don't run
+migrations.
 
 Exercise images are muscle maps drawn in the browser from each exercise's muscles
 (`packages/shared/src/muscle-map.ts`). There are no image files to generate or upload.
@@ -107,3 +108,14 @@ To test on an iPhone, deploy a Vercel preview (each PR gets one) and add it to t
 | CORS error in the browser                    | Set `WEB_ORIGIN=http://localhost:3000` for the API                            |
 | Stale UI after deploy                        | The service worker serves the old shell once; reload twice or clear site data |
 | `.claude/skills` is a text file on Windows   | `git config core.symlinks true` (Developer Mode on), then re-checkout         |
+
+## Change a coach's plan
+
+Plans can't be bought yet (PRD §14.3), so change one by hand in the Supabase SQL editor (or `psql`
+locally, by user id). The plans are `free`, `pro` and `plus`; the app shows it on the next load.
+
+```sql
+update formfuel."User"
+set "coachPlan" = 'pro'
+where id = (select id from auth.users where email = 'coach@example.com');
+```

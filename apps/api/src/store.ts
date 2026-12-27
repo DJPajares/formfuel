@@ -43,6 +43,7 @@ import {
   resolveNutritionDay,
   resolveTrainingWith,
   type ScheduleMode,
+  type CoachPlan,
   type SetType,
   swapSuggestions,
   targetChangeDate,
@@ -742,6 +743,8 @@ export interface Store {
   coachProfile(userId: string): Promise<CoachProfileRecord | null>;
   /** Replaces the coach's Profile with `profile`, creating it on the first save. */
   saveCoachProfile(userId: string, profile: CoachProfileRecord): Promise<CoachProfileRecord>;
+  /** The coach's plan, and how many clients are connected to them (PRD §14.3). */
+  coachPlan(userId: string): Promise<{ plan: CoachPlan; clients: number }>;
   /**
    * Ends the active relationship between them, and the client's active assignment of a plan the
    * coach owns. Logged sessions don't change, so the client's history stays theirs. Returns
@@ -1591,7 +1594,11 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       );
     },
     async markInboxSeen(userId, upTo) {
-      await getDb().user.update({ where: { id: userId }, data: { inboxSeenAt: upTo } });
+      await getDb().user.update({
+        where: { id: userId },
+        data: { inboxSeenAt: upTo },
+        select: { id: true },
+      });
     },
     async inboxEvents(userId, since, limit) {
       const db = getDb();
@@ -1796,6 +1803,14 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       });
     },
 
+    async coachPlan(userId) {
+      const [user, clients] = await Promise.all([
+        getDb().user.findUniqueOrThrow({ where: { id: userId }, select: { coachPlan: true } }),
+        getDb().coachClient.count({ where: { coachId: userId, status: "active" } }),
+      ]);
+      return { plan: user.coachPlan, clients };
+    },
+
     coachProfile(userId) {
       return getDb().coachProfile.findUnique({ where: { userId }, select: coachProfileSelect });
     },
@@ -1848,7 +1863,11 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     },
 
     async setTrainingWith(clientId, coachId) {
-      await getDb().user.update({ where: { id: clientId }, data: { trainingWithId: coachId } });
+      await getDb().user.update({
+        where: { id: clientId },
+        data: { trainingWithId: coachId },
+        select: { id: true },
+      });
     },
 
     async hasActiveCoach(clientId) {
@@ -2508,7 +2527,11 @@ export function prismaRelationshipStore(
           // Only the client's own row changes: the coaches they already have aren't told.
           const trainingWithId = trainNow ? coachId : keep;
           if (trainingWithId) {
-            await tx.user.update({ where: { id: clientId }, data: { trainingWithId } });
+            await tx.user.update({
+              where: { id: clientId },
+              data: { trainingWithId },
+              select: { id: true },
+            });
           }
           return "accepted" as const;
         });
