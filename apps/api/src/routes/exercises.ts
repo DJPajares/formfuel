@@ -1,4 +1,3 @@
-import { createRoute, z } from "@hono/zod-openapi";
 import {
   EQUIPMENT,
   EXERCISE_CATEGORIES,
@@ -7,7 +6,15 @@ import {
   parseExerciseVideo,
   SET_TYPES,
 } from "@formfuel/shared";
-import type { ExerciseInput } from "../store";
+import { createRoute, z } from "@hono/zod-openapi";
+import { requireCoach, requirePlanAuthority } from "../auth/access";
+import { errorBody } from "../errors";
+import { createRouter } from "../router";
+import type { ExerciseInput, ExerciseService } from "../services/exercises";
+import type { Store } from "../store";
+
+/** How many recently used exercises the exercise list returns for the picker. */
+const RECENT_EXERCISES_MAX = 12;
 
 export const ExerciseSummarySchema = z
   .object({
@@ -56,7 +63,7 @@ export const ExerciseInputSchema = z
   .openapi("ExerciseInput");
 
 /** Drops blank cues, stores an empty link as none, and lists each muscle once, primary first. */
-export function normalizeExerciseInput(input: z.infer<typeof ExerciseInputSchema>): ExerciseInput {
+function normalizeExerciseInput(input: z.infer<typeof ExerciseInputSchema>): ExerciseInput {
   const primaryMuscles = [...new Set(input.primaryMuscles)];
   const secondaryMuscles = [...new Set(input.secondaryMuscles)].filter(
     (m) => !primaryMuscles.includes(m),
@@ -221,3 +228,50 @@ export const lastLoggedExerciseRoute = createRoute({
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });
+
+/** Mounted by createApp, which signs the caller in first. */
+export function exerciseRoutes(store: Store, exercises: ExerciseService) {
+  return createRouter()
+    .openapi(listExercisesRoute, async (c) => {
+      const { q, recent } = c.req.valid("query");
+      const userId = c.get("user").id;
+      const [list, recentIds] = await Promise.all([
+        exercises.list(userId, q),
+        recent ? exercises.recentIds(userId, RECENT_EXERCISES_MAX) : [],
+      ]);
+      return c.json({ exercises: list, recentIds }, 200);
+    })
+    .openapi(lastLoggedExerciseRoute, async (c) => {
+      const { clientId, exerciseId } = c.req.valid("param");
+      await requirePlanAuthority(store, c.get("user"), clientId);
+      return c.json({ last: await exercises.lastLogged(clientId, exerciseId) }, 200);
+    })
+    .openapi(createExerciseRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const input = normalizeExerciseInput(c.req.valid("json"));
+      return c.json(await exercises.create(user.id, input), 201);
+    })
+    .openapi(updateExerciseRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const { id } = c.req.valid("param");
+      const input = normalizeExerciseInput(c.req.valid("json"));
+      const exercise = await exercises.update(user.id, id, input);
+      if (!exercise) return c.json(errorBody("not_found", "Exercise not found."), 404);
+      return c.json(exercise, 200);
+    })
+    .openapi(deleteExerciseRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const result = await exercises.remove(user.id, c.req.valid("param").id);
+      if (result === "notFound") return c.json(errorBody("not_found", "Exercise not found."), 404);
+      if (result === "inUse") {
+        return c.json(
+          errorBody("exercise_in_use", "A plan or logged workout uses this exercise."),
+          409,
+        );
+      }
+      return c.body(null, 204);
+    });
+}

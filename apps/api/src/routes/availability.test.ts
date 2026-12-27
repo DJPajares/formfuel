@@ -6,7 +6,7 @@ import { useTestApp } from "../test-database";
 // Exercise availability by gym: a person names their gyms (/me/gyms), the client writes each
 // exercise's gyms through /sync; they and their active coach read both.
 
-const { link, models, person, signedOut } = useTestApp();
+const { exercise: addExercise, link, models, person, signedOut } = useTestApp();
 type Person = Awaited<ReturnType<typeof person>>;
 
 interface Gym {
@@ -37,16 +37,6 @@ const addGym = async (who: Person, name: string) =>
 const gymsOf = (who: Person) => models.Gym.select("name").where({ userId: who.id }).all();
 const codeOf = async (res: Response) =>
   ((await res.json()) as { error: { code: string } }).error.code;
-const addExercise = async (name: string, ownerCoachId: string | null = null) =>
-  (
-    await models.Exercise.select("id").create({
-      name,
-      category: "strength",
-      equipment: "machine",
-      primaryMuscles: ["quads"],
-      ownerCoachId,
-    })
-  ).id;
 
 describe("exercise availability API", () => {
   it("lets only the client and their active coach read it", async () => {

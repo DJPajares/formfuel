@@ -50,6 +50,18 @@ export function useTestApp() {
     /** Makes `coach` the client's coach, or one who is only invited or no longer theirs. */
     link: (coach: { id: string }, client: { id: string }, status: "active" | "invited" | "ended") =>
       orm.orm.formfuel.CoachClient.create({ coachId: coach.id, clientId: client.id, status }),
+    /** Adds an exercise: in the library, or a coach's own. */
+    async exercise(name: string, ownerCoachId: string | null = null) {
+      const { id } = await orm.orm.formfuel.Exercise.select("id").create({
+        name,
+        equipment: "machine",
+        primaryMuscles: ["quads"],
+        secondaryMuscles: [],
+        defaultCues: ["Brace"],
+        ownerCoachId,
+      });
+      return id;
+    },
     /** Calls the API signed out. */
     signedOut: (method: string, path: string, body?: unknown) =>
       app.request(path, {

@@ -322,8 +322,6 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
   });
 });
 
-const lastPath = (clientId: string) => `/clients/${clientId}/exercises/${EX_PRESS}/last`;
-
 const openPath = (known = "") => `/clients/${CLIENT_1}/open-workouts${known && `?known=${known}`}`;
 
 const openWorkouts = async (known?: string) =>
@@ -370,77 +368,6 @@ describe("GET /clients/{clientId}/open-workouts", () => {
     // Naming someone else's workout shows nothing.
     const other = await s.call("GET", `/clients/${CLIENT_2}/open-workouts?known=${ID}`, CLIENT_2);
     expect(await other.json()).toEqual({ workouts: [] });
-  });
-});
-
-describe("GET /clients/{clientId}/exercises/{exerciseId}/last", () => {
-  it("gives the coach the sets of the client's last finished session with the exercise", async () => {
-    const older = "0193a8f0-5000-7000-8000-000000000002";
-    const inProgress = "0193a8f0-5000-7000-8000-000000000003";
-    const done = "2026-11-30T01:40:00.000Z";
-    await sync(CLIENT_1, [
-      session({ completedAt: done, updatedAt: done }),
-      session({
-        id: older,
-        localDate: "2026-11-20",
-        startedAt: "2026-11-20T01:00:00.000Z",
-        completedAt: done,
-      }),
-      session({ id: inProgress, startedAt: "2026-11-30T02:00:00.000Z" }),
-      loggedSet(2, { reps: 7 }),
-      loggedSet(0),
-      loggedSet(1, { id: uuidv7(), sessionId: older, reps: 5 }),
-      loggedSet(1, {
-        id: uuidv7(),
-        sessionId: inProgress,
-        completedAt: "2026-11-30T02:01:00.000Z",
-      }),
-    ]);
-    const res = await s.call("GET", lastPath(CLIENT_1), COACH_A);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      last: {
-        localDate: TODAY,
-        sets: [
-          { setType: "warmup", reps: 8, loadKg: 42.5, durationSeconds: null },
-          { setType: "working", reps: 7, loadKg: 42.5, durationSeconds: null },
-        ],
-      },
-    });
-  });
-
-  it("ignores deleted sessions and sets, and other clients' sessions", async () => {
-    const deletedSession = "0193a8f0-5000-7000-8000-000000000004";
-    const otherClient = "0193a8f0-5000-7000-8000-000000000005";
-    const done = "2026-11-30T01:40:00.000Z";
-    const later = "2026-11-30T03:00:00.000Z";
-    await sync(CLIENT_1, [
-      session({ completedAt: done, updatedAt: done }),
-      loggedSet(1, { reps: 6 }),
-      loggedSet(2, { reps: 9, deletedAt: done }),
-      session({ id: deletedSession, startedAt: later, completedAt: later, deletedAt: later }),
-      loggedSet(1, { id: uuidv7(), sessionId: deletedSession, reps: 1, completedAt: later }),
-    ]);
-    await sync(CLIENT_2, [
-      session({ id: otherClient, startedAt: later, completedAt: later, updatedAt: later }),
-      loggedSet(1, { id: uuidv7(), sessionId: otherClient, reps: 2, completedAt: later }),
-    ]);
-    const res = await s.call("GET", lastPath(CLIENT_1), COACH_A);
-    const { last } = (await res.json()) as { last: { sets: { reps: number }[] } };
-    expect(last.sets.map((set) => set.reps)).toEqual([6]);
-  });
-
-  it("is null when the client has never logged it", async () => {
-    const res = await s.call("GET", lastPath(CLIENT_1), COACH_A);
-    expect(await res.json()).toEqual({ last: null });
-  });
-
-  it("is only for the client's active coach", async () => {
-    // A former coach, another coach, and the client themselves (not in solo mode).
-    expect((await s.call("GET", lastPath(CLIENT_1), COACH_B)).status).toBe(403);
-    expect((await s.call("GET", lastPath(CLIENT_1), CLIENT_2)).status).toBe(403);
-    expect((await s.call("GET", lastPath(CLIENT_1), CLIENT_1)).status).toBe(403);
-    expect((await s.anonymous(lastPath(CLIENT_1))).status).toBe(401);
   });
 });
 

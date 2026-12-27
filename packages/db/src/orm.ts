@@ -51,3 +51,10 @@ export const sqlStateOf = (err: unknown): string | undefined =>
 
 /** Postgres refused a write because a unique index already has the value. */
 export const isUniqueViolation = (err: unknown): boolean => sqlStateOf(err) === "23505";
+
+/** Postgres refused a write because of a foreign key, such as a delete of a row still in use. */
+export const isForeignKeyViolation = (err: unknown): boolean => {
+  const state = sqlStateOf(err);
+  // `ON DELETE RESTRICT` raises 23001 from Postgres 18 on.
+  return state === "23503" || state === "23001";
+};

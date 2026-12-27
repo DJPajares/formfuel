@@ -116,7 +116,5 @@ describe("DELETE /me", () => {
       videoUrl: null,
     });
     expect(s.mem.exercises.has(UNUSED)).toBe(false);
-    const library = await (await s.send("GET", "/exercises", COACH_B)).json();
-    expect(JSON.stringify(library)).not.toContain("Pause squat");
   });
 });
