@@ -2,25 +2,14 @@
 import {
   addDays,
   blockCalendar,
-  type DayType,
   E1RM_MAX_REPS,
-  type FavoriteMealRecord,
-  type FoodEntryRecord,
   incomingWins,
   isBlockOver,
   type IsoWeekday,
   type LoggedSetRecord,
   MAX_QUEUED_BLOCKS,
   nextBlockStart,
-  type NutritionMacros,
-  type NutritionCheckInRecord,
-  type NutritionLevel,
-  DEFAULT_NUTRITION_LEVEL,
-  latestCheckInPerDate,
-  uuidv7Time,
-  resolveNutritionDay,
   resolveTrainingWith,
-  roundGrams,
   type ScheduleMode,
   type CoachPlan,
   swapSuggestions,
@@ -50,8 +39,6 @@ import {
   type ExerciseRecord,
   type InboxEventRecord,
   mergeInbox,
-  type NutritionTargetRecord,
-  type MealPickRecord,
   type CoachProfileRecord,
   type PlanDetailRecord,
   type ScheduledWorkoutInput,
@@ -62,7 +49,6 @@ import {
   sortProgram,
   type Store,
   summarizePlanDays,
-  type SyncStatus,
   type UserRecord,
   type NoteReplyRecord,
   type SessionDetailRecord,
@@ -79,6 +65,12 @@ export const noServices = new Proxy({} as Services, {
         },
       },
     ),
+});
+
+/** As noServices, but the weekly digest can be read: nobody has logged food. */
+export const noFoodLogged = new Proxy(noServices, {
+  get: (services, area) =>
+    area === "nutrition" ? { countLoggedDays: async () => 0 } : Reflect.get(services, area),
 });
 
 export interface StoredInvite {
@@ -188,27 +180,6 @@ export interface MemoryScheduled {
   createdAt?: Date;
 }
 
-/** The same last-write-wins rule as the Prisma store. */
-function lww<T extends { updatedAt: string; proteinG: number; carbsG: number; fatG: number }>(
-  table: Map<string, T & { clientId: string }>,
-  clientId: string,
-  record: T & { id: string },
-): SyncStatus {
-  const existing = table.get(record.id);
-  if (existing && existing.clientId !== clientId) return "forbidden";
-  if (!incomingWins(existing ?? null, record.updatedAt)) return "stale";
-  table.set(record.id, {
-    ...record,
-    proteinG: roundGrams(record.proteinG),
-    carbsG: roundGrams(record.carbsG),
-    fatG: roundGrams(record.fatG),
-    updatedAt: new Date(record.updatedAt).toISOString(),
-    clientId,
-  });
-  return "applied";
-}
-const strip = <T extends { clientId: string }>({ clientId: _c, ...rest }: T) => rest;
-
 const removeWhere = <T>(list: T[], gone: (row: T) => boolean) => {
   for (let i = list.length - 1; i >= 0; i--) if (gone(list[i]!)) list.splice(i, 1);
 };
@@ -239,7 +210,6 @@ export function memoryStore(
   const exercises = new Map<string, MemoryExercise>(initialExercises.map((e) => [e.id, e]));
   const plans = new Map<string, StoredPlan>();
   const sessions: MemorySession[] = [...initialSessions];
-  const nutritionTargets = new Map<string, NutritionTargetRecord[]>();
   const coachPlans = new Map<string, CoachPlan>();
   const coachProfiles = new Map<string, CoachProfileRecord>();
   const assignments: MemoryAssignment[] = [];
@@ -298,12 +268,6 @@ export function memoryStore(
       (a, b) => a.localDate.localeCompare(b.localDate) || a.id.localeCompare(b.id),
     );
   };
-  const foodEntries = new Map<string, FoodEntryRecord & { clientId: string }>();
-  /** Tracking levels by `${clientId}:${coachId}`. */
-  const nutritionLevels = new Map<string, NutritionLevel>();
-  const mealPicks: (MealPickRecord & { clientId: string; coachId: string })[] = [];
-  const checkIns = new Map<string, NutritionCheckInRecord & { clientId: string }>();
-  const favoriteMeals = new Map<string, FavoriteMealRecord & { clientId: string }>();
   const loggedSets = new Map<string, LoggedSetRecord>();
   /** Where a client can do an exercise, by `${clientId}:${exerciseId}`. */
   /** Coaches' replies to notes, one per coach on each note. */
@@ -722,14 +686,8 @@ export function memoryStore(
           x.scheduledWorkoutId = null;
         }
       }
-      for (const table of [foodEntries, favoriteMeals, checkIns]) {
-        removeRows<{ clientId: string }>(table, mine);
-      }
-      for (const table of [nutritionTargets, nutritionLevels, weeklyTargets]) {
-        removeRows<unknown>(table, (_, key) => key.split(":").includes(id));
-      }
+      removeRows(weeklyTargets, (_, key) => key.split(":").includes(id));
       removeRows(notes, (note) => note.authorId === id);
-      removeWhere(mealPicks, (pick) => mine(pick) || pick.coachId === id);
       removeWhere(links, (link) => mine(link) || link.coachId === id);
       removeWhere(invites, (invite) => invite.coachId === id);
       for (const invite of invites) {
@@ -1660,17 +1618,6 @@ export function memoryStore(
           const mine = sessions.filter((x) => x.clientId === clientId && !x.deletedAt);
           const assignment = currentOf(clientId, coachId);
           const finished = mine.filter((x) => x.completedAt).map((x) => x.localDate);
-          const foodDays = new Set(
-            [...foodEntries.values(), ...[...checkIns.values()].filter((c) => c.result !== null)]
-              .filter(
-                (e) =>
-                  e.clientId === clientId &&
-                  !e.deletedAt &&
-                  e.localDate >= from &&
-                  e.localDate <= to,
-              )
-              .map((e) => e.localDate),
-          );
           return {
             clientId,
             hasPlan: Boolean(assignment),
@@ -1692,7 +1639,8 @@ export function memoryStore(
               .filter((x) => x.localDate >= from && x.localDate <= to)
               .map((x) => ({ localDate: x.localDate, completed: Boolean(x.completedAt) })),
             lastSessionDate: finished.toSorted().at(-1) ?? null,
-            foodLogDays: foodDays.size,
+            // Food is in the nutrition service; food.test.ts tests this count.
+            foodLogDays: 0,
             openPainFlags: openFlags(clientId).length,
           };
         });
@@ -1883,160 +1831,6 @@ export function memoryStore(
             (a) => a.clientId === id && isCurrent(a) && plans.get(a.planId)?.ownerId === coachId,
           ),
         }));
-    },
-    async getNutritionTargets(clientId, coachId, localDate) {
-      const clientTargets = nutritionTargets.get(`${clientId}:${coachId}`) ?? [];
-      const hasWorkout = sessions.some(
-        (s) => s.clientId === clientId && s.localDate === localDate && !s.deletedAt,
-      );
-      const calendar =
-        coachId === null
-          ? undefined
-          : assignments.find(
-              (a) =>
-                a.clientId === clientId &&
-                isCurrent(a) &&
-                coachOf(a) === coachId &&
-                a.scheduleMode === "calendar",
-            );
-      const isScheduled =
-        calendar !== undefined &&
-        scheduledOf(clientId, calendar.id)
-          .map(readScheduled)
-          .some((row) => row.localDate === localDate && row.planDayId !== null);
-      const resolved = resolveNutritionDay({
-        localDate,
-        sessionDates: hasWorkout ? [localDate] : [],
-        scheduledDates: isScheduled ? [localDate] : [],
-        targets: clientTargets,
-      });
-      return {
-        date: localDate,
-        hasWorkout,
-        scheduled: isScheduled,
-        dayType: resolved.dayType,
-        training: resolved.trainingTarget,
-        rest: resolved.restTarget,
-        activeTarget: resolved.activeTarget,
-        level:
-          (coachId !== null && nutritionLevels.get(`${clientId}:${coachId}`)) ||
-          DEFAULT_NUTRITION_LEVEL,
-        picks: mealPicks
-          .filter((pick) => pick.clientId === clientId && pick.coachId === coachId)
-          .map(({ clientId: _c, coachId: _o, ...pick }) => pick),
-      };
-    },
-    async setNutritionLevel(clientId, coachId, level) {
-      nutritionLevels.set(`${clientId}:${coachId}`, level);
-    },
-    async addMealPick(clientId, coachId, input, max) {
-      const mine = mealPicks.filter((p) => p.clientId === clientId && p.coachId === coachId);
-      if (mine.length >= max) return null;
-      const pick = {
-        id: uuidv7(),
-        name: input.name,
-        kcal: input.kcal,
-        proteinG: roundGrams(input.proteinG),
-        carbsG: roundGrams(input.carbsG),
-        fatG: roundGrams(input.fatG),
-      };
-      mealPicks.push({ ...pick, clientId, coachId });
-      return pick;
-    },
-    async deleteMealPick(clientId, coachId, pickId) {
-      const index = mealPicks.findIndex(
-        (pick) => pick.id === pickId && pick.clientId === clientId && pick.coachId === coachId,
-      );
-      if (index < 0) return false;
-      mealPicks.splice(index, 1);
-      return true;
-    },
-    async listRecentFood(clientId, from, to, limit) {
-      return [...foodEntries.values()]
-        .filter(
-          (e) =>
-            e.clientId === clientId &&
-            !e.deletedAt &&
-            e.name !== null &&
-            e.localDate >= from &&
-            e.localDate <= to,
-        )
-        .toSorted((a, b) => b.localDate.localeCompare(a.localDate) || b.id.localeCompare(a.id))
-        .slice(0, limit)
-        .map((e) => ({
-          name: e.name ?? "",
-          localDate: e.localDate,
-          loggedAt: new Date(uuidv7Time(e.id) ?? Date.parse(e.updatedAt)).toISOString(),
-          kcal: e.kcal,
-          proteinG: e.proteinG,
-          carbsG: e.carbsG,
-          fatG: e.fatG,
-        }));
-    },
-    async listCheckIns(clientId, from, to) {
-      return latestCheckInPerDate(
-        [...checkIns.values()].filter(
-          (c) => c.clientId === clientId && c.localDate >= from && c.localDate <= to,
-        ),
-      ).map(strip);
-    },
-    async syncCheckIn(clientId, record) {
-      const existing = checkIns.get(record.id);
-      if (existing && existing.clientId !== clientId) return "forbidden";
-      if (!incomingWins(existing ?? null, record.updatedAt)) return "stale";
-      checkIns.set(record.id, {
-        ...record,
-        updatedAt: new Date(record.updatedAt).toISOString(),
-        clientId,
-      });
-      return "applied";
-    },
-    async setNutritionTargets(clientId, coachId, input) {
-      const key = `${clientId}:${coachId}`;
-      const list = [...(nutritionTargets.get(key) ?? [])];
-      const entries: { dayType: DayType; macros: NutritionMacros }[] = [];
-      if (input.training) entries.push({ dayType: "training", macros: input.training });
-      if (input.rest) entries.push({ dayType: "rest", macros: input.rest });
-
-      for (const { dayType, macros } of entries) {
-        const idx = list.findIndex(
-          (t) => t.dayType === dayType && t.effectiveFrom === input.effectiveFrom,
-        );
-        const record: NutritionTargetRecord = {
-          id: idx >= 0 ? list[idx]!.id : uuidv7(),
-          dayType,
-          effectiveFrom: input.effectiveFrom,
-          kcal: macros.kcal,
-          proteinG: Math.round(macros.proteinG * 10) / 10,
-          carbsG: Math.round(macros.carbsG * 10) / 10,
-          fatG: Math.round(macros.fatG * 10) / 10,
-        };
-        if (idx >= 0) list[idx] = record;
-        else list.push(record);
-      }
-      nutritionTargets.set(key, list);
-      return store.getNutritionTargets(clientId, coachId, input.effectiveFrom);
-    },
-    async listFoodEntries(clientId, from, to) {
-      return [...foodEntries.values()]
-        .filter(
-          (e) =>
-            e.clientId === clientId && !e.deletedAt && e.localDate >= from && e.localDate <= to,
-        )
-        .toSorted((a, b) => a.localDate.localeCompare(b.localDate) || a.id.localeCompare(b.id))
-        .map(strip);
-    },
-    async listFavoriteMeals(clientId) {
-      return [...favoriteMeals.values()]
-        .filter((f) => f.clientId === clientId && !f.deletedAt)
-        .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
-        .map(strip);
-    },
-    async syncFoodEntry(clientId, record) {
-      return lww(foodEntries, clientId, record);
-    },
-    async syncFavoriteMeal(clientId, record) {
-      return lww(favoriteMeals, clientId, record);
     },
     async getWorkoutDay(clientId, dayId) {
       // Any of the client's current plans (one per coach), as the Prisma store.
@@ -2424,14 +2218,8 @@ export function memoryStore(
     exercises,
     plans,
     sessions,
-    nutritionTargets,
     assignments,
     scheduled,
-    foodEntries,
-    favoriteMeals,
-    nutritionLevels,
-    mealPicks,
-    checkIns,
     loggedSets,
     notes,
   };

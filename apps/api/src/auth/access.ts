@@ -52,3 +52,15 @@ export async function requirePlanAuthority(
 export async function plansOwnTraining(store: Store, user: UserRecord): Promise<boolean> {
   return user.isCoach && user.selfCoached && (await store.trainingWith(user.id)) === user.id;
 }
+
+/**
+ * Whose plan a request about `clientId`'s plan reads: a coach reads their own calendar and targets
+ * for the client; the client reads the plan they train with (one coach's at a time, or solo).
+ */
+export async function planOwner(
+  store: Store,
+  user: UserRecord,
+  clientId: string,
+): Promise<string | null> {
+  return user.id === clientId ? store.trainingWith(clientId) : user.id;
+}

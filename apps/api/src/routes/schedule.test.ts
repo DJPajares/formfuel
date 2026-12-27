@@ -9,7 +9,7 @@ import {
   type MemoryExercise,
   memoryStore,
   testKeys,
-  noServices,
+  noFoodLogged,
 } from "../test-support";
 
 // Calendar scheduling (PRD §8.3): a coach, or a solo user, places plan days on the client's own
@@ -57,7 +57,7 @@ async function setup() {
     mem.users.set(id, { id, displayName: id, unitPreference: "kg", isCoach });
   }
   const app = createApp({
-    services: noServices,
+    services: noFoodLogged,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => new Date(`${TODAY}T02:00:00Z`),
@@ -479,17 +479,6 @@ describe("calendar schedule (PRD §8.3)", () => {
     const sessionId = await s.finish(assignmentId, plan.days[0]!.id, uuidv7(), TODAY);
     expect(s.mem.sessions.find((x) => x.id === sessionId)?.scheduledWorkoutId).toBeNull();
     expect((await s.read()).entries[0]!.doneDate).toBeNull();
-  });
-
-  it("makes a scheduled date a training day for nutrition", async () => {
-    const { plan } = await s.calendarPlan();
-    await s.add(COACH_A, [entry(plan.days[0]!.id, FRI)]);
-    const day = async (date: string) =>
-      (await (
-        await s.call("GET", `/clients/${CLIENT_1}/nutrition/targets?date=${date}`, CLIENT_1)
-      ).json()) as { scheduled: boolean; dayType: string };
-    expect(await day(FRI)).toMatchObject({ scheduled: true, dayType: "training" });
-    expect(await day(TODAY)).toMatchObject({ scheduled: false, dayType: "rest" });
   });
 
   it("counts the week for the coach's client list and digest, listing missed workouts", async () => {

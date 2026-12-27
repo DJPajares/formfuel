@@ -9,7 +9,7 @@ import {
   type MemoryExercise,
   memoryStore,
   testKeys,
-  noServices,
+  noFoodLogged,
 } from "../test-support";
 
 // Live workout mode (PRD §9) and its offline sync (PRD §20.1).
@@ -81,7 +81,7 @@ async function setup() {
     mem.users.set(id, { id, displayName: id, unitPreference: "kg", isCoach });
   }
   const app = createApp({
-    services: noServices,
+    services: noFoodLogged,
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => clock,
@@ -585,21 +585,8 @@ describe("syncing a workout", () => {
   });
 });
 
-const food = (id: string, localDate: string) => ({
-  kind: "foodEntry",
-  id,
-  localDate,
-  name: "Oats",
-  kcal: 389,
-  proteinG: 16.9,
-  carbsG: 66.3,
-  fatG: 6.9,
-  updatedAt: "2026-11-30T01:00:00.000Z",
-  deletedAt: null,
-});
-
 describe("GET /coach/clients/activity", () => {
-  it("gives the coach each client's week: sessions vs target, last session, food days", async () => {
+  it("gives the coach each client's week: sessions vs target, last session", async () => {
     const done = "2026-11-30T01:40:00.000Z";
     await sync(CLIENT_1, [
       // Monday of the week holding 2026-12-03, and the Sunday before it (last week).
@@ -607,10 +594,6 @@ describe("GET /coach/clients/activity", () => {
       session({ id: uuidv7(), localDate: "2026-11-29", completedAt: done, updatedAt: done }),
       // Started, never finished: not counted.
       session({ id: uuidv7(), localDate: "2026-12-01" }),
-      food(uuidv7(), "2026-11-30"),
-      food(uuidv7(), "2026-11-30"),
-      food(uuidv7(), "2026-12-02"),
-      food(uuidv7(), "2026-11-29"),
     ]);
     const res = await s.call("GET", "/coach/clients/activity?date=2026-12-03", COACH_A);
     expect(res.status).toBe(200);
@@ -622,7 +605,7 @@ describe("GET /coach/clients/activity", () => {
       calendar: null,
       week: { completed: 1, target: 2 },
       lastSessionDate: "2026-11-30",
-      foodLogDays: 2,
+      foodLogDays: 0,
       openPainFlags: 0,
     });
     expect(clients.find((c) => c.clientId === CLIENT_2)).toEqual({
@@ -985,7 +968,6 @@ interface Digest {
   painFlags: { total: number; open: number };
   readiness: { energy: number | null; soreness: number | null; checks: number };
   previousReadiness: { energy: number | null; soreness: number | null; checks: number };
-  foodLogDays: number;
 }
 const read = async (res: Response) => {
   expect(res.status).toBe(200);
@@ -1010,7 +992,7 @@ const editTarget = async (
 };
 
 describe("GET /clients/{clientId}/digest", () => {
-  it("gives the coach the week: workouts vs target, PRs, pain, readiness and food days", async () => {
+  it("gives the coach the week: workouts vs target, PRs, pain and readiness", async () => {
     await twoSessions();
     await sync(CLIENT_1, [
       session({
@@ -1029,11 +1011,6 @@ describe("GET /clients/{clientId}/digest", () => {
         readinessEnergy: 3,
         readinessSoreness: null,
       }),
-      { ...foodEntryRecord("2026-11-30") },
-      { ...foodEntryRecord("2026-11-30"), id: uuidv7() },
-      { ...foodEntryRecord("2026-12-01"), id: uuidv7() },
-      // Next week's food doesn't count.
-      { ...foodEntryRecord("2026-12-07"), id: uuidv7() },
     ]);
     const body = await read(await digest(CLIENT_1, COACH_A));
     expect(body).toMatchObject({
@@ -1044,7 +1021,6 @@ describe("GET /clients/{clientId}/digest", () => {
       painFlags: { total: 1, open: 1 },
       readiness: { energy: 3.5, soreness: 2, checks: 2 },
       previousReadiness: { energy: null, soreness: null, checks: 0 },
-      foodLogDays: 2,
     });
     expect(body.workouts).toEqual([
       expect.objectContaining({
@@ -1210,21 +1186,6 @@ describe("timed sets (duration tracking mode)", () => {
     expect(dayBody.recordSets).toEqual([]);
   });
 });
-
-function foodEntryRecord(localDate: string) {
-  return {
-    kind: "foodEntry",
-    id: uuidv7(),
-    localDate,
-    name: "Oats",
-    kcal: 389,
-    proteinG: 16.9,
-    carbsG: 66.3,
-    fatG: 6.9,
-    updatedAt: "2026-11-30T01:00:00.000Z",
-    deletedAt: null,
-  };
-}
 
 const reply = (as: string, body = "Go lighter next time", clientId = CLIENT_1) =>
   s.call("PUT", `/clients/${clientId}/notes/${painFlag().id}/reply`, as, { body });
