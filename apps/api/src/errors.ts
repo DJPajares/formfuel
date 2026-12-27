@@ -13,6 +13,8 @@ export type ApiErrorCode =
   | "invite_unavailable"
   | "already_coached"
   | "own_invite"
+  // Coach plans (PRD §14.3): the coach has as many clients as their plan allows.
+  | "client_limit"
   // A client picked a plan to train with that isn't one of their coaches' (or solo is off).
   | "not_your_coach"
   // Assignments (PRD §8): a concurrent assignment for the same client won.

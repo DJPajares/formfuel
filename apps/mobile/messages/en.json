@@ -1746,6 +1746,18 @@
     "codeLabel": "Invite code",
     "message": "Train with me on FormFuel: {url}\n\nOr sign up in FormFuel and enter this invite code: {code}"
   },
+  "CoachPlan": {
+    "title": "Your plan",
+    "plan_free": "Free",
+    "plan_pro": "Pro",
+    "plan_plus": "Plus",
+    "clients": "Clients",
+    "count": "{clients} of {limit}",
+    "hint": "Every plan has every feature. Only the number of clients differs.",
+    "full": "Your clients keep training as usual. You can't invite anyone new on this plan, and changing plans isn't available yet.",
+    "fullTitle": "Your plan is full",
+    "loadFailed": "We couldn't load your plan. Check your connection and try again."
+  },
   "CoachNutrition": {
     "heading": "Nutrition targets",
     "todayStatus": "Today is a {dayType} based on workout activity.",

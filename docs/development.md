@@ -107,3 +107,14 @@ To test on an iPhone, deploy a Vercel preview (each PR gets one) and add it to t
 | CORS error in the browser                    | Set `WEB_ORIGIN=http://localhost:3000` for the API                            |
 | Stale UI after deploy                        | The service worker serves the old shell once; reload twice or clear site data |
 | `.claude/skills` is a text file on Windows   | `git config core.symlinks true` (Developer Mode on), then re-checkout         |
+
+## Change a coach's plan
+
+Plans can't be bought yet (PRD §14.3), so change one by hand in the Supabase SQL editor (or `psql`
+locally, by user id). The plans are `free`, `pro` and `plus`; the app shows it on the next load.
+
+```sql
+update formfuel."User"
+set "coachPlan" = 'pro'
+where id = (select id from auth.users where email = 'coach@example.com');
+```

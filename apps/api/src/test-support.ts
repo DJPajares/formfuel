@@ -24,6 +24,7 @@ import {
   resolveTrainingWith,
   roundGrams,
   type ScheduleMode,
+  type CoachPlan,
   swapSuggestions,
   CLIENT_NOTE_SUBJECTS,
   targetChangeDate,
@@ -228,6 +229,7 @@ export function memoryStore(
   const plans = new Map<string, StoredPlan>();
   const sessions: MemorySession[] = [...initialSessions];
   const nutritionTargets = new Map<string, NutritionTargetRecord[]>();
+  const coachPlans = new Map<string, CoachPlan>();
   const coachProfiles = new Map<string, CoachProfileRecord>();
   const assignments: MemoryAssignment[] = [];
   const scheduled: MemoryScheduled[] = [];
@@ -657,6 +659,12 @@ export function memoryStore(
     async trainingDaysOf(id) {
       return readUser(id)?.trainingDaysPerWeek ?? null;
     },
+    async coachPlan(userId) {
+      return {
+        plan: coachPlans.get(userId) ?? "free",
+        clients: links.filter((l) => l.coachId === userId && l.status === "active").length,
+      };
+    },
     async coachProfile(userId) {
       const profile = coachProfiles.get(userId);
       return profile ? { ...profile, specialties: [...profile.specialties] } : null;
@@ -729,6 +737,7 @@ export function memoryStore(
         if (coachId === id) trainingWithIds.delete(clientId);
       }
       coachProfiles.delete(id);
+      coachPlans.delete(id);
       users.delete(id);
     },
     async isActiveCoachOf(coachId, clientId) {
@@ -2503,6 +2512,8 @@ export function memoryStore(
     users,
     links,
     invites,
+    /** Each coach's plan; free when not set. */
+    coachPlans,
     exercises,
     plans,
     sessions,

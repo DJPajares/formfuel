@@ -101,7 +101,8 @@ produces adherence data a coach can trust.
 
 - Food database search or barcode scanning. A small built-in list of common foods (§12.3) is
   allowed: it ships with the app, works offline and calls no paid or external service.
-- In-app payments, subscriptions or invoicing for coaches.
+- In-app payments, subscription billing or invoicing for coaches. Coach plans (§14.3) set client
+  limits, but nothing is charged.
 - Chat or messaging (in-context notes cover check-ins, §15).
 - Wearables, progress photos, body measurements.
 - Gyms, teams of coaches, group programming.
@@ -224,8 +225,8 @@ in steps (§23, Phase 5) and points to the web for the rest.
 
 - Client destinations: Today (Next up), Plan, Nutrition, Profile.
 - Coach destinations: Clients, Plans, Exercises, Profile. Settings open from the account menu
-  and hold settings only: units, theme and account in both views, plus solo mode in the coach
-  view.
+  and hold settings only: units, theme and account in both views, plus the coach plan (§14.3) and
+  solo mode in the coach view.
 - The same destinations appear on every layout: bottom navigation on phone, a navigation rail on
   tablet, a sidebar on desktop. A coach-client view switch sits in the same place when a user has
   both capabilities.
@@ -243,28 +244,28 @@ in steps (§23, Phase 5) and points to the web for the rest.
 
 # 5. Core Concepts and Data Model
 
-| Entity            | Key fields                                                                                                                      | Notes                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| User              | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach, trainingDaysPerWeek? (1 to 7), trainingWithId?  | One account; trainingWithId: whose plan they train with (private) |
-| CoachClient       | coachId, clientId, status (invited, active, ended)                                                                              | One active link per coach and client; a client can have several   |
-| Invite            | token, coachId, expiresAt, acceptedByUserId                                                                                     | Single use, expires in 14 days                                    |
-| Exercise          | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?                       | `ownerCoachId` null = global library                              |
-| Plan              | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]      | A client's calendar is a plan copy (§8.3)                         |
-| PlanDay           | planId, position, title, description, muscleTagsOverride?, isOneOff                                                             | A one-off day is never in rotation or quick fill (§8.5)           |
-| PlanExercise      | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[]                                                            | Same `supersetGroup` within a day = superset                      |
-| PlanSet           | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir?                              |                                                                   |
-| Assignment        | planId, clientId, scheduleMode (rotation, calendar), position, startsOn, lengthWeeks?, lengthSessions?, startedAt?, endedAt?    | A block (§8.5): one current per client, others queued or ended    |
-| ScheduledWorkout  | id (client-generated), assignmentId, planDayId, localDate                                                                       | Calendar mode only (§8.3); a date can hold more than one          |
-| WorkoutSession    | id (client-generated), clientId, assignmentId?, planDayId?, scheduledWorkoutId?, localDate, startedAt, completedAt?, readiness? | `scheduledWorkoutId` is set when started from a scheduled workout |
-| LoggedSet         | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt              | Records what was done, with prescribed targets copied in          |
-| Note              | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body             |                                                                   |
-| NoteReply         | noteId, authorId (the coach), body, seenAt                                                                                      | One per coach and note                                            |
-| NutritionTarget   | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom                                        |                                                                   |
-| FoodEntry         | id (client-generated), clientId, localDate, name, kcal, proteinG, carbsG, fatG                                                  |                                                                   |
-| FavoriteMeal      | clientId, name, kcal, proteinG, carbsG, fatG                                                                                    |                                                                   |
-| NutritionSettings | clientId, coachId, level (check_in, portions, calories_protein, full)                                                           | One per coach and client, like targets (§12.3)                    |
-| MealPick          | clientId, coachId, name, kcal, proteinG, carbsG, fatG                                                                           | A coach's one-tap meal suggestion (§12.3)                         |
-| NutritionCheckIn  | id (client-generated), clientId, localDate, result (under, on_plan, over), proteinHit                                           | Synced like FoodEntry (§12.3)                                     |
+| Entity            | Key fields                                                                                                                                                  | Notes                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| User              | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach, trainingDaysPerWeek? (1 to 7), trainingWithId?, coachPlan (free, pro, plus) | One account; trainingWithId: whose plan they train with (private) |
+| CoachClient       | coachId, clientId, status (invited, active, ended)                                                                                                          | One active link per coach and client; a client can have several   |
+| Invite            | token, coachId, expiresAt, acceptedByUserId                                                                                                                 | Single use, expires in 14 days                                    |
+| Exercise          | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?                                                   | `ownerCoachId` null = global library                              |
+| Plan              | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]                                  | A client's calendar is a plan copy (§8.3)                         |
+| PlanDay           | planId, position, title, description, muscleTagsOverride?, isOneOff                                                                                         | A one-off day is never in rotation or quick fill (§8.5)           |
+| PlanExercise      | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[]                                                                                        | Same `supersetGroup` within a day = superset                      |
+| PlanSet           | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir?                                                          |                                                                   |
+| Assignment        | planId, clientId, scheduleMode (rotation, calendar), position, startsOn, lengthWeeks?, lengthSessions?, startedAt?, endedAt?                                | A block (§8.5): one current per client, others queued or ended    |
+| ScheduledWorkout  | id (client-generated), assignmentId, planDayId, localDate                                                                                                   | Calendar mode only (§8.3); a date can hold more than one          |
+| WorkoutSession    | id (client-generated), clientId, assignmentId?, planDayId?, scheduledWorkoutId?, localDate, startedAt, completedAt?, readiness?                             | `scheduledWorkoutId` is set when started from a scheduled workout |
+| LoggedSet         | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt                                          | Records what was done, with prescribed targets copied in          |
+| Note              | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body                                         |                                                                   |
+| NoteReply         | noteId, authorId (the coach), body, seenAt                                                                                                                  | One per coach and note                                            |
+| NutritionTarget   | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom                                                                    |                                                                   |
+| FoodEntry         | id (client-generated), clientId, localDate, name, kcal, proteinG, carbsG, fatG                                                                              |                                                                   |
+| FavoriteMeal      | clientId, name, kcal, proteinG, carbsG, fatG                                                                                                                |                                                                   |
+| NutritionSettings | clientId, coachId, level (check_in, portions, calories_protein, full)                                                                                       | One per coach and client, like targets (§12.3)                    |
+| MealPick          | clientId, coachId, name, kcal, proteinG, carbsG, fatG                                                                                                       | A coach's one-tap meal suggestion (§12.3)                         |
+| NutritionCheckIn  | id (client-generated), clientId, localDate, result (under, on_plan, over), proteinHit                                                                       | Synced like FoodEntry (§12.3)                                     |
 
 **Invariants**
 
@@ -608,6 +609,21 @@ their numbers.
 - An invite works once, by link or code, and expires after 14 days.
 - A code typed in small letters, with spaces or without its dash still works.
 
+## 14.3 Coach Plans
+
+- A coach is on one of three plans: Free (up to 3 clients), Pro (up to 15) or Plus (up to 50). Every
+  plan has every feature. Everyone starts on Free.
+- There is no way to pay for a plan yet, so the app only shows a coach which plan they're on, in
+  coach Settings. The owner changes a coach's plan by hand in the database (`docs/development.md`).
+  No prices are shown until billing exists.
+- The count is connected clients, also those training with another coach's plan, so it never tells a
+  coach about a private switch (§5). A coach's own solo training doesn't count.
+- At the limit, only making a new invite stops, and the invite screen says why. Existing clients,
+  also over the limit after a move to a smaller plan, are never affected, and an invite already sent
+  still works.
+- Being connected is how a client has access: a coach invites someone once they have paid, and ends
+  the relationship when they stop. FormFuel doesn't track or take that payment.
+
 # 15. In-Context Feedback (Notes and Pain Flags) — should-have
 
 ## 15.1 Behavior
@@ -646,17 +662,17 @@ charted for the coach.
 
 # 17. Future Features Register
 
-| Feature                                                 | Why deferred                                     | Compatibility to preserve now                                 |
-| ------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
-| Food database and barcode scanning                      | Cost and complexity; test quick-add first        | FoodEntry keeps a nullable source reference                   |
-| AI plan import (paste a spreadsheet or PDF)             | Not needed to prove the core loop; per-call cost | Plans are created through API endpoints an importer can reuse |
-| In-app billing for coaches (freemium per active client) | Validate willingness to pay first                | Count active clients per coach cheaply                        |
-| Chat or messaging                                       | Notes cover check-ins for now                    | Notes have authors and subjects                               |
-| Wearables, progress photos, body measurements           | Scope                                            | None                                                          |
-| Multi-coach teams and gyms                              | Scope                                            | CoachClient stays a separate table                            |
-| Weekly adherence digest by email                        | Needs an email provider                          | Adherence is computable per week                              |
-| Concurrent blocks (for example lifting + conditioning)  | One block at a time covers most coaching first   | Blocks are separate assignments with their own plan copy      |
-| Week-to-week progression inside a block                 | Scope; deload weeks and new blocks cover phases  | Blocks keep a length in weeks                                 |
+| Feature                                                   | Why deferred                                     | Compatibility to preserve now                                 |
+| --------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
+| Food database and barcode scanning                        | Cost and complexity; test quick-add first        | FoodEntry keeps a nullable source reference                   |
+| AI plan import (paste a spreadsheet or PDF)               | Not needed to prove the core loop; per-call cost | Plans are created through API endpoints an importer can reuse |
+| Billing for coach plans (§14.3), in the app or on the web | Validate willingness to pay first                | Count active clients per coach cheaply                        |
+| Chat or messaging                                         | Notes cover check-ins for now                    | Notes have authors and subjects                               |
+| Wearables, progress photos, body measurements             | Scope                                            | None                                                          |
+| Multi-coach teams and gyms                                | Scope                                            | CoachClient stays a separate table                            |
+| Weekly adherence digest by email                          | Needs an email provider                          | Adherence is computable per week                              |
+| Concurrent blocks (for example lifting + conditioning)    | One block at a time covers most coaching first   | Blocks are separate assignments with their own plan copy      |
+| Week-to-week progression inside a block                   | Scope; deload weeks and new blocks cover phases  | Blocks keep a length in weeks                                 |
 
 # 18. Weekly Adherence Digest — should-have
 
@@ -776,6 +792,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-26 | A client can move their own workout to another day of this week or next; the coach is notified and can change it       | approved              | User choice: a missed day was a dead end in the app; exercises stay the coach's                                               | 8.3                                            |
 | 2026-12-26 | A coach can answer a client's note or pain flag, once per note; it shows on the client's Today. Not a chat             | approved              | User choice: a note or pain flag got no answer in the app                                                                     | 15                                             |
 | 2026-12-27 | The coach sees whose calendar runs out within a week, and can repeat its last 1, 2 or 4 weeks                          | approved              | User choice: a plan ended without anyone noticing, and adding more weeks meant filling the calendar again                     | 8.3, 13.1                                      |
+| 2026-12-27 | Coach plans with client limits (Free 3, Pro 15, Plus 50), nothing charged; no payment tracking or checkout for now     | approved              | User choice: plans without a way to pay, changed by hand for testing; a connected client is one who has paid their coach      | 2.2, 4.4, 5, 14.3, 17                          |
 
 # 23. Delivery Phases and Dependency Guidance
 
