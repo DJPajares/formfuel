@@ -3,7 +3,6 @@ import {
   addDays,
   type CoachingFormat,
   countSupersets,
-  type DayType,
   blockCalendar,
   type DurationExercise,
   type IsoWeekday,
@@ -19,8 +18,6 @@ import {
   type PlanFrequency,
   estimateDayMinutes,
   E1RM_MAX_REPS,
-  type FavoriteMealRecord,
-  type FoodEntryRecord,
   CLIENT_NOTE_KINDS,
   CLIENT_NOTE_SUBJECTS,
   incomingWins,
@@ -30,14 +27,7 @@ import {
   type WorkoutNoteRecord,
   type WorkoutCopy,
   type WorkoutSessionRecord,
-  type NutritionMacros,
-  type NutritionCheckInRecord,
-  type NutritionLevel,
-  DEFAULT_NUTRITION_LEVEL,
-  latestCheckInPerDate,
-  uuidv7Time,
   type RecordSet,
-  resolveNutritionDay,
   resolveTrainingWith,
   type ScheduleMode,
   type CoachPlan,
@@ -320,47 +310,6 @@ export interface ClientSummaryRecord {
   unitPreference: "kg" | "lb";
   /** The client trains on one of this coach's plans now: their calendar, or a rotation. */
   hasPlan: boolean;
-}
-
-export interface NutritionTargetRecord extends NutritionMacros {
-  id: string;
-  dayType: DayType;
-  effectiveFrom: string;
-}
-
-export interface NutritionTargetsDayRecord {
-  date: string;
-  hasWorkout: boolean;
-  /** A workout is scheduled on the date, in calendar mode (PRD §8.3). */
-  scheduled: boolean;
-  dayType: DayType;
-  training: NutritionTargetRecord | null;
-  rest: NutritionTargetRecord | null;
-  activeTarget: NutritionTargetRecord | null;
-  /** How much detail the same coach asks the client to track (PRD §12.3). */
-  level: NutritionLevel;
-  /** The same coach's meal picks for the client, oldest first. */
-  picks: MealPickRecord[];
-}
-
-/** A meal a coach suggests to a client, added by the client with one tap (PRD §12.3). */
-export interface MealPickRecord extends NutritionMacros {
-  id: string;
-  name: string;
-}
-
-/** A named food entry with when it was logged, for "usual" meal suggestions (PRD §12.3). */
-export interface RecentFoodRecord extends NutritionMacros {
-  name: string;
-  localDate: string;
-  /** When the device logged it (from its UUIDv7 id); the device turns it into its local hour. */
-  loggedAt: string;
-}
-
-export interface NutritionTargetsSetInput {
-  effectiveFrom: string;
-  training?: NutritionMacros | null | undefined;
-  rest?: NutritionMacros | null | undefined;
 }
 
 /** A client's plan assignment (PRD §5). */
@@ -966,57 +915,6 @@ export interface Store {
   /** Lists active clients of `coachId`. */
   listActiveClients(coachId: string): Promise<ClientSummaryRecord[]>;
   /**
-   * The training/rest targets `coachId` set for the client (each coach keeps their own; the client
-   * themselves in solo mode) and the day type for `localDate` from that coach's calendar. Null
-   * `coachId`: nobody plans for the client, so no targets.
-   */
-  getNutritionTargets(
-    clientId: string,
-    coachId: string | null,
-    localDate: string,
-  ): Promise<NutritionTargetsDayRecord>;
-  /** Upserts `coachId`'s training and/or rest targets for `effectiveFrom`; returns the day. */
-  setNutritionTargets(
-    clientId: string,
-    coachId: string,
-    input: NutritionTargetsSetInput,
-  ): Promise<NutritionTargetsDayRecord>;
-  /** The client's food entries that are not deleted, with `localDate` from `from` to `to`. */
-  listFoodEntries(clientId: string, from: string, to: string): Promise<FoodEntryRecord[]>;
-  /** The client's favorite meals that are not deleted, by name. */
-  listFavoriteMeals(clientId: string): Promise<FavoriteMealRecord[]>;
-  /** Sets how much detail `coachId` asks the client to track (PRD §12.3). */
-  setNutritionLevel(clientId: string, coachId: string, level: NutritionLevel): Promise<void>;
-  /** Adds one of `coachId`'s meal picks for the client; null when they already have `max`. */
-  addMealPick(
-    clientId: string,
-    coachId: string,
-    input: Omit<MealPickRecord, "id">,
-    max: number,
-  ): Promise<MealPickRecord | null>;
-  /** Deletes one of `coachId`'s picks for the client; false when there is no such pick. */
-  deleteMealPick(clientId: string, coachId: string, pickId: string): Promise<boolean>;
-  /**
-   * The client's named, live food entries with `localDate` from `from` to `to`, newest first, at
-   * most `limit`.
-   */
-  listRecentFood(
-    clientId: string,
-    from: string,
-    to: string,
-    limit: number,
-  ): Promise<RecentFoodRecord[]>;
-  /** The client's latest live check-in for each date from `from` to `to`, by date. */
-  listCheckIns(clientId: string, from: string, to: string): Promise<NutritionCheckInRecord[]>;
-  /** Like syncFoodEntry, for a day's check-in. */
-  syncCheckIn(clientId: string, record: NutritionCheckInRecord): Promise<SyncStatus>;
-  /**
-   * Upserts the client's record by id when it is newer than the stored one (last write wins).
-   * `forbidden` when the id already belongs to another user.
-   */
-  syncFoodEntry(clientId: string, record: FoodEntryRecord): Promise<SyncStatus>;
-  syncFavoriteMeal(clientId: string, record: FavoriteMealRecord): Promise<SyncStatus>;
-  /**
    * A day of the client's active plan with, for each of its exercises, the sets of the last
    * finished session that logged it. Null when the day isn't in their active plan.
    */
@@ -1027,12 +925,13 @@ export interface Store {
    */
   listOpenWorkouts(clientId: string, since: Date, known?: string): Promise<WorkoutCopy[]>;
   /**
-   * Like syncFoodEntry. A link to an assignment or plan day that isn't the client's is dropped
-   * (stored as null), so history never points at someone else's plan.
+   * Upserts the client's record by id when it is newer than the stored one (last write wins);
+   * `forbidden` when the id is another user's. A link to an assignment or plan day that isn't the
+   * client's is dropped (stored as null), so history never points at someone else's plan.
    */
   syncWorkoutSession(clientId: string, record: WorkoutSessionRecord): Promise<SyncStatus>;
   /**
-   * Like syncFoodEntry, for a set in one of the client's sessions. `retry` when the session
+   * Like syncWorkoutSession, for a set in one of the client's sessions. `retry` when the session
    * hasn't synced yet; `forbidden` when it is someone else's or the exercise doesn't exist.
    */
   syncLoggedSet(clientId: string, record: LoggedSetRecord): Promise<SyncStatus>;
@@ -1446,10 +1345,6 @@ function fromUtcDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function roundMacro(value: number): number {
-  return Math.round(value * 10) / 10;
-}
-
 const coachProfileSelect = {
   headline: true,
   bio: true,
@@ -1467,7 +1362,6 @@ export function prismaStore(getDb: () => PrismaClient): Store {
   return {
     ...prismaRelationshipStore(getDb),
     ...prismaAssignmentStore(getDb),
-    ...prismaFoodStore(getDb),
     ...prismaWorkoutStore(getDb),
     async inboxSeenAt(userId) {
       const row = await getDb().user.findUnique({
@@ -2232,164 +2126,6 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         hasPlan: assignments.length > 0,
         displayName: client.displayName || invitesAccepted[0]?.clientName || "",
       }));
-    },
-
-    async getNutritionTargets(clientId, coachId, localDate) {
-      const db = getDb();
-      const dateObj = toUtcDate(localDate);
-      const [targets, session, scheduled, settings, picks] = await Promise.all([
-        coachId === null
-          ? []
-          : db.nutritionTarget.findMany({
-              where: { clientId, coachId, effectiveFrom: { lte: dateObj } },
-              select: {
-                id: true,
-                dayType: true,
-                kcal: true,
-                proteinG: true,
-                carbsG: true,
-                fatG: true,
-                effectiveFrom: true,
-              },
-            }),
-        db.workoutSession.findFirst({
-          where: { clientId, localDate: dateObj, deletedAt: null },
-          select: { id: true },
-        }),
-        // A workout of that coach's calendar on the date, whose day still exists (§8.3).
-        coachId === null
-          ? null
-          : db.scheduledWorkout.findFirst({
-              where: {
-                assignment: {
-                  clientId,
-                  coachId,
-                  endedAt: null,
-                  queued: false,
-                  scheduleMode: "calendar",
-                },
-                localDate: dateObj,
-                planDayId: { not: null },
-              },
-              select: { id: true },
-            }),
-        coachId === null
-          ? null
-          : db.nutritionSettings.findUnique({
-              where: { clientId_coachId: { clientId, coachId } },
-              select: { level: true },
-            }),
-        coachId === null
-          ? []
-          : db.mealPick.findMany({
-              where: { clientId, coachId },
-              orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-              select: { id: true, name: true, ...macroSelect },
-            }),
-      ]);
-
-      const mapped: NutritionTargetRecord[] = targets.map((t) => ({
-        id: t.id,
-        dayType: t.dayType,
-        kcal: t.kcal,
-        proteinG: Number(t.proteinG),
-        carbsG: Number(t.carbsG),
-        fatG: Number(t.fatG),
-        effectiveFrom: fromUtcDate(t.effectiveFrom),
-      }));
-      const hasWorkout = session !== null;
-      const resolved = resolveNutritionDay({
-        localDate,
-        sessionDates: hasWorkout ? [localDate] : [],
-        scheduledDates: scheduled ? [localDate] : [],
-        targets: mapped,
-      });
-      return {
-        date: localDate,
-        hasWorkout,
-        scheduled: scheduled !== null,
-        dayType: resolved.dayType,
-        training: resolved.trainingTarget,
-        rest: resolved.restTarget,
-        activeTarget: resolved.activeTarget,
-        level: settings?.level ?? DEFAULT_NUTRITION_LEVEL,
-        picks: picks.map((pick) => ({ id: pick.id, name: pick.name, ...fromDecimalMacros(pick) })),
-      };
-    },
-
-    async setNutritionLevel(clientId, coachId, level) {
-      await getDb().nutritionSettings.upsert({
-        where: { clientId_coachId: { clientId, coachId } },
-        create: { clientId, coachId, level },
-        update: { level },
-      });
-    },
-
-    async addMealPick(clientId, coachId, input, max) {
-      const db = getDb();
-      // Two coach tabs adding at once may pass max by one; picks are a coach's own suggestions,
-      // so a cap that holds approximately is enough.
-      if ((await db.mealPick.count({ where: { clientId, coachId } })) >= max) return null;
-      const row = await db.mealPick.create({
-        data: {
-          clientId,
-          coachId,
-          name: input.name,
-          kcal: input.kcal,
-          proteinG: roundMacro(input.proteinG),
-          carbsG: roundMacro(input.carbsG),
-          fatG: roundMacro(input.fatG),
-        },
-        select: { id: true, name: true, ...macroSelect },
-      });
-      return { id: row.id, name: row.name, ...fromDecimalMacros(row) };
-    },
-
-    async deleteMealPick(clientId, coachId, pickId) {
-      const { count } = await getDb().mealPick.deleteMany({
-        where: { id: pickId, clientId, coachId },
-      });
-      return count > 0;
-    },
-
-    async setNutritionTargets(clientId, coachId, input) {
-      const db = getDb();
-      const dateObj = toUtcDate(input.effectiveFrom);
-      const entries: { dayType: DayType; macros: NutritionMacros }[] = [];
-      if (input.training) entries.push({ dayType: "training", macros: input.training });
-      if (input.rest) entries.push({ dayType: "rest", macros: input.rest });
-
-      await db.$transaction(async (tx) => {
-        for (const { dayType, macros } of entries) {
-          const data = {
-            setById: coachId,
-            kcal: macros.kcal,
-            proteinG: roundMacro(macros.proteinG),
-            carbsG: roundMacro(macros.carbsG),
-            fatG: roundMacro(macros.fatG),
-          };
-          await tx.nutritionTarget.upsert({
-            where: {
-              clientId_coachId_dayType_effectiveFrom: {
-                clientId,
-                coachId,
-                dayType,
-                effectiveFrom: dateObj,
-              },
-            },
-            create: {
-              clientId,
-              coachId,
-              dayType,
-              effectiveFrom: dateObj,
-              ...data,
-            },
-            update: data,
-          });
-        }
-      });
-
-      return this.getNutritionTargets(clientId, coachId, input.effectiveFrom);
     },
   };
 }
@@ -4367,22 +4103,6 @@ export function prismaAssignmentStore(
   };
 }
 
-const macroSelect = { kcal: true, proteinG: true, carbsG: true, fatG: true } as const;
-
-function fromDecimalMacros(row: {
-  kcal: number;
-  proteinG: Prisma.Decimal;
-  carbsG: Prisma.Decimal;
-  fatG: Prisma.Decimal;
-}): NutritionMacros {
-  return {
-    kcal: row.kcal,
-    proteinG: Number(row.proteinG),
-    carbsG: Number(row.carbsG),
-    fatG: Number(row.fatG),
-  };
-}
-
 const syncTimes = (record: { updatedAt: string; deletedAt: string | null }) => ({
   updatedAt: new Date(record.updatedAt),
   deletedAt: record.deletedAt === null ? null : new Date(record.deletedAt),
@@ -4427,178 +4147,6 @@ async function lwwUpsert(ops: {
     }
   }
   return "stale";
-}
-
-export function prismaFoodStore(
-  getDb: () => PrismaClient,
-): Pick<
-  Store,
-  | "listFoodEntries"
-  | "listFavoriteMeals"
-  | "syncFoodEntry"
-  | "syncFavoriteMeal"
-  | "listRecentFood"
-  | "listCheckIns"
-  | "syncCheckIn"
-> {
-  return {
-    async listRecentFood(clientId, from, to, limit) {
-      const rows = await getDb().foodEntry.findMany({
-        where: {
-          clientId,
-          deletedAt: null,
-          name: { not: null },
-          localDate: { gte: toUtcDate(from), lte: toUtcDate(to) },
-        },
-        orderBy: [{ localDate: "desc" }, { id: "desc" }],
-        take: limit,
-        select: { id: true, name: true, localDate: true, createdAt: true, ...macroSelect },
-      });
-      return rows.map((row) => ({
-        name: row.name ?? "",
-        localDate: fromUtcDate(row.localDate),
-        // When the device logged it (its UUIDv7 id), not when it synced: offline logs sync late.
-        loggedAt: new Date(uuidv7Time(row.id) ?? row.createdAt.getTime()).toISOString(),
-        ...fromDecimalMacros(row),
-      }));
-    },
-
-    async listCheckIns(clientId, from, to) {
-      const rows = await getDb().nutritionCheckIn.findMany({
-        where: {
-          clientId,
-          deletedAt: null,
-          localDate: { gte: toUtcDate(from), lte: toUtcDate(to) },
-        },
-        select: { id: true, localDate: true, result: true, proteinHit: true, updatedAt: true },
-      });
-      return latestCheckInPerDate(
-        rows.map((row) => ({
-          id: row.id,
-          localDate: fromUtcDate(row.localDate),
-          result: row.result,
-          proteinHit: row.proteinHit,
-          updatedAt: row.updatedAt.toISOString(),
-          deletedAt: null,
-        })),
-      );
-    },
-
-    syncCheckIn(clientId, record) {
-      const db = getDb();
-      const data = {
-        localDate: toUtcDate(record.localDate),
-        result: record.result,
-        proteinHit: record.proteinHit,
-        ...syncTimes(record),
-      };
-      return lwwUpsert({
-        clientId,
-        updatedAt: record.updatedAt,
-        updateIfOlder: () =>
-          db.nutritionCheckIn.updateMany({
-            where: { id: record.id, clientId, updatedAt: { lt: data.updatedAt } },
-            data,
-          }),
-        create: () => db.nutritionCheckIn.create({ data: { id: record.id, clientId, ...data } }),
-        findOwner: () =>
-          db.nutritionCheckIn.findUnique({
-            where: { id: record.id },
-            select: { clientId: true, updatedAt: true },
-          }),
-      });
-    },
-
-    async listFoodEntries(clientId, from, to) {
-      const rows = await getDb().foodEntry.findMany({
-        where: {
-          clientId,
-          deletedAt: null,
-          localDate: { gte: toUtcDate(from), lte: toUtcDate(to) },
-        },
-        orderBy: [{ localDate: "asc" }, { id: "asc" }],
-        select: { id: true, localDate: true, name: true, updatedAt: true, ...macroSelect },
-      });
-      return rows.map((row) => ({
-        id: row.id,
-        localDate: fromUtcDate(row.localDate),
-        name: row.name,
-        ...fromDecimalMacros(row),
-        updatedAt: row.updatedAt.toISOString(),
-        deletedAt: null,
-      }));
-    },
-
-    async listFavoriteMeals(clientId) {
-      const rows = await getDb().favoriteMeal.findMany({
-        where: { clientId, deletedAt: null },
-        orderBy: [{ name: "asc" }, { id: "asc" }],
-        select: { id: true, name: true, updatedAt: true, ...macroSelect },
-      });
-      return rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        ...fromDecimalMacros(row),
-        updatedAt: row.updatedAt.toISOString(),
-        deletedAt: null,
-      }));
-    },
-
-    syncFoodEntry(clientId, record) {
-      const db = getDb();
-      const data = {
-        localDate: toUtcDate(record.localDate),
-        name: record.name,
-        kcal: record.kcal,
-        proteinG: roundMacro(record.proteinG),
-        carbsG: roundMacro(record.carbsG),
-        fatG: roundMacro(record.fatG),
-        ...syncTimes(record),
-      };
-      return lwwUpsert({
-        clientId,
-        updatedAt: record.updatedAt,
-        updateIfOlder: () =>
-          db.foodEntry.updateMany({
-            where: { id: record.id, clientId, updatedAt: { lt: data.updatedAt } },
-            data,
-          }),
-        create: () => db.foodEntry.create({ data: { id: record.id, clientId, ...data } }),
-        findOwner: () =>
-          db.foodEntry.findUnique({
-            where: { id: record.id },
-            select: { clientId: true, updatedAt: true },
-          }),
-      });
-    },
-
-    syncFavoriteMeal(clientId, record) {
-      const db = getDb();
-      const data = {
-        name: record.name,
-        kcal: record.kcal,
-        proteinG: roundMacro(record.proteinG),
-        carbsG: roundMacro(record.carbsG),
-        fatG: roundMacro(record.fatG),
-        ...syncTimes(record),
-      };
-      return lwwUpsert({
-        clientId,
-        updatedAt: record.updatedAt,
-        updateIfOlder: () =>
-          db.favoriteMeal.updateMany({
-            where: { id: record.id, clientId, updatedAt: { lt: data.updatedAt } },
-            data,
-          }),
-        create: () => db.favoriteMeal.create({ data: { id: record.id, clientId, ...data } }),
-        findOwner: () =>
-          db.favoriteMeal.findUnique({
-            where: { id: record.id },
-            select: { clientId: true, updatedAt: true },
-          }),
-      });
-    },
-  };
 }
 
 const toNumber = (value: Prisma.Decimal | null) => (value === null ? null : Number(value));

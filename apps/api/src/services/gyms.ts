@@ -1,13 +1,13 @@
-import { isUniqueViolation, type Orm } from "@formfuel/db/orm";
+import type { Orm } from "@formfuel/db/orm";
 import { listOf, or } from "@formfuel/db/orm-client";
 import {
   cleanGymSets,
   type ExerciseAvailabilityRecord,
   GYM_LIMITS,
   type GymRecord,
-  incomingWins,
 } from "@formfuel/shared";
 import type { SyncStatus } from "../store";
+import { lastWriteWins } from "./last-write-wins";
 
 // A person's gyms, and which of them have each exercise. Reads and writes go through Prisma 8.
 
@@ -117,26 +117,14 @@ export function gymService(getOrm: () => Orm) {
       const key = { clientId, exerciseId: record.exerciseId };
       const updatedAt = new Date(record.updatedAt);
       const data = { ...cleanGymSets(record, knownGymIds), updatedAt };
-      // Twice: a row another request creates in between is compared again.
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const updated = await ExerciseAvailability.where(key)
-          .where((row) => row.updatedAt.lt(updatedAt))
-          .updateAndCount(data);
-        if (updated > 0) return "applied";
-        const existing = await ExerciseAvailability.select("updatedAt").where(key).first();
-        if (existing) {
-          const stored = { updatedAt: existing.updatedAt.toISOString() };
-          if (!incomingWins(stored, record.updatedAt)) return "stale";
-          continue;
-        }
-        try {
-          await ExerciseAvailability.create({ ...key, ...data });
-          return "applied";
-        } catch (err) {
-          if (!isUniqueViolation(err)) throw err;
-        }
-      }
-      return "stale";
+      return lastWriteWins(clientId, record.updatedAt, {
+        updateIfOlder: () =>
+          ExerciseAvailability.where(key)
+            .where((row) => row.updatedAt.lt(updatedAt))
+            .updateAndCount(data),
+        find: () => ExerciseAvailability.select("clientId", "updatedAt").where(key).first(),
+        create: () => ExerciseAvailability.create({ ...key, ...data }),
+      });
     },
 
     /** Adds a gym; `full` at the limit, `duplicate` when one has the same name (any case). */

@@ -10,6 +10,7 @@ import {
   requireActiveCoachOf,
   requireClientAccess,
   plansOwnTraining,
+  planOwner,
   requirePlanAuthority,
   requireCoach,
   requireSelf,
@@ -78,16 +79,7 @@ import {
   normalizeExerciseInput,
   updateExerciseRoute,
 } from "./routes/exercises";
-import {
-  FOOD_RANGE_MAX_DAYS,
-  listCheckInsRoute,
-  listFavoriteMealsRoute,
-  listFoodEntriesRoute,
-  listRecentFoodRoute,
-  RECENT_FOOD_DAYS,
-  RECENT_FOOD_MAX,
-  syncRoute,
-} from "./routes/food";
+import { foodRoutes, syncRoute } from "./routes/food";
 import { availabilityRoutes } from "./routes/availability";
 import { healthRoute } from "./routes/health";
 import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
@@ -118,15 +110,7 @@ import {
   listMyCoachesRoute,
   setTrainingWithRoute,
 } from "./routes/relationships";
-import {
-  addMealPickRoute,
-  deleteMealPickRoute,
-  getNutritionTargetsRoute,
-  listClientsRoute,
-  MEAL_PICKS_MAX,
-  setNutritionLevelRoute,
-  setNutritionTargetsRoute,
-} from "./routes/nutrition";
+import { listClientsRoute, nutritionRoutes } from "./routes/nutrition";
 import {
   copyPlanRoute,
   createPlanRoute,
@@ -300,12 +284,6 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
     "invite_unavailable",
     "This invite has expired or was already used. Ask your coach for a new one.",
   );
-  /**
-   * Whose plan a request about `clientId`'s plan reads: a coach reads their own calendar for the
-   * client; the client reads the plan they train with (one coach's at a time, or solo).
-   */
-  const planOwner = (user: AuthEnv["Variables"]["user"], clientId: string) =>
-    user.id === clientId ? store.trainingWith(clientId) : Promise.resolve(user.id);
   /** The client's active assignment from `ownerId`, when it's on the calendar (PRD §8.3). */
   const calendarAssignment = async (clientId: string, ownerId: string | null) => {
     const assignment = await store.findActiveAssignment(clientId, ownerId);
@@ -720,106 +698,6 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       const clients = await auth.store.listActiveClients(user.id);
       return c.json({ clients }, 200);
     })
-    .openapi(getNutritionTargetsRoute, async (c) => {
-      const user = c.get("user");
-      const { clientId } = c.req.valid("param");
-      const { date } = c.req.valid("query");
-      await requireClientAccess(auth.store, user, clientId);
-      // A coach reads the targets they set; the client, those of the plan they train with.
-      const targets = await auth.store.getNutritionTargets(
-        clientId,
-        await planOwner(user, clientId),
-        date,
-      );
-      return c.json(targets, 200);
-    })
-    .openapi(setNutritionTargetsRoute, async (c) => {
-      const user = c.get("user");
-      const { clientId } = c.req.valid("param");
-      await requirePlanAuthority(auth.store, user, clientId);
-      const targets = await auth.store.setNutritionTargets(clientId, user.id, c.req.valid("json"));
-      return c.json(targets, 200);
-    })
-    .openapi(setNutritionLevelRoute, async (c) => {
-      const user = c.get("user");
-      const { clientId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
-      const { level } = c.req.valid("json");
-      await store.setNutritionLevel(clientId, user.id, level);
-      return c.json({ level }, 200);
-    })
-    .openapi(addMealPickRoute, async (c) => {
-      const user = c.get("user");
-      const { clientId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
-      const pick = await store.addMealPick(clientId, user.id, c.req.valid("json"), MEAL_PICKS_MAX);
-      if (!pick) {
-        return c.json(
-          errorBody("too_many_picks", `A client can have up to ${MEAL_PICKS_MAX} meal picks.`),
-          409,
-        );
-      }
-      return c.json(pick, 201);
-    })
-    .openapi(deleteMealPickRoute, async (c) => {
-      const user = c.get("user");
-      const { clientId, pickId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
-      if (!(await store.deleteMealPick(clientId, user.id, pickId))) {
-        return c.json(errorBody("not_found", "Meal pick not found."), 404);
-      }
-      return c.body(null, 204);
-    })
-    .openapi(listRecentFoodRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      // Only for the client's own suggestions; a coach reads the log itself.
-      requireSelf(c.get("user"), clientId);
-      const { to } = c.req.valid("query");
-      const entries = await store.listRecentFood(
-        clientId,
-        addDays(to, -(RECENT_FOOD_DAYS - 1)),
-        to,
-        RECENT_FOOD_MAX,
-      );
-      return c.json({ entries }, 200);
-    })
-    .openapi(listCheckInsRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      const { from, to } = c.req.valid("query");
-      await requireClientAccess(store, c.get("user"), clientId);
-      const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
-      if (days < 1 || days > FOOD_RANGE_MAX_DAYS) {
-        return c.json(
-          errorBody(
-            "validation_error",
-            `Pick a range of 1 to ${FOOD_RANGE_MAX_DAYS} days, with from on or before to.`,
-          ),
-          422,
-        );
-      }
-      return c.json({ checkIns: await store.listCheckIns(clientId, from, to) }, 200);
-    })
-    .openapi(listFoodEntriesRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      const { from, to } = c.req.valid("query");
-      await requireClientAccess(store, c.get("user"), clientId);
-      const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
-      if (days < 1 || days > FOOD_RANGE_MAX_DAYS) {
-        return c.json(
-          errorBody(
-            "validation_error",
-            `Pick a range of 1 to ${FOOD_RANGE_MAX_DAYS} days, with from on or before to.`,
-          ),
-          422,
-        );
-      }
-      return c.json({ entries: await store.listFoodEntries(clientId, from, to) }, 200);
-    })
-    .openapi(listFavoriteMealsRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      requireSelf(c.get("user"), clientId);
-      return c.json({ favorites: await store.listFavoriteMeals(clientId) }, 200);
-    })
     .openapi(syncRoute, async (c) => {
       // Every record belongs to the caller: the client id comes from the token, never the body.
       const clientId = c.get("user").id;
@@ -840,14 +718,17 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
         let status: SyncStatus;
         if (kind === "foodEntry") {
           const entry = record as Extract<(typeof records)[number], { kind: "foodEntry" }>;
-          status = await store.syncFoodEntry(clientId, { ...entry, name: entry.name || null });
+          status = await services.nutrition.syncEntry(clientId, {
+            ...entry,
+            name: entry.name || null,
+          });
         } else if (kind === "nutritionCheckIn") {
-          status = await store.syncCheckIn(
+          status = await services.nutrition.syncCheckIn(
             clientId,
             record as Extract<(typeof records)[number], { kind: "nutritionCheckIn" }>,
           );
         } else if (kind === "favoriteMeal") {
-          status = await store.syncFavoriteMeal(
+          status = await services.nutrition.syncFavorite(
             clientId,
             record as Extract<(typeof records)[number], { kind: "favoriteMeal" }>,
           );
@@ -994,12 +875,11 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       const thisWeek = today <= end;
       // Only the viewer's own calendar and target (a coach's), or the plan the client trains with:
       // another coach's plan never shows.
-      const owner = await planOwner(c.get("user"), clientId);
-      const [weeklyTarget, all, food, checkIns, scheduledRows, active] = await Promise.all([
+      const owner = await planOwner(store, c.get("user"), clientId);
+      const [weeklyTarget, all, foodLogDays, scheduledRows, active] = await Promise.all([
         store.weeklyTargetFor(clientId, owner, end),
         store.listDigestSessions(clientId, previousStart, end),
-        store.listFoodEntries(clientId, start, end),
-        store.listCheckIns(clientId, start, end),
+        services.nutrition.countLoggedDays(clientId, start, end),
         store.listScheduled(clientId, start, end, null, owner),
         thisWeek ? store.findActiveAssignment(clientId, owner) : null,
       ]);
@@ -1073,11 +953,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
           },
           readiness: readinessAverages(week),
           previousReadiness: readinessAverages(live.filter((s) => s.localDate < start)),
-          // A day counts when food was logged or the day's check-in was answered (PRD §12.3).
-          foodLogDays: new Set([
-            ...food.map((entry) => entry.localDate),
-            ...checkIns.filter((row) => row.result !== null).map((row) => row.localDate),
-          ]).size,
+          foodLogDays,
         },
         200,
       );
@@ -1088,7 +964,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
 
       const today = c.req.valid("query").date;
       const { start, end } = weekOf(today);
-      const owner = await planOwner(c.get("user"), clientId);
+      const owner = await planOwner(store, c.get("user"), clientId);
       const [sessions, targetChanges, assignment] = await Promise.all([
         store.listProgressSessions(clientId),
         store.listWeeklyTargetChanges(clientId, owner),
@@ -1221,7 +1097,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       const assignment = await assignmentOverview(
         store,
         clientId,
-        await planOwner(c.get("user"), clientId),
+        await planOwner(store, c.get("user"), clientId),
         c.req.valid("query").date,
         now(),
       );
@@ -1263,7 +1139,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       const { clientId } = c.req.valid("param");
       await requireClientAccess(store, c.get("user"), clientId);
       const { date } = c.req.valid("query");
-      const owner = await planOwner(c.get("user"), clientId);
+      const owner = await planOwner(store, c.get("user"), clientId);
       await store.advanceProgram(clientId, owner, date, now());
       const [blocks, trainingDaysPerWeek] = await Promise.all([
         store.listProgram(clientId, owner),
@@ -1359,7 +1235,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       }
       const assignment = await store.findActiveAssignment(
         clientId,
-        await planOwner(c.get("user"), clientId),
+        await planOwner(store, c.get("user"), clientId),
       );
       const entries =
         assignment?.scheduleMode === "calendar"
@@ -1448,7 +1324,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       // A client moves their own workouts too, within limits; whoever plans moves any of them.
       const byClient = user.id === clientId && !(await plansOwnTraining(store, user));
       if (!byClient) await requirePlanAuthority(store, user, clientId);
-      const calendar = await calendarAssignment(clientId, await planOwner(user, clientId));
+      const calendar = await calendarAssignment(clientId, await planOwner(store, user, clientId));
       if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
       const { localDate, from = null } = c.req.valid("json");
       const result = byClient
@@ -1586,7 +1462,9 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       }
       return c.json({ planId: result.planId }, 201);
     })
-    .route("/", availabilityRoutes(store, services.gyms));
+    .route("/", availabilityRoutes(store, services.gyms))
+    .route("/", nutritionRoutes(store, services.nutrition))
+    .route("/", foodRoutes(store, services.nutrition));
 }
 
 export type AppType = ReturnType<typeof createApp>;

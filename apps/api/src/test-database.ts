@@ -35,9 +35,9 @@ export function useTestApp() {
   return {
     models: orm.orm.formfuel,
     /** A new user, and a function that calls the API as them. */
-    async person() {
+    async person(user: { displayName?: string; isCoach?: boolean } = {}) {
       const id = uuidv7();
-      await orm.orm.formfuel.User.create({ id, displayName: "Test" });
+      await orm.orm.formfuel.User.create({ id, displayName: "Test", ...user });
       const token = await keys.sign(id);
       const call = (method: string, path: string, body?: unknown) =>
         app.request(path, {
@@ -47,7 +47,16 @@ export function useTestApp() {
         });
       return { id, call };
     },
+    /** Makes `coach` the client's coach, or one who is only invited or no longer theirs. */
+    link: (coach: { id: string }, client: { id: string }, status: "active" | "invited" | "ended") =>
+      orm.orm.formfuel.CoachClient.create({ coachId: coach.id, clientId: client.id, status }),
     /** Calls the API signed out. */
-    signedOut: (method: string, path: string) => app.request(path, { method }),
+    signedOut: (method: string, path: string, body?: unknown) =>
+      app.request(path, {
+        method,
+        ...(body === undefined
+          ? {}
+          : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+      }),
   };
 }

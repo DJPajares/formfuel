@@ -1,5 +1,10 @@
+import { addDays, CHECK_IN_RESULTS, FOOD_LIMITS, GYM_LIMITS } from "@formfuel/shared";
 import { createRoute, z } from "@hono/zod-openapi";
-import { CHECK_IN_RESULTS, FOOD_LIMITS, GYM_LIMITS } from "@formfuel/shared";
+import { requireClientAccess, requireSelf } from "../auth/access";
+import { errorBody } from "../errors";
+import { createRouter } from "../router";
+import type { NutritionService } from "../services/nutrition";
+import type { Store } from "../store";
 import { LoggedSetSchema, WorkoutNoteSchema, WorkoutSessionSchema } from "./workout";
 
 // Food logging (PRD §12) and the offline sync endpoint (PRD §20.1). The device writes locally
@@ -128,7 +133,7 @@ export const SyncResultSchema = z
   .openapi("SyncResult");
 
 /** How many days one read of food entries may span. */
-export const FOOD_RANGE_MAX_DAYS = 31;
+const FOOD_RANGE_MAX_DAYS = 31;
 
 const ClientIdParamSchema = z.object({ clientId: z.uuid() });
 
@@ -197,8 +202,8 @@ export const syncRoute = createRoute({
 });
 
 /** How far back "usual" meal suggestions look, in days, and how many entries they read at most. */
-export const RECENT_FOOD_DAYS = 28;
-export const RECENT_FOOD_MAX = 400;
+const RECENT_FOOD_DAYS = 28;
+const RECENT_FOOD_MAX = 400;
 
 export const RecentFoodSchema = z
   .object({
@@ -251,3 +256,53 @@ export const listCheckInsRoute = createRoute({
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });
+
+const rangeFits = ({ from, to }: { from: string; to: string }) => {
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+  return days >= 1 && days <= FOOD_RANGE_MAX_DAYS;
+};
+const badRange = errorBody(
+  "validation_error",
+  `Pick a range of 1 to ${FOOD_RANGE_MAX_DAYS} days, with from on or before to.`,
+);
+
+/**
+ * The food log's reads; its writes come through POST /sync. Mounted by createApp, which signs the
+ * caller in first.
+ */
+export function foodRoutes(store: Store, nutrition: NutritionService) {
+  return createRouter()
+    .openapi(listRecentFoodRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      // Only for the client's own suggestions; a coach reads the log itself.
+      requireSelf(c.get("user"), clientId);
+      const { to } = c.req.valid("query");
+      const from = addDays(to, -(RECENT_FOOD_DAYS - 1));
+      return c.json(
+        { entries: await nutrition.listRecent(clientId, from, to, RECENT_FOOD_MAX) },
+        200,
+      );
+    })
+    .openapi(listCheckInsRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      const range = c.req.valid("query");
+      await requireClientAccess(store, c.get("user"), clientId);
+      if (!rangeFits(range)) return c.json(badRange, 422);
+      return c.json(
+        { checkIns: await nutrition.listCheckIns(clientId, range.from, range.to) },
+        200,
+      );
+    })
+    .openapi(listFoodEntriesRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      const range = c.req.valid("query");
+      await requireClientAccess(store, c.get("user"), clientId);
+      if (!rangeFits(range)) return c.json(badRange, 422);
+      return c.json({ entries: await nutrition.listEntries(clientId, range.from, range.to) }, 200);
+    })
+    .openapi(listFavoriteMealsRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      requireSelf(c.get("user"), clientId);
+      return c.json({ favorites: await nutrition.listFavorites(clientId) }, 200);
+    });
+}

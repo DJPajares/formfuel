@@ -1,222 +1,297 @@
-import { beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../create-app";
-import {
-  CLIENT_1,
-  CLIENT_2,
-  COACH_A,
-  COACH_B,
-  memoryStore,
-  testKeys,
-  noServices,
-} from "../test-support";
+import { uuidv7 } from "@formfuel/shared";
+import { describe, expect, it } from "vitest";
+import { useTestApp } from "../test-database";
 
-const ENTRY_ID = "0193a8f0-1111-7000-8000-000000000001";
-const ENTRY_ID_2 = "0193a8f0-1111-7000-8000-000000000002";
-interface Body {
-  entries: unknown[];
-  favorites: unknown[];
-  results: { status: string }[];
-}
-const read = async (res: Response) => (await res.json()) as Body;
+// The food log (PRD §12): entries, favorite meals and check-ins written through POST /sync, and
+// who may read them.
 
-const COACH_INVITED = "0193a8f0-0000-7000-8000-00000000000c";
-const COACH_OTHER = "0193a8f0-0000-7000-8000-00000000000d";
-const FAV_ID = "0193a8f0-2222-7000-8000-000000000001";
+const { link, models, person, signedOut } = useTestApp();
+type Person = Awaited<ReturnType<typeof person>>;
 
-function foodEntry(overrides: Record<string, unknown> = {}) {
-  return {
-    kind: "foodEntry",
-    id: ENTRY_ID,
-    localDate: "2026-11-30",
-    name: "Oats",
-    kcal: 389,
-    proteinG: 16.9,
-    carbsG: 66.3,
-    fatG: 6.9,
-    updatedAt: "2026-11-30T01:00:00.000Z",
-    deletedAt: null,
-    ...overrides,
-  };
-}
+const DATE = "2026-11-30";
 
-function favorite(overrides: Record<string, unknown> = {}) {
-  return {
-    kind: "favoriteMeal",
-    id: FAV_ID,
-    name: "Breakfast",
-    kcal: 600,
-    proteinG: 40,
-    carbsG: 70,
-    fatG: 15.5,
-    updatedAt: "2026-11-30T01:00:00.000Z",
-    deletedAt: null,
-    ...overrides,
-  };
-}
+const foodEntry = (overrides: Record<string, unknown> = {}) => ({
+  kind: "foodEntry",
+  id: uuidv7(),
+  localDate: DATE,
+  name: "Oats",
+  kcal: 389,
+  proteinG: 16.9,
+  carbsG: 66.3,
+  fatG: 6.9,
+  updatedAt: "2026-11-30T01:00:00.000Z",
+  deletedAt: null as string | null,
+  ...overrides,
+});
+const favorite = (overrides: Record<string, unknown> = {}) => ({
+  kind: "favoriteMeal",
+  id: uuidv7(),
+  name: "Breakfast",
+  kcal: 600,
+  proteinG: 40,
+  carbsG: 70,
+  fatG: 15.5,
+  updatedAt: "2026-11-30T01:00:00.000Z",
+  deletedAt: null,
+  ...overrides,
+});
+const checkIn = (overrides: Record<string, unknown> = {}) => ({
+  kind: "nutritionCheckIn",
+  id: uuidv7(),
+  localDate: DATE,
+  result: "on_plan",
+  proteinHit: true,
+  updatedAt: "2026-11-30T10:00:00.000Z",
+  deletedAt: null,
+  ...overrides,
+});
+const withoutKind = ({ kind: _kind, ...record }: { kind: string }) => record;
 
-const entriesPath = (clientId: string, from = "2026-11-29", to = "2026-11-30") =>
-  `/clients/${clientId}/nutrition/entries?from=${from}&to=${to}`;
+const sync = (who: Person, ...records: unknown[]) => who.call("POST", "/sync", { records });
+const statuses = async (who: Person, ...records: unknown[]) => {
+  const res = await sync(who, ...records);
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { results: { status: string }[] }).results.map((r) => r.status);
+};
 
-describe("food log and sync API", () => {
-  let keys: Awaited<ReturnType<typeof testKeys>>;
+const nutrition = (client: Person, path: string) => `/clients/${client.id}/nutrition/${path}`;
+const entriesPath = (client: Person, from = "2026-11-29", to = DATE) =>
+  nutrition(client, `entries?from=${from}&to=${to}`);
+const checkInsPath = (client: Person, from = "2026-11-24", to = DATE) =>
+  nutrition(client, `check-ins?from=${from}&to=${to}`);
+const recentPath = (client: Person) => nutrition(client, `recent?to=${DATE}`);
+const favoritesPath = (client: Person) => nutrition(client, "favorites");
+const read = async (who: Person, path: string) => {
+  const res = await who.call("GET", path);
+  expect(res.status).toBe(200);
+  return res.json();
+};
 
-  beforeAll(async () => {
-    keys = await testKeys();
+describe("who may read the food log", () => {
+  it("needs a signed-in user", async () => {
+    const client = await person();
+    for (const path of [entriesPath, checkInsPath, recentPath, favoritesPath]) {
+      expect((await signedOut("GET", path(client))).status).toBe(401);
+    }
+    expect((await signedOut("POST", "/sync", { records: [foodEntry()] })).status).toBe(401);
   });
 
-  async function setup() {
-    const memory = memoryStore([
-      { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
-      { coachId: COACH_B, clientId: CLIENT_1, status: "ended" },
-      { coachId: COACH_INVITED, clientId: CLIENT_1, status: "invited" },
-      { coachId: COACH_OTHER, clientId: CLIENT_2, status: "active" },
+  it("shows entries and check-ins to the client and their active coach only", async () => {
+    const [client, other, coach, invited, ended, stranger] = await Promise.all([
+      person(),
+      person(),
+      person({ isCoach: true }),
+      person({ isCoach: true }),
+      person({ isCoach: true }),
+      person({ isCoach: true }),
     ]);
-    const app = createApp({
-      services: noServices,
-      webOrigins: [],
-      auth: { verifyToken: keys.verifyToken, store: memory.store },
-    });
-    const tokens = {
-      coachA: await keys.sign(COACH_A),
-      coachB: await keys.sign(COACH_B),
-      client1: await keys.sign(CLIENT_1),
-      client2: await keys.sign(CLIENT_2),
-      coachInvited: await keys.sign(COACH_INVITED),
-      coachOther: await keys.sign(COACH_OTHER),
-    };
-    const sync = (token: string, records: unknown[]) =>
-      app.request("/sync", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ records }),
-      });
-    const get = (token: string | null, path: string) =>
-      app.request(path, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
-    return { ...memory, app, tokens, sync, get };
-  }
+    await link(coach, client, "active");
+    await link(invited, client, "invited");
+    await link(ended, client, "ended");
+    await link(stranger, other, "active");
 
-  it("requires sign-in for reads and sync", async () => {
-    const { app, get } = await setup();
-    expect((await get(null, entriesPath(CLIENT_1))).status).toBe(401);
-    expect((await get(null, `/clients/${CLIENT_1}/nutrition/favorites`)).status).toBe(401);
-    const res = await app.request("/sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ records: [foodEntry()] }),
-    });
-    expect(res.status).toBe(401);
+    for (const path of [entriesPath(client), checkInsPath(client)]) {
+      for (const who of [client, coach]) expect((await who.call("GET", path)).status).toBe(200);
+      for (const who of [other, invited, ended, stranger]) {
+        expect((await who.call("GET", path)).status).toBe(403);
+      }
+    }
+    // Favorites and recent food only feed the client's own suggestions.
+    for (const path of [favoritesPath(client), recentPath(client)]) {
+      expect((await client.call("GET", path)).status).toBe(200);
+      for (const who of [other, coach, invited, ended, stranger]) {
+        expect((await who.call("GET", path)).status).toBe(403);
+      }
+    }
   });
+});
 
-  it("lets only the client and their active coach read entries; favorites are the client's own", async () => {
-    const { get, tokens } = await setup();
-    expect((await get(tokens.client1, entriesPath(CLIENT_1))).status).toBe(200);
-    expect((await get(tokens.coachA, entriesPath(CLIENT_1))).status).toBe(200);
-    expect((await get(tokens.coachB, entriesPath(CLIENT_1))).status).toBe(403);
-    expect((await get(tokens.client2, entriesPath(CLIENT_1))).status).toBe(403);
-    expect((await get(tokens.coachInvited, entriesPath(CLIENT_1))).status).toBe(403);
-    expect((await get(tokens.coachOther, entriesPath(CLIENT_1))).status).toBe(403);
-
-    const favorites = `/clients/${CLIENT_1}/nutrition/favorites`;
-    expect((await get(tokens.client1, favorites)).status).toBe(200);
-    expect((await get(tokens.coachA, favorites)).status).toBe(403);
-    expect((await get(tokens.client2, favorites)).status).toBe(403);
-    expect((await get(tokens.coachB, favorites)).status).toBe(403);
-    expect((await get(tokens.coachOther, favorites)).status).toBe(403);
-  });
-
-  it("stores synced records for the caller only and lists them", async () => {
-    const { sync, get, tokens, foodEntries } = await setup();
-    const res = await sync(tokens.client1, [foodEntry(), favorite()]);
-    expect(res.status).toBe(200);
+describe("reading the food log", () => {
+  it("lists what the caller synced, and nobody else's", async () => {
+    const [client, other] = await Promise.all([person(), person()]);
+    const [entry, meal, day] = [foodEntry(), favorite(), checkIn()];
+    const res = await sync(client, entry, meal, day);
     expect(await res.json()).toEqual({
       results: [
-        { kind: "foodEntry", id: ENTRY_ID, status: "applied" },
-        { kind: "favoriteMeal", id: FAV_ID, status: "applied" },
+        { kind: "foodEntry", id: entry.id, status: "applied" },
+        { kind: "favoriteMeal", id: meal.id, status: "applied" },
+        { kind: "nutritionCheckIn", id: day.id, status: "applied" },
       ],
     });
-    expect(foodEntries.get(ENTRY_ID)?.clientId).toBe(CLIENT_1);
+    expect(await read(client, entriesPath(client))).toEqual({ entries: [withoutKind(entry)] });
+    expect(await read(client, favoritesPath(client))).toEqual({ favorites: [withoutKind(meal)] });
+    expect(await read(client, checkInsPath(client))).toEqual({ checkIns: [withoutKind(day)] });
 
-    const list = await (await get(tokens.client1, entriesPath(CLIENT_1))).json();
-    const { kind: _kind, ...expected } = foodEntry();
-    expect(list).toEqual({ entries: [expected] });
-    expect((await read(await get(tokens.client2, entriesPath(CLIENT_2)))).entries).toEqual([]);
-
-    const favs = await read(await get(tokens.client1, `/clients/${CLIENT_1}/nutrition/favorites`));
-    expect(favs.favorites).toHaveLength(1);
+    expect(await read(other, entriesPath(other))).toEqual({ entries: [] });
+    expect(await read(other, favoritesPath(other))).toEqual({ favorites: [] });
+    expect(await read(other, checkInsPath(other))).toEqual({ checkIns: [] });
   });
 
-  it("treats a replayed batch as a no-op", async () => {
-    const { sync, tokens, foodEntries, favoriteMeals } = await setup();
-    const batch = [foodEntry(), foodEntry({ id: ENTRY_ID_2, name: null }), favorite()];
-    await sync(tokens.client1, batch);
-    const before = structuredClone([...foodEntries.entries(), ...favoriteMeals.entries()]);
-
-    const replay = await read(await sync(tokens.client1, batch));
-    expect(replay.results.map((r) => r.status)).toEqual(["stale", "stale", "stale"]);
-    expect([...foodEntries.entries(), ...favoriteMeals.entries()]).toEqual(before);
-    expect(foodEntries.size).toBe(2);
+  it("includes both ends of the range, oldest first, and favorites by name", async () => {
+    const client = await person();
+    const [before, first, last, after] = ["2026-11-28", "2026-11-29", DATE, "2026-12-01"].map(
+      (localDate) => foodEntry({ localDate }),
+    );
+    await sync(client, after, last, first, before, favorite({ name: "Snack" }), favorite());
+    const { entries } = (await read(client, entriesPath(client))) as { entries: { id: string }[] };
+    expect(entries.map((entry) => entry.id)).toEqual([first!.id, last!.id]);
+    const { favorites } = (await read(client, favoritesPath(client))) as {
+      favorites: { name: string }[];
+    };
+    expect(favorites.map((meal) => meal.name)).toEqual(["Breakfast", "Snack"]);
   });
 
-  it("keeps the latest updatedAt per record and soft-deletes", async () => {
-    const { sync, get, tokens, foodEntries } = await setup();
-    await sync(tokens.client1, [foodEntry({ updatedAt: "2026-11-30T02:00:00.000Z" })]);
+  it("refuses a range that is backwards or too long", async () => {
+    const client = await person();
+    for (const path of [entriesPath, checkInsPath]) {
+      expect((await client.call("GET", path(client, DATE, "2026-11-29"))).status).toBe(422);
+      expect((await client.call("GET", path(client, "2026-10-01", DATE))).status).toBe(422);
+    }
+  });
 
-    const older = await sync(tokens.client1, [
-      foodEntry({ kcal: 1, updatedAt: "2026-11-30T01:59:59.000Z" }),
+  it("gives the last four weeks' named food, newest first, with when it was logged", async () => {
+    const client = await person();
+    const loggedAt = Date.parse("2026-11-29T00:15:00.000Z");
+    const oats = foodEntry({ id: uuidv7(loggedAt), localDate: "2026-11-29" });
+    await sync(
+      client,
+      oats,
+      foodEntry({ name: "Rice" }),
+      foodEntry({ name: null }),
+      foodEntry({ name: "Too old", localDate: "2026-11-02" }),
+      foodEntry({ name: "Deleted", deletedAt: "2026-11-30T01:00:00.000Z" }),
+    );
+    const { entries } = (await read(client, recentPath(client))) as { entries: { name: string }[] };
+    expect(entries.map((entry) => entry.name)).toEqual(["Rice", "Oats"]);
+    expect(entries[1]).toEqual({
+      name: "Oats",
+      localDate: "2026-11-29",
+      loggedAt: "2026-11-29T00:15:00.000Z",
+      kcal: 389,
+      proteinG: 16.9,
+      carbsG: 66.3,
+      fatG: 6.9,
+    });
+  });
+
+  it("counts the newest check-in when two devices answered for the same day", async () => {
+    const client = await person();
+    const newer = checkIn({ result: "over", updatedAt: "2026-11-30T11:00:00.000Z" });
+    await sync(client, newer, checkIn());
+    expect(await read(client, checkInsPath(client))).toEqual({ checkIns: [withoutKind(newer)] });
+  });
+
+  it("counts a day once for the coach, by food or an answered check-in", async () => {
+    const [client, coach] = await Promise.all([person(), person({ isCoach: true })]);
+    await link(coach, client, "active");
+    // The week of Monday 2026-11-30.
+    await sync(
+      client,
+      foodEntry(),
+      foodEntry(),
+      checkIn(),
+      checkIn({ localDate: "2026-12-01" }),
+      foodEntry({ localDate: "2026-12-02" }),
+      checkIn({ localDate: "2026-12-03", result: null }),
+      foodEntry({ localDate: "2026-12-04", deletedAt: "2026-12-04T01:00:00.000Z" }),
+      foodEntry({ localDate: "2026-11-29" }),
+      foodEntry({ localDate: "2026-12-07" }),
+    );
+    const digest = await read(coach, `/clients/${client.id}/digest?week=2026-12-02`);
+    expect(digest).toMatchObject({ foodLogDays: 3 });
+    expect(await read(coach, "/coach/clients/activity?date=2026-12-02")).toMatchObject([
+      { clientId: client.id, foodLogDays: 3 },
     ]);
-    expect((await read(older)).results[0]?.status).toBe("stale");
-    expect(foodEntries.get(ENTRY_ID)?.kcal).toBe(389);
+  });
+});
 
-    const edited = await sync(tokens.client1, [
-      foodEntry({ kcal: 400, updatedAt: "2026-11-30T03:00:00.000Z" }),
-    ]);
-    expect((await read(edited)).results[0]?.status).toBe("applied");
-    expect(foodEntries.get(ENTRY_ID)?.kcal).toBe(400);
+describe("syncing the food log", () => {
+  const kinds = [
+    ["food entry", foodEntry, (id: string) => models.FoodEntry.first({ id })],
+    ["favorite meal", favorite, (id: string) => models.FavoriteMeal.first({ id })],
+    ["check-in", checkIn, (id: string) => models.NutritionCheckIn.first({ id })],
+  ] as const;
 
-    await sync(tokens.client1, [
-      foodEntry({
-        kcal: 400,
-        updatedAt: "2026-11-30T04:00:00.000Z",
-        deletedAt: "2026-11-30T04:00:00.000Z",
-      }),
-    ]);
-    expect(foodEntries.get(ENTRY_ID)?.deletedAt).not.toBeNull();
-    expect((await read(await get(tokens.client1, entriesPath(CLIENT_1)))).entries).toEqual([]);
+  it.each(kinds)("changes nothing when a %s is replayed or older", async (_kind, make, stored) => {
+    const client = await person();
+    const record = make({ updatedAt: "2026-11-30T12:00:00.000Z" });
+    expect(await statuses(client, record)).toEqual(["applied"]);
+    const before = await stored(record.id);
+    expect(before).not.toBeNull();
+    const older = { ...record, deletedAt: DATE + "T11:59:59Z", updatedAt: DATE + "T11:59:59Z" };
+    expect(await statuses(client, record, older)).toEqual(["stale", "stale"]);
+    expect(await stored(record.id)).toEqual(before);
   });
 
-  it("refuses to overwrite a record that belongs to another user", async () => {
-    const { sync, tokens, foodEntries, favoriteMeals } = await setup();
-    await sync(tokens.client1, [foodEntry(), favorite()]);
-    const res = await sync(tokens.client2, [
-      foodEntry({ kcal: 1, updatedAt: "2026-12-01T00:00:00.000Z" }),
-      favorite({ name: "Mine now", updatedAt: "2026-12-01T00:00:00.000Z" }),
+  it.each(kinds)("keeps a newer change to a %s, a delete too", async (_kind, make, stored) => {
+    const client = await person();
+    const record = make({ updatedAt: "2026-11-30T12:00:00.000Z" });
+    const at = "2026-11-30T13:00:00.000Z";
+    expect(await statuses(client, record, { ...record, deletedAt: at, updatedAt: at })).toEqual([
+      "applied",
+      "applied",
     ]);
-    expect((await read(res)).results.map((r) => r.status)).toEqual(["forbidden", "forbidden"]);
-    expect(foodEntries.get(ENTRY_ID)).toMatchObject({ clientId: CLIENT_1, kcal: 389 });
-    expect(favoriteMeals.get(FAV_ID)).toMatchObject({ clientId: CLIENT_1, name: "Breakfast" });
+    const row = await stored(record.id);
+    expect(row?.deletedAt?.toISOString()).toBe(at);
+    expect(row?.updatedAt.toISOString()).toBe(at);
+    for (const path of [entriesPath, checkInsPath, favoritesPath]) {
+      const [list] = Object.values((await read(client, path(client))) as Record<string, unknown[]>);
+      expect(list).toEqual([]);
+    }
   });
 
-  it("validates records, batch size and the read range", async () => {
-    const { sync, get, tokens } = await setup();
-    expect((await sync(tokens.client1, [])).status).toBe(422);
-    expect((await sync(tokens.client1, [foodEntry({ kcal: 1.5 })])).status).toBe(422);
-    expect((await sync(tokens.client1, [foodEntry({ clientId: CLIENT_2 })])).status).toBe(422);
-    expect((await sync(tokens.client1, [favorite({ name: "  " })])).status).toBe(422);
-    expect((await sync(tokens.client1, [foodEntry({ id: "not-a-uuid" })])).status).toBe(422);
-    const tooMany = Array.from({ length: 101 }, () => foodEntry());
-    expect((await sync(tokens.client1, tooMany)).status).toBe(422);
-
-    expect(
-      (await get(tokens.client1, entriesPath(CLIENT_1, "2026-11-30", "2026-11-29"))).status,
-    ).toBe(422);
-    expect(
-      (await get(tokens.client1, entriesPath(CLIENT_1, "2026-10-01", "2026-11-30"))).status,
-    ).toBe(422);
+  it.each(kinds)("never lets another user take over a %s", async (_kind, make, stored) => {
+    const [client, other] = await Promise.all([person(), person()]);
+    const record = make();
+    await sync(client, record);
+    const before = await stored(record.id);
+    expect(await statuses(other, { ...record, updatedAt: "2026-12-01T00:00:00.000Z" })).toEqual([
+      "forbidden",
+    ]);
+    expect(await stored(record.id)).toEqual(before);
+    expect(before?.clientId).toBe(client.id);
   });
 
-  it("stores a blank entry name as no name", async () => {
-    const { sync, tokens, foodEntries } = await setup();
-    await sync(tokens.client1, [foodEntry({ name: "   " })]);
-    expect(foodEntries.get(ENTRY_ID)?.name).toBeNull();
+  it.each(kinds)(
+    "applies a new %s once when it arrives several times at once",
+    async (_k, make) => {
+      const client = await person();
+      const record = make();
+      const answers = await Promise.all(Array.from({ length: 5 }, () => statuses(client, record)));
+      expect(answers.flat().toSorted()).toEqual(["applied", "stale", "stale", "stale", "stale"]);
+    },
+  );
+
+  it("updates an entry's values, and stores a blank name as none", async () => {
+    const client = await person();
+    const entry = foodEntry();
+    const edited = {
+      ...entry,
+      name: "   ",
+      kcal: 400,
+      proteinG: 20.04,
+      localDate: "2026-11-29",
+      updatedAt: "2026-11-30T03:00:00.000Z",
+    };
+    expect(await statuses(client, entry, edited)).toEqual(["applied", "applied"]);
+    expect(await read(client, entriesPath(client))).toEqual({
+      entries: [{ ...withoutKind(edited), name: null, proteinG: 20 }],
+    });
+  });
+
+  it("refuses records that aren't valid, and batches that are empty or too large", async () => {
+    const [client, other] = await Promise.all([person(), person()]);
+    for (const records of [
+      [],
+      [foodEntry({ kcal: 1.5 })],
+      [foodEntry({ clientId: other.id })],
+      [foodEntry({ id: "not-a-uuid" })],
+      [favorite({ name: "  " })],
+      [checkIn({ result: "nope" })],
+      Array.from({ length: 101 }, () => foodEntry()),
+    ]) {
+      expect((await sync(client, ...records)).status).toBe(422);
+    }
+    expect(await models.FoodEntry.where({ clientId: client.id }).all()).toEqual([]);
   });
 });
