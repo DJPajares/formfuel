@@ -112,6 +112,7 @@ describe("DELETE /me", () => {
     expect(s.mem.exercises.get(LOGGED)).toMatchObject({
       name: "Pause squat",
       ownerCoachId: null,
+      retiredAt: expect.any(Date),
       defaultCues: [],
       videoUrl: null,
     });
