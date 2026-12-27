@@ -28,7 +28,7 @@ export function SearchField({
         autoCorrect={false}
         returnKeyType="search"
         onChangeText={onChange}
-        className={`${INPUT} bg-surface pl-11 ${round ? "rounded-full" : ""}`}
+        className={`${INPUT} grow bg-surface pl-11 ${round ? "rounded-full" : ""}`}
       />
       <View pointerEvents="none" className="absolute left-4">
         <Search size={18} color={colors["muted-foreground"]} />

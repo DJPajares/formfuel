@@ -9,7 +9,6 @@ import { AccessibilityInfo, View } from "react-native";
 import { Text } from "../../components/text";
 import { useFormatter, useTranslations } from "use-intl";
 import { Press } from "../../components/press";
-import { useBeside } from "../../components/breakpoints";
 import { Button } from "../../components/button";
 import { PickRow } from "../../components/calendar/pick-row";
 import { CalendarSheet } from "../../components/plans/calendar-sheet";
@@ -60,7 +59,6 @@ export default function PlansScreen() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
-  const beside = useBeside();
   const { copy, copying, error: copyError } = useCopy(() => void renew(), close);
   // Also on coming back from a plan, which may have changed.
   useFocusEffect(
@@ -93,17 +91,6 @@ export default function PlansScreen() {
   }
 
   const hasPlans = plans !== undefined && plans.length > 0;
-  const newPlan = (
-    <MainAction icon={Plus} label={t("newPlan")} onPress={() => setOpen({ sheet: "new" })}>
-      <Button
-        small
-        fit
-        icon={Plus}
-        label={t("newPlan")}
-        onPress={() => setOpen({ sheet: "new" })}
-      />
-    </MainAction>
-  );
 
   async function pull() {
     setRefreshing(true);
@@ -114,28 +101,23 @@ export default function PlansScreen() {
   return (
     <>
       <Screen refreshing={refreshing} onRefresh={() => void pull()}>
-        <View className="gap-3 md:flex-row md:items-end md:gap-4">
-          <View className="md:flex-share">
-            <PageTitle
-              main
-              title={t("title")}
-              description={plans && t("summary", { plans: plans.length, clients: people.size })}
-            >
-              {hasPlans && !beside && newPlan}
-            </PageTitle>
-          </View>
+        <PageTitle
+          main
+          title={t("title")}
+          description={plans && t("summary", { plans: plans.length, clients: people.size })}
+        >
           {hasPlans && (
-            <View className="flex-row md:w-80">
-              <SearchField
-                label={t("search")}
-                placeholder={t("searchPlaceholder")}
-                value={query}
-                onChange={setQuery}
+            <MainAction icon={Plus} label={t("newPlan")} onPress={() => setOpen({ sheet: "new" })}>
+              <Button
+                small
+                fit
+                icon={Plus}
+                label={t("newPlan")}
+                onPress={() => setOpen({ sheet: "new" })}
               />
-            </View>
+            </MainAction>
           )}
-          {hasPlans && beside && newPlan}
-        </View>
+        </PageTitle>
         {!plans && <LoadState answer={answer} error={t("loadFailed")} />}
         {plans?.length === 0 && (
           <Section title={t("emptyTitle")} body={t("body")}>
@@ -150,12 +132,22 @@ export default function PlansScreen() {
           </Section>
         )}
         {hasPlans && (
-          <View className="gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <Filters
-              counts={{ all: plans.length, live: live.length, idle: plans.length - live.length }}
-              value={filter}
-              onChange={setFilter}
-            />
+          <View className="gap-3">
+            <View className="gap-3 md:flex-row">
+              <View className="flex-row md:flex-share">
+                <SearchField
+                  label={t("search")}
+                  placeholder={t("searchPlaceholder")}
+                  value={query}
+                  onChange={setQuery}
+                />
+              </View>
+              <Filters
+                counts={{ all: plans.length, live: live.length, idle: plans.length - live.length }}
+                value={filter}
+                onChange={setFilter}
+              />
+            </View>
             {without.length > 0 && (
               <PlanNudge
                 clients={without}
@@ -236,7 +228,7 @@ function PlanNudge({
   if (!first) return null;
   const name = (picking ?? first).displayName || t("unnamed");
   return (
-    <View className="flex-row items-center gap-3 rounded-4xl bg-card p-2 lg:max-w-xl lg:shrink">
+    <View className="flex-row items-center gap-3 rounded-4xl bg-card p-2">
       <Avatar name={(picking ?? first).displayName} id={(picking ?? first).id} small />
       <SpokenText className="flex-1 text-base text-card-foreground md:text-sm">
         {picking

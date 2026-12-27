@@ -332,14 +332,14 @@ export function PlansLibrary() {
             type="button"
             className={
               place === "page"
-                ? "h-11 gap-2 rounded-xl px-4 text-base font-semibold md:text-sm"
+                ? "h-11 gap-2 rounded-full px-5 text-sm font-semibold motion-safe:active:scale-[0.99]"
                 : FLOATING_ACTION
             }
           />
         }
       >
         <Plus
-          className={place === "page" ? "size-5" : "size-5.5"}
+          className={place === "page" ? "size-4" : "size-5.5"}
           strokeWidth={place === "page" ? 2 : 2.5}
           aria-hidden="true"
         />
@@ -400,57 +400,11 @@ export function PlansLibrary() {
 
   return (
     <div className="flex flex-col gap-5 md:gap-6">
-      <div className="flex flex-wrap items-end gap-3 md:gap-4">
-        <div className="w-full">
-          <PageHeader
-            title={t("title")}
-            description={t("summary", { clients: clientsTraining, plans: plans.length })}
-            actions={hasPlans && newPlanMenu("page")}
-          />
-        </div>
-        {hasPlans && (
-          <>
-            <InputGroup className="h-11 w-full rounded-xl md:w-80">
-              <InputGroupAddon>
-                <Search aria-hidden="true" />
-              </InputGroupAddon>
-              <InputGroupInput
-                ref={searchRef}
-                type="search"
-                aria-label={t("searchLabel")}
-                placeholder={t("searchPlaceholder")}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") setQuery("");
-                }}
-                className="text-base [&::-webkit-search-cancel-button]:hidden"
-              />
-              <InputGroupAddon align="inline-end">
-                {query ? (
-                  <InputGroupButton
-                    size="icon-sm"
-                    aria-label={t("clearSearch")}
-                    onClick={() => {
-                      setQuery("");
-                      searchRef.current?.focus();
-                    }}
-                  >
-                    <X aria-hidden="true" />
-                  </InputGroupButton>
-                ) : (
-                  <kbd
-                    aria-hidden="true"
-                    className="text-muted-foreground hidden rounded-md border px-1.5 font-mono text-xs lg:inline"
-                  >
-                    {t("searchShortcut")}
-                  </kbd>
-                )}
-              </InputGroupAddon>
-            </InputGroup>
-          </>
-        )}
-      </div>
+      <PageHeader
+        title={t("title")}
+        description={t("summary", { clients: clientsTraining, plans: plans.length })}
+        actions={hasPlans && newPlanMenu("page")}
+      />
 
       {hasPlans && (
         <FloatingAction anchor={newButton} hold={newOpen === "floating"}>
@@ -460,35 +414,75 @@ export function PlansLibrary() {
 
       {hasPlans ? (
         <>
-          <div className="flex flex-wrap items-center gap-3">
-            <ScrollShadow orientation="horizontal" size={32} className="-mx-1 max-w-full px-1">
-              <ToggleGroup
-                aria-label={t("filterLabel")}
-                value={[filter]}
-                onValueChange={(value) => {
-                  const next = value[0] as Filter | undefined;
-                  if (next) setFilter(next);
-                }}
-                spacing={1}
-                className="bg-surface-raised/60 w-max flex-nowrap rounded-xl border p-1"
-              >
-                {FILTERS.map((id) => (
-                  <ToggleGroupItem
-                    key={id}
-                    value={id}
-                    className="text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground h-10 shrink-0 gap-2 rounded-lg px-3.5 font-semibold aria-pressed:shadow-sm lg:h-9"
-                  >
-                    {t(`filter_${id}`)}
-                    <span className="text-muted-foreground font-mono text-xs">
-                      {format.number(counts[id])}
-                    </span>
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </ScrollShadow>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3 md:flex-row">
+              <InputGroup className="h-11 rounded-xl md:h-auto md:flex-1">
+                <InputGroupAddon>
+                  <Search aria-hidden="true" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  ref={searchRef}
+                  type="search"
+                  aria-label={t("searchLabel")}
+                  placeholder={t("searchPlaceholder")}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setQuery("");
+                  }}
+                  className="text-base [&::-webkit-search-cancel-button]:hidden"
+                />
+                <InputGroupAddon align="inline-end">
+                  {query ? (
+                    <InputGroupButton
+                      size="icon-sm"
+                      aria-label={t("clearSearch")}
+                      onClick={() => {
+                        setQuery("");
+                        searchRef.current?.focus();
+                      }}
+                    >
+                      <X aria-hidden="true" />
+                    </InputGroupButton>
+                  ) : (
+                    <kbd
+                      aria-hidden="true"
+                      className="text-muted-foreground hidden rounded-md border px-1.5 font-mono text-xs lg:inline"
+                    >
+                      {t("searchShortcut")}
+                    </kbd>
+                  )}
+                </InputGroupAddon>
+              </InputGroup>
+              <ScrollShadow orientation="horizontal" size={32} className="-mx-1 max-w-full px-1">
+                <ToggleGroup
+                  aria-label={t("filterLabel")}
+                  value={[filter]}
+                  onValueChange={(value) => {
+                    const next = value[0] as Filter | undefined;
+                    if (next) setFilter(next);
+                  }}
+                  spacing={1}
+                  className="bg-surface-raised/60 w-max flex-nowrap rounded-xl border p-1"
+                >
+                  {FILTERS.map((id) => (
+                    <ToggleGroupItem
+                      key={id}
+                      value={id}
+                      className="text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground h-10 shrink-0 gap-2 rounded-lg px-3.5 font-semibold aria-pressed:shadow-sm lg:h-9"
+                    >
+                      {t(`filter_${id}`)}
+                      <span className="text-muted-foreground font-mono text-xs">
+                        {format.number(counts[id])}
+                      </span>
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </ScrollShadow>
+            </div>
 
             {nudgeClient && (
-              <div className="bg-card flex min-w-0 grow basis-full items-center gap-3 rounded-2xl border p-2 pl-2.5 lg:ml-auto lg:max-w-xl lg:flex-none">
+              <div className="bg-card flex min-w-0 items-center gap-3 rounded-2xl border p-2 pl-2.5">
                 <PlanAvatar
                   id={nudgeClient.id}
                   name={nudgeClient.displayName}

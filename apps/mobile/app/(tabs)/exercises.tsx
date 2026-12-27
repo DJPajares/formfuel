@@ -131,42 +131,36 @@ export default function ExercisesScreen() {
   const newButton = (
     <Button
       small
-      fit={beside}
+      fit
       icon={Plus}
-      label={t("newExercise")}
+      // One word on a phone, where the account button is also beside the title.
+      label={t(beside ? "newExercise" : "newShort")}
+      accessibilityLabel={t("newExercise")}
       disabled={!exercises}
       onPress={create}
     />
   );
   const top = (
     <View ref={main.slot.watch.origin} collapsable={false} className="gap-5 pb-3">
-      <PageTitle main title={t("title")} />
-      <View className="rounded-4xl bg-card p-5 gap-4 md:flex-row md:items-center md:p-6">
-        <View className="gap-1 md:flex-share">
-          <Text
-            accessibilityRole="header"
-            className="text-lg font-semibold tracking-tight text-card-foreground"
-          >
-            {t("heroEyebrow")}
-          </Text>
-          {exercises && (
-            <Text className="text-base text-muted-foreground md:text-sm">
-              {t("heroSummary", {
-                total: exercises.length,
-                custom: own.length,
-                library: exercises.length - own.length,
-              })}
-            </Text>
-          )}
-        </View>
+      <PageTitle
+        main
+        title={t("title")}
+        description={
+          exercises &&
+          t("summary", {
+            total: exercises.length,
+            custom: own.length,
+          })
+        }
+      >
         {exercises ? (
-          <MainAction className="flex-row" icon={Plus} label={t("newExercise")} onPress={create}>
+          <MainAction icon={Plus} label={t("newExercise")} onPress={create}>
             {newButton}
           </MainAction>
         ) : (
-          <View className="flex-row">{newButton}</View>
+          newButton
         )}
-      </View>
+      </PageTitle>
       {!exercises && <LoadState answer={library} error={t("loadFailed")} />}
       {exercises && (
         <View className="gap-3">

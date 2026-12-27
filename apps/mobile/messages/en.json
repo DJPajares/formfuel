@@ -1600,8 +1600,7 @@
     "create": "Create exercise",
     "save": "Save exercise",
     "saved": "{name} saved.",
-    "heroEyebrow": "Movement library",
-    "heroSummary": "{total, plural, one {# movement} other {# movements}} · {custom} custom · {library} FormFuel library",
+    "summary": "{total, plural, one {# movement} other {# movements}} · {custom} custom",
     "scopeCustom": "My custom ({count})",
     "allCategories": "All",
     "allMuscles": "All muscles",
@@ -1613,6 +1612,7 @@
     "emptyBody": "Try another name, or clear the filters.",
     "resetFilters": "Reset",
     "newExercise": "New exercise",
+    "newShort": "New",
     "cardMeta": "{category} · {equipment} · {cues, plural, =0 {No cues} one {# cue} other {# cues}}"
   },
   "AvailableAt": {

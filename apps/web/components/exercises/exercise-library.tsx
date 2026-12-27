@@ -59,7 +59,7 @@ const EQUIPMENT_GROUP_KEYS = Object.keys(
 
 /**
  * Redesigned Coach Exercises page ("Movement Library", PRD §7.1):
- * - Library Hero with live counts and "+ New exercise" CTA
+ * - Page header with live counts and "+ New exercise"
  * - Calm search + All / My custom pills + Equipment filter (with Free weights & Machines groups)
  * - Primary Category pills (All / Strength / Cardio / Warm-up / Stretching)
  * - Focused muscle group filter pills + one-tap Reset
@@ -146,7 +146,6 @@ export function ExerciseLibrary() {
   }, state === "ready");
 
   const customCount = useMemo(() => exercises.filter((ex) => ex.isCustom).length, [exercises]);
-  const libraryCount = exercises.length - customCount;
 
   const muscleLabel = (value: string) => (isMuscle(value) ? tMuscle(value) : value);
   const equipmentLabel = (value: string) => (isEquipment(value) ? tEquipment(value) : value);
@@ -253,42 +252,36 @@ export function ExerciseLibrary() {
       transition={SPRING_GENTLE}
       className="flex max-w-5xl flex-col gap-5"
     >
-      <PageHeader title={t("title")} />
-
-      {/* Library Hero Card */}
-      <section className="bg-surface digest-hero-steady flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 md:p-6">
-        <div className="min-w-0 space-y-1">
-          <h2 className="text-xl font-bold tracking-tight">{t("heroEyebrow")}</h2>
-          {state === "ready" && (
-            <p className="text-muted-foreground text-base md:text-sm">
-              {t("heroSummary", {
-                total: exercises.length,
-                custom: customCount,
-                library: libraryCount,
-              })}
-            </p>
-          )}
-        </div>
-
+      <PageHeader
+        title={t("title")}
+        description={
+          state === "ready"
+            ? t("summary", { total: exercises.length, custom: customCount })
+            : undefined
+        }
+        actions={
+          <Button
+            ref={keepNewButton}
+            className="h-11 gap-2 rounded-full px-3.5 min-[22.5rem]:px-5 text-sm font-semibold motion-safe:active:scale-[0.99]"
+            aria-label={t("newExercise")}
+            onClick={() => openForm(null)}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            {/* One word on a phone, where the account button is also beside the title. */}
+            <span className="md:hidden">{t("newShort")}</span>
+            <span className="hidden md:inline">{t("newExercise")}</span>
+          </Button>
+        }
+      />
+      <FloatingAction anchor={newButton}>
         <Button
-          ref={keepNewButton}
-          size="lg"
-          className="h-11 lg:h-9 w-full shrink-0 gap-1.5 rounded-full px-5 text-sm font-semibold motion-safe:active:scale-[0.99] sm:w-auto"
-          onClick={() => openForm(null)}
+          className={FLOATING_ACTION}
+          onClick={(event) => openForm(null, event.currentTarget)}
         >
-          <Plus className="size-4" aria-hidden="true" />
+          <Plus className="size-5.5" strokeWidth={2.5} aria-hidden="true" />
           {t("newExercise")}
         </Button>
-        <FloatingAction anchor={newButton}>
-          <Button
-            className={FLOATING_ACTION}
-            onClick={(event) => openForm(null, event.currentTarget)}
-          >
-            <Plus className="size-5.5" strokeWidth={2.5} aria-hidden="true" />
-            {t("newExercise")}
-          </Button>
-        </FloatingAction>
-      </section>
+      </FloatingAction>
 
       {state === "loading" && <LoadingState rows={3} />}
 
