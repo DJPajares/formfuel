@@ -5,15 +5,20 @@ import contractJson from "./generated/prisma8/contract.json" with { type: "json"
 
 const contract = contractFromJson<Contract>(contractJson);
 
-// The database carries no Prisma 8 signature while Prisma 7 owns the migrations (ADR 0005), and each
-// new process would warn about that.
+/** What Prisma 8 logs, by its code or name only: an event may hold a query's values. */
+const logged = (event: unknown): string => {
+  if (typeof event !== "object" || event === null) return "unknown";
+  if ("code" in event) return String(event.code);
+  return event instanceof Error ? event.name : "unknown";
+};
 const log = {
   info: () => {},
   warn: (event: unknown) => {
-    const code = typeof event === "object" && event && "code" in event ? event.code : undefined;
-    if (code !== "CONTRACT.SIGNATURE_MISSING") console.warn(event);
+    // The database carries no Prisma 8 signature while Prisma 7 owns the migrations (ADR 0005), and
+    // each new process would warn about that.
+    if (logged(event) !== "CONTRACT.SIGNATURE_MISSING") console.warn("Prisma:", logged(event));
   },
-  error: (event: unknown) => console.error(event),
+  error: (event: unknown) => console.error("Prisma:", logged(event)),
 };
 
 /** A Prisma 8 client on the given database. Close it in scripts and tests; the API never does. */

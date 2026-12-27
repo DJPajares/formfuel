@@ -14,7 +14,7 @@
     "migrate": "prisma7 migrate deploy && pnpm generate",
     "migrate:deploy": "prisma7 migrate deploy",
     "migrate:prod": "PRISMA_ENV_FILE=.env.production prisma7 migrate deploy && pnpm generate",
-    "migrate:dev": "prisma7 migrate dev && pnpm generate",
+    "migrate:dev": "prisma7 migrate dev",
     "seed": "prisma7 db seed",
     "seed:prod": "PRISMA_ENV_FILE=.env.production prisma7 db seed",
     "lint": "oxlint --deny-warnings --ignore-pattern 'src/generated/**' .",
