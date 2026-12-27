@@ -1639,7 +1639,7 @@ export function memoryStore(
               .filter((x) => x.localDate >= from && x.localDate <= to)
               .map((x) => ({ localDate: x.localDate, completed: Boolean(x.completedAt) })),
             lastSessionDate: finished.toSorted().at(-1) ?? null,
-            // Food is in the nutrition service; nutrition.test.ts tests this count.
+            // Food is in the nutrition service; food.test.ts tests this count.
             foodLogDays: 0,
             openPainFlags: openFlags(clientId).length,
           };

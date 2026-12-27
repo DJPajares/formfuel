@@ -165,9 +165,24 @@ describe("targets", () => {
         dayType: "rest",
       });
     }
-    // An ended plan's calendar no longer counts.
-    await models.Assignment.where({ id: assignment.id }).updateFirst({ endedAt: new Date() });
-    expect((await day(coach, client)).scheduled).toBe(false);
+    // Another active coach's view follows their own calendar, not this one.
+    const second = await person({ isCoach: true });
+    await link(second, client, "active");
+    expect((await day(second, client)).scheduled).toBe(false);
+
+    // Only a calendar the client is on now counts: not a queued, rotation or ended plan.
+    const current = { queued: false, scheduleMode: "calendar", endedAt: null } as const;
+    for (const change of [
+      { queued: true },
+      { scheduleMode: "rotation" },
+      { endedAt: new Date() },
+    ] as const) {
+      const update = models.Assignment.where({ id: assignment.id });
+      await update.updateFirst({ ...current, ...change });
+      expect((await day(coach, client)).scheduled).toBe(false);
+      await update.updateFirst(current);
+      expect((await day(coach, client)).scheduled).toBe(true);
+    }
   });
 
   it("replaces a target set for the same date, and keeps the earlier ones", async () => {
