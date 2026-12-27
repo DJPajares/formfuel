@@ -43,6 +43,7 @@ import {
   movedFrom,
   definedFields,
   endedOnFor,
+  KEEP_DONE_DAYS,
   MAX_CALENDAR_DAYS,
   MAX_LIBRARY_PLAN_DAYS,
   type ExerciseListRecord,
@@ -1408,18 +1409,26 @@ export function memoryStore(
           localDate: entry.localDate,
         });
       }
-      // As the Prisma store: a day goes once every workout on it is done, or once no date uses it.
+      // As the Prisma store: a day goes some weeks after every workout on it is done, or once no
+      // date uses it.
       const rows = scheduled.filter((row) => row.assignmentId === calendar.id);
+      const isOpen = (row: (typeof rows)[number]) => readScheduled(row).doneDate === null;
       const keepDay = (id: string) => {
         const on = rows.filter((row) => row.planDayId === id);
         // A copy no date uses goes, unless the client is training it.
         if (on.length === 0) {
           return sessions.some((x) => x.planDayId === id && !x.completedAt && !x.deletedAt);
         }
-        return on.some((row) => readScheduled(row).doneDate === null);
+        return on.some(
+          (row) => isOpen(row) || row.localDate >= addDays(localDate, -KEEP_DONE_DAYS),
+        );
       };
       const left = days.filter((d) => keepDay(d.id));
-      if (left.length > MAX_CALENDAR_DAYS) {
+      const open = left.filter((d) => {
+        const on = rows.filter((row) => row.planDayId === d.id);
+        return on.length === 0 || on.some(isOpen);
+      });
+      if (open.length > MAX_CALENDAR_DAYS) {
         // Nothing is written: put back what this call changed.
         stored.detail.days = before;
         return { kind: "full" };
@@ -1652,6 +1661,12 @@ export function memoryStore(
             hasPlan: Boolean(assignment),
             weeklyTarget: (assignment && plans.get(assignment.planId)?.detail.weeklyTarget) ?? null,
             scheduleMode: assignment?.scheduleMode ?? "rotation",
+            lastScheduledDate:
+              scheduled
+                .filter((row) => row.assignmentId === assignment?.id)
+                .map((row) => row.localDate)
+                .toSorted()
+                .at(-1) ?? null,
             scheduled:
               assignment?.scheduleMode === "calendar"
                 ? scheduledOf(clientId, assignment.id)

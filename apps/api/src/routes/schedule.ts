@@ -207,6 +207,8 @@ export const CalendarWorkoutsSchema = z
         next: z.iso.date().nullable(),
       }),
     ),
+    /** The calendar's last workout, done or not; null when it holds none. */
+    lastDate: z.iso.date().nullable(),
   })
   .openapi("CalendarWorkouts");
 

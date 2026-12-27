@@ -23,6 +23,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Repeat,
   Search,
   Trash2,
 } from "lucide-react";
@@ -46,6 +47,7 @@ import {
   ScheduleCalendar,
   useCalendarNav,
 } from "@/components/schedule-calendar";
+import { RepeatWeeksSheet } from "@/components/repeat-weeks-sheet";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import {
   Sheet,
@@ -163,6 +165,8 @@ interface CalendarInfo {
   /** Set when the client still follows a plan in rotation, from before the calendar. */
   rotationTitle: string | null;
   workouts: Workout[];
+  /** Its last workout's date; null when nothing is on it. */
+  lastDate: string | null;
 }
 
 /** How putting workouts on the calendar went. */
@@ -177,9 +181,12 @@ async function fetchCalendar(clientId: string): Promise<Load<CalendarInfo>> {
       api.clients[":clientId"].calendar.workouts.$get({ param: { clientId }, query: { date } }),
     ]);
     if (!res.ok || !listed.ok) return { kind: "failed" };
-    const [{ assignment }, { workouts }] = await Promise.all([res.json(), listed.json()]);
+    const [{ assignment }, { workouts, lastDate }] = await Promise.all([res.json(), listed.json()]);
     if (!assignment)
-      return { kind: "ready", value: { planId: null, rotationTitle: null, workouts: [] } };
+      return {
+        kind: "ready",
+        value: { planId: null, rotationTitle: null, workouts: [], lastDate: null },
+      };
     const calendar = assignment.scheduleMode === "calendar";
     return {
       kind: "ready",
@@ -189,6 +196,7 @@ async function fetchCalendar(clientId: string): Promise<Load<CalendarInfo>> {
         workouts: calendar
           ? workouts.map(({ dayId, title, next }) => ({ dayId, title, next: next ?? undefined }))
           : [],
+        lastDate,
       },
     };
   } catch {
@@ -305,12 +313,16 @@ export function ClientSchedule({
   const [calendar, setCalendar] = useState<Load<CalendarInfo>>({ kind: "loading" });
   const [library, setLibrary] = useState<Load<LibraryPlan[]>>({ kind: "loading" });
   // Opened from the plans list ("Add to a calendar"): that plan starts picked.
-  const addParam = useSearchParams().get("add");
+  const searchParams = useSearchParams();
+  const addParam = searchParams.get("add");
+  // Opened from a client whose plan runs out: straight to repeating their last weeks.
+  const repeatParam = searchParams.get("repeat") === "1";
   const router = useRouter();
   const pathname = usePathname();
   const [planSheet, setPlanSheet] = useState<{ planId: string | null } | null>(() =>
     addParam && UUID.test(addParam) ? { planId: addParam } : null,
   );
+  const [repeating, setRepeating] = useState(false);
   const [editing, setEditing] = useState<ScheduledEntry | null>(null);
   const [addingOn, setAddingOn] = useState<string | null>(null);
 
@@ -394,6 +406,12 @@ export function ClientSchedule({
   function closePlanSheet() {
     setPlanSheet(null);
     if (addParam) router.replace(pathname, { scroll: false });
+  }
+
+  /** The same for "Repeat weeks" and `?repeat=`. */
+  function closeRepeat() {
+    setRepeating(false);
+    if (repeatParam) window.history.replaceState(null, "", pathname);
   }
 
   const calendarTitle = self ? t("calendarTitleSelf") : t("calendarTitle", { name });
@@ -500,14 +518,27 @@ export function ClientSchedule({
             {t(self ? "introSelf" : "intro")}
           </p>
         </div>
-        <Button
-          type="button"
-          className="h-11 gap-2 rounded-xl px-4 text-base font-semibold md:text-sm lg:h-9"
-          onClick={() => setPlanSheet({ planId: null })}
-        >
-          <Plus className="size-5 md:size-4" aria-hidden="true" />
-          {t("addPlan")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {current?.lastDate && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-12 gap-2 rounded-xl px-4 text-base font-semibold md:text-sm lg:h-9"
+              onClick={() => setRepeating(true)}
+            >
+              <Repeat className="size-5 md:size-4" aria-hidden="true" />
+              {t("repeatWeeks")}
+            </Button>
+          )}
+          <Button
+            type="button"
+            className="h-12 gap-2 rounded-xl px-4 text-base font-semibold md:text-sm lg:h-9"
+            onClick={() => setPlanSheet({ planId: null })}
+          >
+            <Plus className="size-5 md:size-4" aria-hidden="true" />
+            {t("addPlan")}
+          </Button>
+        </div>
       </div>
 
       {current?.rotationTitle && (
@@ -549,6 +580,21 @@ export function ClientSchedule({
           return outcome;
         }}
         shortDate={shortDate}
+      />
+      <RepeatWeeksSheet
+        open={repeating || repeatParam}
+        clientId={clientId}
+        onClose={closeRepeat}
+        onAdd={async (repeated) => {
+          const outcome = await addToCalendar({ entries: repeated });
+          if (outcome === "added") {
+            closeRepeat();
+            pickDay(repeated[0]!.localDate);
+            setEntriesResult(null);
+            toast(t("filled", { count: repeated.length }));
+          }
+          return outcome;
+        }}
       />
       <AddPlanSheet
         open={planSheet}

@@ -499,10 +499,14 @@ describe("calendar schedule (PRD §8.3)", () => {
 
     const activity = (await (
       await s.call("GET", `/coach/clients/activity?date=${TODAY}`, COACH_A)
-    ).json()) as { clientId: string; week: { completed: number; target: number | null } }[];
-    expect(activity.find((c) => c.clientId === CLIENT_1)?.week).toEqual({
-      completed: 1,
-      target: 3,
+    ).json()) as {
+      clientId: string;
+      week: { completed: number; target: number | null };
+      calendar: { lastDate: string | null } | null;
+    }[];
+    expect(activity.find((c) => c.clientId === CLIENT_1)).toMatchObject({
+      week: { completed: 1, target: 3 },
+      calendar: { lastDate: FRI },
     });
 
     const digest = (await (

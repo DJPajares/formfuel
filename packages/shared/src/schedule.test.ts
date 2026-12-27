@@ -4,11 +4,14 @@ import {
   clientMoveWeeks,
   isClientMoveAllowed,
   addMonths,
+  groupByWeek,
   isoWeekday,
   isScheduledLive,
   monthOf,
   planFill,
   quickFill,
+  repeatChoices,
+  repeatLastWeeks,
   repeatFill,
   repeatFillMax,
   scheduledStatus,
@@ -306,5 +309,62 @@ describe("a client moving their own workout", () => {
     const move = { from: "2026-12-13", to: "2026-12-27", plannedOn: "2026-12-13" };
     expect(isClientMoveAllowed(move, "2026-12-13")).toBe(true);
     expect(isClientMoveAllowed(move, "2026-12-12")).toBe(false);
+  });
+});
+
+describe("repeating a calendar's last weeks", () => {
+  // Two weeks of Monday and Thursday; the second Thursday is the last workout.
+  const entries = [
+    { id: "1", localDate: "2026-12-14", dayId: null, title: "Push" },
+    { id: "2", localDate: "2026-12-17", dayId: null, title: "Mobility" },
+    { id: "3", localDate: "2026-12-21", dayId: "push-2", title: "Push" },
+    { id: "4", localDate: "2026-12-24", dayId: "pull-2", title: "Pull" },
+  ];
+  const input = {
+    lastDate: "2026-12-24",
+    today: "2026-12-22",
+    entries,
+    workouts: [
+      { dayId: "push-2", title: "Push" },
+      { dayId: "pull-2", title: "Pull" },
+    ],
+  };
+
+  it("lays the last week on the same weekdays of the week after it", () => {
+    expect(repeatLastWeeks({ ...input, weeks: 1 })).toEqual({
+      fill: [
+        { localDate: "2026-12-28", dayId: "push-2", title: "Push" },
+        { localDate: "2026-12-31", dayId: "pull-2", title: "Pull" },
+      ],
+      missing: [],
+    });
+  });
+
+  it("keeps several weeks in order, and finds a copy that is gone by its title", () => {
+    const { fill, missing } = repeatLastWeeks({ ...input, weeks: 2 });
+    expect(fill.map((day) => [day.localDate, day.dayId])).toEqual([
+      ["2026-12-28", "push-2"],
+      ["2027-01-04", "push-2"],
+      ["2027-01-07", "pull-2"],
+    ]);
+    expect(missing).toEqual(["Mobility"]);
+    expect(groupByWeek(fill).map(({ start, days }) => [start, days.length])).toEqual([
+      ["2026-12-28", 1],
+      ["2027-01-04", 2],
+    ]);
+  });
+
+  it("starts next week when the last workout is long over, or today on a Monday", () => {
+    for (const today of ["2027-01-13", "2027-01-18"]) {
+      const { fill } = repeatLastWeeks({ ...input, today, weeks: 1 });
+      expect(fill[0]?.localDate).toBe("2027-01-18");
+    }
+  });
+
+  it("offers only the weeks the calendar reaches back to", () => {
+    expect(repeatChoices("2026-12-24", entries)).toEqual([1, 2]);
+    expect(repeatChoices("2026-12-24", entries.slice(2))).toEqual([1]);
+    const month = [...entries, { localDate: "2026-12-05" }];
+    expect(repeatChoices("2026-12-24", month)).toEqual([1, 2, 4]);
   });
 });

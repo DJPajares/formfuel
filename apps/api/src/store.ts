@@ -447,6 +447,9 @@ export type AssignPlanResult =
  *  own session, so this is about a year of training ahead. */
 export const MAX_CALENDAR_DAYS = 400;
 
+/** How long a calendar keeps a finished workout's own copy, so its last weeks can be repeated. */
+export const KEEP_DONE_DAYS = 56;
+
 /** One session on the client's calendar, as the session editor opens it (PRD §8.3). */
 export interface ScheduledSessionRecord {
   id: string;
@@ -538,6 +541,8 @@ export interface ClientActivityRecord {
   weeklyTarget: number | null;
   /** The active assignment's schedule mode; rotation without a plan. */
   scheduleMode: ScheduleMode;
+  /** In calendar mode, the date of its last scheduled workout, or null. */
+  lastScheduledDate: string | null;
   /** In calendar mode, the active assignment's scheduled workouts in the week. */
   scheduled: ScheduledWorkoutRecord[];
   /** Non-deleted sessions started in the week. */
@@ -870,8 +875,8 @@ export interface Store {
    * its own copy of the workout, so editing or removing one session never changes another, or
    * the library plan. Without such a calendar (no plan, or one that isn't this coach's copy for the client)
    * a new one starts today and the old assignment ends; a rotation one switches to the calendar.
-   * Queued blocks are removed. Afterwards, a calendar day goes once every workout scheduled with
-   * it is done (history keeps its title), and so does a copy this call made or replaced that is
+   * Queued blocks are removed. Afterwards, a calendar day goes `KEEP_DONE_DAYS` after every workout
+   * scheduled with it is done (history keeps its title), and so does a copy this call made or replaced that is
    * left unused. A missed workout keeps its day. `notFound` when a source day isn't
    * one of the coach's library plans or the client's calendar: nothing is written then.
    */
@@ -3996,14 +4001,25 @@ export function prismaAssignmentStore(
             // A repeated write leaves stored ids as they are; its new copies are pruned below.
             await tx.scheduledWorkout.createMany({ data, skipDuplicates: true });
 
-            // A day goes once every workout scheduled with it is done (history keeps its title), and
+            // A day goes some weeks after every workout scheduled with it is done (history keeps its
+            // title): until then the coach can repeat it. And
             // a day this call left unused goes: a copy it made (a retry) or one whose dates it
             // replaced. A missed workout keeps its day, so the client can still do it late.
             await tx.planDay.deleteMany({
               where: {
                 planId: calendar.planId,
                 OR: [
-                  { scheduled: { some: {}, none: { sessions: { none: doneSessionWhere } } } },
+                  {
+                    scheduled: {
+                      some: {},
+                      none: {
+                        OR: [
+                          { sessions: { none: doneSessionWhere } },
+                          { localDate: { gte: toUtcDate(addDays(localDate, -KEEP_DONE_DAYS)) } },
+                        ],
+                      },
+                    },
+                  },
                   // A session removed from the calendar leaves its copy for Undo until now. One
                   // being trained stays.
                   {
@@ -4014,9 +4030,13 @@ export function prismaAssignmentStore(
                 ],
               },
             });
-            if (
-              (await tx.planDay.count({ where: { planId: calendar.planId } })) > MAX_CALENDAR_DAYS
-            ) {
+            const open = await tx.planDay.count({
+              where: {
+                planId: calendar.planId,
+                NOT: { scheduled: { some: {}, none: { sessions: { none: doneSessionWhere } } } },
+              },
+            });
+            if (open > MAX_CALENDAR_DAYS) {
               throw new CalendarFull();
             }
             // Positions only order a calendar's copies, so gaps are fine; they restart well before
@@ -4159,7 +4179,7 @@ export function prismaAssignmentStore(
       if (clientIds.length === 0) return [];
       const week = { gte: toUtcDate(from), lte: toUtcDate(to) };
       // One query each, for every client at once.
-      const [sessions, last, food, checkIns, assignments] = await Promise.all([
+      const [sessions, last, food, checkIns, assignments, lastScheduled] = await Promise.all([
         db.workoutSession.findMany({
           where: { clientId: { in: clientIds }, deletedAt: null, localDate: week },
           select: { clientId: true, localDate: true, completedAt: true },
@@ -4185,22 +4205,33 @@ export function prismaAssignmentStore(
         db.assignment.findMany({
           where: { clientId: { in: clientIds }, coachId, endedAt: null, queued: false },
           select: {
+            id: true,
             clientId: true,
             scheduleMode: true,
             plan: { select: { weeklyTarget: true } },
             scheduled: { where: { localDate: week }, select: scheduledSelect },
           },
         }),
+        db.scheduledWorkout.groupBy({
+          by: ["assignmentId"],
+          where: {
+            assignment: { clientId: { in: clientIds }, coachId, endedAt: null, queued: false },
+          },
+          _max: { localDate: true },
+        }),
       ]);
       const openPainFlags = await countOpenPainFlags(db, clientIds);
       return clientIds.map((clientId) => {
         const lastDate = last.find((row) => row.clientId === clientId)?._max.localDate;
         const assignment = assignments.find((row) => row.clientId === clientId);
+        const lastPlanned = lastScheduled.find((row) => row.assignmentId === assignment?.id)?._max
+          .localDate;
         return {
           clientId,
           hasPlan: assignment !== undefined,
           weeklyTarget: assignment?.plan.weeklyTarget ?? null,
           scheduleMode: assignment?.scheduleMode ?? "rotation",
+          lastScheduledDate: lastPlanned ? fromUtcDate(lastPlanned) : null,
           scheduled:
             assignment?.scheduleMode === "calendar"
               ? assignment.scheduled.map(toScheduledRecord)

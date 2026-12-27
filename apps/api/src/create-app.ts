@@ -530,6 +530,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
           return {
             clientId: client.clientId,
             hasPlan: client.hasPlan,
+            calendar:
+              client.scheduleMode === "calendar" ? { lastDate: client.lastScheduledDate } : null,
             week: { completed: week.completed, target: week.target },
             lastSessionDate: client.lastSessionDate,
             foodLogDays: client.foodLogDays,
@@ -1403,7 +1405,8 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       await requirePlanAuthority(store, c.get("user"), clientId);
       const { date } = c.req.valid("query");
       const assignment = await store.findActiveAssignment(clientId, c.get("user").id);
-      if (assignment?.scheduleMode !== "calendar") return c.json({ workouts: [] }, 200);
+      if (assignment?.scheduleMode !== "calendar")
+        return c.json({ workouts: [], lastDate: null }, 200);
       // Every date, not only the weeks Today shows: each date is its own copy of a workout.
       const entries = await store.listScheduled(
         clientId,
@@ -1432,7 +1435,7 @@ export function createApp({ webOrigins, auth, now = () => new Date() }: AppOptio
       const workouts = [...byTitle.values()].toSorted(
         (a, b) => (a.next ?? "~").localeCompare(b.next ?? "~") || a.title.localeCompare(b.title),
       );
-      return c.json({ workouts }, 200);
+      return c.json({ workouts, lastDate: entries.at(-1)?.localDate ?? null }, 200);
     })
     .openapi(addScheduledRoute, async (c) => {
       const { clientId } = c.req.valid("param");

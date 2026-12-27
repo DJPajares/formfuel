@@ -366,6 +366,9 @@ who were already on it, until their coach adds workouts to their calendar.
   the training days in order, each repeat after the last, so a plan lasts as long as its sessions
   take: weeks or months. Workouts already on those dates that aren't done are replaced. The plan is
   not kept as part of the client's calendar afterwards.
+- **Repeating weeks:** the coach can repeat a calendar's last 1, 2 or 4 weeks: the same workouts on
+  the same weekdays, in the weeks after its last workout, or from next week on when that has passed.
+  The dates are shown before they are added, and nothing already planned changes.
 - **Single sessions:** on any date from today on, the coach can add a new, empty session, a
   workout already on the client's calendar, or one workout from any of their plans.
 - The calendar stores sessions, not plans: every date holds its own copy of its workout. The coach
@@ -381,7 +384,8 @@ who were already on it, until their coach adds workouts to their calendar.
   missed Sunday can be moved on Monday. It shows the day it was moved from to both, the client can
   undo it, and the coach is notified and can still change it. Its exercises stay the coach's to edit.
   Moving needs a connection.
-- A copied workout is tidied away once every date it's on is done; logged history keeps its title.
+- A copied workout is tidied away 8 weeks after every date it's on is done, so recent weeks can be
+  repeated; logged history keeps its title.
   A missed workout keeps its copy, so it can still be done late.
 - From the Plans list, "Add to calendar" opens the chosen client's calendar with that plan picked.
   Adding a plan puts copies of its workouts on the calendar and never creates a separate plan for
@@ -568,7 +572,9 @@ their numbers.
 
 - Client list with, per client: sessions this week vs target, last session date, open pain flags,
   food-logging days this week. Clients who need the coach come first, with the reason: a pain flag
-  to review, no plan, or no workout for 7 days or more.
+  to review, no plan, a calendar with nothing left on it, no workout for 7 days or more, or a
+  calendar with nothing planned after the coming 7 days. From there one tap adds a plan or repeats
+  the last weeks (§8.3).
 - Client detail: assigned plan, session history with logged sets vs prescribed, PRs, notes and pain
   flags, readiness history, nutrition totals by day.
 - From the client detail the coach can edit the client's plan copy and manage the client's program
@@ -769,6 +775,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-26 | A set starts from the plan's new target load, or the next load up after the top of the rep range on every set          | approved              | User choice: a coach's new target was hidden behind last time's load, and progress needs a nudge; one tap goes back           | 9.1                                            |
 | 2026-12-26 | A client can move their own workout to another day of this week or next; the coach is notified and can change it       | approved              | User choice: a missed day was a dead end in the app; exercises stay the coach's                                               | 8.3                                            |
 | 2026-12-26 | A coach can answer a client's note or pain flag, once per note; it shows on the client's Today. Not a chat             | approved              | User choice: a note or pain flag got no answer in the app                                                                     | 15                                             |
+| 2026-12-27 | The coach sees whose calendar runs out within a week, and can repeat its last 1, 2 or 4 weeks                          | approved              | User choice: a plan ended without anyone noticing, and adding more weeks meant filling the calendar again                     | 8.3, 13.1                                      |
 
 # 23. Delivery Phases and Dependency Guidance
 

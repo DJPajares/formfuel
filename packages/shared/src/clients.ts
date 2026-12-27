@@ -97,21 +97,36 @@ export function avatarColorOf(id: string, count: number): number {
 /** Days without a workout after which a client is worth a look. */
 export const IDLE_DAYS = 7;
 
+/** Days ahead a client's calendar should still hold a workout. */
+export const PLANNED_AHEAD_DAYS = 7;
+
 /** Why a client needs their coach, the most pressing reason first. */
 export type ClientNeed =
   | { kind: "pain"; count: number }
   | { kind: "noPlan" }
+  /** The calendar's last workout; null when it holds none. */
+  | { kind: "ended"; lastDate: string | null }
   /** `days` since their last workout; null when they never trained. */
-  | { kind: "idle"; days: number | null };
+  | { kind: "idle"; days: number | null }
+  | { kind: "endingSoon"; lastDate: string };
+
+const NEED_KINDS = ["pain", "noPlan", "ended", "idle", "endingSoon"] as const;
+
+/** Sorts the "need you" group: the most pressing reason first. */
+export const byNeed = (a: ClientNeed, b: ClientNeed) =>
+  NEED_KINDS.indexOf(a.kind) - NEED_KINDS.indexOf(b.kind);
 
 /**
- * What puts a client in the coach's "need you" group (PRD §13): a pain flag to review, no plan, or
- * no workout for a week. A client who joined within the week isn't idle yet.
+ * What puts a client in the coach's "need you" group (PRD §13): a pain flag to review, no plan, a
+ * calendar with nothing left or nothing after the coming week, or no workout for a week. A client
+ * who joined within the week isn't idle yet.
  */
 export function clientNeed(
   client: {
     openPainFlags: number;
     hasPlan: boolean;
+    /** Null without a calendar; left out by an older answer, which can't tell. */
+    calendar?: { lastDate: string | null } | null;
     lastSessionDate: string | null;
     /** The coach's calendar date when coaching started. */
     since: string;
@@ -120,7 +135,13 @@ export function clientNeed(
 ): ClientNeed | null {
   if (client.openPainFlags > 0) return { kind: "pain", count: client.openPainFlags };
   if (!client.hasPlan) return { kind: "noPlan" };
+  const { calendar } = client;
+  const lastDate = calendar?.lastDate ?? null;
+  if (calendar && (lastDate === null || lastDate < today)) return { kind: "ended", lastDate };
   const days = client.lastSessionDate ? daysBetween(client.lastSessionDate, today) : null;
-  if (days !== null && days < IDLE_DAYS) return null;
-  return daysBetween(client.since, today) < IDLE_DAYS ? null : { kind: "idle", days };
+  const idle = days === null || days >= IDLE_DAYS;
+  if (idle && daysBetween(client.since, today) >= IDLE_DAYS) return { kind: "idle", days };
+  return lastDate !== null && daysBetween(today, lastDate) <= PLANNED_AHEAD_DAYS
+    ? { kind: "endingSoon", lastDate }
+    : null;
 }

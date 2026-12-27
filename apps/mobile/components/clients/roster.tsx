@@ -1,4 +1,10 @@
-import { type ClientNeed, clientNeed, initialsOf, toLocalDateString } from "@formfuel/shared";
+import {
+  byNeed,
+  type ClientNeed,
+  clientNeed,
+  initialsOf,
+  toLocalDateString,
+} from "@formfuel/shared";
 import { router } from "expo-router";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import UserPlus from "lucide-react-native/icons/user-plus";
@@ -8,6 +14,7 @@ import { ActivityIndicator, useWindowDimensions, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
 import { hitTarget, type RosterClient, type useClients } from "../../lib/clients";
+import { calendarDate } from "../../lib/dates";
 import { useDayWord } from "../../lib/day-word";
 import { useToday } from "../../lib/use-today";
 import { TWO_PANE_WIDTH } from "../breakpoints";
@@ -25,7 +32,6 @@ import { Ring, SUMMARY_CARD, type Tone } from "../summary";
 import { Text } from "../text";
 import { InviteSheet } from "./invite-sheet";
 
-const NEED_ORDER: Record<ClientNeed["kind"], number> = { pain: 0, noPlan: 1, idle: 2 };
 const tabular = { fontVariant: ["tabular-nums" as const] };
 
 type Open = (clientId: string) => void;
@@ -81,7 +87,7 @@ export function Roster({
   }));
   const needed = entries
     .flatMap((entry) => (entry.need ? [{ ...entry, need: entry.need }] : []))
-    .toSorted((a, b) => NEED_ORDER[a.need.kind] - NEED_ORDER[b.need.kind]);
+    .toSorted((a, b) => byNeed(a.need, b.need));
   const steady = entries.filter((entry) => !entry.need);
 
   const trained = ({ lastSessionDate }: RosterClient) =>
@@ -89,7 +95,36 @@ export function Roster({
   const needLine = (need: ClientNeed) => {
     if (need.kind === "pain") return t("needPain", { count: need.count });
     if (need.kind === "noPlan") return t("needPlan");
-    return need.days === null ? t("activityNever") : t("needIdle", { days: need.days });
+    if (need.kind === "idle")
+      return need.days === null ? t("activityNever") : t("needIdle", { days: need.days });
+    if (need.lastDate === null) return t("needWorkouts");
+    return t(need.kind === "ended" ? "needEnded" : "needEnding", {
+      date: format.dateTime(calendarDate(need.lastDate), {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      }),
+    });
+  };
+  /** Where it is settled; nowhere for a client who only has to train. */
+  const needAction = (need: ClientNeed, clientId: string, name: string) => {
+    if (need.kind === "pain")
+      return {
+        text: t("review"),
+        label: t("reviewLabel", { name }),
+        onPress: () => onOpen(clientId),
+      };
+    if (need.kind === "idle") return undefined;
+    const repeat = need.kind !== "noPlan" && need.lastDate !== null;
+    return {
+      text: t(repeat ? "repeat" : "addPlan"),
+      label: t(repeat ? "repeatLabel" : "addPlanLabel", { name }),
+      onPress: () =>
+        router.navigate({
+          pathname: "/clients/[clientId]/calendar",
+          params: { clientId, ...(repeat && { repeat: "1" }) },
+        }),
+    };
   };
   const ownName = me.data?.displayName.trim();
 
@@ -192,25 +227,7 @@ export function Roster({
                 name={name}
                 line={needLine(need)}
                 tone={need.kind === "pain" ? "danger" : "warning"}
-                action={
-                  need.kind === "pain"
-                    ? {
-                        text: t("review"),
-                        label: t("reviewLabel", { name }),
-                        onPress: () => onOpen(client.clientId),
-                      }
-                    : need.kind === "noPlan"
-                      ? {
-                          text: t("addPlan"),
-                          label: t("addPlanLabel", { name }),
-                          onPress: () =>
-                            router.navigate({
-                              pathname: "/clients/[clientId]/calendar",
-                              params: { clientId: client.clientId },
-                            }),
-                        }
-                      : undefined
-                }
+                action={needAction(need, client.clientId, name)}
                 selected={selectedId === client.clientId}
                 onOpen={onOpen}
               />

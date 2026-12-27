@@ -463,6 +463,39 @@ describe("POST /clients/{clientId}/calendar", () => {
     expect(intervals.dayId).not.toBeNull();
   });
 
+  it("keeps a finished workout's day for some weeks, so the coach can repeat it", async () => {
+    const plan = await s.createPlan("Split");
+    await s.add([{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }]);
+    const [entry] = (await s.schedule()).entries;
+    const overview = await s.call("GET", `/clients/${CLIENT_1}/assignment?date=${TODAY}`, CLIENT_1);
+    const { assignment } = (await overview.json()) as { assignment: { id: string } };
+    const at = `${TODAY}T01:00:00.000Z`;
+    const record = {
+      kind: "workoutSession",
+      id: newId(),
+      localDate: TODAY,
+      assignmentId: assignment.id,
+      planDayId: entry!.dayId,
+      planDayTitle: "Upper",
+      scheduledWorkoutId: entry!.id,
+      startedAt: at,
+      completedAt: at,
+      updatedAt: at,
+      deletedAt: null,
+    };
+    await s.call("POST", "/sync", CLIENT_1, { records: [record] });
+    const dayAfterAdding = async (localDate: string) => {
+      const res = await s.add([{ id: newId(), localDate, title: "Mobility" }], { localDate });
+      expect(res.status).toBe(201);
+      return (await s.schedule()).entries.find(({ id }) => id === entry!.id)!.dayId;
+    };
+    const dayId = await dayAfterAdding("2026-12-28");
+    expect(dayId).toBe(entry!.dayId);
+    const repeated = await s.add([{ id: newId(), localDate: "2026-12-30", dayId: dayId! }]);
+    expect(repeated.status).toBe(201);
+    expect(await dayAfterAdding("2027-02-15")).toBeNull();
+  });
+
   it("refuses past dates and another client's workouts", async () => {
     const past = await s.add([{ id: newId(), localDate: "2026-12-01", title: "Late" }]);
     expect(past.status).toBe(422);
@@ -725,7 +758,9 @@ describe("GET /clients/{clientId}/calendar/workouts", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       workouts: { dayId: string; title: string; next: string | null }[];
+      lastDate: string | null;
     };
+    expect(body.lastDate).toBe("2027-02-15");
     expect(body.workouts.map((w) => [w.title, w.next])).toEqual([
       ["A", "2026-12-03"],
       ["B", "2027-01-20"],
@@ -759,6 +794,6 @@ describe("GET /clients/{clientId}/calendar/workouts", () => {
   it("is empty without a calendar", async () => {
     const res = await workouts(COACH_A, CLIENT_3);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ workouts: [] });
+    expect(await res.json()).toEqual({ workouts: [], lastDate: null });
   });
 });
