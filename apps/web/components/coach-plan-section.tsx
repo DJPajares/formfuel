@@ -3,6 +3,7 @@
 import { canInvite, CLIENT_LIMITS, type CoachPlan } from "@formfuel/shared";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useState } from "react";
+import { ErrorNotice } from "@/components/error-notice";
 import { SectionHeading } from "@/components/section-heading";
 import { LoadingState } from "@/components/states";
 import { MeterBar } from "@/components/summary";
@@ -38,7 +39,12 @@ export function CoachPlanSection() {
 }
 
 /** The coach's plan, and their clients against its limit. Read only: plans can't be bought yet. */
-export function CoachPlanUse() {
+export function CoachPlanUse({
+  brief = false,
+}: {
+  /** Only the plan and the bar, where the text beside it already explains the limit. */
+  brief?: boolean;
+}) {
   const t = useTranslations("CoachPlan");
   const tStates = useTranslations("States");
   // undefined: loading.
@@ -52,11 +58,12 @@ export function CoachPlanUse() {
     setState(await fetchPlan());
   }, []);
 
-  if (state === undefined) return <LoadingState />;
+  if (state === undefined) return <LoadingState rows={1} />;
   if (state === "failed") {
+    if (brief) return null;
     return (
       <div className="flex flex-col items-start gap-3">
-        <p className="text-muted-foreground">{t("loadFailed")}</p>
+        <ErrorNotice>{t("loadFailed")}</ErrorNotice>
         <Button variant="secondary" className="h-11 rounded-full px-5" onClick={() => void retry()}>
           {tStates("retry")}
         </Button>
@@ -76,7 +83,9 @@ export function CoachPlanUse() {
         value={clients / limit}
         tone={full ? "warning" : "primary"}
       />
-      <p className="text-muted-foreground text-base md:text-sm">{t(full ? "full" : "hint")}</p>
+      {!brief && (
+        <p className="text-muted-foreground text-base md:text-sm">{t(full ? "full" : "hint")}</p>
+      )}
     </div>
   );
 }

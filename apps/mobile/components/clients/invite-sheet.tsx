@@ -87,10 +87,18 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
   }
   if (full) {
     return (
-      <Sheet title={tPlan("fullTitle")} closeLabel={t("close")} onClose={onClose}>
+      <Sheet
+        title={tPlan("fullTitle")}
+        description={tPlan("full")}
+        closeLabel={t("close")}
+        onClose={onClose}
+      >
         <SheetBody>
-          <CoachPlanUse />
+          <CoachPlanUse brief />
         </SheetBody>
+        <View className="flex-row">
+          <Button label={t("done")} onPress={onClose} />
+        </View>
       </Sheet>
     );
   }

@@ -1594,7 +1594,11 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       );
     },
     async markInboxSeen(userId, upTo) {
-      await getDb().user.update({ where: { id: userId }, data: { inboxSeenAt: upTo } });
+      await getDb().user.update({
+        where: { id: userId },
+        data: { inboxSeenAt: upTo },
+        select: { id: true },
+      });
     },
     async inboxEvents(userId, since, limit) {
       const db = getDb();
@@ -1859,7 +1863,11 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     },
 
     async setTrainingWith(clientId, coachId) {
-      await getDb().user.update({ where: { id: clientId }, data: { trainingWithId: coachId } });
+      await getDb().user.update({
+        where: { id: clientId },
+        data: { trainingWithId: coachId },
+        select: { id: true },
+      });
     },
 
     async hasActiveCoach(clientId) {
@@ -2519,7 +2527,11 @@ export function prismaRelationshipStore(
           // Only the client's own row changes: the coaches they already have aren't told.
           const trainingWithId = trainNow ? coachId : keep;
           if (trainingWithId) {
-            await tx.user.update({ where: { id: clientId }, data: { trainingWithId } });
+            await tx.user.update({
+              where: { id: clientId },
+              data: { trainingWithId },
+              select: { id: true },
+            });
           }
           return "accepted" as const;
         });

@@ -22,7 +22,12 @@ export function CoachPlanSection() {
 }
 
 /** The coach's plan, and their clients against its limit. Read only: plans can't be bought yet. */
-export function CoachPlanUse() {
+export function CoachPlanUse({
+  brief = false,
+}: {
+  /** Only the plan and the bar, where the text beside it already explains the limit. */
+  brief?: boolean;
+}) {
   const t = useTranslations("CoachPlan");
   const tStates = useTranslations("States");
   const colors = useColors();
@@ -32,6 +37,7 @@ export function CoachPlanUse() {
     if (!failed) {
       return <ActivityIndicator accessibilityLabel={tStates("loading")} color={colors.primary} />;
     }
+    if (brief) return null;
     return (
       <View className="gap-3">
         <Text className="text-base text-muted-foreground">{t("loadFailed")}</Text>
@@ -60,9 +66,11 @@ export function CoachPlanUse() {
         value={clients / limit}
         tone={full ? "warning" : "primary"}
       />
-      <Text className="text-base text-muted-foreground md:text-sm">
-        {t(full ? "full" : "hint")}
-      </Text>
+      {!brief && (
+        <Text className="text-base text-muted-foreground md:text-sm">
+          {t(full ? "full" : "hint")}
+        </Text>
+      )}
     </View>
   );
 }

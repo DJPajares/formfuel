@@ -187,8 +187,17 @@ export function InviteClient({
                 >
                   {tPlan("fullTitle")}
                 </SheetTitle>
+                <SheetDescription className="text-muted-foreground text-base md:text-sm">
+                  {tPlan("full")}
+                </SheetDescription>
               </SheetHeader>
-              <CoachPlanUse />
+              <CoachPlanUse brief />
+              <Button
+                className="h-11 w-full rounded-full sm:w-auto sm:self-start sm:px-6"
+                onClick={close}
+              >
+                {t("done")}
+              </Button>
             </div>
           )}
 

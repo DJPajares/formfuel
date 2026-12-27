@@ -50,7 +50,8 @@ shell, which wins over `packages/db/.env`:
 DIRECT_URL="postgresql://..." pnpm db:migrate
 ```
 
-Do this after merging any PR that adds a migration. Deploys don't run migrations.
+Do this after merging any PR that adds a migration, or before it when the PR says so. Deploys don't run
+migrations.
 
 Exercise images are muscle maps drawn in the browser from each exercise's muscles
 (`packages/shared/src/muscle-map.ts`). There are no image files to generate or upload.
