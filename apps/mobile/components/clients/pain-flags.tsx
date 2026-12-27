@@ -16,12 +16,15 @@ import { Text } from "../text";
 export function PainFlags({
   flags,
   acknowledge,
+  onReply,
   newest = false,
   onChangePlan,
 }: {
   /** Oldest first, as the API sends them. */
   flags: readonly PainFlag[];
   acknowledge: (noteId: string) => Promise<void>;
+  /** Opens the reply to one, which reviews it too. Not for coaching yourself. */
+  onReply?: (flag: PainFlag) => void;
   /** Only the newest one at first, with a button for the others. */
   newest?: boolean;
   /** Opens where the coach adapts the next session. */
@@ -71,6 +74,15 @@ export function PainFlags({
             </View>
             {failed === flag.id && <FieldError>{t("failed")}</FieldError>}
             <View className="flex-row flex-wrap gap-2">
+              {onReply && (
+                <Button
+                  fit
+                  label={t("reply")}
+                  accessibilityLabel={`${t("reply")}, ${from}`}
+                  disabled={busy !== null}
+                  onPress={() => onReply(flag)}
+                />
+              )}
               <Button
                 fit
                 variant="secondary"

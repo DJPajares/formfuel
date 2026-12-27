@@ -11,6 +11,8 @@ import { type ReactNode, useCallback, useState } from "react";
 import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { SIDEBAR_WIDTH } from "../../components/breakpoints";
+import { type Move, useClientMove } from "../../components/calendar/move-days";
+import { CoachReplyCard } from "../../components/coach-reply-card";
 import { NamePrompt } from "../../components/display-name";
 import { ResumeCard } from "../../components/resume-card";
 import { type Notice, NoticeBar } from "../../components/notice-bar";
@@ -28,6 +30,7 @@ import { calendarDate } from "../../lib/dates";
 import { removeRecord, useFreshFood, useNutritionDay } from "../../lib/food";
 import { useFinishedHere, useOpenWorkout } from "../../lib/live";
 import { type ClientProgress, useProgress } from "../../lib/progress";
+import { useUnseenReplies } from "../../lib/replies";
 import { useToday } from "../../lib/use-today";
 
 /** This week's days, the workout of the picked one, then the week, today's food and a record (PRD §8). */
@@ -39,13 +42,25 @@ export default function TodayScreen() {
   const day = useNutritionDay(account.id, today);
   const food = useFreshFood(account.id, today);
   const progress = useProgress({ accountId: account.id, clientId: account.id });
+  const unseen = useUnseenReplies(account.id);
+  // Also on coming back from the workout, where they were read.
+  const { refresh: refreshReplies } = unseen;
+  useFocusEffect(
+    useCallback(() => {
+      void refreshReplies();
+    }, [refreshReplies]),
+  );
   const [notice, setNotice] = useState<Notice | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Whether today is a training day, and so its food targets, follows the calendar.
+  const move = useClientMove(setNotice, day.renew);
   const firstName = me.data?.displayName.trim().split(/\s+/)[0];
 
   async function refresh() {
     setRefreshing(true);
-    await Promise.all([me, overview, inbox, day, food, progress].map((answer) => answer.refresh()));
+    await Promise.all(
+      [me, overview, inbox, day, food, progress, unseen].map((answer) => answer.refresh()),
+    );
     setRefreshing(false);
   }
 
@@ -62,9 +77,10 @@ export default function TodayScreen() {
         <SyncLine short clientId={account.id} />
       </PageTitle>
       <NamePrompt />
+      <CoachReplyCard unseen={unseen} />
       <PlanGate retry={() => void refresh()} retrying={refreshing}>
         {(plan) => (
-          <Plan overview={plan} today={today} progress={progress.data ?? null}>
+          <Plan overview={plan} today={today} progress={progress.data ?? null} move={move}>
             <FuelCard
               day={day}
               today={today}
@@ -136,11 +152,13 @@ function Plan({
   overview,
   today,
   progress,
+  move,
   children,
 }: {
   overview: PlanOverview;
   today: string;
   progress: ClientProgress | null;
+  move: Move;
   /** Today's food. */
   children: ReactNode;
 }) {
@@ -183,7 +201,7 @@ function Plan({
           {resume ? (
             <ResumeCard workout={resume} />
           ) : (
-            <TodayHero overview={seen} today={today} picked={picked} />
+            <TodayHero overview={seen} today={today} picked={picked} move={move} />
           )}
         </View>
         <View className="gap-3 md:gap-4 lg:w-[44%] lg:shrink xl:w-[40%]">

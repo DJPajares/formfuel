@@ -39,6 +39,8 @@ import {
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createTokenVerifier } from "./auth/verify-token";
 import {
+  clientMove,
+  movedFrom,
   definedFields,
   endedOnFor,
   MAX_CALENDAR_DAYS,
@@ -53,6 +55,7 @@ import {
   type PlanDetailRecord,
   type ScheduledWorkoutInput,
   type ScheduledWorkoutRecord,
+  isAcknowledgedBy,
   removedAfterFinish,
   sameGymName,
   sortAssignees,
@@ -61,6 +64,8 @@ import {
   summarizePlanDays,
   type SyncStatus,
   type UserRecord,
+  type NoteReplyRecord,
+  type SessionDetailRecord,
 } from "./store";
 
 export interface StoredInvite {
@@ -164,6 +169,8 @@ export interface MemoryScheduled {
   dayTitle: string;
   localDate: string;
   originalLocalDate?: string | null;
+  clientMovedAt?: Date | null;
+  clientMovedFrom?: string | null;
   /** When it was added; tests set it to put it in the inbox (the database always has one). */
   createdAt?: Date;
 }
@@ -246,6 +253,7 @@ export function memoryStore(
       localDate: row.localDate,
       startedDate: started ? started.localDate : null,
       doneDate: done ? done.localDate : null,
+      movedFrom: movedFrom(row.clientMovedFrom ?? null, row.localDate),
     };
   };
   const scheduledOf = (clientId: string, assignmentId: string | null) =>
@@ -288,6 +296,12 @@ export function memoryStore(
   const gyms: { id: string; userId: string; name: string }[] = [];
   const gymIdsOf = (userId: string) =>
     new Set(gyms.filter((gym) => gym.userId === userId).map((gym) => gym.id));
+  /** Coaches' replies to notes, one per coach on each note. */
+  const replies: (NoteReplyRecord & { noteId: string; seenAt: Date | null })[] = [];
+  const repliesTo = (noteId: string, repliesBy: string | null) =>
+    replies
+      .filter((r) => r.noteId === noteId && (repliesBy === null || r.coachId === repliesBy))
+      .map(({ noteId: _noteId, seenAt: _seenAt, ...reply }) => reply);
   /** Notes by id, with their author and the coach's acknowledgement. */
   const notes = new Map<
     string,
@@ -450,6 +464,52 @@ export function memoryStore(
       });
     }
   };
+  const sessionDetail = (
+    x: (typeof sessions)[number],
+    repliesBy: string | null,
+  ): SessionDetailRecord => ({
+    id: x.id!,
+    localDate: x.localDate,
+    title: x.record!.planDayTitle,
+    startedAt: new Date(x.record!.startedAt),
+    completedAt: x.completedAt ? new Date(x.completedAt) : null,
+    readinessEnergy: x.record!.readinessEnergy ?? null,
+    readinessSoreness: x.record!.readinessSoreness ?? null,
+    notes: [...notes.values()]
+      .filter((n) => n.subjectId === x.id && n.authorId === x.clientId && !n.deletedAt)
+      .toSorted((a, b) => a.id.localeCompare(b.id))
+      .map((n) => ({
+        id: n.id,
+        exercisePosition: n.subjectPosition,
+        subjectName: n.subjectName,
+        kind: n.noteKind,
+        body: n.body,
+        createdAt: new Date(n.createdAt),
+        acknowledgedAt: n.acknowledgedAt ? new Date(n.acknowledgedAt) : null,
+        replies: repliesTo(n.id, repliesBy),
+      })),
+    sets: [...loggedSets.values()]
+      .filter((set) => set.sessionId === x.id && !set.deletedAt)
+      .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
+      .map((set) => ({
+        id: set.id,
+        exerciseId: set.exerciseId,
+        exerciseName: nameOf(set.exerciseId),
+        swappedFromName: set.swappedFromExerciseId ? nameOf(set.swappedFromExerciseId) : null,
+        exercisePosition: set.exercisePosition,
+        position: set.position,
+        setType: set.setType,
+        reps: set.reps,
+        loadKg: set.loadKg,
+        durationSeconds: set.durationSeconds ?? null,
+        prescribedRepMin: set.prescribedRepMin,
+        prescribedRepMax: set.prescribedRepMax,
+        prescribedLoadKg: set.prescribedLoadKg,
+        prescribedRir: set.prescribedRir,
+        prescribedDurationSeconds: set.prescribedDurationSeconds ?? null,
+        category: exercises.get(set.exerciseId)?.category ?? "strength",
+      })),
+  });
   const inboxSeen = new Map<string, Date>();
   const store: Store = {
     async inboxSeenAt(userId) {
@@ -477,6 +537,7 @@ export function memoryStore(
           personName: userName(x.clientId),
           title: x.record?.planDayTitle ?? null,
           count: null,
+          sessionId: x.id ?? null,
         });
       }
       for (const n of notes.values()) {
@@ -495,6 +556,24 @@ export function memoryStore(
           personName: userName(n.authorId),
           title: null,
           count: null,
+          sessionId: n.subjectId,
+        });
+      }
+      for (const reply of replies) {
+        const note = notes.get(reply.noteId);
+        if (!note || note.authorId !== userId || note.deletedAt || reply.createdAt < since)
+          continue;
+        if (!coachLinks.some((l) => l.coachId === reply.coachId)) continue;
+        events.push({
+          id: `coachReplied:${reply.id}`,
+          kind: "coachReplied",
+          view: "client",
+          at: reply.createdAt,
+          personId: reply.coachId,
+          personName: userName(reply.coachId),
+          title: null,
+          count: null,
+          sessionId: note.subjectId,
         });
       }
       for (const i of invites) {
@@ -509,6 +588,23 @@ export function memoryStore(
           personName: userName(i.acceptedByUserId),
           title: null,
           count: null,
+        });
+      }
+      for (const row of clientIds.flatMap((clientId) => scheduledOf(clientId, null))) {
+        if (!row.clientMovedAt || row.clientMovedAt < since) continue;
+        if (row.clientMovedFrom === row.localDate) continue;
+        const assignment = assignments.find((a) => a.id === row.assignmentId)!;
+        if (plans.get(assignment.planId)?.ownerId !== userId) continue;
+        events.push({
+          id: `workoutMoved:${row.id}`,
+          kind: "workoutMoved",
+          view: "coach",
+          at: row.clientMovedAt,
+          personId: assignment.clientId,
+          personName: userName(assignment.clientId),
+          title: row.dayTitle,
+          count: null,
+          date: row.localDate,
         });
       }
       // Each coach's own calendar, and only what they added since they started coaching.
@@ -1094,6 +1190,27 @@ export function memoryStore(
       if (readScheduled(row).startedDate !== null) return "locked";
       row.localDate = localDate;
       row.originalLocalDate = null;
+      row.clientMovedAt = null;
+      row.clientMovedFrom = null;
+      return "moved";
+    },
+    async moveScheduledByClient(clientId, assignmentId, id, localDate, from, now) {
+      const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
+      if (!row) return "notFound";
+      if (from !== null && row.localDate !== from) {
+        return row.localDate === localDate ? "moved" : "changed";
+      }
+      const move = clientMove(
+        { localDate: row.localDate, movedFrom: row.clientMovedFrom ?? null },
+        localDate,
+        now,
+      );
+      if (move === null) return "outOfRange";
+      if (readScheduled(row).startedDate !== null) return "locked";
+      row.localDate = localDate;
+      row.originalLocalDate = null;
+      row.clientMovedAt = move.movedFrom === null ? null : now;
+      row.clientMovedFrom = move.movedFrom;
       return "moved";
     },
     async getScheduledSession(clientId, assignmentId, id) {
@@ -1597,7 +1714,7 @@ export function memoryStore(
             .map((n) => ({ acknowledged: n.acknowledgedAt !== null })),
         }));
     },
-    async listSessionHistory(clientId, before, limit) {
+    async listSessionHistory(clientId, before, limit, repliesBy) {
       return sessions
         .filter(
           (x) =>
@@ -1613,48 +1730,13 @@ export function memoryStore(
             Date.parse(b.completedAt!) - Date.parse(a.completedAt!) || b.id!.localeCompare(a.id!),
         )
         .slice(0, limit)
-        .map((x) => ({
-          id: x.id!,
-          localDate: x.localDate,
-          title: x.record!.planDayTitle,
-          startedAt: new Date(x.record!.startedAt),
-          completedAt: new Date(x.completedAt!),
-          readinessEnergy: x.record!.readinessEnergy ?? null,
-          readinessSoreness: x.record!.readinessSoreness ?? null,
-          notes: [...notes.values()]
-            .filter((n) => n.subjectId === x.id && n.authorId === clientId && !n.deletedAt)
-            .toSorted((a, b) => a.id.localeCompare(b.id))
-            .map((n) => ({
-              id: n.id,
-              exercisePosition: n.subjectPosition,
-              subjectName: n.subjectName,
-              kind: n.noteKind,
-              body: n.body,
-              createdAt: new Date(n.createdAt),
-              acknowledgedAt: n.acknowledgedAt ? new Date(n.acknowledgedAt) : null,
-            })),
-          sets: [...loggedSets.values()]
-            .filter((set) => set.sessionId === x.id && !set.deletedAt)
-            .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
-            .map((set) => ({
-              id: set.id,
-              exerciseId: set.exerciseId,
-              exerciseName: nameOf(set.exerciseId),
-              swappedFromName: set.swappedFromExerciseId ? nameOf(set.swappedFromExerciseId) : null,
-              exercisePosition: set.exercisePosition,
-              position: set.position,
-              setType: set.setType,
-              reps: set.reps,
-              loadKg: set.loadKg,
-              durationSeconds: set.durationSeconds ?? null,
-              prescribedRepMin: set.prescribedRepMin,
-              prescribedRepMax: set.prescribedRepMax,
-              prescribedLoadKg: set.prescribedLoadKg,
-              prescribedRir: set.prescribedRir,
-              prescribedDurationSeconds: set.prescribedDurationSeconds ?? null,
-              category: exercises.get(set.exerciseId)?.category ?? "strength",
-            })),
-        }));
+        .map((x) => ({ ...sessionDetail(x, repliesBy), completedAt: new Date(x.completedAt!) }));
+    },
+    async getSessionDetail(clientId, sessionId, repliesBy) {
+      const x = sessions.find((one) => one.id === sessionId && one.clientId === clientId);
+      if (!x?.record) return null;
+      const detail = sessionDetail(x, repliesBy);
+      return x.deletedAt && detail.notes.length === 0 ? null : detail;
     },
     async listWorkingSetsBefore(clientId, exerciseIds, before) {
       const finished = new Map(
@@ -2056,6 +2138,11 @@ export function memoryStore(
               reps,
               loadKg,
               durationSeconds,
+              exercisePosition,
+              prescribedLoadKg,
+              prescribedRepMin,
+              prescribedRepMax,
+              swappedFromExerciseId,
               completedAt,
             }) => ({
               exerciseId,
@@ -2065,6 +2152,18 @@ export function memoryStore(
               reps,
               loadKg,
               durationSeconds: durationSeconds ?? null,
+              prescribedLoadKg,
+              prescribedRepMin,
+              prescribedRepMax,
+              swappedFromExerciseId,
+              pain: [...notes.values()].some(
+                (note) =>
+                  note.authorId === clientId &&
+                  note.noteKind === "pain" &&
+                  !note.deletedAt &&
+                  note.subjectId === sessionId &&
+                  (note.subjectPosition === null || note.subjectPosition === exercisePosition),
+              ),
               completedAt,
             }),
           );
@@ -2310,6 +2409,60 @@ export function memoryStore(
       }
       note.acknowledgedAt ??= now.toISOString();
       return new Date(note.acknowledgedAt);
+    },
+    async replyToNote(coachId, clientId, noteId, body, now) {
+      const note = notes.get(noteId);
+      if (!note || note.authorId !== clientId || note.deletedAt) return null;
+      const last = replies.find((r) => r.noteId === noteId && r.coachId === coachId) ?? null;
+      const before = note.acknowledgedAt ? new Date(note.acknowledgedAt) : null;
+      removeWhere(replies, (r) => r === last);
+      const reply = { id: uuidv7(), coachId, coachName: userName(coachId), body, createdAt: now };
+      replies.push({ ...reply, noteId, seenAt: null });
+      if (note.noteKind === "pain" && (!before || isAcknowledgedBy(last, before))) {
+        note.acknowledgedAt = now.toISOString();
+      }
+      return { reply, acknowledgedAt: note.acknowledgedAt ? new Date(note.acknowledgedAt) : null };
+    },
+    async removeReply(coachId, clientId, noteId) {
+      const note = notes.get(noteId);
+      if (!note || note.authorId !== clientId || note.deletedAt) return null;
+      const at = note.acknowledgedAt ? new Date(note.acknowledgedAt) : null;
+      const reply = replies.find((r) => r.noteId === noteId && r.coachId === coachId);
+      if (!reply) return at;
+      removeWhere(replies, (r) => r === reply);
+      if (!isAcknowledgedBy(reply, at)) return at;
+      note.acknowledgedAt = null;
+      return null;
+    },
+    async listUnseenReplies(clientId, since) {
+      return replies.toReversed().flatMap(({ noteId, seenAt, ...reply }) => {
+        const note = notes.get(noteId);
+        const session = sessions.find((x) => x.id === note?.subjectId);
+        if (!note || note.authorId !== clientId || note.deletedAt || !session) return [];
+        if (seenAt !== null || reply.createdAt < since) return [];
+        return [
+          {
+            ...reply,
+            note: {
+              kind: note.noteKind,
+              body: note.body,
+              subjectName: note.subjectName,
+              wholeWorkout: note.subject === "session",
+            },
+            session: {
+              id: session.id!,
+              localDate: session.localDate,
+              title: session.record?.planDayTitle ?? null,
+            },
+          },
+        ];
+      });
+    },
+    async markReplySeen(clientId, replyId, now) {
+      const reply = replies.find((r) => r.id === replyId);
+      if (!reply || notes.get(reply.noteId)?.authorId !== clientId) return false;
+      reply.seenAt ??= now;
+      return true;
     },
     async listOpenPainFlags(clientId) {
       return openFlags(clientId).flatMap((n) => {

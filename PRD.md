@@ -258,6 +258,7 @@ in steps (§23, Phase 5) and points to the web for the rest.
 | WorkoutSession    | id (client-generated), clientId, assignmentId?, planDayId?, scheduledWorkoutId?, localDate, startedAt, completedAt?, readiness? | `scheduledWorkoutId` is set when started from a scheduled workout |
 | LoggedSet         | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt              | Records what was done, with prescribed targets copied in          |
 | Note              | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body             |                                                                   |
+| NoteReply         | noteId, authorId (the coach), body, seenAt                                                                                      | One per coach and note                                            |
 | NutritionTarget   | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom                                        |                                                                   |
 | FoodEntry         | id (client-generated), clientId, localDate, name, kcal, proteinG, carbsG, fatG                                                  |                                                                   |
 | FavoriteMeal      | clientId, name, kcal, proteinG, carbsG, fatG                                                                                    |                                                                   |
@@ -373,7 +374,13 @@ who were already on it, until their coach adds workouts to their calendar.
   or the library plan. A session the client has started or finished stays as they have it.
 - The coach edits single dates: move, remove, or edit exercises. A date can hold more than one
   workout, shown in order. Tablet and desktop show a month grid; phone shows a week-by-week list.
-  Every action has a non-drag alternative. Only the coach (or a solo user) changes the calendar.
+  Every action has a non-drag alternative. Only the coach (or a solo user) changes the calendar,
+  except for a client moving their own workout:
+- **Client moves a workout:** a client can put a workout that isn't started or done on another day of
+  this week or next, from today on. That covers a workout planned within the last 7 days, so a
+  missed Sunday can be moved on Monday. It shows the day it was moved from to both, the client can
+  undo it, and the coach is notified and can still change it. Its exercises stay the coach's to edit.
+  Moving needs a connection.
 - A copied workout is tidied away once every date it's on is done; logged history keeps its title.
   A missed workout keeps its copy, so it can still be done late.
 - From the Plans list, "Add to calendar" opens the chosen client's calendar with that plan picked.
@@ -384,7 +391,8 @@ who were already on it, until their coach adds workouts to their calendar.
   a rest day and the next scheduled date. The client can still start any workout on their calendar.
 - A scheduled workout counts as done when a session started from it is completed, on any date. A
   past scheduled workout with no completed session shows as **Missed** to the client and the
-  coach; it is never moved automatically. The client can still do it late from the week view.
+  coach; it is never moved automatically. The client can still do it late from the week view,
+  or move it.
 - **This week's progress** is completed out of scheduled for Monday to Sunday ("2 of 3 done").
 - Today works offline: the client's schedule for this week and next is cached on the device.
 - Week-to-week progression (heavier weeks, then a deload) is not part of the calendar.
@@ -466,6 +474,12 @@ On hold with §8.5.
   and its sets.
 - Each set row is pre-filled with the client's last logged reps and load for that exercise and set
   position; if none, with the plan's target. Values are editable with large steppers.
+- **Next weight:** two things come before last time's load, each with its reason shown and one tap
+  back to last time's load. First, a target load that differs from what the plan asked for the
+  last time the exercise was done. Otherwise, the next
+  load up when every working set reached the top of its rep range last time, unless pain was
+  flagged that time, the plan sets a load for an exact number of reps, or the step is large for the
+  load. Nothing is logged until the client completes the set.
 - **Load logging standard:** clients and coaches log what they read off the equipment, labeled
   right on the load field: total weight (bar + plates) for barbells, EZ-bars and trap bars; weight
   of one bell (`each`) for dumbbells and kettlebells; stack weight for pin-loaded machines and
@@ -596,9 +610,19 @@ Lightweight notes attached to a plan day, a plan exercise, a session or a logged
 note, pain flag, substitution, coach check-in. Pain flags are highlighted for the coach until
 acknowledged.
 
+The coach can answer a client's note or pain flag: one reply per coach, with a tap on a quick reply
+or in their own words, which they can change or take back. Answering a pain flag acknowledges it, and
+taking that answer back opens the flag again.
+The newest reply waits at the top of the client's Today for up to 14 days, until they put it away or
+open the workout. It also stays under the note in that workout. A client doesn't answer a reply: it
+isn't a chat (§2.2). Notifications say that there is a note, a pain flag or a reply, never what it
+says, and open the workout it is about.
+
 ## 15.2 Acceptance
 
 - A pain flag added offline mid-session appears on the coach's client list after sync.
+- A coach sees only their own replies. The client sees every coach's.
+- After coaching ends, the coach can't read or write replies; the client keeps them.
 
 # 16. Quick Readiness Pulse — should-have
 
@@ -742,6 +766,9 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-18 | Drop templates: every plan is reusable, Duplicate replaces Save as template; Schedule replaces Rotation in the builder | approved              | User choice: adding a plan to a calendar already copies it, so templates added nothing                                        | 1.3, 6, 8.3                                    |
 | 2026-12-23 | Native app (Expo) for coaches and clients, in steps: client screens, everyday coach screens, then plan building        | approved              | User choice: native is needed whatever the iPhone check shows; replaces "native only if the iPhone spike fails"; see ADR 0004 | 1.5, 2.2, 3.1, 3.5, 3.7, 4.3, 17, 20.1, 21, 23 |
 | 2026-12-25 | A client invite is one short code, typed on the web or in the app, and a link that holds the same code                 | approved              | User choice: inviting must not depend on the platform; coaching apps commonly pair a link with a typed code                   | 1, 3.6, 14.1, 14.2                             |
+| 2026-12-26 | A set starts from the plan's new target load, or the next load up after the top of the rep range on every set          | approved              | User choice: a coach's new target was hidden behind last time's load, and progress needs a nudge; one tap goes back           | 9.1                                            |
+| 2026-12-26 | A client can move their own workout to another day of this week or next; the coach is notified and can change it       | approved              | User choice: a missed day was a dead end in the app; exercises stay the coach's                                               | 8.3                                            |
+| 2026-12-26 | A coach can answer a client's note or pain flag, once per note; it shows on the client's Today. Not a chat             | approved              | User choice: a note or pain flag got no answer in the app                                                                     | 15                                             |
 
 # 23. Delivery Phases and Dependency Guidance
 

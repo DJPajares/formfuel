@@ -130,6 +130,17 @@ describe("workouts on the phone", () => {
     expect(workouts.previousSets(ME, ["squat"])).toHaveLength(1);
   });
 
+  it("knows where pain was flagged last time", () => {
+    workouts.start(ME, DAY, START);
+    log();
+    const { id } = open().session;
+    workouts.addNote(ME, id, { position: 0, name: "Squat", kind: "note", body: "Good" });
+    workouts.finish(ME, id, DAY);
+    expect(workouts.previousSets(ME, ["squat"])).toMatchObject([{ pain: false }]);
+    workouts.addNote(ME, id, { position: 0, name: "Squat", kind: "pain", body: "Left knee" });
+    expect(workouts.previousSets(ME, ["squat"])).toMatchObject([{ pain: true }]);
+  });
+
   it("restarts as a new workout for the same day and date, without the old sets", async () => {
     workouts.start(ME, DAY, { ...START, scheduledId: "date" });
     log();

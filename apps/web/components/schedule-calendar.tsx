@@ -12,6 +12,7 @@ import { Calendar, CalendarDayButton } from "@/components/ui/calendar";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { utcDate } from "@/components/weekly-digest-data";
 import { entryStatus, type ScheduledEntry } from "@/lib/schedule";
+import { useShortDate } from "@/lib/short-date";
 import { cn } from "@/lib/utils";
 
 type CalendarView = "month" | "week";
@@ -26,18 +27,6 @@ export function pickerDate(date: string): Date {
 const pad = (n: number) => String(n).padStart(2, "0");
 export function isoDate(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** "Mon, 7 Dec" for a calendar date. */
-export function useShortDate() {
-  const format = useFormatter();
-  return (date: string) =>
-    format.dateTime(utcDate(date), {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      timeZone: "UTC",
-    });
 }
 
 /**
@@ -177,7 +166,7 @@ function EntryChip({
       )}
     >
       <span className="w-full truncate text-sm font-semibold">{entry.title}</span>
-      <StatusLabel status={status} />
+      <StatusLabel status={status} movedFrom={entry.movedFrom} />
       <span className="sr-only">{hint}</span>
     </Button>
   );

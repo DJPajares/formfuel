@@ -15,7 +15,7 @@ Source of truth is `PRD.md`; this skill links to it rather than copying it.
 - **RIR:** reps in reserve (0 = failure). Optional target per set.
 - **Superset:** exercises sharing a `supersetGroup` within a day, done back to back; rest after the round.
 - **Rotation / Next up:** PRD §8. **Weekly target:** sessions per Monday-Sunday week of the client's local calendar dates (no time zone stored).
-- **Schedule mode:** per assignment, rotation (default) or calendar (PRD §8.3). Calendar places plan days on the client's local dates as ScheduledWorkouts; progress is done vs scheduled, and a missed one shows as missed and is never moved.
+- **Schedule mode:** per assignment, rotation (default) or calendar (PRD §8.3). Calendar places plan days on the client's local dates as ScheduledWorkouts; progress is done vs scheduled, and a missed one shows as missed and is never moved automatically. A client can move their own within this week and next; the coach is notified.
 - **Volume:** sum of load x reps over working and drop sets (PRD §11).
 - **e1RM:** Epley, load x (1 + reps / 30), only for 1-12 reps.
 - **Training day / rest day:** PRD §12; decides which nutrition target applies.
@@ -29,7 +29,9 @@ Source of truth is `PRD.md`; this skill links to it rather than copying it.
 - Store loads in kg; convert at display. Round display to 0.5 kg or 1 lb.
 - Rotation: Next up = the day after the most recently completed day in plan order, wrapping. Never calendar dates.
 - Estimated duration and all of the above live in `packages/shared` with unit tests.
-- Pre-fill = last logged reps and load for the same exercise and set position; else plan targets.
+- Pre-fill (`startOfSet`) = a target load the plan newly asks for; else the next load up after every
+  working set reached the top of its rep range (never after a pain flag); else last logged reps and
+  load for the same exercise and set position; else plan targets.
 
 ## Edge cases
 

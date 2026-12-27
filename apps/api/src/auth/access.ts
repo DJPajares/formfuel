@@ -45,7 +45,10 @@ export async function requirePlanAuthority(
   clientId: string,
 ): Promise<void> {
   if (user.id !== clientId) return requireActiveCoachOf(store, user, clientId);
-  if (!user.isCoach || !user.selfCoached || (await store.trainingWith(user.id)) !== user.id) {
-    throw forbidden();
-  }
+  if (!(await plansOwnTraining(store, user))) throw forbidden();
+}
+
+/** The user trains with their own plan, in solo mode, so nobody else plans for them. */
+export async function plansOwnTraining(store: Store, user: UserRecord): Promise<boolean> {
+  return user.isCoach && user.selfCoached && (await store.trainingWith(user.id)) === user.id;
 }

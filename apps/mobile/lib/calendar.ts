@@ -55,6 +55,44 @@ export type Outcome = "ok" | "failed" | "locked" | "full" | "refused";
 
 export type NewEntry = { id: string; localDate: string; dayId?: string; title?: string };
 
+type Send = (
+  to: ReturnType<typeof as>,
+) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
+
+/** Sends a change as the signed-in person and says how it went. */
+async function sendChange(accountId: string, send: Send, goneIsOk = false): Promise<Outcome> {
+  try {
+    const session = await currentSession();
+    if (session?.user.id !== accountId) return "failed";
+    const res = await send(as(session));
+    if (res.ok || (goneIsOk && res.status === 404)) return "ok";
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
+    const code = body?.error?.code;
+    if (code === "session_locked") return "locked";
+    if (code === "calendar_full") return "full";
+    return res.status < 500 ? "refused" : "failed";
+  } catch {
+    // It may have arrived all the same.
+    return "failed";
+  }
+}
+
+/** Puts a dated workout on another day. A client can do so with their own too (PRD §8.3). */
+export const sendMove = (
+  accountId: string,
+  clientId: string,
+  scheduledId: string,
+  localDate: string,
+  /** For a client: the date it is on as far as they know, so their coach's change stays. */
+  from?: string,
+) =>
+  sendChange(accountId, (to) =>
+    api.clients[":clientId"].schedule[":scheduledId"].$patch(
+      { param: { clientId, scheduledId }, json: { localDate, from } },
+      to,
+    ),
+  );
+
 export function useCalendar(clientId: string, month: string) {
   const { account, overview } = useAccount();
   const load = useCallback(
@@ -74,37 +112,13 @@ export function useCalendar(clientId: string, month: string) {
     await renew();
   }
 
-  /** Sends a change, then shows the calendar as the server has it. */
+  /** Sends a change, then shows the calendar as the server has it, also when it was refused. */
   async function change(
-    send: (
-      to: ReturnType<typeof as>,
-    ) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>,
+    send: Send,
     /** Already gone is as good as removed. */
     { goneIsOk = false } = {},
   ): Promise<Outcome> {
-    let outcome: Outcome = "ok";
-    try {
-      const session = await currentSession();
-      if (session?.user.id !== account.id) return "failed";
-      const res = await send(as(session));
-      if (!res.ok && !(goneIsOk && res.status === 404)) {
-        const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
-        const code = body?.error?.code;
-        outcome =
-          code === "session_locked"
-            ? "locked"
-            : code === "calendar_full"
-              ? "full"
-              : res.status < 500
-                ? "refused"
-                : "failed";
-      }
-    } catch {
-      // It may have arrived all the same.
-      await reload();
-      return "failed";
-    }
-    // Also when it was refused: the calendar changed since it was shown.
+    const outcome = await sendChange(account.id, send, goneIsOk);
     await reload();
     return outcome;
   }
@@ -116,6 +130,7 @@ export function useCalendar(clientId: string, month: string) {
     name: data?.name ?? null,
     failed,
     refresh,
+    renew,
     add: (json: {
       entries: NewEntry[];
       replace?: { from: string; to: string };
@@ -128,13 +143,11 @@ export function useCalendar(clientId: string, month: string) {
           to,
         ),
       ),
-    move: (entry: ScheduledEntry, localDate: string) =>
-      change((to) =>
-        api.clients[":clientId"].schedule[":scheduledId"].$patch(
-          { ...param(entry.id), json: { localDate } },
-          to,
-        ),
-      ),
+    move: async (entry: ScheduledEntry, localDate: string) => {
+      const outcome = await sendMove(account.id, clientId, entry.id, localDate);
+      await reload();
+      return outcome;
+    },
     remove: (entry: ScheduledEntry) =>
       change(
         (to) => api.clients[":clientId"].schedule[":scheduledId"].$delete(param(entry.id), to),

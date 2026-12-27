@@ -467,29 +467,51 @@ export async function localPreviousSets(
     .where("[clientId+exerciseId]")
     .anyOf(exerciseIds.map((exerciseId) => [clientId, exerciseId]))
     .toArray();
-  return rows
-    .filter((row) => row.deletedAt === null && live.has(row.sessionId))
-    .map(
-      ({
-        exerciseId,
-        sessionId,
-        position,
-        setType,
-        reps,
-        loadKg,
-        durationSeconds,
-        completedAt,
-      }) => ({
-        exerciseId,
-        sessionId,
-        position,
-        setType,
-        reps,
-        loadKg,
-        durationSeconds: durationSeconds ?? null,
-        completedAt,
-      }),
-    );
+  const mine = rows.filter((row) => row.deletedAt === null && live.has(row.sessionId));
+  // Where pain was flagged: "session:position", or "session:null" for the whole workout.
+  const pain = new Set(
+    (
+      await db.notes
+        .where("subjectId")
+        .anyOf([...new Set(mine.map((row) => row.sessionId))])
+        .toArray()
+    )
+      .filter(
+        (row) => row.clientId === clientId && row.deletedAt === null && row.noteKind === "pain",
+      )
+      .map((row) => `${row.subjectId}:${row.subjectPosition}`),
+  );
+  return mine.map(
+    ({
+      exerciseId,
+      sessionId,
+      exercisePosition,
+      position,
+      setType,
+      reps,
+      loadKg,
+      durationSeconds,
+      prescribedLoadKg,
+      prescribedRepMin,
+      prescribedRepMax,
+      swappedFromExerciseId,
+      completedAt,
+    }) => ({
+      exerciseId,
+      sessionId,
+      position,
+      setType,
+      reps,
+      loadKg,
+      durationSeconds: durationSeconds ?? null,
+      prescribedLoadKg,
+      prescribedRepMin,
+      prescribedRepMax,
+      swappedFromExerciseId,
+      pain: pain.has(`${sessionId}:${exercisePosition}`) || pain.has(`${sessionId}:null`),
+      completedAt,
+    }),
+  );
 }
 
 /**

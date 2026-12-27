@@ -127,7 +127,17 @@
     "dayLabelPlain": "{date}{today, select, yes {, today} other {}}",
     "dayNothing": "nothing planned",
     "dayRest": "Nothing planned yet.",
-    "dayNothingPast": "Nothing was planned on this day."
+    "dayNothingPast": "Nothing was planned on this day.",
+    "moveTitle": "Move {title}",
+    "moveFrom": "Now on {date}",
+    "moveThisWeek": "This week",
+    "moveNextWeekTitle": "Next week",
+    "moveHint": "A dot marks a day that already has a workout.",
+    "moveStarted": "This workout was already started, so it stays on its day.",
+    "moveOther": "Move to another day",
+    "statusMoved": "{upcoming, select, yes {Moved from {date}} other {{status}, moved from {date}}}",
+    "moveDay": "{date}{mark, select, today {, today} here {, its current day} other {}}{count, plural, =0 {} other {, already has {titles}}}",
+    "moveChanged": "Your calendar changed meanwhile, so this wasn't moved. Check it and try again."
   },
   "Muscles": {
     "chest": "Chest",
@@ -374,6 +384,12 @@
     "restLabel": "Rest timer",
     "notePainOn": "Pain flagged",
     "vsLastSame": "Same as last time",
+    "startTarget": "Target today: {load}",
+    "startTargetLast": "Last time: {load} × {reps}",
+    "startStepUp": "Time to go up",
+    "startStepUpWhy": "Every set hit the top of its rep range",
+    "startUse": "Use {load}",
+    "loadCaptionTarget": "{caption}, aim for {load}",
     "logSet": "Log {load} × {reps}",
     "logSetReps": "Log {reps, plural, one {# rep} other {# reps}}",
     "logSetDuration": "Log {duration}",
@@ -897,7 +913,18 @@
     "readinessSoreness": "soreness {value} of 5 (5 is very sore)",
     "readinessBoth": "{energy}, {soreness}",
     "hideSets": "Hide details",
-    "showSets": "Show details"
+    "showSets": "Show details",
+    "summaryUnfinished": "{date} · {sets, plural, one {# set} other {# sets}} · {volume} · not finished",
+    "workoutPage": "Workout",
+    "workoutGone": "This workout isn't here anymore.",
+    "replyFrom": "{name} replied",
+    "yourCoach": "Your coach",
+    "youReplied": "You replied",
+    "reply": "Reply",
+    "changeReply": "Change reply",
+    "workoutFailedTitle": "Couldn't load this workout",
+    "replyTo": "Reply, {about}",
+    "changeReplyTo": "Change reply, {about}"
   },
   "Clients": {
     "title": "Clients",
@@ -1006,7 +1033,8 @@
     "quote": "“{text}”",
     "from": "Pain flag from {workout}, {day}. {about}.",
     "changeNext": "Change next session",
-    "seeAll": "See all {count}"
+    "seeAll": "See all {count}",
+    "reply": "Reply"
   },
   "Inbox": {
     "title": "Notifications",
@@ -1027,7 +1055,9 @@
     "hours": "{count, plural, one {# hour ago} other {# hours ago}}",
     "days": "{count, plural, one {# day ago} other {# days ago}}",
     "loading": "Loading…",
-    "failed": "Couldn't load notifications. Check your connection."
+    "failed": "Couldn't load notifications. Check your connection.",
+    "workoutMoved": "{name} moved {title} to {date}",
+    "coachReplied": "{name} replied to your note"
   },
   "Calendar": {
     "title": "Training calendar",
@@ -1519,7 +1549,9 @@
     "ofTarget": "of {target}",
     "rotation": "In rotation",
     "targetHit": "This week's target hit",
-    "thisWeek": "This week"
+    "thisWeek": "This week",
+    "move": "Move",
+    "backFromMove": "Back to {title}"
   },
   "MuscleZoom": {
     "openFor": "Enlarge {name} muscle map",
@@ -2129,5 +2161,34 @@
   "DayWord": {
     "today": "today",
     "yesterday": "yesterday"
+  },
+  "NoteReply": {
+    "title": "Reply",
+    "changeTitle": "Change your reply",
+    "close": "Close",
+    "quote": "“{text}”",
+    "quickNote1": "Got it, thanks",
+    "quickNote2": "Great work!",
+    "quickNote3": "I'll change it in your plan",
+    "quickPain1": "Thanks for telling me. Skip it next time.",
+    "quickPain2": "Go lighter next time",
+    "quickPain3": "Let's talk about it",
+    "ownWords": "Or in your own words",
+    "yourReply": "Your reply",
+    "send": "Send",
+    "sending": "Sending…",
+    "change": "Change",
+    "remove": "Remove reply",
+    "sent": "Reply sent",
+    "removed": "Reply removed",
+    "undoFailed": "That couldn't be undone. Check your connection and try again.",
+    "failed": "We couldn't save that. Check your connection and try again.",
+    "gone": "This note was removed, so there's nothing to reply to.",
+    "fromCoach": "{more, plural, =0 {{name} replied} other {{name} replied, and # more}}",
+    "yourCoach": "Your coach",
+    "youWrote": "To your note: “{text}”",
+    "gotIt": "Got it",
+    "seeWorkout": "See workout",
+    "back": "Pain flags"
   }
 }

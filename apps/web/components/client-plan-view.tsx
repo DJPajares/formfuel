@@ -14,6 +14,7 @@ import { FLOATING_ACTION, FloatingAction } from "@/components/floating-action";
 import { PageHeader } from "@/components/app-shell";
 import { OverviewStates, startHref, useOpenWorkout, useOverview } from "@/components/client-plan";
 import { CoachSwitch } from "@/components/coach-switch";
+import { useMoveWorkout } from "@/components/move-workout";
 import { useMe } from "@/components/me-provider";
 import { MuscleDiagram } from "@/components/muscle-indicator";
 import { StatusLabel } from "@/components/schedule-status";
@@ -47,6 +48,8 @@ export function ClientPlanView() {
 
   const overview = load.kind === "ready" ? load.assignment : null;
   const calendar = overview?.calendar ?? null;
+  const today = toLocalDateString();
+  const mover = useMoveWorkout({ clientId, today });
   const header = (
     <PageHeader
       title={t("title")}
@@ -80,7 +83,6 @@ export function ClientPlanView() {
   }
 
   const { days, dayCount, nextUp, week } = overview;
-  const today = toLocalDateString();
   const resume = open?.planDayId ? { ...open, planDayId: open.planDayId } : null;
   const targetMet = week.target !== null && week.completed >= week.target;
   const dayOf = (dayId: string | null) => days.find((day) => day.dayId === dayId);
@@ -111,6 +113,17 @@ export function ClientPlanView() {
           }
         : null;
 
+  /** From the preview: it makes way for the days to pick from. */
+  const moveFrom = (entry: ScheduledEntry) => {
+    const openDays = mover.openFor(entry);
+    return (
+      openDays &&
+      (() => {
+        setPreview(null);
+        openDays();
+      })
+    );
+  };
   const datedRow = (entry: ScheduledEntry) => {
     const status = entryStatus(entry, today);
     const day = dayOf(entry.dayId);
@@ -121,11 +134,11 @@ export function ClientPlanView() {
         title={entry.title}
         day={day}
         note={
-          status === "upcoming" && day ? undefined : (
-            <StatusLabel status={status} className="font-normal" />
+          status === "upcoming" && day && !entry.movedFrom ? undefined : (
+            <StatusLabel status={status} movedFrom={entry.movedFrom} className="font-normal" />
           )
         }
-        onOpen={() => setPreview(previewOf(entry, today))}
+        onOpen={() => setPreview(previewOf(entry, today, moveFrom(entry)))}
         startRef={main?.id === entry.id ? setMainButton : undefined}
         start={
           (status === "today" || status === "inProgress") && entry.dayId
@@ -287,6 +300,7 @@ export function ClientPlanView() {
           if (!isOpen) setPreview(null);
         }}
       />
+      {mover.sheet}
     </div>
   );
 }

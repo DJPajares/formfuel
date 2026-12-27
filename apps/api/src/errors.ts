@@ -33,6 +33,7 @@ export type ApiErrorCode =
   | "scheduled_done"
   // A client's calendar is edited one session at a time; one the client started stays as it is.
   | "calendar_plan"
+  | "schedule_changed"
   | "session_locked";
 
 export interface ApiErrorBody {

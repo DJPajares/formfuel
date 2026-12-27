@@ -17,6 +17,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { useBeside, useDesktop } from "../../components/breakpoints";
 import { Button, IconButton } from "../../components/button";
 import { EntryPreview } from "../../components/calendar/entry-preview";
+import { type Move, useClientMove } from "../../components/calendar/move-days";
 import { CoachSwitch } from "../../components/coach-switch";
 import { useColors } from "../../components/colors";
 import { Grid } from "../../components/grid";
@@ -26,7 +27,8 @@ import { GroupLabel, PageTitle } from "../../components/page-title";
 import { PlanGate } from "../../components/plan-gate";
 import { Press } from "../../components/press";
 import { ResumeRow } from "../../components/resume-card";
-import { StatusLabel } from "../../components/schedule-status";
+import { type Notice, NoticeBar } from "../../components/notice-bar";
+import { StatusLabel, useStatusText } from "../../components/schedule-status";
 import { Screen } from "../../components/screen";
 import { Ring, SUMMARY_CARD } from "../../components/summary";
 import { Text } from "../../components/text";
@@ -36,6 +38,8 @@ import { calendarDate, workoutPath } from "../../lib/dates";
 import { useFinishedHere, useOpenWorkout } from "../../lib/live";
 import { useToday } from "../../lib/use-today";
 
+/** Everything on this page is in the overview. */
+const nothingElse = async () => undefined;
 const tabular = { fontVariant: ["tabular-nums" as const] };
 
 /** The client's plan with this week's progress, then its workouts (PRD §8). */
@@ -44,6 +48,8 @@ export default function PlanScreen() {
   const tSchedule = useTranslations("Schedule");
   const { overview, inbox } = useAccount();
   const [refreshing, setRefreshing] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const move = useClientMove(setNotice, nothingElse);
 
   async function refresh() {
     setRefreshing(true);
@@ -52,7 +58,11 @@ export default function PlanScreen() {
   }
 
   return (
-    <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
+    <Screen
+      refreshing={refreshing}
+      onRefresh={() => void refresh()}
+      footer={notice && <NoticeBar notice={notice} onDismiss={() => setNotice(null)} />}
+    >
       <PageTitle main title={t("title")}>
         {overview.data?.calendar && (
           <Button
@@ -69,13 +79,13 @@ export default function PlanScreen() {
       </PageTitle>
       <CoachSwitch />
       <PlanGate retry={() => void refresh()} retrying={refreshing}>
-        {(plan) => <Plan plan={plan} />}
+        {(plan) => <Plan plan={plan} move={move} />}
       </PlanGate>
     </Screen>
   );
 }
 
-function Plan({ plan }: { plan: PlanOverview }) {
+function Plan({ plan, move }: { plan: PlanOverview; move: Move }) {
   const { account } = useAccount();
   const today = useToday();
   const open = useOpenWorkout(account.id);
@@ -93,6 +103,7 @@ function Plan({ plan }: { plan: PlanOverview }) {
           entries={overview.calendar.entries}
           today={today}
           resuming={resuming}
+          move={move}
         />
       ) : (
         <Rotation overview={overview} resuming={resuming} />
@@ -162,15 +173,18 @@ function Weeks({
   entries,
   today,
   resuming,
+  move,
 }: {
   overview: DeviceOverview;
   entries: readonly ScheduledEntry[];
   today: string;
   resuming: boolean;
+  move: Move;
 }) {
   const t = useTranslations("PlanPage");
   const tSchedule = useTranslations("Schedule");
   const format = useFormatter();
+  const statusText = useStatusText();
   const [openedId, setOpenedId] = useState<string | null>(null);
   const opened = entries.find((entry) => entry.id === openedId);
   const part = (
@@ -195,9 +209,12 @@ function Weeks({
         title={title}
         day={day}
         note={
-          status === "upcoming" && day
+          status === "upcoming" && day && !entry.movedFrom
             ? undefined
-            : { text: tSchedule(`status_${status}`), shown: <StatusLabel status={status} /> }
+            : {
+                text: statusText(status, entry.movedFrom),
+                shown: <StatusLabel status={status} movedFrom={entry.movedFrom} />,
+              }
         }
         onOpen={() => setOpenedId(id)}
         start={
@@ -241,7 +258,15 @@ function Weeks({
           <WorkoutList title={t("nextWeek")}>{after.map(row)}</WorkoutList>
         </View>
       )}
-      {opened && <EntryPreview entry={opened} today={today} onClose={() => setOpenedId(null)} />}
+      {opened && (
+        <EntryPreview
+          entry={opened}
+          today={today}
+          entries={entries}
+          move={move}
+          onClose={() => setOpenedId(null)}
+        />
+      )}
     </View>
   );
 }

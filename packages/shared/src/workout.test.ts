@@ -7,12 +7,12 @@ import {
   latestSetsByExercise,
   nextFocus,
   prefillSet,
-  prefillSetForSession,
   restSecondsAfterSet,
   restSourceIndex,
   restSecondsLeft,
   restsAfterSet,
   setsInShort,
+  startOfSet,
   swapSuggestions,
 } from "./workout";
 
@@ -40,8 +40,8 @@ describe("latestSetsByExercise", () => {
       set("squat", "s2", 0, 8, "2026-11-27T10:00:00Z"),
       set("press", "s1", 0, 10, "2026-11-20T10:10:00Z"),
     ]);
-    expect([...latest.get("squat")!]).toEqual([[0, { reps: 8, loadKg: 16 }]]);
-    expect(latest.get("press")!.get(0)).toEqual({ reps: 10, loadKg: 20 });
+    expect([...latest.get("squat")!]).toEqual([[0, { reps: 8, loadKg: 16, setType: "working" }]]);
+    expect(latest.get("press")!.get(0)).toEqual({ reps: 10, loadKg: 20, setType: "working" });
   });
 });
 
@@ -111,13 +111,13 @@ describe("prefillSet", () => {
   });
 });
 
-describe("prefillSetForSession", () => {
+describe("startOfSet within a session", () => {
   const planned = [
-    { position: 0, setType: "warmup" as const, repMin: 10, targetLoadKg: 40 },
-    { position: 1, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
-    { position: 2, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
-    { position: 3, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
-    { position: 4, setType: "drop" as const, repMin: 12, targetLoadKg: 60 },
+    { position: 0, setType: "warmup" as const, repMin: 10, repMax: 10, targetLoadKg: 40 },
+    { position: 1, setType: "working" as const, repMin: 8, repMax: 8, targetLoadKg: 80 },
+    { position: 2, setType: "working" as const, repMin: 8, repMax: 8, targetLoadKg: 80 },
+    { position: 3, setType: "working" as const, repMin: 8, repMax: 8, targetLoadKg: 80 },
+    { position: 4, setType: "drop" as const, repMin: 12, repMax: 12, targetLoadKg: 60 },
   ];
 
   it("carries over a changed load to the next set of the same type, keeping the next set's reps", () => {
@@ -126,9 +126,9 @@ describe("prefillSetForSession", () => {
       [2, { reps: 7, loadKg: 80 }],
     ]);
     const done = new Map([[1, { reps: 9, loadKg: 85 }]]);
-    expect(prefillSetForSession(planned, 2, prev, done)).toEqual({ reps: 7, loadKg: 85 });
+    expect(startOfSet(planned, 2, prev, done).values).toEqual({ reps: 7, loadKg: 85 });
     // Set 3 waits until Set 2 is completed.
-    expect(prefillSetForSession(planned, 3, prev, done)).toEqual({ reps: 8, loadKg: 80 });
+    expect(startOfSet(planned, 3, prev, done).values).toEqual({ reps: 8, loadKg: 80 });
   });
 
   it("does not carry over across set types (warm-up to working, or working to drop)", () => {
@@ -136,17 +136,17 @@ describe("prefillSetForSession", () => {
       [0, { reps: 10, loadKg: 45 }],
       [3, { reps: 8, loadKg: 90 }],
     ]);
-    expect(prefillSetForSession(planned, 1, undefined, done)).toEqual({ reps: 8, loadKg: 80 });
-    expect(prefillSetForSession(planned, 4, undefined, done)).toEqual({ reps: 12, loadKg: 60 });
+    expect(startOfSet(planned, 1, undefined, done).values).toEqual({ reps: 8, loadKg: 80 });
+    expect(startOfSet(planned, 4, undefined, done).values).toEqual({ reps: 12, loadKg: 60 });
   });
 
   it("preserves pyramid pre-fill when the previous set's load was unchanged", () => {
     const pyramid = [
-      { position: 0, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
-      { position: 1, setType: "working" as const, repMin: 6, targetLoadKg: 90 },
+      { position: 0, setType: "working" as const, repMin: 8, repMax: 8, targetLoadKg: 80 },
+      { position: 1, setType: "working" as const, repMin: 6, repMax: 6, targetLoadKg: 90 },
     ];
     const done = new Map([[0, { reps: 8, loadKg: 80 }]]);
-    expect(prefillSetForSession(pyramid, 1, undefined, done)).toEqual({ reps: 6, loadKg: 90 });
+    expect(startOfSet(pyramid, 1, undefined, done).values).toEqual({ reps: 6, loadKg: 90 });
   });
 
   it("continues carrying over when the next set is also completed at the carried load", () => {
@@ -154,13 +154,13 @@ describe("prefillSetForSession", () => {
       [1, { reps: 8, loadKg: 85 }],
       [2, { reps: 8, loadKg: 85 }],
     ]);
-    expect(prefillSetForSession(planned, 3, undefined, done)).toEqual({ reps: 8, loadKg: 85 });
+    expect(startOfSet(planned, 3, undefined, done).values).toEqual({ reps: 8, loadKg: 85 });
   });
 
   it("ignores lb round-trip rounding noise when stepping up and back down to the same lb load", () => {
     const pyramid = [
-      { position: 0, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
-      { position: 1, setType: "working" as const, repMin: 6, targetLoadKg: 90 },
+      { position: 0, setType: "working" as const, repMin: 8, repMax: 8, targetLoadKg: 80 },
+      { position: 1, setType: "working" as const, repMin: 6, repMax: 6, targetLoadKg: 90 },
     ];
     // Server Decimal(7,3) 61.235 kg (135 lb) -> stepped +5 lb then -5 lb -> 61.23496995 kg (still 135 lb)
     const prevLb = new Map([
@@ -169,43 +169,197 @@ describe("prefillSetForSession", () => {
     ]);
     const steppedBack = stepLoadKg(stepLoadKg(61.235, "lb", 1), "lb", -1);
     expect(
-      prefillSetForSession(
-        pyramid,
-        1,
-        prevLb,
-        new Map([[0, { reps: 8, loadKg: steppedBack }]]),
-        "lb",
-      ),
+      startOfSet(pyramid, 1, prevLb, new Map([[0, { reps: 8, loadKg: steppedBack }]]), "lb").values,
     ).toEqual({ reps: 6, loadKg: 65.771 });
 
     // Coach kg-authored pyramid (80 kg = 176 lb -> 90 kg = 198 lb), stepped +5 lb then -5 lb
     const kgSteppedBack = stepLoadKg(stepLoadKg(80, "lb", 1), "lb", -1);
     expect(
-      prefillSetForSession(
-        pyramid,
-        1,
-        undefined,
-        new Map([[0, { reps: 8, loadKg: kgSteppedBack }]]),
-        "lb",
-      ),
+      startOfSet(pyramid, 1, undefined, new Map([[0, { reps: 8, loadKg: kgSteppedBack }]]), "lb")
+        .values,
     ).toEqual({ reps: 6, loadKg: 90 });
   });
 
   it("does not carry backwards on out-of-order completion and skips interleaved set types", () => {
     // Completing Set 2 before Set 1 does not alter Set 1.
     expect(
-      prefillSetForSession(planned, 1, undefined, new Map([[2, { reps: 8, loadKg: 90 }]])),
+      startOfSet(planned, 1, undefined, new Map([[2, { reps: 8, loadKg: 90 }]])).values,
     ).toEqual({ reps: 8, loadKg: 80 });
 
     // Interleaved working -> drop -> working carries the earlier working load to the later working set.
     const interleaved = [
-      { position: 0, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
-      { position: 1, setType: "drop" as const, repMin: 12, targetLoadKg: 60 },
-      { position: 2, setType: "working" as const, repMin: 8, targetLoadKg: 80 },
+      { position: 0, setType: "working" as const, repMin: 8, repMax: 8, targetLoadKg: 80 },
+      { position: 1, setType: "drop" as const, repMin: 12, repMax: 12, targetLoadKg: 60 },
+      { position: 2, setType: "working" as const, repMin: 8, repMax: 8, targetLoadKg: 80 },
     ];
     expect(
-      prefillSetForSession(interleaved, 2, undefined, new Map([[0, { reps: 8, loadKg: 85 }]])),
+      startOfSet(interleaved, 2, undefined, new Map([[0, { reps: 8, loadKg: 85 }]])).values,
     ).toEqual({ reps: 8, loadKg: 85 });
+  });
+});
+
+const threeSets = (targetLoadKg: number | null, repMin = 6, repMax = 8) =>
+  [0, 1, 2].map((position) => ({
+    position,
+    setType: "working" as const,
+    repMin,
+    repMax,
+    targetLoadKg,
+  }));
+const lastTime = (
+  reps: number[],
+  loadKg: number,
+  asked: number | null,
+  { repMin = 6, repMax = 8, pain = false } = {},
+) =>
+  latestSetsByExercise(
+    reps.map((count, position) => ({
+      ...set("bench", "s1", position, count, "2026-12-20T10:00:00.000Z"),
+      loadKg,
+      prescribedLoadKg: asked,
+      prescribedRepMin: repMin,
+      prescribedRepMax: repMax,
+      pain,
+    })),
+  ).get("bench");
+
+/** 60, 70 and 80 kg last time, all at the top of the range. */
+const pyramid = (asked: number | null) =>
+  latestSetsByExercise(
+    [60, 70, 80].map((loadKg, position) => ({
+      ...set("bench", "s1", position, 8, "2026-12-20T10:00:00.000Z"),
+      loadKg,
+      prescribedLoadKg: asked,
+      prescribedRepMin: 6,
+      prescribedRepMax: 8,
+    })),
+  ).get("bench");
+
+const ASKED = { repMin: 6, repMax: 8 };
+
+describe("startOfSet", () => {
+  const none = new Map();
+
+  it("starts from a load the plan newly asks for, up or down", () => {
+    const last = lastTime([8, 8, 8], 60, 60);
+    expect(startOfSet(threeSets(62.5), 0, last, none)).toEqual({
+      values: { reps: 6, loadKg: 62.5 },
+      reason: "target",
+    });
+    expect(startOfSet(threeSets(50), 0, last, none).values.loadKg).toBe(50);
+    expect(startOfSet(threeSets(62.5), 0, lastTime([8, 8, 8], 60, null), none).reason).toBe(
+      "target",
+    );
+  });
+
+  it("changes nothing when the new target is what they already lifted", () => {
+    expect(startOfSet(threeSets(62.5), 0, lastTime([8, 8, 8], 62.5, 60), none)).toEqual({
+      values: { reps: 8, loadKg: 62.5 },
+      reason: null,
+    });
+  });
+
+  it("keeps last time's load when the plan asks for the same as then", () => {
+    expect(startOfSet(threeSets(60), 0, lastTime([7, 7, 6], 65, 60), none)).toEqual({
+      values: { reps: 7, loadKg: 65 },
+      reason: null,
+    });
+  });
+
+  it("goes up a step once every working set reached the top of its range", () => {
+    expect(startOfSet(threeSets(null), 1, lastTime([8, 9, 8], 60, null), none)).toEqual({
+      values: { reps: 6, loadKg: 62.5 },
+      reason: "stepUp",
+    });
+    expect(startOfSet(threeSets(null), 0, lastTime([8, 8, 7], 60, null), none).reason).toBeNull();
+    expect(startOfSet(threeSets(null), 0, lastTime([8, 8], 60, null), none).reason).toBeNull();
+  });
+
+  it("doesn't go up after pain, for other reps, over an exact plan, or by a large step", () => {
+    const all = [8, 8, 8];
+    const reason = (sets: ReturnType<typeof threeSets>, last: ReturnType<typeof lastTime>) =>
+      startOfSet(sets, 0, last, none).reason;
+    expect(reason(threeSets(null), lastTime(all, 60, null, { pain: true }))).toBeNull();
+    expect(reason(threeSets(null, 4, 5), lastTime(all, 60, null))).toBeNull();
+    expect(
+      reason(threeSets(60, 5, 5), lastTime([5, 5, 5], 60, 60, { repMin: 5, repMax: 5 })),
+    ).toBeNull();
+    expect(reason(threeSets(null), lastTime(all, 7.5, null))).toBeNull();
+    expect(reason(threeSets(null), lastTime(all, 0, null))).toBeNull();
+  });
+
+  it("knows nothing from days saved before the plan's targets were sent with them", () => {
+    const old = new Map([0, 1, 2].map((position) => [position, { reps: 8, loadKg: 60 }]));
+    expect(startOfSet(threeSets(62.5), 0, old, none)).toEqual({
+      values: { reps: 8, loadKg: 60 },
+      reason: null,
+    });
+  });
+
+  it("goes back to last time's load and reps for the rest once a set was done with it", () => {
+    const done = new Map([[0, { reps: 8, loadKg: 60 }]]);
+    expect(startOfSet(threeSets(62.5), 1, lastTime([8, 7, 7], 60, 60), done)).toEqual({
+      values: { reps: 7, loadKg: 60 },
+      reason: null,
+    });
+  });
+
+  it("goes back to each set's own load after a lighter first set", () => {
+    const done = new Map([[0, { reps: 8, loadKg: 60 }]]);
+    expect(startOfSet(threeSets(null), 1, pyramid(null), none).values.loadKg).toBe(72.5);
+    for (const [target, asked] of [
+      [null, null],
+      [75, 60],
+    ] as const) {
+      expect(startOfSet(threeSets(target), 1, pyramid(asked), done)).toEqual({
+        values: { reps: 8, loadKg: 70 },
+        reason: null,
+      });
+    }
+  });
+
+  it("compares loads as the client sees them", () => {
+    // 138 lb from the coach reads as the 62.5 kg the client already lifted.
+    expect(startOfSet(threeSets(62.596), 0, lastTime([7, 7, 7], 62.5, 60), none)).toEqual({
+      values: { reps: 7, loadKg: 62.5 },
+      reason: null,
+    });
+  });
+
+  it("counts a failed set the plan has dropped since", () => {
+    expect(
+      startOfSet(threeSets(null), 0, lastTime([8, 8, 8, 5], 60, null), none).reason,
+    ).toBeNull();
+  });
+
+  it("never compares a working set with a warm-up that was in its place", () => {
+    const last = new Map(lastTime([8, 8, 8], 70, 60));
+    last.set(0, { reps: 8, loadKg: 40, setType: "warmup", prescribed: { ...ASKED, loadKg: 40 } });
+    expect(startOfSet(threeSets(60), 0, last, none)).toEqual({
+      values: { reps: 6, loadKg: 60 },
+      reason: null,
+    });
+    expect(startOfSet(threeSets(null), 0, last, none).reason).toBeNull();
+  });
+
+  it("doesn't use the plan's load for an exercise done in its place", () => {
+    const last = lastTime([7, 7, 7], 30, 40);
+    expect(startOfSet(threeSets(62.5), 0, last, none, "kg", true)).toEqual({
+      values: { reps: 7, loadKg: 30 },
+      reason: null,
+    });
+    // Done as a swap last time: what the plan asked for then was for another exercise.
+    const swapped = latestSetsByExercise([
+      {
+        ...set("bench", "s1", 0, 8, "2026-12-20T10:00:00.000Z"),
+        prescribedLoadKg: 60,
+        swappedFromExerciseId: "press",
+      },
+    ]).get("bench");
+    expect(startOfSet(threeSets(50), 0, swapped, none)).toEqual({
+      values: { reps: 8, loadKg: 16 },
+      reason: null,
+    });
   });
 });
 

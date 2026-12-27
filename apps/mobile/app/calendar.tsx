@@ -8,19 +8,21 @@ import { EntryPreview } from "../components/calendar/entry-preview";
 import { LoadState } from "../components/calendar/load-state";
 import { MonthGrid } from "../components/calendar/month-grid";
 import { type CalendarView, ViewChoice, WeekList } from "../components/calendar/week-list";
+import { useClientMove } from "../components/calendar/move-days";
+import { type Notice, NoticeBar } from "../components/notice-bar";
 import { SubPageTitle } from "../components/page-title";
 import { Screen } from "../components/screen";
 import { useAccount } from "../lib/account";
 import { useCalendar } from "../lib/calendar";
 import { useToday } from "../lib/use-today";
 
-/** The client's own training calendar, to look at and start from (PRD §8.3). */
+/** The client's own training calendar, to look at, start from and move a near workout on (PRD §8.3). */
 export default function MyCalendarScreen() {
   const t = useTranslations("Schedule");
   const tCalendar = useTranslations("Calendar");
   const tStates = useTranslations("States");
   const today = useToday();
-  const { account } = useAccount();
+  const { account, overview } = useAccount();
   const [selected, setSelected] = useState(today);
   const [month, setMonth] = useState(monthOf(today).first);
   const [view, setView] = useState<CalendarView>("month");
@@ -28,6 +30,8 @@ export default function MyCalendarScreen() {
   const { data, failed } = calendar;
   const [openedId, setOpenedId] = useState<string | null>(null);
   const opened = data?.entries.find((entry) => entry.id === openedId);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const move = useClientMove(setNotice, calendar.renew);
   const [refreshing, setRefreshing] = useState(false);
   const onDay = data?.entries.filter((entry) => entry.localDate === selected) ?? [];
 
@@ -44,7 +48,11 @@ export default function MyCalendarScreen() {
 
   return (
     <>
-      <Screen refreshing={refreshing} onRefresh={() => void pull()}>
+      <Screen
+        refreshing={refreshing}
+        onRefresh={() => void pull()}
+        footer={notice && <NoticeBar notice={notice} onDismiss={() => setNotice(null)} />}
+      >
         <SubPageTitle title={t("clientTitle")} backLabel={t("backToPlan")} to="/plan" />
         {data && failed && (
           <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
@@ -102,7 +110,15 @@ export default function MyCalendarScreen() {
           </>
         )}
       </Screen>
-      {opened && <EntryPreview entry={opened} today={today} onClose={() => setOpenedId(null)} />}
+      {opened && (
+        <EntryPreview
+          entry={opened}
+          today={today}
+          entries={overview.data?.calendar?.entries ?? []}
+          move={move}
+          onClose={() => setOpenedId(null)}
+        />
+      )}
     </>
   );
 }

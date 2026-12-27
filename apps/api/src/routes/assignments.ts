@@ -26,6 +26,8 @@ export const ScheduledWorkoutSchema = z
     startedDate: z.iso.date().nullable(),
     /** The date of the completed session started from it, or null while it isn't done. */
     doneDate: z.iso.date().nullable(),
+    /** The date it was planned on, when the client moved it to another day themselves. */
+    movedFrom: z.iso.date().nullable(),
   })
   .openapi("ScheduledWorkout");
 

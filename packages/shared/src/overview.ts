@@ -21,6 +21,8 @@ export interface ScheduledEntry {
   startedDate?: string | null;
   /** The date of the completed session started from it, or null while it isn't done. */
   doneDate: string | null;
+  /** The date it was planned on, when the client moved it to another day themselves. */
+  movedFrom?: string | null;
 }
 
 /** A scheduled workout as the schedule rules read it. */

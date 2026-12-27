@@ -22,6 +22,7 @@ export function toScheduledDto(entry: ScheduledWorkoutRecord) {
     localDate: entry.localDate,
     startedDate: entry.startedDate,
     doneDate: entry.doneDate,
+    movedFrom: entry.movedFrom,
   };
 }
 

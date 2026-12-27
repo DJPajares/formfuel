@@ -141,6 +141,45 @@ export function addMonths(localDate: string, months: number): string {
   return new Date(Date.UTC(year, month - 1 + months, 1)).toISOString().slice(0, 10);
 }
 
+/** How far back a client may still move a workout they missed, in days (PRD §8.3). */
+export const CLIENT_MOVE_BACK_DAYS = 7;
+
+/** Up to the end of next week: the latest date a client moves a workout from or to. */
+const clientMoveEnd = (today: string) => addDays(weekOf(today).end, 7);
+
+/** Whether the client may move one of their own workouts (PRD §8.3): not started, and near today. */
+export function canClientMove(entry: ScheduledDates & { dayId: string | null }, today: string) {
+  return (
+    entry.dayId !== null &&
+    !isScheduledLocked(entry) &&
+    entry.localDate >= addDays(today, -CLIENT_MOVE_BACK_DAYS) &&
+    entry.localDate <= clientMoveEnd(today)
+  );
+}
+
+/** The two weeks a client picks a new date in, Monday to Sunday; days before today can't be picked. */
+export function clientMoveWeeks(today: string): string[][] {
+  const { start } = weekOf(today);
+  return [0, 7].map((week) => Array.from({ length: 7 }, (_, day) => addDays(start, week + day)));
+}
+
+/**
+ * The same rule on the server, which knows its own date but not the client's: theirs may be a day
+ * ahead or behind. Going back to the date it was planned on is always fine, to undo a move.
+ */
+export function isClientMoveAllowed(
+  move: { from: string; to: string; plannedOn: string | null },
+  serverToday: string,
+): boolean {
+  const end = clientMoveEnd(addDays(serverToday, 1));
+  const yesterday = addDays(serverToday, -1);
+  return (
+    move.from >= addDays(yesterday, -CLIENT_MOVE_BACK_DAYS) &&
+    move.from <= end &&
+    (move.to === move.plannedOn || (move.to >= yesterday && move.to <= end))
+  );
+}
+
 /** What a scheduled workout looks like on a given day (PRD §8.3). */
 export type ScheduledStatus = "done" | "inProgress" | "today" | "upcoming" | "missed";
 

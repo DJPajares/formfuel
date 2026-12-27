@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  canClientMove,
+  clientMoveWeeks,
+  isClientMoveAllowed,
   addMonths,
   isoWeekday,
   isScheduledLive,
@@ -256,5 +259,52 @@ describe("monthOf and addMonths", () => {
     expect(addMonths("2026-12-31", 1)).toBe("2027-01-01");
     expect(addMonths("2026-01-31", -1)).toBe("2025-12-01");
     expect(addMonths("2026-01-31", 1)).toBe("2026-02-01");
+  });
+});
+
+/** This week ends on the 13th, next week on the 20th. */
+const THURSDAY = "2026-12-10";
+const planned = (localDate: string, over = {}) => ({
+  localDate,
+  dayId: "day",
+  startedDate: null,
+  doneDate: null,
+  ...over,
+});
+const allowed = (from: string, to: string, plannedOn = from) =>
+  isClientMoveAllowed({ from, to, plannedOn }, THURSDAY);
+
+describe("a client moving their own workout", () => {
+  it("covers the last 7 days to the end of next week, until it is started", () => {
+    expect(canClientMove(planned("2026-12-03"), THURSDAY)).toBe(true);
+    expect(canClientMove(planned("2026-12-02"), THURSDAY)).toBe(false);
+    expect(canClientMove(planned("2026-12-20"), THURSDAY)).toBe(true);
+    expect(canClientMove(planned("2026-12-21"), THURSDAY)).toBe(false);
+    expect(canClientMove(planned(THURSDAY, { startedDate: THURSDAY }), THURSDAY)).toBe(false);
+    expect(canClientMove(planned(THURSDAY, { doneDate: THURSDAY }), THURSDAY)).toBe(false);
+    expect(canClientMove(planned(THURSDAY, { dayId: null }), THURSDAY)).toBe(false);
+  });
+
+  it("offers this week and next week, Monday to Sunday", () => {
+    const [week, next] = clientMoveWeeks(THURSDAY);
+    expect([week![0], week![6], next![0], next![6]]).toEqual([
+      "2026-12-07",
+      "2026-12-13",
+      "2026-12-14",
+      "2026-12-20",
+    ]);
+  });
+
+  it("lets the server be a day off from the client, and always lets them undo", () => {
+    // The client's own day is still the 9th, or already the 11th.
+    expect(allowed("2026-12-02", "2026-12-09")).toBe(true);
+    expect(allowed("2026-12-01", "2026-12-09")).toBe(false);
+    expect(allowed("2026-12-09", "2026-12-08")).toBe(false);
+    expect(allowed("2026-12-09", "2026-12-21")).toBe(false);
+    expect(allowed("2026-12-12", "2026-12-04", "2026-12-04")).toBe(true);
+    // On a Sunday, the client may already be in the next week.
+    const move = { from: "2026-12-13", to: "2026-12-27", plannedOn: "2026-12-13" };
+    expect(isClientMoveAllowed(move, "2026-12-13")).toBe(true);
+    expect(isClientMoveAllowed(move, "2026-12-12")).toBe(false);
   });
 });

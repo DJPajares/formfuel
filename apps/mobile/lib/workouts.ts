@@ -163,8 +163,8 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
   };
 
   /** Sets logged on this phone in finished sessions, which the server may not have yet. */
-  const previousSets = (clientId: string, exerciseIds: readonly string[]): PreviousSet[] =>
-    read<LoggedSetRecord>(
+  const previousSets = (clientId: string, exerciseIds: readonly string[]): PreviousSet[] => {
+    const sets = read<LoggedSetRecord>(
       `SELECT s.body FROM records s JOIN records w ON w.id = json_extract(s.body, '$.sessionId')
        WHERE s.clientId = ? AND w.clientId = s.clientId
        AND json_extract(s.body, '$.kind') = 'loggedSet'
@@ -173,6 +173,21 @@ export function createWorkouts(db: LocalDb, outbox: Outbox) {
        AND json_extract(w.body, '$.completedAt') IS NOT NULL`,
       clientId,
     ).filter((set) => exerciseIds.includes(set.exerciseId));
+    // Where pain was flagged: on the exercise, or on the whole workout (no position).
+    const pain = read<WorkoutNoteRecord>(
+      `SELECT body FROM records WHERE clientId = ? AND json_extract(body, '$.kind') = 'note'
+       AND json_extract(body, '$.noteKind') = 'pain' AND json_extract(body, '$.deletedAt') IS NULL`,
+      clientId,
+    );
+    return sets.map((set) => ({
+      ...set,
+      pain: pain.some(
+        (note) =>
+          note.subjectId === set.sessionId &&
+          (note.subjectPosition === null || note.subjectPosition === set.exercisePosition),
+      ),
+    }));
+  };
 
   /**
    * The records that delete a session and its sets. Its notes go too, unless it is only removed for

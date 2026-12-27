@@ -59,6 +59,7 @@ function Screens({ signedIn }: { signedIn: boolean }) {
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="progress" />
+        <Stack.Screen name="workouts/[sessionId]" />
         <Stack.Screen name="calendar" />
         <Stack.Screen name="gyms/exercises" />
         <Stack.Screen name="invite" />
@@ -67,6 +68,7 @@ function Screens({ signedIn }: { signedIn: boolean }) {
         <Stack.Screen name="clients/[clientId]/calendar" />
         <Stack.Screen name="clients/[clientId]/session/[scheduledId]" />
         <Stack.Screen name="clients/[clientId]/progress" />
+        <Stack.Screen name="clients/[clientId]/workout/[sessionId]" />
         <Stack.Screen name="clients/[clientId]/nutrition" />
         <Stack.Screen name="clients/[clientId]/week" />
         <Stack.Screen name="plans/[planId]" />

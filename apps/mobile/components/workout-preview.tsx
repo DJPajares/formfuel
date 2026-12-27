@@ -1,9 +1,10 @@
 import { groupWorkoutSections, type WorkoutDayRecord, type WorkoutSection } from "@formfuel/shared";
 import { router } from "expo-router";
 import BookOpen from "lucide-react-native/icons/book-open";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Play from "lucide-react-native/icons/play";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useAccount } from "../lib/account";
@@ -37,6 +38,7 @@ export function WorkoutPreview({
   workout: { dayId, title, meta, scheduledId },
   start,
   gone,
+  move = false,
   onClose,
 }: {
   workout: PreviewedWorkout;
@@ -44,6 +46,8 @@ export function WorkoutPreview({
   start: { label: string; accessibilityLabel?: string } | null;
   /** What to say without a `dayId`, when it wasn't just removed. */
   gone?: string;
+  /** For one that can go to another day: opens `days`, which then take the place of the list. */
+  move?: false | { onOpen: () => void; onBack: () => void; days: ReactNode };
   onClose: () => void;
 }) {
   const t = useTranslations("PlanPage");
@@ -51,14 +55,21 @@ export function WorkoutPreview({
   const beside = useBeside();
   /** The exercise open in the guide. */
   const [guide, setGuide] = useState<number | null>(null);
-  const reading = guide !== null && !beside;
+  const days = move && move.days;
+  const reading = guide !== null && !beside && !days;
   return (
     <Sheet
       side={dayId !== null}
       tall={reading}
       kicker={meta}
       title={title}
-      back={reading ? { label: tGuide("back", { title }), onPress: () => setGuide(null) } : null}
+      back={
+        reading
+          ? { label: tGuide("back", { title }), onPress: () => setGuide(null) }
+          : days && move
+            ? { label: t("backFromMove", { title }), onPress: move.onBack }
+            : null
+      }
       closeLabel={t("previewClose")}
       onClose={onClose}
     >
@@ -68,12 +79,23 @@ export function WorkoutPreview({
             {gone ?? t("previewRemoved")}
           </Text>
         </SheetBody>
+      ) : days ? (
+        days
       ) : (
         <Day key={dayId} dayId={dayId} guide={guide} onGuide={setGuide} />
       )}
       {/* On a phone the guide has its own Previous and Next at the bottom. */}
-      {start && dayId !== null && !reading && (
-        <View className="flex-row">
+      {start && dayId !== null && !reading && !days && (
+        <View className="flex-row gap-3">
+          {move && (
+            <Button
+              fit
+              variant="card"
+              icon={CalendarDays}
+              label={t("move")}
+              onPress={move.onOpen}
+            />
+          )}
           <Button
             icon={Play}
             label={start.label}

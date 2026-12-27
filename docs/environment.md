@@ -20,7 +20,9 @@ Variables starting with `NEXT_PUBLIC_` are exposed to the browser. Never put a s
 The same goes for `EXPO_PUBLIC_` and the native app: `EXPO_PUBLIC_SUPABASE_URL`,
 `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_WEB_URL`. Installable builds take these from
 `apps/mobile/eas.json`, not from `.env`. Updates to installed apps take the same values from
-`apps/mobile/.eas/workflows/publish-update.yml`.
+`.github/workflows/publish-update.yml`, which signs in to Expo with the GitHub Actions repository
+secret `EXPO_TOKEN`: a personal access token from <https://expo.dev/settings/access-tokens>. It can
+do anything in that Expo account, so keep it only there.
 
 ## Supabase
 

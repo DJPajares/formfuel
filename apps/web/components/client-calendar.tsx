@@ -4,6 +4,8 @@ import { toLocalDateString } from "@formfuel/shared";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { SubPageHeader } from "@/components/client-workspace";
+import { useCalendarChanged } from "@/components/client-plan";
+import { useMoveWorkout } from "@/components/move-workout";
 import { useMe } from "@/components/me-provider";
 import { type Load, ScheduleCalendar, useCalendarNav } from "@/components/schedule-calendar";
 import { useScheduledPreview } from "@/components/scheduled-preview";
@@ -34,9 +36,9 @@ async function fetchSchedule(clientId: string, from: string, to: string): Promis
 }
 
 /**
- * The client's own training calendar (PRD §8.3), read-only: the month or a week of the workouts
- * their coach scheduled, with what is done, missed or still to come. Tapping a workout shows its
- * exercises, and starts it when it isn't done yet.
+ * The client's own training calendar (PRD §8.3): the month or a week of the workouts their
+ * coach scheduled, with what is done, missed or still to come. Tapping a workout shows its
+ * exercises, starts it when it isn't done yet, and moves one that is near to another day.
  */
 export function ClientCalendar() {
   const t = useTranslations("Schedule");
@@ -62,13 +64,17 @@ export function ClientCalendar() {
     };
   }, [clientId, key, windowStart, windowEnd, load.kind]);
 
-  // Back from a workout: its status may have changed.
-  useRevalidateOnReturn(() => {
+  const refresh = () => {
     if (!clientId || !key) return;
     void fetchSchedule(clientId, windowStart, windowEnd).then((next) => {
       if (next.kind === "ready") setResult({ key, load: next });
     });
-  }, load.kind === "ready");
+  };
+  // Back from a workout: its status may have changed.
+  useRevalidateOnReturn(refresh, load.kind === "ready");
+  useCalendarChanged(refresh);
+  const mover = useMoveWorkout({ clientId, today });
+  const openDays = open && mover.openFor(open);
 
   const entries: Load<ScheduledEntry[]> =
     load.kind === "ready" ? { kind: "ready", value: load.value.entries } : load;
@@ -97,11 +103,23 @@ export function ClientCalendar() {
 
       <WorkoutPreviewSheet
         clientId={clientId}
-        target={open && previewOf(open, today)}
+        target={
+          open &&
+          previewOf(
+            open,
+            today,
+            openDays &&
+              (() => {
+                setOpen(null);
+                openDays();
+              }),
+          )
+        }
         onOpenChange={(isOpen) => {
           if (!isOpen) setOpen(null);
         }}
       />
+      {mover.sheet}
     </div>
   );
 }

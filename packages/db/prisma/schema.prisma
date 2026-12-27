@@ -156,6 +156,7 @@ model User {
   assignments        Assignment[]           @relation("AssignmentClient")
   sessions           WorkoutSession[]
   notes              Note[]
+  noteReplies        NoteReply[]
   nutritionTargets   NutritionTarget[]      @relation("TargetClient")
   nutritionTargetSet NutritionTarget[]      @relation("TargetSetBy")
   foodEntries        FoodEntry[]
@@ -450,6 +451,10 @@ model ScheduledWorkout {
   /// Date originally scheduled before a started session moved `localDate`, so cancelling
   /// the session restores it. Null when `localDate` has not been moved by a started session.
   originalLocalDate DateTime? @db.Date
+  /// When the client last moved it to another day themselves, and the date it was planned on before.
+  /// Null when they didn't, moved it back, or their coach moved it since.
+  clientMovedAt     DateTime? @db.Timestamptz(3)
+  clientMovedFrom   DateTime? @db.Date
   createdAt         DateTime  @default(now()) @db.Timestamptz(3)
 
   assignment Assignment       @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
@@ -574,9 +579,29 @@ model Note {
   updatedAt       DateTime    @db.Timestamptz(3)
   deletedAt       DateTime?   @db.Timestamptz(3)
 
-  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author  User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  replies NoteReply[]
 
   @@index([subject, subjectId])
+  @@index([authorId])
+  @@schema("formfuel")
+}
+
+/// A coach's reply to a client's note or pain flag (PRD §15): one per coach on each note, which a
+/// new one replaces.
+model NoteReply {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  noteId    String    @db.Uuid
+  authorId  String    @db.Uuid
+  body      String
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  /// When the client put it away on Today.
+  seenAt    DateTime? @db.Timestamptz(3)
+
+  note   Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@unique([noteId, authorId])
   @@index([authorId])
   @@schema("formfuel")
 }

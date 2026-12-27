@@ -1,7 +1,7 @@
 "use client";
 
 import { setsInShort, type WorkoutSection } from "@formfuel/shared";
-import { BookOpen, ChevronRight, CirclePlay, Play } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronRight, CirclePlay, Play } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -39,6 +39,8 @@ export interface WorkoutPreview {
   start: { href: string; label: string; ariaLabel?: string } | null;
   /** What shows when there are no exercises to read (no `dayId`). */
   removedText?: string;
+  /** Opens the days it can move to; none when it can't be moved (PRD §8.3). */
+  onMove?: (() => void) | null;
 }
 
 /**
@@ -104,8 +106,26 @@ export function WorkoutPreviewSheet({
               <SheetTitle className="text-2xl font-bold tracking-tight">{target.title}</SheetTitle>
             </SheetHeader>
 
-            {target.status && (
-              <div className={cn(selected !== null && "max-md:hidden")}>{target.status}</div>
+            {(target.status || target.onMove) && (
+              <div
+                className={cn(
+                  "flex flex-wrap items-center justify-between gap-2",
+                  selected !== null && "max-md:hidden",
+                )}
+              >
+                {target.status}
+                {target.onMove && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="bg-surface hover:bg-surface/80 h-12 gap-2 rounded-full px-5 text-base font-semibold"
+                    onClick={target.onMove}
+                  >
+                    <CalendarDays className="size-4.5" aria-hidden="true" />
+                    {t("move")}
+                  </Button>
+                )}
+              </div>
             )}
 
             {!target.dayId && (

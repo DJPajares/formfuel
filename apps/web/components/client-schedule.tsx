@@ -45,7 +45,6 @@ import {
   pickerDate,
   ScheduleCalendar,
   useCalendarNav,
-  useShortDate,
 } from "@/components/schedule-calendar";
 import { ScrollShadow } from "@/components/ui/scroll-shadow";
 import {
@@ -62,6 +61,7 @@ import { utcDate } from "@/components/weekly-digest-data";
 import { api } from "@/lib/api";
 import { entryStatus, type ScheduledEntry } from "@/lib/schedule";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
+import { useShortDate } from "@/lib/short-date";
 import { cn } from "@/lib/utils";
 
 /** A date field: the date on a button that opens a month calendar to pick from. */
@@ -678,7 +678,7 @@ function EntryBody({
           </SheetTitle>
           <SheetDescription className="flex flex-wrap items-center gap-2 text-sm">
             <span>{shortDate(entry.localDate)}</span>
-            <StatusLabel status={status} />
+            <StatusLabel status={status} movedFrom={entry.movedFrom} />
           </SheetDescription>
         </div>
       </SheetHeader>
