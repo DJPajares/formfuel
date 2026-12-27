@@ -60,6 +60,7 @@ import {
   TrendLine,
   WeekColumns,
 } from "@/components/summary";
+import { CoachReplies } from "@/components/coach-replies";
 import { SyncStatus, type SyncState, useOnline } from "@/components/sync-status";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { type StripDay, WeekStrip } from "@/components/week-strip";
@@ -797,6 +798,7 @@ export function ClientTodayDashboard() {
       className="flex w-full flex-col gap-3 md:gap-5"
     >
       {header}
+      <CoachReplies />
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_auto_auto_1fr]">
         {/* Bare on a phone; a card in the desktop's side column. */}

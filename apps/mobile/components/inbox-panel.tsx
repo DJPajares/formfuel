@@ -84,12 +84,23 @@ function Line({ item, isNew, onOpen }: { item: InboxItem; isNew: boolean; onOpen
       accessibilityLabel={t(isNew ? "newLine" : "oldLine", { line, meta })}
       onPress={() => {
         onOpen();
-        if (view === "coach") {
+        const { personId: clientId, sessionId } = item;
+        // The workout it is about: a finished one, or the one with the note.
+        if (sessionId) {
+          router.navigate(
+            view === "coach"
+              ? {
+                  pathname: "/clients/[clientId]/workout/[sessionId]",
+                  params: { clientId, sessionId },
+                }
+              : { pathname: "/workouts/[sessionId]", params: { sessionId } },
+          );
+        } else if (view === "coach") {
           router.navigate({
             // To the calendar for a workout they moved.
             pathname:
               kind === "workoutMoved" ? "/clients/[clientId]/calendar" : "/clients/[clientId]",
-            params: { clientId: item.personId },
+            params: { clientId },
           });
         } else openView("client");
       }}

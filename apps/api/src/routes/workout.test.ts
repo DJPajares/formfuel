@@ -1221,3 +1221,140 @@ function foodEntryRecord(localDate: string) {
     deletedAt: null,
   };
 }
+
+const reply = (as: string, body = "Go lighter next time", clientId = CLIENT_1) =>
+  s.call("PUT", `/clients/${clientId}/notes/${painFlag().id}/reply`, as, { body });
+const removeReply = (as: string) =>
+  s.call("DELETE", `/clients/${CLIENT_1}/notes/${painFlag().id}/reply`, as);
+const openFlagCount = async () => {
+  const res = await s.call("GET", `/clients/${CLIENT_1}/pain-flags`, COACH_A);
+  return ((await res.json()) as { flags: unknown[] }).flags.length;
+};
+const sessionPath = () => `/clients/${CLIENT_1}/sessions/${session().id}`;
+const repliesIn = async (as: string) => {
+  const { notes } = (await (await s.call("GET", sessionPath(), as)).json()) as {
+    notes: { replies: { body: string; coachId: string }[] }[];
+  };
+  return notes.flatMap((n) => n.replies.map(({ body, coachId }) => [body, coachId]));
+};
+const unseen = async (as: string) =>
+  ((await (await s.call("GET", "/me/replies", as)).json()) as { replies: { id: string }[] })
+    .replies;
+
+describe("a coach's replies to notes (PRD §15)", () => {
+  beforeEach(() => sync(CLIENT_1, [session(), painFlag()]));
+
+  it("reaches the client, acknowledges the flag, and a new one replaces it", async () => {
+    const res = await reply(COACH_A);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      reply: { body: "Go lighter next time", coachId: COACH_A },
+      acknowledgedAt: "2026-11-30T02:00:00.000Z",
+    });
+    const flags = await s.call("GET", `/clients/${CLIENT_1}/pain-flags`, COACH_A);
+    expect(await flags.json()).toEqual({ flags: [] });
+    expect((await reply(COACH_A, "Skip it")).status).toBe(200);
+    expect(await repliesIn(CLIENT_1)).toEqual([["Skip it", COACH_A]]);
+    expect(await unseen(CLIENT_1)).toMatchObject([
+      { body: "Skip it", note: { kind: "pain" }, session: { id: session().id } },
+    ]);
+  });
+
+  it("is put away by the client only, and can be taken back by its coach only", async () => {
+    await reply(COACH_A);
+    const [mine] = await unseen(CLIENT_1);
+    const seen = (as: string) => s.call("POST", `/me/replies/${mine!.id}/seen`, as);
+    expect(await unseen(CLIENT_2)).toEqual([]);
+    expect((await seen(CLIENT_2)).status).toBe(404);
+    expect((await seen(COACH_A)).status).toBe(404);
+    expect((await seen(CLIENT_1)).status).toBe(204);
+    expect(await unseen(CLIENT_1)).toEqual([]);
+    // Put away on Today, it stays with the workout.
+    expect(await repliesIn(CLIENT_1)).toHaveLength(1);
+    expect((await removeReply(COACH_B)).status).toBe(403);
+    expect((await removeReply(CLIENT_1)).status).toBe(403);
+    expect((await removeReply(COACH_A)).status).toBe(200);
+    expect(await repliesIn(CLIENT_1)).toEqual([]);
+  });
+
+  it("is for the client's active coaches, each seeing only their own", async () => {
+    for (const as of [COACH_B, CLIENT_1, CLIENT_2]) expect((await reply(as)).status).toBe(403);
+    expect((await s.call("GET", sessionPath(), COACH_B)).status).toBe(403);
+    expect((await s.call("GET", sessionPath(), CLIENT_2)).status).toBe(403);
+    expect((await s.anonymous(sessionPath())).status).toBe(401);
+    expect((await s.anonymous("/me/replies")).status).toBe(401);
+    expect((await reply(COACH_A, "  ")).status).toBe(422);
+    s.mem.links.push({ coachId: COACH_B, clientId: CLIENT_1, status: "active" });
+    await reply(COACH_A, "From A");
+    await reply(COACH_B, "From B");
+    expect(await repliesIn(COACH_B)).toEqual([["From B", COACH_B]]);
+    expect(await repliesIn(CLIENT_1)).toHaveLength(2);
+    // Another client's workout under this client's id.
+    const other = `/clients/${CLIENT_2}/sessions/${session().id}`;
+    expect((await s.call("GET", other, CLIENT_2)).status).toBe(404);
+  });
+
+  it("points the client's inbox to the workout, never with the text", async () => {
+    await reply(COACH_A);
+    const text = await (await s.call("GET", "/me/inbox", CLIENT_1)).text();
+    expect(JSON.parse(text).items).toMatchObject([
+      { kind: "coachReplied", view: "client", personId: COACH_A, sessionId: session().id },
+    ]);
+    expect(text).not.toContain("lighter");
+  });
+
+  it("shows again when changed, also to a client who puts the old text away", async () => {
+    await reply(COACH_A);
+    const [old] = await unseen(CLIENT_1);
+    await reply(COACH_A, "Stop, see a physio");
+    const seen = await s.call("POST", `/me/replies/${old!.id}/seen`, CLIENT_1);
+    expect(seen.status).toBe(404);
+    expect(await unseen(CLIENT_1)).toMatchObject([{ body: "Stop, see a physio" }]);
+  });
+
+  it("opens the pain flag again when taken back, unless it was reviewed on its own", async () => {
+    await reply(COACH_A);
+    await reply(COACH_A, "Skip it");
+    expect(await (await removeReply(COACH_A)).json()).toEqual({ acknowledgedAt: null });
+    expect(await openFlagCount()).toBe(1);
+    await s.call("POST", `/clients/${CLIENT_1}/notes/${painFlag().id}/acknowledge`, COACH_A);
+    clock = new Date("2026-11-30T03:00:00Z");
+    await reply(COACH_A);
+    await removeReply(COACH_A);
+    expect(await openFlagCount()).toBe(0);
+  });
+
+  it("shows a coach only their own in the history too", async () => {
+    s.mem.links.push({ coachId: COACH_B, clientId: CLIENT_1, status: "active" });
+    const at = "2026-11-30T05:00:00.000Z";
+    await sync(CLIENT_1, [session({ completedAt: at, updatedAt: at })]);
+    await reply(COACH_A, "From A");
+    await reply(COACH_B, "From B");
+    const inHistory = async (as: string) => {
+      const res = await s.call("GET", `/clients/${CLIENT_1}/sessions`, as);
+      const { sessions } = (await res.json()) as {
+        sessions: { notes: { replies: { body: string }[] }[] }[];
+      };
+      return sessions.flatMap((x) => x.notes.flatMap((n) => n.replies.map((r) => r.body)));
+    };
+    expect(await inHistory(COACH_B)).toEqual(["From B"]);
+    expect(await inHistory(CLIENT_1)).toHaveLength(2);
+  });
+
+  it("can't reach a client's note through another client", async () => {
+    s.mem.links.push({ coachId: COACH_A, clientId: CLIENT_2, status: "active" });
+    const other = `/clients/${CLIENT_2}/notes/${painFlag().id}/reply`;
+    expect((await s.call("PUT", other, COACH_A, { body: "Hi" })).status).toBe(404);
+    await reply(COACH_A);
+    await s.call("DELETE", other, COACH_A);
+    expect(await repliesIn(CLIENT_1)).toHaveLength(1);
+  });
+
+  it("goes when the client removes the note", async () => {
+    await reply(COACH_A);
+    const at = "2026-11-30T05:00:00.000Z";
+    await sync(CLIENT_1, [painFlag({ updatedAt: at, deletedAt: at })]);
+    expect(await unseen(CLIENT_1)).toEqual([]);
+    expect((await reply(COACH_A)).status).toBe(404);
+  });
+});

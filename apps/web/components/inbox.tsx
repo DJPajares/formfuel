@@ -20,7 +20,8 @@ export interface InboxItem {
     | "note"
     | "inviteAccepted"
     | "workoutsScheduled"
-    | "workoutMoved";
+    | "workoutMoved"
+    | "coachReplied";
   view: View;
   at: string;
   personId: string;
@@ -29,6 +30,8 @@ export interface InboxItem {
   count: number | null;
   /** The workout's new date, for workoutMoved. */
   date: string | null;
+  /** The workout it is about: a finished one, or the one with the note. */
+  sessionId: string | null;
   unread: boolean;
 }
 
@@ -96,12 +99,14 @@ export function useInbox() {
 
 const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
-const hrefFor = (item: InboxItem) =>
-  item.view === "client"
-    ? "/plan/calendar"
-    : item.kind === "workoutMoved"
-      ? clientPageHref(item.personId, "plan")
-      : dashboardHref(item.personId);
+function hrefFor(item: InboxItem) {
+  if (item.view === "client") {
+    return item.sessionId ? `/profile/progress/${item.sessionId}` : "/plan/calendar";
+  }
+  if (item.sessionId) return `${clientPageHref(item.personId, "history")}/${item.sessionId}`;
+  if (item.kind === "workoutMoved") return clientPageHref(item.personId, "plan");
+  return dashboardHref(item.personId);
+}
 
 /** The inbox inside the account popover: a back button, then the lines, newest first. */
 export function InboxPanel({

@@ -14,17 +14,20 @@ const InboxItemSchema = z
       "inviteAccepted",
       "workoutsScheduled",
       "workoutMoved",
+      "coachReplied",
     ]),
     view: z.enum(["coach", "client"]),
     at: z.iso.datetime(),
     // The client (coach view) or the coach (client view) the line is about.
     personId: z.uuid(),
     personName: z.string(),
-    // The workout's day title, when there is one. Notes and pain flags never carry their text.
+    // The workout's day title, when there is one. Notes, pain flags and replies never carry their text.
     title: z.string().nullable(),
     count: z.int().min(1).nullable(),
     // The workout's new date, for workoutMoved.
     date: z.iso.date().nullable(),
+    // The workout to open: for one that was finished, written on or replied to.
+    sessionId: z.uuid().nullable(),
     unread: z.boolean(),
   })
   .openapi("InboxItem");
