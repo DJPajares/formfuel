@@ -32,6 +32,13 @@ export function userService(getOrm: () => Orm) {
       .User.select(...COLUMNS)
       .first({ id });
 
+  /** As read, for a row that must be there. It isn't when the account is deleted meanwhile. */
+  const readExisting = async (id: string) => {
+    const user = await read(id);
+    if (!user) throw new Error("The user's account was deleted during the request.");
+    return user;
+  };
+
   return {
     /** The user, whose row is created on their first request. */
     async ensure(id: string, defaults: { displayName: string }) {
@@ -39,7 +46,7 @@ export function userService(getOrm: () => Orm) {
       if (existing) return existing;
       // Two first requests may race: the second one adds nothing.
       await models().User.createAndCount([{ id, ...defaults }], { onConflict: "skip" });
-      return (await read(id))!;
+      return readExisting(id);
     },
 
     /** Sets the fields that were given. */
@@ -53,7 +60,7 @@ export function userService(getOrm: () => Orm) {
       if (Object.keys(changes).length > 0) {
         await models().User.where({ id }).updateAndCount(changes);
       }
-      return (await read(id))!;
+      return readExisting(id);
     },
 
     /**

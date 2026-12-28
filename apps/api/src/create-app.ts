@@ -79,6 +79,17 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Why a query failed: Postgres's code, or the network's (`ECONNREFUSED`) when it can't connect. */
+function safeErrorCode(err: Error): string | undefined {
+  const cause = err.cause;
+  const network = cause instanceof Error && "code" in cause ? cause.code : undefined;
+  return (
+    sqlStateOf(err) ??
+    // Only something shaped like a code: never a message, which can hold the host.
+    (typeof network === "string" && /^[A-Z0-9_]{1,40}$/.test(network) ? network : undefined)
+  );
+}
+
 export function createApp({
   webOrigins,
   verifyToken,
@@ -121,7 +132,7 @@ export function createApp({
       const code = STATUS_CODES[err.status] ?? "http_error";
       return c.json(errorBody(code, err.message || "Request failed."), err.status, headers);
     }
-    const code = sqlStateOf(err);
+    const code = safeErrorCode(err);
     console.error(
       JSON.stringify({ requestId: c.get("requestId"), error: err.name, ...(code ? { code } : {}) }),
     );

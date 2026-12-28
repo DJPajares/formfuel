@@ -96,8 +96,9 @@ describe("DELETE /me", () => {
   });
 
   it("keeps a client's logs when their coach leaves, and hides the coach's exercises", async () => {
-    const [logged, given, unused] = [
+    const [logged, swappedAway, given, unused] = [
       await exercise("Pause squat", s.coachA),
+      await exercise("Front squat", s.coachA),
       await exercise("Tempo squat", s.coachA),
       await exercise("Box squat", s.coachA),
     ];
@@ -120,6 +121,12 @@ describe("DELETE /me", () => {
       scheduledWorkoutId: scheduled.id,
     });
 
+    const leg = await exercise("Leg press");
+    await workout(s.client1, [leg]);
+    await models.LoggedSet.where({ exerciseId: leg }).updateAndCount({
+      swappedFromExerciseId: swappedAway,
+    });
+
     await deleteMe(s.coachA);
 
     expect(await models.WorkoutSession.first({ id: sessionId })).toMatchObject({
@@ -127,14 +134,18 @@ describe("DELETE /me", () => {
       planDayId: null,
       scheduledWorkoutId: null,
     });
-    expect(await sets(s.client1)).toMatchObject([{ exerciseId: logged }]);
+    expect((await sets(s.client1)).map((set) => set.exerciseId).toSorted()).toEqual(
+      [logged, leg].toSorted(),
+    );
     expect(await models.Plan.first({ id: plan.id })).toBeNull();
     const retired = { ownerCoachId: null, retiredAt: NOW, defaultCues: [], videoUrl: null };
     expect(await models.Exercise.first({ id: logged })).toMatchObject({
       name: "Pause squat",
       ...retired,
     });
-    expect(await models.Exercise.first({ id: given })).toMatchObject(retired);
+    for (const id of [swappedAway, given]) {
+      expect(await models.Exercise.first({ id })).toMatchObject(retired);
+    }
     expect(await models.Exercise.first({ id: unused })).toBeNull();
   });
 

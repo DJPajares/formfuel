@@ -78,6 +78,21 @@ describe("error shape", () => {
     expect(logged).not.toContain("duplicate key");
   });
 
+  it("logs why the database can't be reached, without its address", async () => {
+    const app = makeApp();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    app.get("/db-down", () => {
+      const cause = Object.assign(new Error("connect ECONNREFUSED 10.0.0.1:6543"), {
+        code: "ECONNREFUSED",
+      });
+      throw new Error("Could not connect to 10.0.0.1", { cause });
+    });
+    expect((await app.request("/db-down")).status).toBe(500);
+    const logged = errorSpy.mock.calls.at(-1)?.[0] as string;
+    expect(JSON.parse(logged)).toMatchObject({ code: "ECONNREFUSED" });
+    expect(logged).not.toContain("10.0.0.1");
+  });
+
   it("keeps an HTTPException's headers but returns JSON", async () => {
     const app = makeApp();
     app.get("/locked", () => {

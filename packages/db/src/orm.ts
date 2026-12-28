@@ -39,8 +39,8 @@ export type RowOf<Model extends keyof Orm["orm"]["formfuel"] & string> = ModelAc
 let client: Orm | undefined;
 
 /**
- * The process-wide Prisma 8 client, for the API areas that have moved off Prisma 7 (ADR 0005).
- * Models are under `getOrm().orm.formfuel`. Same pooled DATABASE_URL as getDb().
+ * The process-wide Prisma 8 client, which the API uses (ADR 0005).
+ * Models are under `getOrm().orm.formfuel`. It connects through the pooled DATABASE_URL.
  */
 export function getOrm(): Orm {
   if (!client) {
