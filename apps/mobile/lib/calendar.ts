@@ -34,16 +34,14 @@ const loadMonth = async (session: Session, clientId: string, month: string) => {
   ]);
   if (res.status === 403) return null;
   if (!res.ok || listed?.ok === false) throw new Error("schedule_failed");
-  const { scheduleMode, entries } = await res.json();
+  const { entries } = await res.json();
   const client = listed
     ? (await listed.json()).find((entry) => entry.clientId === clientId)
     : savedClient(session.user.id, clientId);
   return {
     month,
     name: client?.name ?? null,
-    /** They still follow a plan in rotation, from before the calendar: it has no dates. */
-    rotation: scheduleMode === "rotation",
-    entries: scheduleMode === "calendar" ? entries : [],
+    entries,
   };
 };
 
@@ -217,7 +215,6 @@ export async function loadAround(clientId: string, spread: Spread): Promise<Sche
     );
     if (!res.ok) throw new Error("schedule_failed");
     const answer = await res.json();
-    if (answer.scheduleMode !== "calendar") return [];
     entries.push(...answer.entries);
     from = addDays(to, 1);
     end = planFill({ ...spread, entries }).end;

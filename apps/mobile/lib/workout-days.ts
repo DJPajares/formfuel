@@ -24,7 +24,7 @@ async function fetchDay(session: Session, dayId: string): Promise<WorkoutDayReco
 }
 
 /**
- * Saves the plan's days: every day of a rotation, or this and next week's workouts on a calendar.
+ * Saves the days of this and next week's workouts.
  * Days no longer in it are dropped, except the one being trained.
  */
 export async function saveWorkoutDays(
@@ -33,9 +33,8 @@ export async function saveWorkoutDays(
 ): Promise<void> {
   const clientId = session.user.id;
   const ids = new Set(
-    overview?.calendar
-      ? [overview.calendar.next, ...overview.calendar.entries].flatMap((e) => e?.dayId ?? [])
-      : overview?.days.map((day) => day.dayId),
+    overview &&
+      [overview.calendar.next, ...overview.calendar.entries].flatMap((e) => e?.dayId ?? []),
   );
   const keep = new Set(
     [...ids, workouts.open(clientId)?.session.planDayId].map((id) => `day:${id}`),

@@ -21,7 +21,6 @@ const entry = (id: string, localDate: string, doneDate: string | null = null) =>
 // 2026-12-21 is a Monday.
 const calendar: PlanOverview = {
   planTitle: "Plan",
-  scheduleMode: "calendar",
   dayCount: 3,
   nextUp: day("day-a"),
   days: [day("day-a"), day("day-b"), day("day-c")],
@@ -30,12 +29,6 @@ const calendar: PlanOverview = {
     entries: [entry("a", "2026-12-21"), entry("b", "2026-12-23"), entry("c", "2026-12-28")],
     next: null,
   },
-};
-const rotation: PlanOverview = {
-  ...calendar,
-  scheduleMode: "rotation",
-  week: { weekStart: "2026-12-21", weekEnd: "2026-12-27", completed: 2, target: 3 },
-  calendar: null,
 };
 
 describe("overviewOnDevice", () => {
@@ -74,20 +67,6 @@ describe("overviewOnDevice", () => {
     expect(onTheDay.week.target).toBe(1);
     expect(nextScheduledAfter(onTheDay, "2027-01-06")).toBeNull();
     expect(nextScheduledAfter(overviewOnDevice(saved, [], "2027-01-20"), "2027-01-20")).toBeNull();
-  });
-
-  it("starts a new week's count in rotation from what was finished here", () => {
-    expect(overviewOnDevice(rotation, [], "2026-12-27").week.completed).toBe(2);
-    const finished = [
-      { localDate: "2026-12-27", scheduledWorkoutId: null },
-      { localDate: "2026-12-28", scheduledWorkoutId: null },
-    ];
-    expect(overviewOnDevice(rotation, finished, "2026-12-28").week).toEqual({
-      weekStart: "2026-12-28",
-      weekEnd: "2027-01-03",
-      completed: 1,
-      target: 3,
-    });
   });
 });
 

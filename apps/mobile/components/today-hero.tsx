@@ -12,7 +12,6 @@ import type { LucideIcon } from "lucide-react-native";
 import Check from "lucide-react-native/icons/check";
 import Moon from "lucide-react-native/icons/moon";
 import Play from "lucide-react-native/icons/play";
-import Sparkles from "lucide-react-native/icons/sparkles";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
@@ -71,8 +70,8 @@ export function TodayHero({
   const format = useFormatter();
   const router = useRouter();
   const [moving, setMoving] = useState<ScheduledEntry | null>(null);
-  const { calendar, nextUp, nextUpScheduledId, week } = overview;
-  const entries = (calendar?.entries ?? []).filter((entry) => entry.localDate === picked);
+  const { calendar, nextUp, nextUpScheduledId } = overview;
+  const entries = calendar.entries.filter((entry) => entry.localDate === picked);
   const shown =
     (picked === today
       ? entries.find((entry) =>
@@ -137,45 +136,6 @@ export function TodayHero({
         body={tSchedule(picked < today ? "dayNothingPast" : "dayRest")}
       />
     );
-  } else if (nextUp && week.target !== null && week.completed >= week.target) {
-    hero = (
-      <Message
-        icon={Sparkles}
-        color="success"
-        title={t("targetHitHeadline")}
-        body={t("targetHitBody", { target: week.target })}
-      >
-        <Button
-          hero
-          variant="secondary"
-          icon={Play}
-          label={t("startNextRotation", { title: nextUp.title })}
-          onPress={() => router.navigate(workoutPath(nextUp.dayId))}
-        />
-      </Message>
-    );
-  } else if (nextUp) {
-    hero = (
-      <Workout
-        title={nextUp.title}
-        day={nextUp}
-        note={
-          <Note>
-            {t("rotationNote", {
-              minutes: nextUp.estimatedMinutes,
-              position: nextUp.position + 1,
-              count: overview.dayCount,
-            })}
-          </Note>
-        }
-      >
-        <StartAction
-          label={t("start")}
-          onPress={() => router.navigate(workoutPath(nextUp.dayId))}
-        />
-        <Quiet link label={t("pickAnother")} onPress={() => router.navigate("/plan")} />
-      </Workout>
-    );
   } else {
     const next = nextScheduledAfter(overview, today);
     const done = entries.some((entry) => entry.doneDate !== null);
@@ -212,7 +172,7 @@ export function TodayHero({
         <MoveSheet
           entry={moving}
           today={today}
-          entries={calendar?.entries ?? []}
+          entries={calendar.entries}
           move={move}
           onClose={() => setMoving(null)}
         />
@@ -281,20 +241,20 @@ function Workout({
   );
 }
 
-function Message({
+function Rest({
   icon: Icon,
   color = "muted-foreground",
   title,
   body,
-  children,
 }: {
   icon: LucideIcon;
   color?: Color;
   title: string;
   body: string;
-  children: ReactNode;
 }) {
+  const tSchedule = useTranslations("Schedule");
   const colors = useColors();
+  const router = useRouter();
   return (
     <View className="grow justify-between gap-8">
       <View className="gap-3 px-1">
@@ -304,40 +264,23 @@ function Message({
         </Text>
         <Text className="text-base text-muted-foreground">{body}</Text>
       </View>
-      <HeroAction>{children}</HeroAction>
+      <HeroAction>
+        <Button
+          hero
+          variant="secondary"
+          label={tSchedule("trainAnyway")}
+          onPress={() => router.navigate("/plan")}
+        />
+      </HeroAction>
     </View>
   );
 }
 
-function Rest(message: { icon: LucideIcon; color?: Color; title: string; body: string }) {
-  const tSchedule = useTranslations("Schedule");
-  const router = useRouter();
-  return (
-    <Message {...message}>
-      <Button
-        hero
-        variant="secondary"
-        label={tSchedule("trainAnyway")}
-        onPress={() => router.navigate("/plan")}
-      />
-    </Message>
-  );
-}
-
 /** What else can be done with the workout, under its button. */
-function Quiet({
-  label,
-  link = false,
-  onPress,
-}: {
-  label: string;
-  /** It opens a page and does nothing else. */
-  link?: boolean;
-  onPress: () => void;
-}) {
+function Quiet({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Press
-      accessibilityRole={link ? "link" : "button"}
+      accessibilityRole="button"
       onPress={onPress}
       className="-mb-1 min-h-12 items-center justify-center self-center px-3 active:opacity-80"
     >

@@ -162,8 +162,6 @@ interface LibraryPlan {
 /** The client's calendar plan: the workouts on their calendar, edited apart from the library. */
 interface CalendarInfo {
   planId: string | null;
-  /** Set when the client still follows a plan in rotation, from before the calendar. */
-  rotationTitle: string | null;
   workouts: Workout[];
   /** Its last workout's date; null when nothing is on it. */
   lastDate: string | null;
@@ -182,20 +180,15 @@ async function fetchCalendar(clientId: string): Promise<Load<CalendarInfo>> {
     ]);
     if (!res.ok || !listed.ok) return { kind: "failed" };
     const [{ assignment }, { workouts, lastDate }] = await Promise.all([res.json(), listed.json()]);
-    if (!assignment)
-      return {
-        kind: "ready",
-        value: { planId: null, rotationTitle: null, workouts: [], lastDate: null },
-      };
-    const calendar = assignment.scheduleMode === "calendar";
     return {
       kind: "ready",
       value: {
-        planId: calendar ? assignment.planId : null,
-        rotationTitle: calendar ? null : assignment.planTitle,
-        workouts: calendar
-          ? workouts.map(({ dayId, title, next }) => ({ dayId, title, next: next ?? undefined }))
-          : [],
+        planId: assignment?.planId ?? null,
+        workouts: workouts.map(({ dayId, title, next }) => ({
+          dayId,
+          title,
+          next: next ?? undefined,
+        })),
         lastDate,
       },
     };
@@ -215,9 +208,8 @@ async function fetchEntries(
       query: { from, to },
     });
     if (!res.ok) return { kind: "failed" };
-    const { scheduleMode, entries } = await res.json();
-    // A rotation plan has no dates: its calendar starts empty.
-    return { kind: "ready", value: scheduleMode === "calendar" ? entries : [] };
+    const { entries } = await res.json();
+    return { kind: "ready", value: entries };
   } catch {
     return { kind: "failed" };
   }
@@ -541,12 +533,6 @@ export function ClientSchedule({
           </Button>
         </div>
       </div>
-
-      {current?.rotationTitle && (
-        <p className="bg-surface-raised text-muted-foreground rounded-xl p-3 text-sm leading-relaxed">
-          {t(self ? "rotationNoteSelf" : "rotationNote", { title: current.rotationTitle })}
-        </p>
-      )}
 
       <ScheduleCalendar
         nav={nav}

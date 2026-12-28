@@ -54,7 +54,7 @@ export function WeekCard({
     today,
     workouts: week.workouts,
     missed: week.missed,
-    entries: plan?.calendar?.entries ?? [],
+    entries: plan?.calendar.entries ?? [],
   }).map(({ date, mark }) => {
     const day = format.dateTime(calendarDate(date), { weekday: "long", timeZone: "UTC" });
     const status = mark === "none" ? null : mark === "planned" ? "upcoming" : mark;
@@ -149,7 +149,7 @@ export function PlanCard({
     if (status.kind === "noDays") {
       title = t("noDays");
     } else if (status.kind === "workout") {
-      caption = t(status.scheduledToday ? "planToday" : "planNext", { plan: name });
+      caption = t("planToday", { plan: name });
       title = status.title;
       note = t("minutes", { minutes: status.minutes });
       tags = plan.nextUp?.muscleTags ?? [];

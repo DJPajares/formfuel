@@ -1,5 +1,4 @@
 import { addDays, daysBetween } from "./rotation";
-import type { ScheduleMode } from "./schedule";
 
 // A client as their coach sees them (PRD §13), the same on the web and in the native app.
 
@@ -18,7 +17,7 @@ export function weekMarks({
   today: string;
   workouts: readonly { localDate: string; completed: boolean }[];
   missed: readonly { localDate: string }[];
-  /** The client's calendar; empty in rotation mode. */
+  /** The client's calendar. */
   entries: readonly { localDate: string; doneDate: string | null }[];
 }): { date: string; mark: DayMark }[] {
   return Array.from({ length: 7 }, (_, i) => {
@@ -39,19 +38,18 @@ export function weekMarks({
 }
 
 export interface ClientPlan {
-  scheduleMode: ScheduleMode;
   dayCount: number;
   nextUp: { title: string; estimatedMinutes: number } | null;
   calendar: {
     entries: { localDate: string; title: string; doneDate: string | null }[];
     next: { localDate: string; title: string } | null;
-  } | null;
+  };
 }
 
 /** Where a client is in their plan: a workout to do, a day off with what follows, or no days. */
 export type PlanStatus =
   | { kind: "noDays" }
-  | { kind: "workout"; scheduledToday: boolean; title: string; minutes: number }
+  | { kind: "workout"; title: string; minutes: number }
   | { kind: "off"; doneToday: boolean; next: { localDate: string; title: string } | null };
 
 export function planStatus(plan: ClientPlan, today: string): PlanStatus {
@@ -59,12 +57,10 @@ export function planStatus(plan: ClientPlan, today: string): PlanStatus {
   if (plan.nextUp) {
     return {
       kind: "workout",
-      scheduledToday: plan.scheduleMode === "calendar",
       title: plan.nextUp.title,
       minutes: plan.nextUp.estimatedMinutes,
     };
   }
-  if (!plan.calendar) return { kind: "noDays" };
   return {
     kind: "off",
     // Done today, even when it was an earlier day's workout caught up on today.

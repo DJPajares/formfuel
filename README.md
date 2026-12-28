@@ -12,7 +12,7 @@ one-tap, offline-proof logging, and track calories and macros without a food-dat
 - **See the day at a glance:** title, focus, target muscles and estimated duration before you start.
 - **Train without signal:** pre-filled weights, one-tap sets, auto rest timer, swaps, PR summary.
 - **Check form fast:** clean exercise images by default, video only when you ask for it.
-- **Stay flexible:** rotation scheduling, so a missed day never breaks the week.
+- **Stay flexible:** workouts sit on a calendar, and a missed one can still be done or moved to another day.
 - **Log food fast:** quick-add, favorite meals and copy yesterday, with training and rest-day targets.
 
 FormFuel is in active development. [PRD.md](PRD.md) defines the approved product;

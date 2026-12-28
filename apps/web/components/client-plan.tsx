@@ -24,39 +24,21 @@ import { OVERVIEW_CACHE_PREFIX } from "@/lib/sign-out";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { saveWorkoutDays } from "@/lib/workout-day";
 
-interface Overview extends PlanOverview {
-  /** The current block (PRD §8.5). Missing from a copy cached before programs existed. */
-  block?: {
-    startsOn: string | null;
-    lengthWeeks: number | null;
-    lengthSessions: number | null;
-    end: string | null;
-    completedSessions: number;
-    next: { title: string } | null;
-  };
-}
-
 /** The overview as Today and Plan show it, with the calendar workout Next up starts from. */
-export type ClientOverview = DeviceOverview<Overview>;
+export type ClientOverview = DeviceOverview;
 
-type Load<T = Overview> =
+type Load<T = PlanOverview> =
   { kind: "loading" } | { kind: "failed" } | { kind: "ready"; assignment: T | null };
 
 // The last overview is kept on this device so Today and Plan open offline (PRD §20.1). It is keyed
 // by user and removed on sign-out (lib/sign-out.ts).
-function readCachedOverview(clientId: string): Overview | null | undefined {
+function readCachedOverview(clientId: string): PlanOverview | null | undefined {
   try {
     const raw = localStorage.getItem(`${OVERVIEW_CACHE_PREFIX}${clientId}`);
     if (raw === null) return undefined;
-    const cached = JSON.parse(raw) as Partial<Overview> | null;
-    // A copy saved before calendar mode existed is a rotation plan.
-    return (
-      cached && {
-        ...(cached as Overview),
-        scheduleMode: cached.scheduleMode ?? "rotation",
-        calendar: cached.calendar ?? null,
-      }
-    );
+    const cached = JSON.parse(raw) as PlanOverview | null;
+    // A copy without a calendar is from when plans could be in rotation: it can't be shown.
+    return cached && !cached.calendar ? undefined : cached;
   } catch {
     return undefined;
   }
@@ -67,7 +49,7 @@ export function cachedScheduledOn(clientId: string, localDate: string): boolean 
   return scheduledOn(readCachedOverview(clientId)?.calendar, localDate);
 }
 
-function cacheOverview(clientId: string, overview: Overview | null): void {
+function cacheOverview(clientId: string, overview: PlanOverview | null): void {
   try {
     localStorage.setItem(`${OVERVIEW_CACHE_PREFIX}${clientId}`, JSON.stringify(overview));
   } catch {
@@ -84,14 +66,12 @@ async function fetchOverview(clientId: string): Promise<Load> {
     if (res.ok) {
       const { assignment } = await res.json();
       cacheOverview(clientId, assignment);
-      // The workouts saved on the device, so they open offline: in calendar mode the sessions
-      // of this week and next (each date is its own session), else every day of the plan.
+      // The workouts saved on the device, so they open offline: the sessions of this week
+      // and next (each date is its own session).
       if (assignment) {
-        const dayIds = assignment.calendar
-          ? [assignment.calendar.next, ...assignment.calendar.entries].flatMap((entry) =>
-              entry?.dayId ? [entry.dayId] : [],
-            )
-          : assignment.days.map((day) => day.dayId);
+        const dayIds = [assignment.calendar.next, ...assignment.calendar.entries].flatMap(
+          (entry) => (entry?.dayId ? [entry.dayId] : []),
+        );
         void saveWorkoutDays(clientId, [...new Set(dayIds)]);
       }
       return { kind: "ready", assignment };
@@ -129,7 +109,7 @@ export function useCalendarChanged(onChanged: (overview: Load) => void): void {
 
 /** This week's and next week's workouts, from the copy on this device. */
 export const cachedEntries = (clientId: string): readonly ScheduledEntry[] =>
-  readCachedOverview(clientId)?.calendar?.entries ?? [];
+  readCachedOverview(clientId)?.calendar.entries ?? [];
 
 /** The same, as they are now when the server answers. */
 export const freshEntries = async (clientId: string): Promise<readonly ScheduledEntry[]> => {
@@ -263,7 +243,7 @@ export function OverviewStates({
     );
   }
   // An empty calendar isn't an unfinished plan: Today shows it as a rest day (PRD §8.3).
-  if (namespace === "Today" && load.assignment.calendar) return null;
+  if (namespace === "Today") return null;
   if (load.assignment.days.length === 0) {
     return (
       <EmptyState

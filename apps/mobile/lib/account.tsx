@@ -62,7 +62,9 @@ const AccountContext = createContext<SignedIn | null>(null);
 /** Everything the signed-in screens share. Mount it with the account's id as `key`. */
 export function AccountProvider({ account, children }: { account: Account; children: ReactNode }) {
   const me = useAnswer("me", account.id, loadMe);
-  const overview = useAnswer("overview", account.id, loadOverview, { withWorkouts: true });
+  const answer = useAnswer("overview", account.id, loadOverview, { withWorkouts: true });
+  // A copy without a calendar is from when plans could be in rotation: it can't be shown.
+  const overview = answer.data && !answer.data.calendar ? { ...answer, data: undefined } : answer;
   const [chosen, setChosen] = useState(() => readSaved<View>("view", account.id));
   // A workout in progress can still be finished after their coach ended coaching.
   const training = useOpenWorkout(account.id) !== null;

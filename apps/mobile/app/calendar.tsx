@@ -59,62 +59,53 @@ export default function MyCalendarScreen() {
             {tStates("earlierCopy")}
           </Text>
         )}
-        {data?.rotation ? (
-          // It has no dates: every day would read as rest.
-          <Text className="rounded-2xl bg-secondary p-4 text-base text-secondary-foreground">
-            {t("clientRotation")}
-          </Text>
-        ) : (
-          <>
-            <ViewChoice
-              value={view}
-              onChange={setView}
-              onToday={selected === today ? undefined : () => show(today)}
+        <ViewChoice
+          value={view}
+          onChange={setView}
+          onToday={selected === today ? undefined : () => show(today)}
+        />
+        {view === "week" ? (
+          !data ? (
+            <LoadState answer={calendar} error={tCalendar("loadFailed")} />
+          ) : (
+            <WeekList
+              selected={selected}
+              onSelect={show}
+              today={today}
+              entries={data.entries}
+              onOpen={(entry) => setOpenedId(entry.id)}
             />
-            {view === "week" ? (
-              !data ? (
-                <LoadState answer={calendar} error={tCalendar("loadFailed")} />
-              ) : (
-                <WeekList
-                  selected={selected}
-                  onSelect={show}
-                  today={today}
-                  entries={data.entries}
-                  onOpen={(entry) => setOpenedId(entry.id)}
-                />
-              )
-            ) : (
-              <View className="gap-4 xl:flex-row xl:items-start">
-                <View className="rounded-4xl bg-card p-2 md:p-3 xl:flex-share">
-                  <MonthGrid
-                    roomy
-                    month={month}
-                    // The chosen day follows the month, so the list never shows a day out of view.
-                    onMonth={(next) => show(monthOf(today).first === next ? today : next)}
-                    selected={selected}
-                    onSelect={show}
-                    today={today}
-                    entries={data?.entries}
-                  />
-                </View>
-                <DayPanel
-                  date={selected}
-                  today={today}
-                  entries={data ? onDay : undefined}
-                  answer={calendar}
-                  empty={t("clientDayRest")}
-                  onOpen={(entry) => setOpenedId(entry.id)}
-                />
-              </View>
-            )}
-          </>
+          )
+        ) : (
+          <View className="gap-4 xl:flex-row xl:items-start">
+            <View className="rounded-4xl bg-card p-2 md:p-3 xl:flex-share">
+              <MonthGrid
+                roomy
+                month={month}
+                // The chosen day follows the month, so the list never shows a day out of view.
+                onMonth={(next) => show(monthOf(today).first === next ? today : next)}
+                selected={selected}
+                onSelect={show}
+                today={today}
+                entries={data?.entries}
+              />
+            </View>
+            <DayPanel
+              date={selected}
+              today={today}
+              entries={data ? onDay : undefined}
+              answer={calendar}
+              empty={t("clientDayRest")}
+              onOpen={(entry) => setOpenedId(entry.id)}
+            />
+          </View>
         )}
       </Screen>
       {opened && (
         <EntryPreview
           entry={opened}
           today={today}
-          entries={overview.data?.calendar?.entries ?? []}
+          entries={overview.data?.calendar.entries ?? []}
           move={move}
           onClose={() => setOpenedId(null)}
         />

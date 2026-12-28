@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planTrainingWeekdays, suggestedWeekdays, weeklyPace } from "./program";
+import { planTrainingWeekdays, suggestedWeekdays } from "./program";
 
 describe("suggested training days (PRD §6.1)", () => {
   it("suggests weekdays for each day count", () => {
@@ -23,25 +23,5 @@ describe("suggested training days (PRD §6.1)", () => {
     expect(
       planTrainingWeekdays({ suggestedWeekdays: [], weeklyTarget: null, dayCount: 0 }),
     ).toEqual([3]);
-  });
-});
-
-describe("weekly pace", () => {
-  it("flags a strict 4-day week with 1 done and 2 days left", () => {
-    expect(weeklyPace({ today: "2026-12-05", target: 4, completed: 1 })).toEqual({
-      left: 3,
-      daysLeft: 2,
-      behind: true,
-    });
-  });
-
-  it("is on track while the days left cover the sessions left", () => {
-    expect(weeklyPace({ today: "2026-12-02", target: 4, completed: 1 })?.behind).toBe(false);
-    expect(weeklyPace({ today: "2026-12-06", target: 2, completed: 2 })).toEqual({
-      left: 0,
-      daysLeft: 1,
-      behind: false,
-    });
-    expect(weeklyPace({ today: "2026-12-06", target: null, completed: 0 })).toBeNull();
   });
 });

@@ -14,11 +14,8 @@ import { api } from "@/lib/api";
 import type { ScheduledEntry } from "@/lib/schedule";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 
-interface Schedule {
-  /** How the plan is scheduled: only a calendar has dates. Null without a plan. */
-  mode: "calendar" | "rotation" | null;
-  entries: ScheduledEntry[];
-}
+/** The workouts in a range, or null without a plan. */
+type Schedule = ScheduledEntry[] | null;
 
 async function fetchSchedule(clientId: string, from: string, to: string): Promise<Load<Schedule>> {
   try {
@@ -28,8 +25,7 @@ async function fetchSchedule(clientId: string, from: string, to: string): Promis
     });
     if (!res.ok) return { kind: "failed" };
     const { scheduleMode, entries } = await res.json();
-    const mode = scheduleMode === "calendar" || scheduleMode === "rotation" ? scheduleMode : null;
-    return { kind: "ready", value: { mode, entries: mode === "calendar" ? entries : [] } };
+    return { kind: "ready", value: scheduleMode && entries };
   } catch {
     return { kind: "failed" };
   }
@@ -76,18 +72,17 @@ export function ClientCalendar() {
   const mover = useMoveWorkout({ clientId, today });
   const openDays = open && mover.openFor(open);
 
-  const entries: Load<ScheduledEntry[]> =
-    load.kind === "ready" ? { kind: "ready", value: load.value.entries } : load;
-  // Without a calendar there are no dates, so no calendar: every day would read as rest.
-  const noDates = load.kind === "ready" && load.value.mode !== "calendar" ? load.value.mode : false;
+  const entries: Load<ScheduledEntry[]> | null =
+    load.kind !== "ready" ? load : load.value && { kind: "ready", value: load.value };
 
   return (
     <div className="flex w-full flex-col gap-4">
       <SubPageHeader title={t("clientTitle")} backHref="/plan" backLabel={t("backToPlan")} />
 
-      {noDates !== false ? (
+      {entries === null ? (
+        // Without a plan every day would read as rest.
         <p className="bg-surface-raised text-muted-foreground rounded-xl p-3 text-sm leading-relaxed">
-          {t(noDates === "rotation" ? "clientRotation" : "clientNoPlan")}
+          {t("clientNoPlan")}
         </p>
       ) : (
         <ScheduleCalendar
