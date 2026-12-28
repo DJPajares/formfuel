@@ -7,7 +7,7 @@ import {
 import { definePrismaConfig } from "prisma/config";
 
 // Prisma 8 CLI settings, used only for `prisma contract emit`: it turns the schema into the contract
-// that src/orm.ts loads. Prisma 7 still owns the schema and migrations (prisma7.config.ts, ADR 0005).
+// that src/orm.ts loads. Prisma 7 writes and applies the migrations (prisma7.config.ts, ADR 0005).
 export default definePrismaConfig({
   orm: defineOrmConfig({
     // Written by scripts/contract-schema.ts.

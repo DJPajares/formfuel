@@ -13,6 +13,8 @@
 // - Partial unique indexes enforce one active coach and one active assignment per client.
 //   Row-level security is enabled in a SQL migration.
 
+// Kept for `partialIndexes`, which the migrations need. Nothing uses this Prisma 7 client, so don't run
+// `prisma7 generate`.
 generator client {
   provider        = "prisma-client"
   output          = "../src/generated/prisma"

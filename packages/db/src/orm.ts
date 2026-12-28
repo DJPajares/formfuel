@@ -15,7 +15,7 @@ const logged = (event: unknown): string => {
 const log = {
   info: () => {},
   warn: (event: unknown) => {
-    // The database carries no Prisma 8 signature while Prisma 7 owns the migrations (ADR 0005), and
+    // The database carries no Prisma 8 signature while Prisma 7 runs the migrations (ADR 0005), and
     // each new process would warn about that.
     if (logged(event) !== "CONTRACT.SIGNATURE_MISSING") console.warn("Prisma:", logged(event));
   },
@@ -39,7 +39,7 @@ export type RowOf<Model extends keyof Orm["orm"]["formfuel"] & string> = ModelAc
 let client: Orm | undefined;
 
 /**
- * The process-wide Prisma 8 client, which the API uses (ADR 0005).
+ * The process-wide Prisma 8 client, which the API and the seed use (ADR 0005).
  * Models are under `getOrm().orm.formfuel`. It connects through the pooled DATABASE_URL.
  */
 export function getOrm(): Orm {

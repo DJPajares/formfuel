@@ -13,7 +13,7 @@ import {
   isMuscle,
   parseExerciseVideo,
 } from "@formfuel/shared";
-import { getDb } from "../src/index";
+import { getOrm } from "../src/orm";
 import { DEMO_CLIENT, DEMO_COACH, DEMO_PLAN } from "./seed/demo";
 import { exerciseCategoryOf, EXERCISES } from "./seed/exercises";
 import { exerciseIdFor } from "./seed/ids";
@@ -85,7 +85,7 @@ function validate(): void {
   }
 }
 
-const db = getDb();
+const db = getOrm();
 
 async function seedExercises(): Promise<void> {
   for (const e of EXERCISES) {
@@ -101,8 +101,8 @@ async function seedExercises(): Promise<void> {
       defaultCues: e.cues,
       ownerCoachId: null,
     };
-    await db.exercise.upsert({
-      where: { id: exerciseId(e.slug) },
+    await db.orm.formfuel.Exercise.select("id").upsert({
+      conflictOn: ["id"],
       create: { id: exerciseId(e.slug), ...data },
       update: data,
     });
@@ -115,86 +115,84 @@ async function seedDemo(): Promise<void> {
   const clientId = fixedId(DEMO_GROUP, 0xc2);
   const planId = fixedId(DEMO_GROUP, 0x100);
 
-  await db.$transaction(
-    async (tx) => {
-      for (const [id, name, isCoach] of [
-        [coachId, DEMO_COACH.name, true],
-        [clientId, DEMO_CLIENT.name, false],
-      ] as const) {
-        await tx.user.upsert({
-          where: { id },
-          create: { id, displayName: name, isCoach },
-          update: { displayName: name, isCoach },
-        });
-      }
+  await db.transaction(async (tx) => {
+    const { Assignment, CoachClient, Plan, PlanDay, PlanExercise, PlanSet, User } = tx.orm.formfuel;
+    for (const [id, name, isCoach] of [
+      [coachId, DEMO_COACH.name, true],
+      [clientId, DEMO_CLIENT.name, false],
+    ] as const) {
+      await User.select("id").upsert({
+        conflictOn: ["id"],
+        create: { id, displayName: name, isCoach },
+        update: { displayName: name, isCoach },
+      });
+    }
 
-      const linkId = fixedId(DEMO_GROUP, 0x10);
-      await tx.coachClient.upsert({
-        where: { id: linkId },
-        create: { id: linkId, coachId, clientId, status: "active" },
-        update: { coachId, clientId, status: "active", endedAt: null },
+    const linkId = fixedId(DEMO_GROUP, 0x10);
+    await CoachClient.select("id").upsert({
+      conflictOn: ["id"],
+      create: { id: linkId, coachId, clientId, status: "active" },
+      update: { coachId, clientId, status: "active", endedAt: null },
+    });
+
+    const plan = {
+      ownerId: coachId,
+      title: DEMO_PLAN.title,
+      description: DEMO_PLAN.description,
+      weeklyTarget: DEMO_PLAN.weeklyTarget,
+    };
+    await Plan.select("id").upsert({
+      conflictOn: ["id"],
+      create: { id: planId, ...plan },
+      update: plan,
+    });
+
+    for (const [d, day] of DEMO_PLAN.days.entries()) {
+      const dayId = fixedId(DEMO_GROUP, 0x200 + d);
+      const dayData = { planId, position: d, title: day.title, description: day.description };
+      await PlanDay.select("id").upsert({
+        conflictOn: ["id"],
+        create: { id: dayId, ...dayData },
+        update: dayData,
       });
 
-      const plan = {
-        ownerId: coachId,
-        title: DEMO_PLAN.title,
-        description: DEMO_PLAN.description,
-        weeklyTarget: DEMO_PLAN.weeklyTarget,
-      };
-      await tx.plan.upsert({
-        where: { id: planId },
-        create: { id: planId, ...plan },
-        update: plan,
-      });
-
-      for (const [d, day] of DEMO_PLAN.days.entries()) {
-        const dayId = fixedId(DEMO_GROUP, 0x200 + d);
-        const dayData = { planId, position: d, title: day.title, description: day.description };
-        await tx.planDay.upsert({
-          where: { id: dayId },
-          create: { id: dayId, ...dayData },
-          update: dayData,
+      for (const [x, ex] of day.exercises.entries()) {
+        const peId = fixedId(DEMO_GROUP, 0x1000 + d * 0x100 + x);
+        const peData = {
+          planDayId: dayId,
+          position: x,
+          exerciseId: exerciseId(ex.slug),
+          restSeconds: ex.restSeconds,
+        };
+        await PlanExercise.select("id").upsert({
+          conflictOn: ["id"],
+          create: { id: peId, ...peData },
+          update: peData,
         });
 
-        for (const [x, ex] of day.exercises.entries()) {
-          const peId = fixedId(DEMO_GROUP, 0x1000 + d * 0x100 + x);
-          const peData = {
-            planDayId: dayId,
-            position: x,
-            exerciseId: exerciseId(ex.slug),
-            restSeconds: ex.restSeconds,
+        for (const [s, set] of ex.sets.entries()) {
+          const setId = fixedId(DEMO_GROUP, 0x10000 + d * 0x1000 + x * 0x10 + s);
+          const setData = {
+            planExerciseId: peId,
+            position: s,
+            setType: set.type,
+            repMin: set.reps[0],
+            repMax: set.reps[1],
+            targetRir: set.rir ?? null,
           };
-          await tx.planExercise.upsert({
-            where: { id: peId },
-            create: { id: peId, ...peData },
-            update: peData,
+          await PlanSet.select("id").upsert({
+            conflictOn: ["id"],
+            create: { id: setId, ...setData },
+            update: setData,
           });
-
-          for (const [s, set] of ex.sets.entries()) {
-            const setId = fixedId(DEMO_GROUP, 0x10000 + d * 0x1000 + x * 0x10 + s);
-            const setData = {
-              planExerciseId: peId,
-              position: s,
-              setType: set.type,
-              repMin: set.reps[0],
-              repMax: set.reps[1],
-              targetRir: set.rir ?? null,
-            };
-            await tx.planSet.upsert({
-              where: { id: setId },
-              create: { id: setId, ...setData },
-              update: setData,
-            });
-          }
         }
       }
+    }
 
-      // Earlier seeds had the client follow the library plan itself. A client follows their own
-      // calendar, which starts when their coach adds the plan to it.
-      await tx.assignment.deleteMany({ where: { id: fixedId(DEMO_GROUP, 0x20) } });
-    },
-    { timeout: 30_000 },
-  );
+    // Earlier seeds had the client follow the library plan itself. A client follows their own
+    // calendar, which starts when their coach adds the plan to it.
+    await Assignment.where({ id: fixedId(DEMO_GROUP, 0x20) }).deleteAndCount();
+  });
   console.info(`Seeded the demo coach (${coachId}), client (${clientId}) and plan.`);
 }
 
@@ -203,5 +201,5 @@ try {
   await seedExercises();
   if (process.env.SEED_DEMO === "1") await seedDemo();
 } finally {
-  await db.$disconnect();
+  await db.close();
 }

@@ -89,7 +89,7 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - Each area (ADR 0005) keeps its queries and rules in `src/services/<area>.ts` and its handlers in
   `src/routes/<area>.ts`, mounted by `create-app.ts`. Its tests call the app on a real database with
   `useTestApp()` from `src/test-database.ts`.
-- The esbuild bundle is ESM with a `createRequire` banner, because `pg` (under Prisma's adapter)
+- The esbuild bundle is ESM with a `createRequire` banner, because `pg` (under Prisma 8)
   is CommonJS and calls `require("events")`. Without it the function crashes on first DB use.
   Vercel runs `pnpm build` in `apps/api` without Turborepo, so that script generates the Prisma
   client itself first.
@@ -108,21 +108,17 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 
 ## Prisma (`packages/db`)
 
-- The API uses Prisma 8 only (ADR 0005): `getOrm()` from `@formfuel/db/orm`, helpers from
-  `@formfuel/db/orm-client`. Prisma 7 is left for the seed and the migrations. Prisma 8 is a different
+- The API and the seed use Prisma 8 (ADR 0005): `getOrm()` from `@formfuel/db/orm`, helpers from
+  `@formfuel/db/orm-client`. Prisma 7 is left for the migrations. Prisma 8 is a different
   API, so read `node_modules/@prisma/orm-postgres/skills/prisma-8/` in `packages/db` first.
 - Prisma 8 differences that bite: `undefined` in a filter throws; `where` on a to-one relation is
   `.some(...)`; list columns read as nullable (use `listOf`); `Decimal` is a `BigNumber`; `@db.Date` is
   an ISO string; a duplicate is SQL state 23505 (`isUniqueViolation`), not `P2002`.
-- Until every area has moved, Prisma 7 owns the schema and migrations (`prisma7` CLI,
-  `prisma7.config.ts`). After a schema change run `pnpm --filter @formfuel/db generate`.
-- Prisma 7 reads CLI connection settings from `prisma7.config.ts`
-  (`datasource.url` = `DIRECT_URL` for migrations) and connects at runtime through a driver adapter
-  (`@prisma/adapter-pg`) with the pooled `DATABASE_URL`. Prisma 6 and earlier use
-  `url`/`directUrl` in `schema.prisma`.
-- Supabase transaction pooler (port 6543): add `pgbouncer=true` on Prisma 6 and 7. Migrations
-  always go through the direct URL (port 5432).
-- One `PrismaClient` per process (a module-level singleton). On serverless, keep the pool small.
+- Prisma 7 writes and applies the migrations (`prisma7` CLI, `prisma7.config.ts`), always through the
+  direct `DIRECT_URL` (port 5432). After a schema change run `pnpm --filter @formfuel/db generate`.
+- Never run `prisma db init`, `db update`, `db sign` or `db migrate` (Prisma 8) on the shared `wProject`:
+  Prisma 8 keeps one migration record per database, so it would lock out the other apps.
+- One client per process (`getOrm()`). It uses the pooled `DATABASE_URL`; keep the pool small.
 - Never edit an applied migration. Add a new one with `prisma7 migrate dev --name <name>`, and
   review the generated SQL for destructive steps before you commit it.
 - Every model and enum has `@@schema("formfuel")`; never use `public` (the Supabase project is shared).
@@ -130,7 +126,7 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - Every migration that creates a table also runs `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` with no
   policies (PRD §3.6). Check with `select tablename from pg_tables where schemaname = 'formfuel' and not rowsecurity`.
 - The generated client lives in `packages/db/src/generated` (git-ignored); `build` and `typecheck` regenerate it.
-- Each multi-row write that must be all-or-nothing goes in `$transaction`. Idempotent sync writes
+- Each multi-row write that must be all-or-nothing goes in a `transaction`. Idempotent sync writes
   use `upsert` keyed by the client UUIDv7.
 - Select only the fields the response needs. Watch for N+1 queries in loops. Use `include` or a
   single `findMany` with `in`.
@@ -226,4 +222,4 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - 2026-11-29 (#41): the TS 7 bump broke lint ("typescript-eslint does not support TS 7.0"); ESLint was replaced by oxlint.
 - 2026-11-29 (#44): Vercel's zero-config Hono build failed with TS2688 (no 'node' types) on TS 7; the API now ships an esbuild bundle.
 - 2026-11-29 (#44): `engines.node` `>=24` made Vercel use Node 26; pin `24.x`.
-- 2026-11-29 (#44): the API esbuild bundle inlines all dependencies; when Prisma lands, mark `@prisma/client` external.
+- 2026-11-29 (#44): the API esbuild bundle inlines all dependencies.

@@ -63,8 +63,8 @@ pnpm --filter @formfuel/db exec prisma7 migrate dev --name <short_name>
 pnpm --filter @formfuel/db generate
 ```
 
-The API uses Prisma 8, and Prisma 7 (`prisma7`) still owns the schema, the migrations and the seed
-([ADR 0005](decisions/0005-prisma-8-and-services.md)). `generate` updates both clients.
+The API and the seed use Prisma 8. Prisma 7 (`prisma7`) is kept only to write and apply migrations
+([ADR 0005](decisions/0005-prisma-8-and-services.md)). `generate` updates the Prisma 8 client.
 
 Never edit a migration that has been applied anywhere; add a new one.
 
