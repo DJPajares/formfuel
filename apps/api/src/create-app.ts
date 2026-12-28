@@ -248,7 +248,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
   app.use("/clients/*", signedIn);
   app.use("/sync", signedIn);
   const { store } = auth;
-  /** The client's active assignment from `ownerId`, when it's on the calendar (PRD §8.3). */
+  /** The client's active assignment from `ownerId`: their calendar (PRD §8.3). */
   const calendarAssignment = async (clientId: string, ownerId: string | null) => {
     const assignment = await store.findActiveAssignment(clientId, ownerId);
     if (!assignment) {

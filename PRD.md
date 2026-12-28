@@ -122,7 +122,7 @@ and messages with the web app, but not UI components (ADR 0004).
 
 `apps/api`: a separate API built with **Hono** (TypeScript), Zod request and response validation,
 OpenAPI documentation generated from the route schemas, and a typed client consumed by `apps/web`.
-All reads and writes of product data go through the API. Business rules (PRs, volume, rotation,
+All reads and writes of product data go through the API. Business rules (PRs, volume, weekly progress,
 estimated duration, day type) live in `packages/shared` as pure functions with unit tests, used by
 both the API and the web app (for offline computation).
 
@@ -736,7 +736,7 @@ analytics in the MVP.
 
 ## Core
 
-Coach plan builder (§6), exercise library with images (§7), client overview and rotation (§8), live
+Coach plan builder (§6), exercise library with images (§7), client overview and calendar (§8), live
 mode (§9), set tagging (§10), PRs and volume (§11), nutrition (§12), coach client view (§13),
 invites (§14), offline (§20.1).
 
@@ -747,7 +747,7 @@ Auth (§3.6), i18n foundation, dark-first design system, PWA install.
 ## Approved Extensions
 
 Should-haves: notes and pain flags (§15), readiness pulse (§16), optional video (§7), weekly
-adherence digest (§18), solo mode (§19), programs and blocks (§8.5).
+adherence digest (§18), solo mode (§19).
 
 Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 
@@ -825,7 +825,7 @@ Dependency guidance only. GitHub Issues owns the live backlog.
 
 # 24. Testing Strategy
 
-Unit tests (Vitest) for business rules in `packages/shared` (rotation, estimated duration, PRs,
+Unit tests (Vitest) for business rules in `packages/shared` (weekly progress, estimated duration, PRs,
 volume, day type) and for API authorization and sync idempotency. Manual browser verification for
 UI, including a narrow mobile viewport and airplane mode. E2E tests only when explicitly required.
 

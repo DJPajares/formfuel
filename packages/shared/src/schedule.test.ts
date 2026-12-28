@@ -9,7 +9,6 @@ import {
   isScheduledLive,
   monthOf,
   planFill,
-  quickFill,
   repeatChoices,
   repeatLastWeeks,
   repeatFill,
@@ -28,39 +27,6 @@ describe("isoWeekday", () => {
 
   it("rejects a date that doesn't exist", () => {
     expect(() => isoWeekday("2026-02-30")).toThrow(RangeError);
-  });
-});
-
-describe("quickFill (PRD §8.3)", () => {
-  const days = ["d1", "d2", "d3"];
-
-  it("lays a 3-day plan on Mon, Wed, Fri for 4 weeks as 12 workouts, D1 to D3 each week", () => {
-    const fill = quickFill({ start: "2026-12-07", weekdays: [1, 3, 5], weeks: 4, days });
-    expect(fill).toHaveLength(12);
-    expect(fill.slice(0, 4)).toEqual([
-      { localDate: "2026-12-07", day: "d1" },
-      { localDate: "2026-12-09", day: "d2" },
-      { localDate: "2026-12-11", day: "d3" },
-      { localDate: "2026-12-14", day: "d1" },
-    ]);
-    expect(fill.at(-1)).toEqual({ localDate: "2027-01-01", day: "d3" });
-  });
-
-  it("wraps back to the first day when there are more dates than days", () => {
-    const fill = quickFill({ start: "2026-12-07", weekdays: [1, 2, 3, 4], weeks: 1, days });
-    expect(fill.map((f) => f.day)).toEqual(["d1", "d2", "d3", "d1"]);
-  });
-
-  it("counts weeks from the start date, even mid-week", () => {
-    // Wednesday start, Mondays only: the following two Mondays.
-    const fill = quickFill({ start: "2026-12-09", weekdays: [1], weeks: 2, days });
-    expect(fill.map((f) => f.localDate)).toEqual(["2026-12-14", "2026-12-21"]);
-  });
-
-  it("is empty with no days, weekdays or weeks", () => {
-    expect(quickFill({ start: "2026-12-07", weekdays: [1], weeks: 4, days: [] })).toEqual([]);
-    expect(quickFill({ start: "2026-12-07", weekdays: [], weeks: 4, days })).toEqual([]);
-    expect(quickFill({ start: "2026-12-07", weekdays: [1], weeks: 0, days })).toEqual([]);
   });
 });
 

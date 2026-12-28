@@ -838,7 +838,7 @@ export function memoryStore(
           startsOn: localDate,
         };
         assignments.push(calendar);
-        recordTarget(clientId, coachId, null, localDate);
+        recordTarget(clientId, coachId, null, targetChangeDate(localDate, now));
       }
       const stored = plans.get(calendar.planId)!;
       if (input.planId !== null) stored.sourcePlanId = input.planId;

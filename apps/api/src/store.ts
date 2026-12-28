@@ -885,7 +885,6 @@ function planCopyData(
   source: PrismaPlanForCopy,
   ownerId: string,
   isTemplate: boolean,
-  forClientId: string | null = null,
 ): Prisma.PlanUncheckedCreateInput {
   return {
     ownerId,
@@ -896,11 +895,6 @@ function planCopyData(
     weeklyTargetMax: source.weeklyTargetMax,
     suggestedWeekdays: source.suggestedWeekdays ?? [],
     isTemplate,
-    // A client's copy (PRD §8.5) points at the library plan it came from, through other copies.
-    ...(forClientId !== null && {
-      forClientId,
-      sourcePlanId: source.sourcePlanId ?? source.id,
-    }),
     days: { create: source.days.map((day) => dayCopyData(day, day.position)) },
   };
 }
@@ -1288,7 +1282,6 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           where: { id: planId, ownerId: coachId },
           select: {
             id: true,
-            weeklyTarget: true,
             forClientId: true,
             days: { select: { id: true } },
             assignments: {
@@ -1939,7 +1932,8 @@ async function ensureCalendar(
     select: { id: true },
   });
   // The calendar has no weekly target: its weeks count the workouts scheduled in them.
-  await recordWeeklyTarget(tx, clientId, coachId, null, localDate);
+  // A device date far from the server's never rewrites an earlier week's target.
+  await recordWeeklyTarget(tx, clientId, coachId, null, targetChangeDate(localDate, now));
   return { assignmentId: created.id, planId: plan.id };
 }
 

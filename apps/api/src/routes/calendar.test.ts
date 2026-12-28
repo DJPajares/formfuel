@@ -1,3 +1,4 @@
+import { addDays } from "@formfuel/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../create-app";
 import {
@@ -139,6 +140,17 @@ beforeEach(async () => {
 });
 
 describe("POST /clients/{clientId}/calendar", () => {
+  it("never lets a far-off device date erase earlier weekly targets", async () => {
+    s.mem.recordTarget(CLIENT_1, COACH_A, 3, "2026-11-02");
+    const past = "2025-01-01";
+    const res = await s.add([{ id: newId(), localDate: past, title: "Run" }], { localDate: past });
+    expect(res.status).toBe(201);
+    expect(await s.mem.store.listWeeklyTargetChanges(CLIENT_1, COACH_A)).toEqual([
+      { effectiveFrom: "2026-11-02", weeklyTarget: 3 },
+      { effectiveFrom: addDays(TODAY, 1), weeklyTarget: null },
+    ]);
+  });
+
   it("lets only the client's coach, or a solo user for themselves, plan the calendar", async () => {
     const plan = await s.createPlan("Split");
     const entry = () => [{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }];
