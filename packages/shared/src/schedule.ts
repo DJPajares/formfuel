@@ -9,9 +9,6 @@ import { addDays, daysBetween, weekOf } from "./rotation";
 export const SCHEDULE_MODES = ["rotation", "calendar"] as const;
 export type ScheduleMode = (typeof SCHEDULE_MODES)[number];
 
-/** Quick fill bounds (PRD §8.3): the default and the most weeks one fill lays out. */
-export const QUICK_FILL_DEFAULT_WEEKS = 4;
-export const QUICK_FILL_MAX_WEEKS = 12;
 /** The most scheduled workouts one write may add (12 weeks of 7 days, with room to spare). */
 export const SCHEDULE_WRITE_MAX = 100;
 /** The longest range one schedule read covers, in days (six weeks of a month grid, and more). */
@@ -25,28 +22,6 @@ export function isoWeekday(localDate: string): IsoWeekday {
   // weekOf validates the date; getUTCDay is Sunday 0 ... Saturday 6.
   weekOf(localDate);
   return (((new Date(`${localDate}T00:00:00Z`).getUTCDay() + 6) % 7) + 1) as IsoWeekday;
-}
-
-/**
- * Quick fill (PRD §8.3): the dates from `start` over `weeks` weeks (7 days each, counted from
- * `start`) that fall on the picked weekdays, with the plan's days laid on them in plan order,
- * wrapping back to the first. Empty when there are no days, weekdays or weeks.
- */
-export function quickFill<T>(input: {
-  start: string;
-  weekdays: readonly IsoWeekday[];
-  weeks: number;
-  days: readonly T[];
-}): { localDate: string; day: T }[] {
-  const picked = new Set(input.weekdays);
-  if (input.days.length === 0 || picked.size === 0 || input.weeks <= 0) return [];
-  const result: { localDate: string; day: T }[] = [];
-  for (let offset = 0; offset < input.weeks * 7; offset++) {
-    const localDate = addDays(input.start, offset);
-    if (!picked.has(isoWeekday(localDate))) continue;
-    result.push({ localDate, day: input.days[result.length % input.days.length]! });
-  }
-  return result;
 }
 
 /** How many times adding a plan repeats it by default (PRD §8.3). */

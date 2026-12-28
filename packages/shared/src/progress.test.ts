@@ -25,7 +25,7 @@ describe("weeklyStreak", () => {
     // Prior 2 weeks met target; this week has 1 so far.
     const result = weeklyStreak({
       today: "2026-12-09",
-      fallbackTarget: 3,
+      targetChanges: [{ effectiveFrom: "2026-01-01", weeklyTarget: 3 }],
       sessionDates: [
         "2026-11-23",
         "2026-11-25",
@@ -42,7 +42,7 @@ describe("weeklyStreak", () => {
   it("includes this week once its target is met and tracks historical best streak", () => {
     const result = weeklyStreak({
       today: "2026-12-12",
-      fallbackTarget: 2,
+      targetChanges: [{ effectiveFrom: "2026-01-01", weeklyTarget: 2 }],
       sessionDates: [
         // Older 3-week run
         "2026-10-19",
@@ -82,10 +82,9 @@ describe("weeklyStreak", () => {
     expect(result).toEqual({ current: 2, best: 2 });
   });
 
-  it("does not retroactively enforce fallbackTarget on weeks before the first target change", () => {
+  it("does not enforce a target on weeks before the first target change", () => {
     const result = weeklyStreak({
       today: "2026-12-12",
-      fallbackTarget: 4,
       targetChanges: [{ effectiveFrom: "2026-12-07", weeklyTarget: 4 }],
       sessionDates: [
         "2026-11-24", // week before any target existed (>= 1 counts)
@@ -99,7 +98,6 @@ describe("weeklyStreak", () => {
   it("counts >= 1 workout per week when no target is set", () => {
     const result = weeklyStreak({
       today: "2026-12-12",
-      fallbackTarget: null,
       sessionDates: ["2026-11-30", "2026-12-09"],
     });
     expect(result).toEqual({ current: 2, best: 2 });
@@ -111,7 +109,7 @@ describe("consistencyWeeks", () => {
     const weeks = consistencyWeeks({
       today: "2026-12-12",
       count: 4,
-      fallbackTarget: 2,
+      targetChanges: [{ effectiveFrom: "2026-01-01", weeklyTarget: 2 }],
       sessionDates: ["2026-12-08", "2026-12-10", "2026-12-10"],
     });
     expect(weeks).toHaveLength(4);

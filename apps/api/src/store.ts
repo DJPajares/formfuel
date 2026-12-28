@@ -2,18 +2,13 @@ import { Prisma, type PrismaClient } from "@formfuel/db";
 import {
   addDays,
   countSupersets,
-  blockCalendar,
   type DurationExercise,
   type IsoWeekday,
-  isBlockOver,
   isTrackingMode,
   isWorkoutSection,
-  MAX_QUEUED_BLOCKS,
-  nextBlockStart,
   type TrackingMode,
   type WorkoutSection,
   uuidv7,
-  weeksToEndThisWeek,
   type PlanFrequency,
   estimateDayMinutes,
   E1RM_MAX_REPS,
@@ -28,14 +23,11 @@ import {
   type WorkoutSessionRecord,
   type RecordSet,
   resolveTrainingWith,
-  type ScheduleMode,
   type SetType,
   swapSuggestions,
   targetChangeDate,
   type ExerciseProgressSet,
   type WeeklyTargetChangeRecord,
-  lengthKeepsEnd,
-  remainingLength,
   isClientMoveAllowed,
 } from "@formfuel/shared";
 
@@ -47,7 +39,7 @@ export interface UserRecord {
   isCoach: boolean;
   /** Solo mode (PRD §19). Only in effect while the user has no active coach. */
   selfCoached: boolean;
-  /** Days a week they can train (1 to 7), for the block fit check (PRD §8.5). */
+  /** Days a week they said they can train (1 to 7). Nothing sets it any more. */
   trainingDaysPerWeek: number | null;
 }
 
@@ -56,7 +48,6 @@ export interface UserUpdate {
   unitPreference?: "kg" | "lb" | undefined;
   isCoach?: true | undefined;
   selfCoached?: boolean | undefined;
-  trainingDaysPerWeek?: number | null | undefined;
 }
 
 export interface ExerciseRecord {
@@ -106,7 +97,7 @@ export interface PlanDayRecord {
   exercises: PlanExerciseRecord[];
 }
 
-/** A day in the plans list: enough to draw the rotation strip on a plan card. */
+/** A day in the plans list: enough to draw the strip of days on a plan card. */
 export interface PlanSummaryDayRecord {
   title: string;
   exerciseCount: number;
@@ -214,7 +205,7 @@ export interface ClientSummaryRecord {
   id: string;
   displayName: string;
   unitPreference: "kg" | "lb";
-  /** The client trains on one of this coach's plans now: their calendar, or a rotation. */
+  /** The client trains on one of this coach's plans now: their calendar. */
   hasPlan: boolean;
 }
 
@@ -223,11 +214,10 @@ export interface AssignmentRecord {
   id: string;
   planId: string;
   planTitle: string;
-  scheduleMode: ScheduleMode;
   startedAt: Date;
 }
 
-/** A plan day on one of the client's calendar dates, in calendar mode (PRD §8.3). */
+/** A plan day on one of the client's calendar dates (PRD §8.3). */
 export interface ScheduledWorkoutRecord {
   id: string;
   assignmentId: string;
@@ -288,16 +278,6 @@ export type AddToCalendarResult =
   | { kind: "full" }
   | { kind: "conflict" };
 
-export type AssignPlanResult =
-  | {
-      kind: "assigned";
-      assignment: AssignmentRecord;
-      /** Switching this plan to rotation: the scheduled workouts it removed, for undo (§8.3). */
-      removed: ScheduledWorkoutInput[];
-    }
-  | { kind: "notFound" }
-  | { kind: "conflict" };
-
 /** The most workouts a client's calendar holds that aren't done (PRD §8.3). Each date has its
  *  own session, so this is about a year of training ahead. */
 export const MAX_CALENDAR_DAYS = 400;
@@ -320,58 +300,10 @@ export type SessionInput = Omit<PlanSaveInput["days"][number], "id">;
 export type SaveSessionResult =
   { kind: "saved"; session: ScheduledSessionRecord } | "notFound" | "locked" | "invalidExercise";
 
-/** One block of a client's program (PRD §8.5). */
-export interface ProgramBlockRecord extends PlanBlockSettings {
-  id: string;
-  planId: string;
-  planTitle: string;
-  dayCount: number;
-  scheduleMode: ScheduleMode;
-  status: "ended" | "current" | "queued";
-  startsOn: string | null;
-  endedOn: string | null;
-  lengthWeeks: number | null;
-  lengthSessions: number | null;
-  /** ISO weekdays quick fill uses when a calendar block starts. */
-  weekdays: IsoWeekday[];
-  /** Completed, non-deleted sessions logged under this block. */
-  completedSessions: number;
-}
-
-export interface AddBlockInput {
-  planId: string;
-  /** After the last block, or from next Monday (the current block ends this Sunday). */
-  start: "after" | "nextMonday";
-  lengthWeeks: number | null;
-  lengthSessions: number | null;
-  scheduleMode: ScheduleMode;
-  weekdays: IsoWeekday[];
-}
-
-export type AddBlockResult =
-  | { kind: "added"; blockId: string; status: "current" | "queued" }
-  | { kind: "notFound" }
-  | { kind: "tooMany" }
-  | { kind: "conflict" };
-
-export interface BlockLengthUpdate {
-  lengthWeeks: number | null;
-  lengthSessions: number | null;
-}
-
-/** What rotation, duration and muscle tags need from the active plan (PRD §8). */
+/** What Next up, duration and muscle tags need from the active plan (PRD §8). */
 export interface ActiveAssignmentRecord extends AssignmentRecord {
   /** The coach's library plan the client's copy came from; null when it was deleted. */
   sourcePlanId: string | null;
-  /** The weekdays a calendar block was filled on, else the plan's suggested ones (PRD §6.1). */
-  weekdays: number[];
-  weeklyTarget: number | null;
-  frequency: PlanFrequency;
-  weeklyTargetMax: number | null;
-  /** The block's start and length (PRD §8.5); null for older assignments. */
-  startsOn: string | null;
-  lengthWeeks: number | null;
-  lengthSessions: number | null;
   days: {
     id: string;
     position: number;
@@ -392,13 +324,9 @@ export interface ClientActivityRecord {
   clientId: string;
   /** Whether this coach has a plan running for them. */
   hasPlan: boolean;
-  /** The active plan's weekly target; null without a plan or target. */
-  weeklyTarget: number | null;
-  /** The active assignment's schedule mode; rotation without a plan. */
-  scheduleMode: ScheduleMode;
-  /** In calendar mode, the date of its last scheduled workout, or null. */
+  /** The date of the plan's last scheduled workout, or null. */
   lastScheduledDate: string | null;
-  /** In calendar mode, the active assignment's scheduled workouts in the week. */
+  /** The active assignment's scheduled workouts in the week. */
   scheduled: ScheduledWorkoutRecord[];
   /** Non-deleted sessions started in the week. */
   sessions: { localDate: string; completed: boolean }[];
@@ -536,8 +464,6 @@ export interface Store {
    * Other people's logs stay: a custom exercise they were given is retired, not deleted.
    */
   deleteUser(id: string, now: Date): Promise<void>;
-  /** Days a week the user can train (PRD §8.5), or null when not set or no such user. */
-  trainingDaysOf(id: string): Promise<number | null>;
   /** True only while `coachId` is the client's coach with status `active`. */
   isActiveCoachOf(coachId: string, clientId: string): Promise<boolean>;
   /** True while the user has an active coach. */
@@ -580,22 +506,6 @@ export interface Store {
     planId: string,
     options: { asTemplate: boolean; title?: string | undefined },
   ): Promise<PlanDetailRecord | null>;
-  /**
-   * Makes `planId` (owned by `coachId`) the client's active assignment, ending the previous one.
-   * A template is copied first, so the client gets their own plan (PRD §5). Assigning the plan
-   * that is already active only changes its schedule mode, when another is given. Leaving
-   * calendar mode (another plan, or rotation) removes the old schedule's workouts dated on or
-   * after `localDate` that aren't done; past and done ones stay (PRD §8.3). The plan's weekly
-   * target applies to the client from `localDate` (the coach's today) on.
-   */
-  assignPlan(
-    coachId: string,
-    clientId: string,
-    planId: string,
-    now: Date,
-    localDate: string,
-    scheduleMode: ScheduleMode,
-  ): Promise<AssignPlanResult>;
   /**
    * The client's scheduled workouts dated `from` to `to`, inclusive, of one assignment, or of any
    * of theirs when `assignmentId` is null (PRD §8.3). `coachId` keeps only that coach's calendars.
@@ -655,8 +565,8 @@ export interface Store {
    * one calendar, a plan only `coachId` edits, holding the days scheduled on it. Every date gets
    * its own copy of the workout, so editing or removing one session never changes another, or
    * the library plan. Without such a calendar (no plan, or one that isn't this coach's copy for the client)
-   * a new one starts today and the old assignment ends; a rotation one switches to the calendar.
-   * Queued blocks are removed. Afterwards, a calendar day goes `KEEP_DONE_DAYS` after every workout
+   * a new one starts today and the old assignment ends.
+   * Afterwards, a calendar day goes `KEEP_DONE_DAYS` after every workout
    * scheduled with it is done (history keeps its title), and so does a copy this call made or replaced that is
    * left unused. A missed workout keeps its day. `notFound` when a source day isn't
    * one of the coach's library plans or the client's calendar: nothing is written then.
@@ -694,48 +604,6 @@ export interface Store {
     clientId: string,
     coachId: string | null,
   ): Promise<ActiveAssignmentRecord | null>;
-  /**
-   * The client's program (PRD §8.5): ended blocks oldest first, the current block, then queued
-   * blocks in order.
-   */
-  listProgram(clientId: string, coachId: string | null): Promise<ProgramBlockRecord[]>;
-  /**
-   * Adds a copy of `planId` (owned by `coachId`) to the client's program. With no current block it
-   * starts on `localDate`; otherwise it is queued after the last block, or first in the queue with
-   * the current block ending this Sunday (`nextMonday`).
-   */
-  addBlock(
-    coachId: string,
-    clientId: string,
-    input: AddBlockInput,
-    now: Date,
-    localDate: string,
-  ): Promise<AddBlockResult>;
-  /** Changes the length of the current or a queued block whose plan `coachId` owns. */
-  updateBlock(
-    coachId: string,
-    clientId: string,
-    blockId: string,
-    update: BlockLengthUpdate,
-    localDate: string,
-  ): Promise<"updated" | "notFound" | "tooShort">;
-  /** Removes a queued block whose plan `coachId` owns, with its plan copy. */
-  removeBlock(coachId: string, clientId: string, blockId: string): Promise<"removed" | "notFound">;
-  /**
-   * Moves the program on (PRD §8.5): while the current block is over on `localDate` and a block is
-   * queued, ends it and starts the next one, filling a calendar block's dates. Returns whether
-   * anything changed.
-   */
-  advanceProgram(
-    clientId: string,
-    coachId: string | null,
-    localDate: string,
-    now: Date,
-  ): Promise<boolean>;
-  /** For each plan day, the latest completion of a non-deleted session under this assignment. */
-  latestCompletionsByDay(
-    assignmentId: string,
-  ): Promise<{ planDayId: string | null; completedAt: Date }[]>;
   /** The client's non-deleted sessions whose start date is between `from` and `to`, inclusive. */
   listSessionsBetween(
     clientId: string,
@@ -1017,7 +885,6 @@ function planCopyData(
   source: PrismaPlanForCopy,
   ownerId: string,
   isTemplate: boolean,
-  forClientId: string | null = null,
 ): Prisma.PlanUncheckedCreateInput {
   return {
     ownerId,
@@ -1028,11 +895,6 @@ function planCopyData(
     weeklyTargetMax: source.weeklyTargetMax,
     suggestedWeekdays: source.suggestedWeekdays ?? [],
     isTemplate,
-    // A client's copy (PRD §8.5) points at the library plan it came from, through other copies.
-    ...(forClientId !== null && {
-      forClientId,
-      sourcePlanId: source.sourcePlanId ?? source.id,
-    }),
     days: { create: source.days.map((day) => dayCopyData(day, day.position)) },
   };
 }
@@ -1275,14 +1137,6 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       });
     },
 
-    async trainingDaysOf(id) {
-      const user = await getDb().user.findUnique({
-        where: { id },
-        select: { trainingDaysPerWeek: true },
-      });
-      return user?.trainingDaysPerWeek ?? null;
-    },
-
     async isActiveCoachOf(coachId, clientId) {
       const link = await getDb().coachClient.findFirst({
         where: { coachId, clientId, status: "active" },
@@ -1326,7 +1180,6 @@ export function prismaStore(getDb: () => PrismaClient): Store {
       const assigneeSelect = {
         where: {
           endedAt: null,
-          queued: false,
           client: {
             OR: [
               { id: coachId },
@@ -1429,17 +1282,16 @@ export function prismaStore(getDb: () => PrismaClient): Store {
           where: { id: planId, ownerId: coachId },
           select: {
             id: true,
-            weeklyTarget: true,
             forClientId: true,
             days: { select: { id: true } },
             assignments: {
-              where: { endedAt: null, queued: false },
-              select: { clientId: true, scheduleMode: true },
+              where: { endedAt: null },
+              select: { id: true },
             },
           },
         });
         if (!existing) return { kind: "notFound" as const };
-        if (existing.assignments.some((a) => a.scheduleMode === "calendar")) {
+        if (existing.assignments.length > 0) {
           return { kind: "calendar" as const };
         }
         if (existing.forClientId === null && input.days.length > MAX_LIBRARY_PLAN_DAYS) {
@@ -1481,12 +1333,6 @@ export function prismaStore(getDb: () => PrismaClient): Store {
             }),
           },
         });
-        if (existing.weeklyTarget !== input.weeklyTarget) {
-          for (const { clientId } of existing.assignments) {
-            await recordWeeklyTarget(tx, clientId, coachId, input.weeklyTarget, localDate);
-          }
-        }
-
         if (deletedDayIds.length > 0) {
           // Their scheduled workouts from the coach's today on go too; past, in-progress and done
           // ones stay as history, keeping their title (PRD §8.3).
@@ -1567,7 +1413,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
     async deletePlan(coachId, planId, now) {
       return getDb().$transaction(async (tx) => {
         const active = await tx.assignment.findMany({
-          where: { planId, endedAt: null, queued: false, plan: { ownerId: coachId } },
+          where: { planId, endedAt: null, plan: { ownerId: coachId } },
           select: { clientId: true },
         });
         const own = { id: planId, ownerId: coachId };
@@ -1615,7 +1461,7 @@ export function prismaStore(getDb: () => PrismaClient): Store {
                 select: { clientName: true },
               },
               assignments: {
-                where: { endedAt: null, queued: false, plan: { ownerId: coachId } },
+                where: { endedAt: null, plan: { ownerId: coachId } },
                 take: 1,
                 select: { id: true },
               },
@@ -1645,7 +1491,7 @@ export function prismaRelationshipStore(getDb: () => PrismaClient): Pick<Store, 
         // The coach loses control of the client's plan too: end the assignment of a plan they
         // own, so later edits to it can't change the client's Next up. Sessions keep their links.
         const ending = await tx.assignment.findFirst({
-          where: { clientId, endedAt: null, queued: false, plan: { ownerId: coachId } },
+          where: { clientId, endedAt: null, plan: { ownerId: coachId } },
           select: { id: true, startsOn: true },
         });
         // Its calendar ends too: what wasn't done yet is no longer planned (PRD §8.3). The server
@@ -1654,7 +1500,7 @@ export function prismaRelationshipStore(getDb: () => PrismaClient): Pick<Store, 
           await clearFutureSchedule(tx, ending.id, addDays(targetChangeDate(undefined, now), 1));
         }
         const plan = await tx.assignment.updateMany({
-          where: { clientId, endedAt: null, queued: false, plan: { ownerId: coachId } },
+          where: { clientId, endedAt: null, plan: { ownerId: coachId } },
           data: {
             endedAt: now,
             // Its last day is today in UTC, the same server date the schedule clears from.
@@ -1664,17 +1510,6 @@ export function prismaRelationshipStore(getDb: () => PrismaClient): Pick<Store, 
             ),
           },
         });
-        // Blocks this coach queued never start (PRD §8.5): they go, with their plan copies.
-        const queued = await tx.assignment.findMany({
-          where: { clientId, endedAt: null, queued: true, plan: { ownerId: coachId } },
-          select: { id: true, planId: true },
-        });
-        if (queued.length > 0) {
-          await tx.assignment.deleteMany({ where: { id: { in: queued.map((b) => b.id) } } });
-          await tx.plan.deleteMany({
-            where: { id: { in: queued.map((b) => b.planId) }, forClientId: clientId },
-          });
-        }
         // No plan, no target. No device date here: from a date that never reaches a closed week.
         if (plan.count > 0) {
           await recordWeeklyTarget(tx, clientId, coachId, null, targetChangeDate(undefined, now));
@@ -1885,7 +1720,6 @@ class AssignAborted extends Error {
 const assignmentSelect = {
   id: true,
   planId: true,
-  scheduleMode: true,
   startedAt: true,
 } as const;
 
@@ -2017,29 +1851,7 @@ async function clearFutureSchedule(
   await tx.scheduledWorkout.deleteMany({ where: futureScheduleWhere(assignmentId, from) });
 }
 
-/**
- * As `clearFutureSchedule`, returning the removed workouts that still have a plan day: the ones
- * an undo can add back (PRD §8.3).
- */
-async function takeFutureSchedule(
-  tx: Prisma.TransactionClient,
-  assignmentId: string,
-  from: string,
-): Promise<ScheduledWorkoutInput[]> {
-  const rows = await tx.scheduledWorkout.findMany({
-    where: futureScheduleWhere(assignmentId, from),
-    select: { id: true, planDayId: true, localDate: true },
-    orderBy: [{ localDate: "asc" }, { id: "asc" }],
-  });
-  await tx.scheduledWorkout.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
-  return rows.flatMap((row) =>
-    row.planDayId === null
-      ? []
-      : [{ id: row.id, planDayId: row.planDayId, localDate: fromUtcDate(row.localDate) }],
-  );
-}
-
-/** The last date an ending block was current: the day before `localDate`, never before it began. */
+/** The last date an ending plan was current: the day before `localDate`, never before it began. */
 export function endedOnFor(startsOn: string | null, localDate: string): string {
   const before = addDays(localDate, -1);
   return startsOn !== null && startsOn > before ? startsOn : before;
@@ -2048,122 +1860,11 @@ export function endedOnFor(startsOn: string | null, localDate: string): string {
 const endedOnDate = (startsOn: Date | null, localDate: string) =>
   toUtcDate(endedOnFor(startsOn && fromUtcDate(startsOn), localDate));
 
-/** Ended blocks oldest first, then the current block, then queued blocks in order (PRD §8.5). */
-export function sortProgram(
-  blocks: (ProgramBlockRecord & { position: number; startedAt: Date })[],
-): ProgramBlockRecord[] {
-  const rank = { ended: 0, current: 1, queued: 2 } as const;
-  return blocks
-    .toSorted(
-      (a, b) =>
-        rank[a.status] - rank[b.status] ||
-        (a.status === "queued"
-          ? a.position - b.position
-          : (a.startsOn ?? "").localeCompare(b.startsOn ?? "") ||
-            a.startedAt.getTime() - b.startedAt.getTime()) ||
-        a.id.localeCompare(b.id),
-    )
-    .map(({ position: _p, startedAt: _s, ...block }) => block);
-}
-
-/** Another request moved the program on first: this one changes nothing. */
-class ProgramRaced extends Error {
+/** Another request replaced the client's calendar first: this one changes nothing. */
+class CalendarRaced extends Error {
   constructor() {
     super("raced");
   }
-}
-
-const currentBlockSelect = {
-  id: true,
-  startsOn: true,
-  lengthWeeks: true,
-  lengthSessions: true,
-  _count: { select: { sessions: { where: doneSessionWhere } } },
-} as const;
-
-/**
- * Ends the current block whose successor starts on `startsOn` (PRD §8.5). Its last day is the day
- * before, or for a sessions block the day of its last completed session. Throws ProgramRaced when
- * another request already ended it.
- */
-async function endBlock(
-  tx: Prisma.TransactionClient,
-  current: { id: string; startsOn: Date | null; lengthSessions: number | null },
-  startsOn: string,
-  now: Date,
-): Promise<void> {
-  let endedOn = endedOnFor(current.startsOn && fromUtcDate(current.startsOn), startsOn);
-  if (current.lengthSessions !== null) {
-    const last = await tx.workoutSession.findFirst({
-      where: { assignmentId: current.id, ...doneSessionWhere },
-      orderBy: { localDate: "desc" },
-      select: { localDate: true },
-    });
-    if (last) endedOn = fromUtcDate(last.localDate);
-  }
-  await clearFutureSchedule(tx, current.id, startsOn);
-  const ended = await tx.assignment.updateMany({
-    where: { id: current.id, endedAt: null },
-    data: { endedAt: now, endedOn: toUtcDate(endedOn) },
-  });
-  if (ended.count === 0) throw new ProgramRaced();
-}
-
-const blockStartSelect = {
-  id: true,
-  planId: true,
-  coachId: true,
-  scheduleMode: true,
-  weekdays: true,
-  lengthWeeks: true,
-  lengthSessions: true,
-} as const;
-
-/**
- * Makes a queued block the client's current block from `startsOn` (PRD §8.5). A calendar block
- * gets its dates by quick fill on its weekdays for its length. Its plan's weekly target counts
- * from `startsOn` on (PRD §18). The previous current block must already be ended.
- */
-async function startBlock(
-  tx: Prisma.TransactionClient,
-  clientId: string,
-  block: {
-    id: string;
-    planId: string;
-    coachId: string;
-    scheduleMode: ScheduleMode;
-    weekdays: number[] | null;
-    lengthWeeks: number | null;
-    lengthSessions: number | null;
-  },
-  startsOn: string,
-  now: Date,
-): Promise<void> {
-  const started = await tx.assignment.updateMany({
-    where: { id: block.id, queued: true, endedAt: null },
-    data: { queued: false, startsOn: toUtcDate(startsOn), startedAt: now },
-  });
-  if (started.count === 0) throw new ProgramRaced();
-  const plan = await tx.plan.findUniqueOrThrow({
-    where: { id: block.planId },
-    select: {
-      weeklyTarget: true,
-      days: { orderBy: { position: "asc" }, select: { id: true, title: true } },
-    },
-  });
-  await recordWeeklyTarget(tx, clientId, block.coachId, plan.weeklyTarget, startsOn);
-  if (block.scheduleMode !== "calendar") return;
-  const entries = blockCalendar({ ...block, startsOn, days: plan.days });
-  if (entries.length === 0) return;
-  await tx.scheduledWorkout.createMany({
-    data: entries.map(({ localDate, day }) => ({
-      id: uuidv7(),
-      assignmentId: block.id,
-      planDayId: day.id,
-      dayTitle: day.title,
-      localDate: toUtcDate(localDate),
-    })),
-  });
 }
 
 /** Keeps a plan's day positions 0, 1, 2... so "Day 2 of 3" reads right. Moves go through
@@ -2185,8 +1886,7 @@ async function renumberDays(tx: Prisma.TransactionClient, planId: string) {
 
 /**
  * The client's calendar (PRD §8.3): their current assignment when it is this coach's copy for
- * them, switched to the calendar and left open-ended. Otherwise a new, empty calendar plan
- * starts today and the current assignment ends. Queued blocks go, with their plan copies.
+ * them. Otherwise a new, empty calendar plan starts today and the current assignment ends.
  */
 async function ensureCalendar(
   tx: Prisma.TransactionClient,
@@ -2196,45 +1896,16 @@ async function ensureCalendar(
   now: Date,
   localDate: string,
 ): Promise<{ assignmentId: string; planId: string }> {
-  const queued = await tx.assignment.findMany({
-    where: { clientId, coachId, endedAt: null, queued: true },
-    select: { id: true, planId: true },
-  });
-  if (queued.length > 0) {
-    await tx.assignment.deleteMany({ where: { id: { in: queued.map((b) => b.id) } } });
-    await tx.plan.deleteMany({
-      where: { id: { in: queued.map((b) => b.planId) }, forClientId: clientId },
-    });
-  }
   const current = await tx.assignment.findFirst({
-    where: { clientId, coachId, endedAt: null, queued: false },
+    where: { clientId, coachId, endedAt: null },
     select: {
       id: true,
       planId: true,
-      scheduleMode: true,
       startsOn: true,
-      lengthWeeks: true,
-      lengthSessions: true,
-      plan: { select: { ownerId: true, forClientId: true, weeklyTarget: true } },
+      plan: { select: { ownerId: true, forClientId: true } },
     },
   });
   if (current && current.plan.ownerId === coachId && current.plan.forClientId === clientId) {
-    const switching = current.scheduleMode !== "calendar";
-    if (switching || current.lengthWeeks !== null || current.lengthSessions !== null) {
-      await tx.assignment.update({
-        where: { id: current.id },
-        data: { scheduleMode: "calendar", lengthWeeks: null, lengthSessions: null },
-      });
-    }
-    if (switching || current.plan.weeklyTarget !== null) {
-      // The calendar's weeks count the workouts scheduled in them, not a weekly target. A
-      // rotation copy takes the calendar's title, so it doesn't keep its old plan's name.
-      await tx.plan.update({
-        where: { id: current.planId },
-        data: { weeklyTarget: null, weeklyTargetMax: null, ...(switching ? { title } : {}) },
-      });
-      await recordWeeklyTarget(tx, clientId, coachId, null, localDate);
-    }
     return { assignmentId: current.id, planId: current.planId };
   }
   const plan = await tx.plan.create({
@@ -2247,7 +1918,7 @@ async function ensureCalendar(
       where: { id: current.id, endedAt: null },
       data: { endedAt: now, endedOn: endedOnDate(current.startsOn, localDate) },
     });
-    if (ended.count === 0) throw new ProgramRaced();
+    if (ended.count === 0) throw new CalendarRaced();
   }
   const created = await tx.assignment.create({
     data: {
@@ -2261,7 +1932,8 @@ async function ensureCalendar(
     select: { id: true },
   });
   // The calendar has no weekly target: its weeks count the workouts scheduled in them.
-  await recordWeeklyTarget(tx, clientId, coachId, null, localDate);
+  // A device date far from the server's never rewrites an earlier week's target.
+  await recordWeeklyTarget(tx, clientId, coachId, null, targetChangeDate(localDate, now));
   return { assignmentId: created.id, planId: plan.id };
 }
 
@@ -2269,7 +1941,6 @@ export function prismaAssignmentStore(
   getDb: () => PrismaClient,
 ): Pick<
   Store,
-  | "assignPlan"
   | "listScheduled"
   | "nextScheduled"
   | "addScheduled"
@@ -2280,12 +1951,6 @@ export function prismaAssignmentStore(
   | "saveScheduledSession"
   | "addToCalendar"
   | "findActiveAssignment"
-  | "listProgram"
-  | "addBlock"
-  | "updateBlock"
-  | "removeBlock"
-  | "advanceProgram"
-  | "latestCompletionsByDay"
   | "listSessionsBetween"
   | "countFinishedSessions"
   | "listFinishedSessionDates"
@@ -2300,133 +1965,16 @@ export function prismaAssignmentStore(
   | "listWorkingSetsBefore"
 > {
   return {
-    async assignPlan(coachId, clientId, planId, now, localDate, scheduleMode) {
-      try {
-        return await getDb().$transaction(async (tx) => {
-          const source = await tx.plan.findFirst({
-            where: { id: planId, ownerId: coachId },
-            include: planCopyInclude,
-          });
-          if (!source) throw new AssignAborted();
-
-          const current = await tx.assignment.findFirst({
-            where: { clientId, coachId, endedAt: null, queued: false },
-            select: {
-              ...assignmentSelect,
-              startsOn: true,
-              lengthWeeks: true,
-              lengthSessions: true,
-              _count: { select: { sessions: { where: doneSessionWhere } } },
-              plan: { select: { sourcePlanId: true } },
-            },
-          });
-          // The plan the client already follows, or its library plan: only the mode can change.
-          const same =
-            current !== null &&
-            (current.planId === planId ||
-              (!source.isTemplate && current.plan.sourcePlanId === planId));
-          if (current && same) {
-            if (current.scheduleMode === scheduleMode) {
-              const { id, planId: currentPlanId, scheduleMode: mode, startedAt } = current;
-              return {
-                kind: "assigned" as const,
-                assignment: {
-                  id,
-                  planId: currentPlanId,
-                  scheduleMode: mode,
-                  startedAt,
-                  planTitle: source.title,
-                },
-                removed: [],
-              };
-            }
-            const removed =
-              scheduleMode === "rotation"
-                ? await takeFutureSchedule(tx, current.id, localDate)
-                : [];
-            const updated = await tx.assignment.update({
-              where: { id: current.id },
-              data: { scheduleMode },
-              select: assignmentSelect,
-            });
-            return {
-              kind: "assigned" as const,
-              assignment: { ...updated, planTitle: source.title },
-              removed,
-            };
-          }
-
-          // Every assignment copies the plan (PRD §8.5): the client's plan is a separate Plan row.
-          const copy = await tx.plan.create({
-            data: planCopyData(source, coachId, false, clientId),
-            select: { id: true },
-          });
-
-          // Ending the old assignment keeps its sessions and their links (PRD §5).
-          if (current) {
-            await clearFutureSchedule(tx, current.id, localDate);
-            await tx.assignment.update({
-              where: { id: current.id },
-              data: { endedAt: now, endedOn: endedOnDate(current.startsOn, localDate) },
-            });
-          }
-          // Switching plans mid-block keeps the block's end, so queued blocks start on time.
-          const length = current
-            ? remainingLength(
-                {
-                  startsOn: current.startsOn && fromUtcDate(current.startsOn),
-                  lengthWeeks: current.lengthWeeks,
-                  lengthSessions: current.lengthSessions,
-                },
-                localDate,
-                current._count.sessions,
-              )
-            : { lengthWeeks: null, lengthSessions: null };
-          const created = await tx.assignment.create({
-            data: {
-              planId: copy.id,
-              clientId,
-              coachId,
-              startedAt: now,
-              scheduleMode,
-              startsOn: toUtcDate(localDate),
-              ...length,
-            },
-            select: assignmentSelect,
-          });
-          await recordWeeklyTarget(tx, clientId, coachId, source.weeklyTarget, localDate);
-          return {
-            kind: "assigned" as const,
-            assignment: { ...created, planTitle: source.title },
-            removed: [],
-          };
-        });
-      } catch (err) {
-        if (err instanceof AssignAborted) return { kind: "notFound" };
-        // Another assignment for this client won the race on the one-active index.
-        if (isUniqueViolation(err)) return { kind: "conflict" };
-        throw err;
-      }
-    },
-
     async findActiveAssignment(clientId, coachId) {
       if (coachId === null) return null;
       const assignment = await getDb().assignment.findFirst({
-        where: { clientId, coachId, endedAt: null, queued: false },
+        where: { clientId, coachId, endedAt: null },
         select: {
           ...assignmentSelect,
-          startsOn: true,
-          lengthWeeks: true,
-          lengthSessions: true,
-          weekdays: true,
           plan: {
             select: {
               title: true,
               sourcePlanId: true,
-              suggestedWeekdays: true,
-              frequency: true,
-              weeklyTarget: true,
-              weeklyTargetMax: true,
               days: {
                 orderBy: { position: "asc" },
                 select: {
@@ -2457,13 +2005,8 @@ export function prismaAssignmentStore(
       const { plan, ...rest } = assignment;
       return {
         ...rest,
-        startsOn: rest.startsOn && fromUtcDate(rest.startsOn),
         planTitle: plan.title,
         sourcePlanId: plan.sourcePlanId,
-        weekdays: rest.weekdays.length > 0 ? rest.weekdays : plan.suggestedWeekdays,
-        frequency: plan.frequency,
-        weeklyTarget: plan.weeklyTarget,
-        weeklyTargetMax: plan.frequency === "flexible" ? plan.weeklyTargetMax : null,
         days: plan.days.map((day) => ({
           ...day,
           exercises: day.exercises.map(({ exercise, ...pe }) => ({
@@ -2472,294 +2015,6 @@ export function prismaAssignmentStore(
           })),
         })),
       };
-    },
-
-    async listProgram(clientId, coachId) {
-      if (coachId === null) return [];
-      const rows = await getDb().assignment.findMany({
-        where: { clientId, coachId },
-        select: {
-          id: true,
-          planId: true,
-          scheduleMode: true,
-          queued: true,
-          position: true,
-          startsOn: true,
-          endedOn: true,
-          lengthWeeks: true,
-          lengthSessions: true,
-          weekdays: true,
-          startedAt: true,
-          endedAt: true,
-          plan: {
-            select: {
-              title: true,
-              frequency: true,
-              weeklyTarget: true,
-              weeklyTargetMax: true,
-              suggestedWeekdays: true,
-              _count: { select: { days: true } },
-            },
-          },
-          _count: { select: { sessions: { where: doneSessionWhere } } },
-        },
-      });
-      return sortProgram(
-        rows.map((row) => ({
-          ...blockSettingsOf(row.plan),
-          id: row.id,
-          planId: row.planId,
-          planTitle: row.plan.title,
-          dayCount: row.plan._count.days,
-          scheduleMode: row.scheduleMode,
-          status: row.endedAt !== null ? "ended" : row.queued ? "queued" : "current",
-          startsOn: row.startsOn && fromUtcDate(row.startsOn),
-          endedOn: row.endedOn && fromUtcDate(row.endedOn),
-          lengthWeeks: row.lengthWeeks,
-          lengthSessions: row.lengthSessions,
-          weekdays: (row.weekdays ?? []) as IsoWeekday[],
-          completedSessions: row._count.sessions,
-          position: row.position,
-          startedAt: row.startedAt,
-        })),
-      );
-    },
-
-    async addBlock(coachId, clientId, input, now, localDate) {
-      try {
-        return await getDb().$transaction(async (tx) => {
-          const source = await tx.plan.findFirst({
-            where: { id: input.planId, ownerId: coachId },
-            include: planCopyInclude,
-          });
-          if (!source) throw new AssignAborted();
-          let current: {
-            id: string;
-            startsOn: Date | null;
-            lengthWeeks: number | null;
-            lengthSessions: number | null;
-            _count: { sessions: number };
-          } | null = await tx.assignment.findFirst({
-            where: { clientId, coachId, endedAt: null, queued: false },
-            select: currentBlockSelect,
-          });
-          const queued = await tx.assignment.findMany({
-            where: { clientId, coachId, endedAt: null, queued: true },
-            orderBy: [{ position: "asc" }, { id: "asc" }],
-            select: { id: true },
-          });
-          if (queued.length >= MAX_QUEUED_BLOCKS) return { kind: "tooMany" as const };
-          // A current block already over with nothing after it ends today: the new block starts
-          // now rather than back on the day after the old one's end.
-          if (
-            current &&
-            queued.length === 0 &&
-            isBlockOver(
-              {
-                startsOn: current.startsOn && fromUtcDate(current.startsOn),
-                lengthWeeks: current.lengthWeeks,
-                lengthSessions: current.lengthSessions,
-              },
-              localDate,
-              current._count.sessions,
-            )
-          ) {
-            await endBlock(tx, current, localDate, now);
-            current = null;
-          }
-
-          const copy = await tx.plan.create({
-            data: planCopyData(source, coachId, false, clientId),
-            select: { id: true },
-          });
-          const startNow = !current && queued.length === 0;
-          // Behind a block with no length, "after" would wait forever: it starts next Monday too.
-          const first =
-            current !== null &&
-            (input.start === "nextMonday" ||
-              (current.lengthWeeks === null && current.lengthSessions === null));
-          // Queued blocks keep positions 0..n-1; a "next Monday" block goes first.
-          for (const [index, block] of queued.entries()) {
-            await tx.assignment.update({
-              where: { id: block.id },
-              data: { position: first ? index + 1 : index },
-            });
-          }
-          const created = await tx.assignment.create({
-            data: {
-              planId: copy.id,
-              clientId,
-              coachId,
-              scheduleMode: input.scheduleMode,
-              queued: true,
-              position: first ? 0 : queued.length,
-              lengthWeeks: input.lengthWeeks,
-              lengthSessions: input.lengthSessions,
-              weekdays: input.weekdays,
-            },
-            select: blockStartSelect,
-          });
-          if (startNow) {
-            await startBlock(tx, clientId, created, localDate, now);
-            return { kind: "added" as const, blockId: created.id, status: "current" as const };
-          }
-          if (first && current) {
-            // The current block ends this Sunday, so the new one starts next Monday.
-            const startsOn = current.startsOn ? fromUtcDate(current.startsOn) : localDate;
-            await tx.assignment.update({
-              where: { id: current.id },
-              data: {
-                startsOn: toUtcDate(startsOn),
-                lengthWeeks: weeksToEndThisWeek(startsOn, localDate),
-                lengthSessions: null,
-              },
-            });
-          }
-          return { kind: "added" as const, blockId: created.id, status: "queued" as const };
-        });
-      } catch (err) {
-        if (err instanceof AssignAborted) return { kind: "notFound" };
-        if (isUniqueViolation(err) || err instanceof ProgramRaced) return { kind: "conflict" };
-        throw err;
-      }
-    },
-
-    async updateBlock(coachId, clientId, blockId, update, localDate) {
-      return getDb().$transaction(async (tx) => {
-        const block = await tx.assignment.findFirst({
-          where: { id: blockId, clientId, endedAt: null, plan: { ownerId: coachId } },
-          select: {
-            ...blockStartSelect,
-            queued: true,
-            startsOn: true,
-            _count: { select: { sessions: { where: doneSessionWhere } } },
-          },
-        });
-        if (!block) return "notFound";
-        if (
-          !block.queued &&
-          !lengthKeepsEnd(
-            { startsOn: block.startsOn && fromUtcDate(block.startsOn), ...update },
-            localDate,
-            block._count.sessions,
-          )
-        ) {
-          return "tooShort";
-        }
-        await tx.assignment.update({
-          where: { id: block.id },
-          data: { lengthWeeks: update.lengthWeeks, lengthSessions: update.lengthSessions },
-        });
-        // A current calendar block's dates follow its new length (PRD §8.5).
-        if (block.queued || block.scheduleMode !== "calendar" || block.startsOn === null) {
-          return "updated";
-        }
-        const days = await tx.planDay.findMany({
-          where: { planId: block.planId },
-          orderBy: { position: "asc" },
-          select: { id: true, title: true },
-        });
-        const base = { startsOn: fromUtcDate(block.startsOn), weekdays: block.weekdays, days };
-        const before = blockCalendar({
-          ...base,
-          lengthWeeks: block.lengthWeeks,
-          lengthSessions: block.lengthSessions,
-        });
-        const after = blockCalendar({ ...base, ...update });
-        const lastAfter = after.at(-1)?.localDate ?? base.startsOn;
-        if (after.length < before.length) {
-          await clearFutureSchedule(
-            tx,
-            block.id,
-            lastAfter >= localDate ? addDays(lastAfter, 1) : localDate,
-          );
-        }
-        const added = after.slice(before.length).filter((e) => e.localDate >= localDate);
-        if (added.length > 0) {
-          await tx.scheduledWorkout.createMany({
-            data: added.map(({ localDate: date, day }) => ({
-              id: uuidv7(),
-              assignmentId: block.id,
-              planDayId: day.id,
-              dayTitle: day.title,
-              localDate: toUtcDate(date),
-            })),
-          });
-        }
-        return "updated";
-      });
-    },
-
-    async removeBlock(coachId, clientId, blockId) {
-      const db = getDb();
-      return db.$transaction(async (tx) => {
-        const block = await tx.assignment.findFirst({
-          where: { id: blockId, clientId, endedAt: null, queued: true, plan: { ownerId: coachId } },
-          select: { id: true, planId: true, plan: { select: { forClientId: true } } },
-        });
-        if (!block) return "notFound" as const;
-        // The client's own copy goes with it (deleting the plan removes the block too).
-        if (block.plan.forClientId === clientId) {
-          await tx.plan.delete({ where: { id: block.planId } });
-        } else {
-          await tx.assignment.delete({ where: { id: block.id } });
-        }
-        const rest = await tx.assignment.findMany({
-          where: { clientId, coachId, endedAt: null, queued: true },
-          orderBy: [{ position: "asc" }, { id: "asc" }],
-          select: { id: true },
-        });
-        for (const [index, row] of rest.entries()) {
-          await tx.assignment.update({ where: { id: row.id }, data: { position: index } });
-        }
-        return "removed" as const;
-      });
-    },
-
-    async advanceProgram(clientId, coachId, localDate, now) {
-      if (coachId === null) return false;
-      const db = getDb();
-      // Most reads have nothing queued: skip the transaction then.
-      const waiting = await db.assignment.count({
-        where: { clientId, coachId, endedAt: null, queued: true },
-      });
-      if (waiting === 0) return false;
-      try {
-        return await db.$transaction(async (tx) => {
-          let changed = false;
-          for (let step = 0; step <= MAX_QUEUED_BLOCKS; step++) {
-            const next = await tx.assignment.findFirst({
-              where: { clientId, coachId, endedAt: null, queued: true },
-              orderBy: [{ position: "asc" }, { id: "asc" }],
-              select: blockStartSelect,
-            });
-            if (!next) break;
-            const current = await tx.assignment.findFirst({
-              where: { clientId, coachId, endedAt: null, queued: false },
-              select: currentBlockSelect,
-            });
-            let startsOn = localDate;
-            if (current) {
-              const block = {
-                startsOn: current.startsOn && fromUtcDate(current.startsOn),
-                lengthWeeks: current.lengthWeeks,
-                lengthSessions: current.lengthSessions,
-              };
-              if (!isBlockOver(block, localDate, current._count.sessions)) break;
-              // Backdating is safe: addBlock never queues behind a block that is already over.
-              startsOn = nextBlockStart(block, localDate);
-              await endBlock(tx, current, startsOn, now);
-            }
-            await startBlock(tx, clientId, next, startsOn, now);
-            changed = true;
-          }
-          return changed;
-        });
-      } catch (err) {
-        // Another request moved the program on at the same time.
-        if (isUniqueViolation(err) || err instanceof ProgramRaced) return false;
-        throw err;
-      }
     },
 
     async listScheduled(clientId, from, to, assignmentId, coachId) {
@@ -3123,22 +2378,9 @@ export function prismaAssignmentStore(
       } catch (err) {
         if (err instanceof AssignAborted) return { kind: "notFound" };
         if (err instanceof CalendarFull) return { kind: "full" };
-        if (err instanceof ProgramRaced || isUniqueViolation(err)) return { kind: "conflict" };
+        if (err instanceof CalendarRaced || isUniqueViolation(err)) return { kind: "conflict" };
         throw err;
       }
-    },
-
-    async latestCompletionsByDay(assignmentId) {
-      const rows = await getDb().workoutSession.groupBy({
-        by: ["planDayId"],
-        where: { assignmentId, completedAt: { not: null }, deletedAt: null },
-        _max: { completedAt: true },
-      });
-      return rows.flatMap((row) =>
-        row._max.completedAt
-          ? [{ planDayId: row.planDayId, completedAt: row._max.completedAt }]
-          : [],
-      );
     },
 
     async listSessionsBetween(clientId, from, to) {
@@ -3276,19 +2518,17 @@ export function prismaAssignmentStore(
           },
         }),
         db.assignment.findMany({
-          where: { clientId: { in: clientIds }, coachId, endedAt: null, queued: false },
+          where: { clientId: { in: clientIds }, coachId, endedAt: null },
           select: {
             id: true,
             clientId: true,
-            scheduleMode: true,
-            plan: { select: { weeklyTarget: true } },
             scheduled: { where: { localDate: week }, select: scheduledSelect },
           },
         }),
         db.scheduledWorkout.groupBy({
           by: ["assignmentId"],
           where: {
-            assignment: { clientId: { in: clientIds }, coachId, endedAt: null, queued: false },
+            assignment: { clientId: { in: clientIds }, coachId, endedAt: null },
           },
           _max: { localDate: true },
         }),
@@ -3302,13 +2542,8 @@ export function prismaAssignmentStore(
         return {
           clientId,
           hasPlan: assignment !== undefined,
-          weeklyTarget: assignment?.plan.weeklyTarget ?? null,
-          scheduleMode: assignment?.scheduleMode ?? "rotation",
           lastScheduledDate: lastPlanned ? fromUtcDate(lastPlanned) : null,
-          scheduled:
-            assignment?.scheduleMode === "calendar"
-              ? assignment.scheduled.map(toScheduledRecord)
-              : [],
+          scheduled: assignment?.scheduled.map(toScheduledRecord) ?? [],
           sessions: sessions
             .filter((row) => row.clientId === clientId)
             .map((row) => ({
@@ -3533,7 +2768,7 @@ export function prismaWorkoutStore(
       const day = await db.planDay.findFirst({
         where: {
           id: dayId,
-          plan: { assignments: { some: { clientId, endedAt: null, queued: false } } },
+          plan: { assignments: { some: { clientId, endedAt: null } } },
         },
         select: {
           id: true,
@@ -3542,7 +2777,7 @@ export function prismaWorkoutStore(
           plan: {
             select: {
               assignments: {
-                where: { clientId, endedAt: null, queued: false },
+                where: { clientId, endedAt: null },
                 select: { id: true },
               },
             },

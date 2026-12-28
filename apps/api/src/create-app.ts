@@ -21,7 +21,6 @@ import type { Services } from "./services";
 import type { NoteReplyRecord, SessionDetailRecord, SyncStatus } from "./store";
 import {
   addDays,
-  blockFits,
   isScheduledLive,
   SCHEDULE_RANGE_MAX_DAYS,
   scheduledStatus,
@@ -31,13 +30,11 @@ import {
   normalizeSupersetGroups,
   type PersonalRecord,
   personalRecordsBySession,
-  programTimeline,
   readinessAverages,
   sessionVolumeKg,
   targetChangeDate,
   weeklyProgress,
   weekOf,
-  planTrainingWeekdays,
   consistencyWeeks,
   exerciseProgressSummary,
   weeklyMuscleSets,
@@ -47,14 +44,7 @@ import {
 
 import { createRouter } from "./router";
 import { assignmentOverview, scheduledRef, toScheduledDto } from "./assignment-overview";
-import { assignPlanRoute, getAssignmentRoute } from "./routes/assignments";
-import {
-  addBlockRoute,
-  getProgramRoute,
-  removeBlockRoute,
-  setTrainingDaysRoute,
-  updateBlockRoute,
-} from "./routes/program";
+import { getAssignmentRoute } from "./routes/assignments";
 import {
   addScheduledRoute,
   getScheduleRoute,
@@ -258,7 +248,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
   app.use("/clients/*", signedIn);
   app.use("/sync", signedIn);
   const { store } = auth;
-  /** The client's active assignment from `ownerId`, when it's on the calendar (PRD §8.3). */
+  /** The client's active assignment from `ownerId`: their calendar (PRD §8.3). */
   const calendarAssignment = async (clientId: string, ownerId: string | null) => {
     const assignment = await store.findActiveAssignment(clientId, ownerId);
     if (!assignment) {
@@ -266,13 +256,6 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
         kind: "error" as const,
         status: 404 as const,
         body: errorBody("not_found", "There's no active plan."),
-      };
-    }
-    if (assignment.scheduleMode !== "calendar") {
-      return {
-        kind: "error" as const,
-        status: 409 as const,
-        body: errorBody("not_calendar", "This plan follows rotation, not the calendar."),
       };
     }
     return { kind: "ok" as const, id: assignment.id };
@@ -324,10 +307,9 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
           today,
           sessionDates: allDates,
           targetChanges,
-          fallbackTarget: assignment?.weeklyTarget ?? null,
         });
-        // In calendar mode, the week counts the scheduled workouts, as on Today (PRD §8.3).
-        if (assignment?.scheduleMode === "calendar") {
+        // With a plan, the week counts the scheduled workouts, as on Today (PRD §8.3).
+        if (assignment) {
           const scheduled = await store.listScheduled(user.id, start, end, assignment.id);
           const week = scheduledWeek({ today, entries: scheduled.map(scheduledRef) });
           return {
@@ -337,10 +319,10 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
             streak,
           };
         }
-        // Counted with or without a plan; the target needs one, as on Today (PRD §8).
+        // Without a plan, workouts still count, against no target.
         const week = weeklyProgress({
           today,
-          weeklyTarget: assignment?.weeklyTarget ?? null,
+          weeklyTarget: null,
           sessions: weekSessions,
         });
         return {
@@ -373,22 +355,20 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       const clients = await store.clientActivity(user.id, start, end);
       return c.json(
         clients.map((client) => {
-          // Calendar clients: done against scheduled (PRD §13, §8.3).
-          const week =
-            client.scheduleMode === "calendar"
-              ? (({ completed, target }) => ({ completed, target: target || null }))(
-                  scheduledWeek({ today, entries: client.scheduled.map(scheduledRef) }),
-                )
-              : weeklyProgress({
-                  today,
-                  weeklyTarget: client.weeklyTarget,
-                  sessions: client.sessions,
-                });
+          // With a plan: done against scheduled (PRD §13, §8.3).
+          const week = client.hasPlan
+            ? (({ completed, target }) => ({ completed, target: target || null }))(
+                scheduledWeek({ today, entries: client.scheduled.map(scheduledRef) }),
+              )
+            : weeklyProgress({
+                today,
+                weeklyTarget: null,
+                sessions: client.sessions,
+              });
           return {
             clientId: client.clientId,
             hasPlan: client.hasPlan,
-            calendar:
-              client.scheduleMode === "calendar" ? { lastDate: client.lastScheduledDate } : null,
+            calendar: client.hasPlan ? { lastDate: client.lastScheduledDate } : null,
             week: { completed: week.completed, target: week.target },
             lastSessionDate: client.lastSessionDate,
             foodLogDays: client.foodLogDays,
@@ -652,8 +632,8 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       // Without the viewer's today, the week is read as if it were over.
       const today = query.date ?? addDays(end, 1);
       const previousStart = addDays(start, -7);
-      // This week follows the plan's mode now, so a switch to rotation mid-week counts sessions;
-      // a past week with scheduled workouts counts those (PRD §8.3).
+      // This week follows the plan the client is on now; a past week counts whatever was scheduled
+      // in it (PRD §8.3).
       const thisWeek = today <= end;
       // Only the viewer's own calendar and target (a coach's), or the plan the client trains with:
       // another coach's plan never shows.
@@ -668,7 +648,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       const scheduled = scheduledRows.filter(
         (row) =>
           isScheduledLive(scheduledRef(row), today) &&
-          (!thisWeek || (active?.scheduleMode === "calendar" && row.assignmentId === active.id)),
+          (!thisWeek || row.assignmentId === active?.id),
       );
       const calendarWeek =
         scheduled.length > 0
@@ -747,20 +727,17 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       const today = c.req.valid("query").date;
       const { start, end } = weekOf(today);
       const owner = await planOwner(store, c.get("user"), clientId);
-      const [sessions, targetChanges, assignment] = await Promise.all([
+      const [sessions, targetChanges] = await Promise.all([
         store.listProgressSessions(clientId),
         store.listWeeklyTargetChanges(clientId, owner),
-        store.findActiveAssignment(clientId, owner),
       ]);
       const sessionDates = sessions.map((s) => s.localDate);
-      const fallbackTarget = assignment?.weeklyTarget ?? null;
-      const streak = weeklyStreak({ today, sessionDates, targetChanges, fallbackTarget });
+      const streak = weeklyStreak({ today, sessionDates, targetChanges });
       const weeks = consistencyWeeks({
         today,
         count: 12,
         sessionDates,
         targetChanges,
-        fallbackTarget,
       });
       const weekSets = sessions
         .filter((s) => s.localDate >= start && s.localDate <= end)
@@ -881,129 +858,8 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
         clientId,
         await planOwner(store, c.get("user"), clientId),
         c.req.valid("query").date,
-        now(),
       );
       return c.json({ assignment }, 200);
-    })
-    .openapi(assignPlanRoute, async (c) => {
-      const user = c.get("user");
-      const { clientId } = c.req.valid("param");
-      requireCoach(user);
-      await requirePlanAuthority(store, user, clientId);
-      const { planId, localDate, scheduleMode = "rotation" } = c.req.valid("json");
-      const at = now();
-      const result = await store.assignPlan(
-        user.id,
-        clientId,
-        planId,
-        at,
-        targetChangeDate(localDate, at),
-        scheduleMode,
-      );
-      if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
-      if (result.kind === "conflict") {
-        return c.json(
-          errorBody("assignment_conflict", "This client's plan just changed. Try again."),
-          409,
-        );
-      }
-      const { assignment, removed } = result;
-      return c.json(
-        {
-          ...assignment,
-          startedAt: assignment.startedAt.toISOString(),
-          removed: removed.map((e) => ({ id: e.id, dayId: e.planDayId, localDate: e.localDate })),
-        },
-        200,
-      );
-    })
-    .openapi(getProgramRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      await requireClientAccess(store, c.get("user"), clientId);
-      const { date } = c.req.valid("query");
-      const owner = await planOwner(store, c.get("user"), clientId);
-      await store.advanceProgram(clientId, owner, date, now());
-      const [blocks, trainingDaysPerWeek] = await Promise.all([
-        store.listProgram(clientId, owner),
-        store.trainingDaysOf(clientId),
-      ]);
-      const timeline = programTimeline(blocks, date);
-      return c.json(
-        {
-          trainingDaysPerWeek,
-          blocks: blocks.map(({ startsOn: _s, endedOn: _e, ...block }, index) => ({
-            ...block,
-            start: timeline[index]!.start,
-            end: timeline[index]!.end,
-            estimated: timeline[index]!.estimated,
-          })),
-        },
-        200,
-      );
-    })
-    .openapi(addBlockRoute, async (c) => {
-      const user = c.get("user");
-      const { clientId } = c.req.valid("param");
-      requireCoach(user);
-      await requirePlanAuthority(store, user, clientId);
-      const { localDate, ...input } = c.req.valid("json");
-      const plan = await store.getPlan(user.id, input.planId);
-      if (!plan) return c.json(errorBody("not_found", "Plan not found."), 404);
-      // The fit check (PRD §8.5): the block's days per week against the client's training days.
-      if (!blockFits(plan, await store.trainingDaysOf(clientId))) {
-        return c.json(
-          errorBody("block_unfit", "This block needs more training days than the client has."),
-          422,
-        );
-      }
-      // A calendar block needs training days: the plan's suggestion when none were picked.
-      if (input.scheduleMode === "calendar" && input.weekdays.length === 0) {
-        input.weekdays = planTrainingWeekdays({ ...plan, dayCount: plan.days.length });
-      }
-      const result = await store.addBlock(user.id, clientId, input, now(), localDate);
-      if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
-      if (result.kind === "tooMany") {
-        return c.json(errorBody("program_full", "Too many blocks are queued."), 409);
-      }
-      if (result.kind === "conflict") {
-        return c.json(
-          errorBody("assignment_conflict", "This client's plan just changed. Try again."),
-          409,
-        );
-      }
-      return c.json({ blockId: result.blockId, status: result.status }, 201);
-    })
-    .openapi(updateBlockRoute, async (c) => {
-      const user = c.get("user");
-      const { clientId, blockId } = c.req.valid("param");
-      requireCoach(user);
-      await requirePlanAuthority(store, user, clientId);
-      const { localDate, ...update } = c.req.valid("json");
-      const result = await store.updateBlock(user.id, clientId, blockId, update, localDate);
-      if (result === "notFound") return c.json(errorBody("not_found", "Block not found."), 404);
-      if (result === "tooShort") {
-        return c.json(
-          errorBody("block_too_short", "That length would end the block before today."),
-          422,
-        );
-      }
-      return c.body(null, 204);
-    })
-    .openapi(removeBlockRoute, async (c) => {
-      const user = c.get("user");
-      const { clientId, blockId } = c.req.valid("param");
-      requireCoach(user);
-      await requirePlanAuthority(store, user, clientId);
-      const result = await store.removeBlock(user.id, clientId, blockId);
-      if (result === "notFound") return c.json(errorBody("not_found", "Block not found."), 404);
-      return c.body(null, 204);
-    })
-    .openapi(setTrainingDaysRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      await requireClientAccess(store, c.get("user"), clientId);
-      const { trainingDaysPerWeek } = c.req.valid("json");
-      const user = await store.updateUser(clientId, { trainingDaysPerWeek });
-      return c.json({ trainingDaysPerWeek: user.trainingDaysPerWeek }, 200);
     })
     .openapi(getScheduleRoute, async (c) => {
       const { clientId } = c.req.valid("param");
@@ -1019,12 +875,11 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
         clientId,
         await planOwner(store, c.get("user"), clientId),
       );
-      const entries =
-        assignment?.scheduleMode === "calendar"
-          ? await store.listScheduled(clientId, from, to, assignment.id)
-          : [];
+      const entries = assignment
+        ? await store.listScheduled(clientId, from, to, assignment.id)
+        : [];
       return c.json(
-        { scheduleMode: assignment?.scheduleMode ?? null, entries: entries.map(toScheduledDto) },
+        { scheduleMode: assignment && ("calendar" as const), entries: entries.map(toScheduledDto) },
         200,
       );
     })
@@ -1034,8 +889,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       await requirePlanAuthority(store, c.get("user"), clientId);
       const { date } = c.req.valid("query");
       const assignment = await store.findActiveAssignment(clientId, c.get("user").id);
-      if (assignment?.scheduleMode !== "calendar")
-        return c.json({ workouts: [], lastDate: null, lastWeeks: [] }, 200);
+      if (!assignment) return c.json({ workouts: [], lastDate: null, lastWeeks: [] }, 200);
       // Every date, not only the weeks Today shows: each date is its own copy of a workout.
       const entries = await store.listScheduled(
         clientId,

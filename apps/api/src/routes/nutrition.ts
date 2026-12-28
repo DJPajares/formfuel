@@ -13,7 +13,7 @@ export const ClientSummarySchema = z
     id: z.uuid(),
     displayName: z.string(),
     unitPreference: z.enum(["kg", "lb"]),
-    /** The client trains on one of this coach's plans now: their calendar, or a rotation. */
+    /** The client trains on one of this coach's plans now: their calendar. */
     hasPlan: z.boolean(),
   })
   .openapi("NutritionClientSummary");

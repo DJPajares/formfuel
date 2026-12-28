@@ -40,7 +40,7 @@ not silently amend the product contract.
   package with `pnpm --filter <name> <script>`.
 - Product data is read and written only through `apps/api`. The web app never queries Postgres or
   Supabase REST for product data directly; it uses Supabase only for auth.
-- Business rules (rotation, estimated duration, PRs, volume, day type) live in `packages/shared` as
+- Business rules (weekly progress, estimated duration, PRs, volume, day type) live in `packages/shared` as
   pure functions with unit tests. Don't duplicate them in `apps/web` or `apps/api`.
 - Prisma migrations live in `packages/db`. Never edit an applied migration; add a new one.
 

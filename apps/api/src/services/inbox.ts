@@ -154,7 +154,7 @@ export function inboxService(getOrm: () => Orm) {
         .orderBy((reply) => reply.createdAt.desc())
         .limit(limit)
         .all(),
-      // Each coach's own calendar (not a block the client queued while solo), and only what they
+      // Each coach's own calendar (not one the client keeps while solo), and only what they
       // added since they started coaching, not workouts planned before.
       Promise.all(
         links.map(async (link) => {

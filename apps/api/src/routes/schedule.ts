@@ -16,7 +16,7 @@ export const ScheduleSchema = z
   .object({
     /** The active assignment's mode, or null without a plan. */
     scheduleMode: ScheduleModeSchema.nullable(),
-    /** Its scheduled workouts in the range, by date. Empty in rotation mode. */
+    /** Its scheduled workouts in the range, by date. */
     entries: z.array(ScheduledWorkoutSchema),
   })
   .openapi("Schedule");
@@ -55,7 +55,7 @@ const writeErrors = {
   401: error("Not signed in"),
   403: error("Not this coach's active client, and not yourself in solo mode"),
   404: error("No active plan, or no such scheduled workout or plan day"),
-  409: error("The plan isn't scheduled on the calendar, or the workout is done (move, remove)"),
+  409: error("The workout is started or done (move, remove)"),
   422: error("The request is not valid"),
 };
 
@@ -274,7 +274,6 @@ export const getSessionRoute = createRoute({
       content: { "application/json": { schema: ScheduledSessionSchema } },
     },
     ...sessionErrors,
-    409: error("The plan isn't on the calendar"),
   },
 });
 
@@ -297,7 +296,7 @@ export const saveSessionRoute = createRoute({
       content: { "application/json": { schema: ScheduledSessionSchema } },
     },
     ...sessionErrors,
-    409: error("The session is done, or the plan isn't on the calendar"),
+    409: error("The session is started or done"),
     422: error("The request is not valid, or an exercise isn't available to you"),
   },
 });

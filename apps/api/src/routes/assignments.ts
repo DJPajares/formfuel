@@ -9,6 +9,7 @@ const error = (description: string) => ({
 
 const ClientIdParamSchema = z.object({ clientId: z.uuid() });
 
+/** Always "calendar" now. "rotation" stays in the type for copies that devices cached earlier. */
 export const ScheduleModeSchema = z.enum(SCHEDULE_MODES).openapi("ScheduleMode");
 
 /**
@@ -41,12 +42,6 @@ export const AssignmentSchema = z
   })
   .openapi("Assignment");
 
-export const AssignedSchema = AssignmentSchema.extend({
-  /** Switching this plan to rotation: the future workouts it removed, so the coach can undo by
-   *  switching back and adding them again (PRD §8.3). Empty otherwise. */
-  removed: z.array(z.object({ id: z.uuid(), dayId: z.uuid(), localDate: z.iso.date() })),
-}).openapi("Assigned");
-
 export const PlanDaySummarySchema = z
   .object({
     dayId: z.uuid(),
@@ -76,25 +71,8 @@ export const AssignmentOverviewSchema = z
       nextUp: PlanDaySummarySchema.nullable(),
       days: z.array(PlanDaySummarySchema),
       week: WeeklyProgressSchema,
-      /** Rotation only (PRD §8.5): sessions left this week, days left, and whether it's behind. */
-      pace: z
-        .object({ left: z.int().min(0), daysLeft: z.int().min(1).max(7), behind: z.boolean() })
-        .nullable(),
-      /** The current block of the program (PRD §8.5). */
-      block: z.object({
-        startsOn: z.iso.date().nullable(),
-        lengthWeeks: z.int().min(1).nullable(),
-        lengthSessions: z.int().min(1).nullable(),
-        weekNumber: z.int().nullable(),
-        end: z.iso.date().nullable(),
-        completedSessions: z.int().min(0),
-        /** The next queued block, for "Coming up". */
-        next: z.object({ title: z.string() }).nullable(),
-        /** ISO weekdays quick fill starts with: the block's, else the plan's suggestion. */
-        weekdays: z.array(z.int().min(1).max(7)),
-      }),
       /**
-       * Calendar mode only (PRD §8.3): this week's and next week's scheduled workouts, so Today
+       * This week's and next week's scheduled workouts (PRD §8.3), so Today
        * opens offline, and the first one after them that isn't done.
        */
       calendar: z
@@ -107,28 +85,15 @@ export const AssignmentOverviewSchema = z
   })
   .openapi("AssignmentOverview");
 
-export const AssignPlanSchema = z
-  .object({
-    planId: z.uuid(),
-    /** The coach's today: the plan's weekly target counts from this week on (PRD §18). */
-    localDate: z.iso.date().optional(),
-    /** Rotation (the default) or calendar dates (PRD §8.3). Assigning the active plan with
-     *  another mode switches it. */
-    scheduleMode: ScheduleModeSchema.optional(),
-  })
-  .strict()
-  .openapi("AssignPlan");
-
 export const getAssignmentRoute = createRoute({
   method: "get",
   path: "/clients/{clientId}/assignment",
   tags: ["Assignments"],
   summary: "The client's active plan with its days, Next up and this week's progress",
   description:
-    "Next up follows rotation (PRD §8), or in calendar mode today's scheduled workout (§8.3). " +
-    "`date` is today's calendar date on the caller's device; the week is the Monday to Sunday " +
-    "that contains it, counted against the weekly target or, in calendar mode, the scheduled " +
-    "workouts.",
+    "Next up is today's scheduled workout (PRD §8.3). `date` is today's calendar date on the " +
+    "caller's device; the week is the Monday to Sunday that contains it, counted against the " +
+    "scheduled workouts.",
   security: [{ bearerAuth: [] }],
   request: { params: ClientIdParamSchema, query: z.object({ date: z.iso.date() }) },
   responses: {
@@ -138,35 +103,6 @@ export const getAssignmentRoute = createRoute({
     },
     401: error("Not signed in"),
     403: error("Not the client or their active coach"),
-    422: error("The request is not valid"),
-  },
-});
-
-export const assignPlanRoute = createRoute({
-  method: "put",
-  path: "/clients/{clientId}/assignment",
-  tags: ["Assignments"],
-  summary: "Assign one of the coach's plans to an active client, or to yourself in solo mode",
-  description:
-    "Replaces the client's active assignment, which ends but keeps its logged history. A " +
-    "template is copied for the client, and assigning it again makes a new copy; a plan is " +
-    "assigned as it is, and assigning the plan that is already active changes only its " +
-    "schedule mode. Leaving calendar mode removes the scheduled workouts from `localDate` on " +
-    "that aren't done (PRD §8.3).",
-  security: [{ bearerAuth: [] }],
-  request: {
-    params: ClientIdParamSchema,
-    body: { required: true, content: { "application/json": { schema: AssignPlanSchema } } },
-  },
-  responses: {
-    200: {
-      description: "The client's active assignment",
-      content: { "application/json": { schema: AssignedSchema } },
-    },
-    401: error("Not signed in"),
-    403: error("Not this coach's active client, and not yourself in solo mode"),
-    404: error("The coach has no such plan"),
-    409: error("Another assignment for this client was saved at the same time"),
     422: error("The request is not valid"),
   },
 });

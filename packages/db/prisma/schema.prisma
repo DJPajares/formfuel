@@ -73,7 +73,8 @@ enum DayType {
   @@schema("formfuel")
 }
 
-/// How an assignment's workouts are scheduled (PRD §8): rotation, or on calendar dates (§8.3).
+/// How an assignment's workouts are scheduled: always `calendar` (PRD §8.3) since 2026-12-28, when
+/// rotation was removed. The value stays for a rebuild.
 enum ScheduleMode {
   rotation
   calendar
@@ -145,7 +146,8 @@ model User {
   /// Only the client sees or sets it; coaches are never told. Null or stale: their oldest active
   /// coach, else solo.
   trainingWithId      String?        @db.Uuid
-  /// Days a week the person can train (1 to 7), for the block fit check (PRD §8.5). Null: no check.
+  /// Days a week the person can train (1 to 7), kept from the block fit check. Unused
+  /// since 2026-12-28.
   trainingDaysPerWeek Int?           @db.SmallInt
   /// When the user last opened their inbox; activity after it shows as new. Null: never opened.
   inboxSeenAt         DateTime?      @db.Timestamptz(3)
@@ -413,7 +415,8 @@ model PlanSet {
   @@schema("formfuel")
 }
 
-/// A block of the client's program (PRD §8.5). One current per client (not queued, endedAt null);
+/// A client's calendar from one coach, or their own (PRD §8.3): one with `endedAt` null per coach.
+/// The rest describes blocks (PRD §8.5), removed 2026-12-28. Their columns stay, unused:
 /// queued blocks wait in `position` order. `startsOn` is the client's local date the block became
 /// current and `endedOn` the last local date it was current (both null for older rows and queued
 /// blocks). The block ends after `lengthWeeks` (on the Sunday of its last week) or

@@ -25,12 +25,14 @@ backend as part of the upgrade.
 - Prisma 7 owns the schema and migrations until the last area has moved. Then Prisma 8 adopts the
   database, and Prisma 7, `store.ts` and the in-memory store are removed.
 - Order: gyms and exercise availability (done, the pilot), nutrition (done), exercises (done), coach
-  profiles, inbox and invites (done), then the rest of relationships with plans, calendar and program
+  profiles, inbox and invites (done), then the rest of relationships with plans and calendar
   together or in close steps, workouts and progress, account deletion, and last the seed and
   migrations.
 
 ## Consequences
 
+- Program blocks and rotation plans, which no screen used, were removed from the API first (approved
+  2026-12-28), so they are not moved. Their database columns stay.
 - No schema or behavior change while areas move, and each PR can be reverted on its own.
 - Until the end there are two clients, so up to two small connection pools per API instance.
 - Prisma 8 can't read a partial `@@unique`, so it gets a copy of the schema without the two of them

@@ -1,44 +1,10 @@
 /**
- * Rotation scheduling, weekly progress and estimated duration (PRD §8). Pure rules shared by the
+ * Calendar dates, weekly progress and estimated duration (PRD §8). Pure rules shared by the
  * API and web app. Dates are the client's own calendar dates ("YYYY-MM-DD"); FormFuel stores no
  * time zone, so nothing here converts between zones.
  */
 
 import type { SetType } from "./plans";
-
-/** A completed workout session, as rotation needs it. */
-export interface CompletedSessionRef {
-  /** The plan day the session followed, or null (ad-hoc, or the day was deleted). */
-  planDayId: string | null;
-  /** UTC timestamp of completion (ISO string or Date). */
-  completedAt: string | Date;
-}
-
-const toTime = (value: string | Date) =>
-  typeof value === "string" ? Date.parse(value) : value.getTime();
-
-/**
- * Next up (PRD §8.1): the day after the most recently completed day in plan order, wrapping to
- * the first. Sessions whose day is no longer in the plan are skipped, so the most recent one that
- * still matches a day decides. With no completed day yet, Next up is the first day. Returns the
- * index into `days`, or null when the plan has no days.
- */
-export function nextUpIndex(
-  days: readonly { id: string }[],
-  completed: readonly CompletedSessionRef[],
-): number | null {
-  if (days.length === 0) return null;
-  const positionOf = new Map(days.map((day, index) => [day.id, index]));
-  let latest: { index: number; time: number } | null = null;
-  for (const session of completed) {
-    if (session.planDayId === null) continue;
-    const index = positionOf.get(session.planDayId);
-    if (index === undefined) continue;
-    const time = toTime(session.completedAt);
-    if (latest === null || time > latest.time) latest = { index, time };
-  }
-  return latest === null ? 0 : (latest.index + 1) % days.length;
-}
 
 const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
