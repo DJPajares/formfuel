@@ -24,9 +24,10 @@ backend as part of the upgrade.
   of the in-memory store is deleted in the same PR.
 - Prisma 7 owns the schema and migrations until the last area has moved. Then Prisma 8 adopts the
   database, and Prisma 7, `store.ts` and the in-memory store are removed.
-- Order: gyms and exercise availability (done, the pilot), nutrition (done), exercises (done), profile
-  and inbox, then plans, relationships, calendar and program together or in close steps, workouts and
-  progress, account deletion, and last the seed and migrations.
+- Order: gyms and exercise availability (done, the pilot), nutrition (done), exercises (done), coach
+  profiles, inbox and invites (done), then the rest of relationships with plans, calendar and program
+  together or in close steps, workouts and progress, account deletion, and last the seed and
+  migrations.
 
 ## Consequences
 

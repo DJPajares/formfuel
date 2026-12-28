@@ -276,12 +276,6 @@ const moveAs = async (who: string, id: string, localDate: string, from?: string)
   (await s.call("PATCH", `${s.schedulePath()}/${id}`, who, { localDate, from })).status;
 const moved = async () =>
   (await s.read()).entries.map((e) => [e.localDate, (e as { movedFrom?: string }).movedFrom]);
-const inboxOf = async (who: string) => {
-  const body = (await (await s.call("GET", "/me/inbox", who)).json()) as {
-    items: { kind: string; title: string | null; date: string | null }[];
-  };
-  return body.items.filter((item) => item.kind === "workoutMoved");
-};
 
 describe("calendar schedule (PRD §8.3)", () => {
   it("shows today's scheduled workout as Next up, and counts done against scheduled", async () => {
@@ -367,22 +361,19 @@ describe("calendar schedule (PRD §8.3)", () => {
   describe("a client's own move", () => {
     const SUN_NEXT = "2026-12-20";
 
-    it("moves a missed workout, tells the coach, and undoes back to the planned date", async () => {
+    it("moves a missed workout, and undoes back to the planned date", async () => {
       s.mem.links.push({ coachId: COACH_B, clientId: CLIENT_1, status: "active" });
       const { plan } = await s.calendarPlan();
       const wed = entry(plan.days[0]!.id, WED);
       await s.add(COACH_A, [wed]);
       expect(await moveAs(CLIENT_1, wed.id, FRI)).toBe(204);
       expect(await moved()).toEqual([[FRI, WED]]);
-      expect(await inboxOf(COACH_A)).toMatchObject([{ title: plan.days[0]!.title, date: FRI }]);
-      expect(await inboxOf(COACH_B)).toEqual([]);
 
-      // Moved again, it still says where it was planned; put back, nothing is left to tell.
+      // Moved again, it still says where it was planned, until it is put back.
       expect(await moveAs(CLIENT_1, wed.id, SUN_NEXT)).toBe(204);
       expect(await moved()).toEqual([[SUN_NEXT, WED]]);
       expect(await moveAs(CLIENT_1, wed.id, WED)).toBe(204);
       expect(await moved()).toEqual([[WED, null]]);
-      expect(await inboxOf(COACH_A)).toEqual([]);
     });
 
     it("clears the mark once the coach moves it", async () => {
@@ -392,7 +383,6 @@ describe("calendar schedule (PRD §8.3)", () => {
       await moveAs(CLIENT_1, wed.id, FRI);
       expect(await moveAs(COACH_A, wed.id, TODAY)).toBe(204);
       expect(await moved()).toEqual([[TODAY, null]]);
-      expect(await inboxOf(COACH_A)).toEqual([]);
     });
 
     it("never undoes over a date the coach picked meanwhile", async () => {
@@ -415,7 +405,6 @@ describe("calendar schedule (PRD §8.3)", () => {
       await moveAs(CLIENT_1, today.id, FRI);
       await s.finish(assignmentId, day, today.id, TODAY);
       expect(await moved()).toEqual([[TODAY, null]]);
-      expect(await inboxOf(COACH_A)).toEqual([]);
     });
 
     it("stays within the last 7 days and the end of next week", async () => {

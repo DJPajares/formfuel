@@ -214,7 +214,7 @@ describe("access helpers", () => {
     { coachId: COACH_B, clientId: CLIENT_2, status: "ended" },
     { coachId: COACH_A, clientId: CLIENT_2, status: "invited" },
   ];
-  const { store } = memoryStore(links);
+  const { store, trainingWithIds } = memoryStore(links);
   it("lets a coach reach their active client", async () => {
     expect(await status(requireActiveCoachOf(store, user(COACH_A), CLIENT_1))).toBe(200);
     expect(await requireClientAccess(store, user(COACH_A), CLIENT_1)).toBe("coach");
@@ -252,7 +252,7 @@ describe("access helpers", () => {
     expect(await status(requirePlanAuthority(store, user(SOLO), SOLO))).toBe(403);
     // With a coach, solo planning waits until the client picks their own plan to train with.
     expect(await status(requirePlanAuthority(store, user(CLIENT_1, true), CLIENT_1))).toBe(403);
-    await store.setTrainingWith(CLIENT_1, CLIENT_1);
+    trainingWithIds.set(CLIENT_1, CLIENT_1);
     expect(await status(requirePlanAuthority(store, user(CLIENT_1, true), CLIENT_1))).toBe(200);
     // The coach still plans their own calendar for the client; they aren't told.
     expect(await status(requirePlanAuthority(store, user(COACH_A), CLIENT_1))).toBe(200);

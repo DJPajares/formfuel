@@ -346,9 +346,7 @@ describe("POST /clients/{clientId}/calendar", () => {
     expect((await s.schedule(CLIENT_1, COACH_B)).entries.map((e) => e.title)).toEqual(["Ben legs"]);
     // The client follows the oldest coach until they pick, then the one they picked.
     expect((await s.schedule()).entries.map((e) => e.title)).toEqual(["Ana upper"]);
-    expect((await s.call("PUT", "/me/training-with", CLIENT_1, { coachId: COACH_B })).status).toBe(
-      204,
-    );
+    s.mem.trainingWithIds.set(CLIENT_1, COACH_B);
     expect((await s.schedule()).entries.map((e) => e.title)).toEqual(["Ben legs"]);
     expect((await s.schedule(CLIENT_1, COACH_A)).entries.map((e) => e.title)).toEqual([
       "Ana upper",

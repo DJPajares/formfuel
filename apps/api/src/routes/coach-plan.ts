@@ -1,5 +1,8 @@
-import { createRoute, z } from "@hono/zod-openapi";
 import { COACH_PLANS } from "@formfuel/shared";
+import { createRoute, z } from "@hono/zod-openapi";
+import { errorBody } from "../errors";
+import { createRouter } from "../router";
+import type { RelationshipService } from "../services/relationships";
 
 const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const error = (description: string) => ({
@@ -28,3 +31,13 @@ export const getCoachPlanRoute = createRoute({
     403: error("The caller isn't a coach"),
   },
 });
+
+/** Mounted by createApp, which signs the caller in first. */
+export function coachPlanRoutes(relationships: RelationshipService) {
+  return createRouter().openapi(getCoachPlanRoute, async (c) => {
+    // Only the caller's own plan and count: no ids in the request (PRD §3.6).
+    const user = c.get("user");
+    if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a plan."), 403);
+    return c.json(await relationships.coachPlan(user.id), 200);
+  });
+}
