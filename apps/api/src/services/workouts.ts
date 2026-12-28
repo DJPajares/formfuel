@@ -119,7 +119,7 @@ export function workoutService(getOrm: () => Orm) {
       const scheduled = await ScheduledWorkout.select("localDate", "originalLocalDate")
         .where((row) => row.assignment.some({ clientId }))
         // Two of its workouts synced at once take turns, so the last one sees both.
-        .forUpdate()
+        .forNoKeyUpdate()
         .first({ id: scheduledId });
       if (!scheduled) return;
       const { localDate, originalLocalDate } = scheduled;

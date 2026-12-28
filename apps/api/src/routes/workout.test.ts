@@ -487,6 +487,26 @@ describe("syncing a workout", () => {
     expect(await dates()).toEqual({ localDate: "2026-12-03", originalLocalDate: null });
   });
 
+  it("keeps the earlier date when two workouts of a scheduled one sync at once", async () => {
+    // A few times: one run may miss the race.
+    for (let run = 0; run < 8; run++) {
+      const { id: scheduledWorkoutId } = await schedule("2026-12-03");
+      const started = (localDate: string) =>
+        session({
+          id: uuidv7(),
+          scheduledWorkoutId,
+          localDate,
+          startedAt: `${localDate}T01:00:00.000Z`,
+        });
+      await Promise.all([
+        sync(s.client1, [started("2026-12-01")]),
+        sync(s.client1, [started(TODAY)]),
+      ]);
+      const stored = await models.ScheduledWorkout.first({ id: scheduledWorkoutId });
+      expect(stored).toMatchObject({ localDate: TODAY, originalLocalDate: "2026-12-03" });
+    }
+  });
+
   it("refuses a set for an exercise that doesn't exist, and invalid values", async () => {
     await sync(s.client1, [session()]);
     expect(await statuses(await sync(s.client1, [loggedSet(0, { exerciseId: uuidv7() })]))).toEqual(
