@@ -1186,15 +1186,6 @@ describe("a coach's replies to notes (PRD §15)", () => {
     expect((await s.call("GET", other, CLIENT_2)).status).toBe(404);
   });
 
-  it("points the client's inbox to the workout, never with the text", async () => {
-    await reply(COACH_A);
-    const text = await (await s.call("GET", "/me/inbox", CLIENT_1)).text();
-    expect(JSON.parse(text).items).toMatchObject([
-      { kind: "coachReplied", view: "client", personId: COACH_A, sessionId: session().id },
-    ]);
-    expect(text).not.toContain("lighter");
-  });
-
   it("shows again when changed, also to a client who puts the old text away", async () => {
     await reply(COACH_A);
     const [old] = await unseen(CLIENT_1);

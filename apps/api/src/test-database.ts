@@ -12,9 +12,9 @@ import { testKeys } from "./test-support";
 /**
  * The app on the test database, for one test file. Files run at the same time on the same database
  * and nothing is cleaned up, so each test makes its own people with `person()` and never counts
- * rows it didn't add.
+ * rows it didn't add. `now` is the app's clock.
  */
-export function useTestApp() {
+export function useTestApp({ now }: { now?: () => Date } = {}) {
   const orm = createOrm(TEST_DATABASE_URL);
   const db = createDb(TEST_DATABASE_URL);
   let keys: Awaited<ReturnType<typeof testKeys>>;
@@ -26,6 +26,7 @@ export function useTestApp() {
       webOrigins: [],
       auth: { verifyToken: keys.verifyToken, store: prismaStore(() => db) },
       services: createServices(() => orm),
+      ...(now && { now }),
     });
   });
   afterAll(async () => {

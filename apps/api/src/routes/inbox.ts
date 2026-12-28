@@ -1,8 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { createRouter } from "../router";
+import type { InboxService } from "../services/inbox";
 
 /** How far back the inbox looks, and how many lines it shows. */
-export const INBOX_DAYS = 14;
-export const INBOX_LIMIT = 30;
+const INBOX_DAYS = 14;
+const INBOX_LIMIT = 30;
 
 const InboxItemSchema = z
   .object({
@@ -84,3 +86,33 @@ export const markInboxSeenRoute = createRoute({
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });
+
+/** Mounted by createApp, which signs the caller in first. */
+export function inboxRoutes(inbox: InboxService, now: () => Date) {
+  return createRouter()
+    .openapi(getInboxRoute, async (c) => {
+      // Only the caller's own inbox: no ids in the request (PRD §3.6).
+      const user = c.get("user");
+      const at = now();
+      const since = new Date(at.getTime() - INBOX_DAYS * 24 * 60 * 60 * 1000);
+      const [events, seenAt] = await Promise.all([
+        inbox.list(user.id, since, INBOX_LIMIT),
+        inbox.seenAt(user.id),
+      ]);
+      const items = events.map((event) => ({
+        ...event,
+        at: event.at.toISOString(),
+        // `at` is when the server got it (a late offline sync is still new).
+        unread: seenAt === null || event.at > seenAt,
+      }));
+      const unread = { coach: 0, client: 0 };
+      for (const item of items) if (item.unread) unread[item.view] += 1;
+      return c.json({ items, unread }, 200);
+    })
+    .openapi(markInboxSeenRoute, async (c) => {
+      const upTo = new Date(c.req.valid("json").upTo);
+      const at = now();
+      await inbox.markSeen(c.get("user").id, upTo > at ? at : upTo);
+      return c.body(null, 204);
+    });
+}

@@ -1,7 +1,6 @@
 import { Prisma, type PrismaClient } from "@formfuel/db";
 import {
   addDays,
-  type CoachingFormat,
   countSupersets,
   blockCalendar,
   type DurationExercise,
@@ -30,7 +29,6 @@ import {
   type RecordSet,
   resolveTrainingWith,
   type ScheduleMode,
-  type CoachPlan,
   type SetType,
   swapSuggestions,
   targetChangeDate,
@@ -53,79 +51,12 @@ export interface UserRecord {
   trainingDaysPerWeek: number | null;
 }
 
-/** One line in the notifications inbox, read from activity that is already stored. */
-export interface InboxEventRecord {
-  /** Stable across reads: the kind and the row it comes from. */
-  id: string;
-  kind:
-    | "workoutFinished"
-    | "painFlag"
-    | "note"
-    | "inviteAccepted"
-    | "workoutsScheduled"
-    | "workoutMoved"
-    | "coachReplied";
-  /** Which view it belongs to: a coach's client activity, or the client's own plan. */
-  view: "coach" | "client";
-  at: Date;
-  /** The client (coach view) or the coach (client view) it is about. */
-  personId: string;
-  personName: string;
-  /** The workout's day title, when there is one. Never a note's or pain flag's text. */
-  title: string | null;
-  /** How many workouts, for workoutsScheduled. */
-  count: number | null;
-  /** The workout's new date, for workoutMoved. */
-  date?: string;
-  /** The workout it is about, to open it. */
-  sessionId?: string | null;
-}
-
 export interface UserUpdate {
   displayName?: string | undefined;
   unitPreference?: "kg" | "lb" | undefined;
   isCoach?: true | undefined;
   selfCoached?: boolean | undefined;
   trainingDaysPerWeek?: number | null | undefined;
-}
-
-/** A coach's Profile, as people they invite and their clients see it. Empty fields are null. */
-export interface CoachProfileRecord {
-  headline: string | null;
-  bio: string | null;
-  location: string | null;
-  format: CoachingFormat | null;
-  specialties: string[];
-  experienceYears: number | null;
-  checkIns: string | null;
-  languages: string | null;
-  certifications: string | null;
-  takingClients: boolean;
-}
-
-/** What anyone holding an invite link may see before accepting it. */
-export interface InviteRecord {
-  id: string;
-  coachId: string;
-  coachName: string;
-  clientName: string | null;
-  expiresAt: Date;
-  acceptedAt: Date | null;
-}
-
-export type AcceptResult = "accepted" | "unavailable" | "alreadyCoached";
-
-/** One of a coach's active clients. `name` falls back to the name the coach put on the invite. */
-export interface ClientSummary {
-  clientId: string;
-  name: string | null;
-  since: Date;
-}
-
-export interface CoachSummary {
-  coachId: string;
-  name: string;
-  since: Date;
 }
 
 export interface ExerciseRecord {
@@ -616,37 +547,7 @@ export interface Store {
    * With no valid choice, their oldest active coach, else themselves when solo, else null.
    */
   trainingWith(clientId: string): Promise<string | null>;
-  /** Records whose plan the client trains with. The caller checks that it's allowed. */
-  setTrainingWith(clientId: string, coachId: string): Promise<void>;
 
-  createInvite(input: {
-    coachId: string;
-    tokenHash: string;
-    clientName: string | null;
-    expiresAt: Date;
-  }): Promise<{ id: string; clientName: string | null; expiresAt: Date }>;
-  findInvite(tokenHash: string): Promise<InviteRecord | null>;
-  /**
-   * Uses the invite and makes its coach one of the client's active coaches, all or nothing; with
-   * `trainNow`, the client trains with that coach from now. `unavailable` when the invite was used
-   * or expired meanwhile; `alreadyCoached` when that coach already coaches the client.
-   */
-  acceptInvite(
-    inviteId: string,
-    clientId: string,
-    now: Date,
-    trainNow: boolean,
-  ): Promise<AcceptResult>;
-  /** The coach's active clients, oldest relationship first. */
-  listClients(coachId: string): Promise<ClientSummary[]>;
-  /** The client's active coaches, oldest relationship first. */
-  listCoaches(clientId: string): Promise<CoachSummary[]>;
-  /** The coach's Profile, or null when they haven't written one. */
-  coachProfile(userId: string): Promise<CoachProfileRecord | null>;
-  /** Replaces the coach's Profile with `profile`, creating it on the first save. */
-  saveCoachProfile(userId: string, profile: CoachProfileRecord): Promise<CoachProfileRecord>;
-  /** The coach's plan, and how many clients are connected to them (PRD §14.3). */
-  coachPlan(userId: string): Promise<{ plan: CoachPlan; clients: number }>;
   /**
    * Ends the active relationship between them, and the client's active assignment of a plan the
    * coach owns. Logged sessions don't change, so the client's history stays theirs. Returns
@@ -949,15 +850,6 @@ export interface Store {
     sessionId: string,
     repliesBy: string | null,
   ): Promise<SessionDetailRecord | null>;
-  /**
-   * Inbox activity since `since`, newest first: for a coach, their active clients' finished
-   * workouts, notes and pain flags, and accepted invites; for a client with an active coach,
-   * workouts that coach added to their calendar.
-   */
-  inboxEvents(userId: string, since: Date, limit: number): Promise<InboxEventRecord[]>;
-  inboxSeenAt(userId: string): Promise<Date | null>;
-  /** Marks read everything received up to `upTo`. */
-  markInboxSeen(userId: string, upTo: Date): Promise<void>;
   /** The best working sets of these exercises (most reps at each load, overall and within the
    *  estimated-1RM range) from the client's sessions finished before `before`: enough for PRs. */
   listWorkingSetsBefore(
@@ -1286,31 +1178,11 @@ function fromUtcDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-const coachProfileSelect = {
-  headline: true,
-  bio: true,
-  location: true,
-  format: true,
-  specialties: true,
-  experienceYears: true,
-  checkIns: true,
-  languages: true,
-  certifications: true,
-  takingClients: true,
-} as const;
-
 export function prismaStore(getDb: () => PrismaClient): Store {
   return {
     ...prismaRelationshipStore(getDb),
     ...prismaAssignmentStore(getDb),
     ...prismaWorkoutStore(getDb),
-    async inboxSeenAt(userId) {
-      const row = await getDb().user.findUnique({
-        where: { id: userId },
-        select: { inboxSeenAt: true },
-      });
-      return row?.inboxSeenAt ?? null;
-    },
     async deleteUser(id, now) {
       await getDb().$transaction(
         async (tx) => {
@@ -1377,190 +1249,6 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         { timeout: 20_000 },
       );
     },
-    async markInboxSeen(userId, upTo) {
-      await getDb().user.update({
-        where: { id: userId },
-        data: { inboxSeenAt: upTo },
-        select: { id: true },
-      });
-    },
-    async inboxEvents(userId, since, limit) {
-      const db = getDb();
-      const [clientLinks, coachLinks] = await Promise.all([
-        db.coachClient.findMany({
-          where: { coachId: userId, status: "active" },
-          select: { client: { select: { id: true, displayName: true } } },
-        }),
-        db.coachClient.findMany({
-          where: { clientId: userId, status: "active" },
-          select: { createdAt: true, coach: { select: { id: true, displayName: true } } },
-        }),
-      ]);
-      const coachById = new Map(coachLinks.map((link) => [link.coach.id, link.coach]));
-      const names = new Map(clientLinks.map(({ client }) => [client.id, client.displayName]));
-      const clientIds = [...names.keys()];
-      const after = { gte: since };
-      const [finished, notes, invites, moved, replies, scheduled] = await Promise.all([
-        clientIds.length === 0
-          ? []
-          : db.workoutSession.findMany({
-              where: { clientId: { in: clientIds }, deletedAt: null, completedReceivedAt: after },
-              orderBy: { completedReceivedAt: "desc" },
-              take: limit,
-              select: { id: true, clientId: true, completedReceivedAt: true, planDayTitle: true },
-            }),
-        clientIds.length === 0
-          ? []
-          : db.note.findMany({
-              where: {
-                authorId: { in: clientIds },
-                kind: { in: ["note", "pain"] },
-                subject: { in: [...CLIENT_NOTE_SUBJECTS] },
-                deletedAt: null,
-                createdAt: after,
-              },
-              orderBy: { createdAt: "desc" },
-              take: limit,
-              // Never the note's text or what it is about: the inbox only points to it.
-              select: {
-                id: true,
-                authorId: true,
-                kind: true,
-                createdAt: true,
-                subjectId: true,
-              },
-            }),
-        db.invite.findMany({
-          where: { coachId: userId, acceptedAt: after, acceptedByUserId: { in: clientIds } },
-          orderBy: { acceptedAt: "desc" },
-          take: limit,
-          select: { id: true, acceptedAt: true, acceptedByUserId: true },
-        }),
-        // Only on this coach's own calendar: they aren't told about another coach's (PRD §3.6).
-        clientIds.length === 0
-          ? []
-          : db.scheduledWorkout.findMany({
-              where: {
-                assignment: { clientId: { in: clientIds }, coachId: userId },
-                clientMovedAt: after,
-              },
-              orderBy: { clientMovedAt: "desc" },
-              take: limit,
-              select: {
-                id: true,
-                clientMovedAt: true,
-                clientMovedFrom: true,
-                localDate: true,
-                dayTitle: true,
-                assignment: { select: { clientId: true } },
-              },
-            }),
-        db.noteReply.findMany({
-          where: {
-            authorId: { in: [...coachById.keys()] },
-            note: { authorId: userId, deletedAt: null },
-            createdAt: after,
-          },
-          orderBy: { createdAt: "desc" },
-          take: limit,
-          // Never the reply's text, as with notes.
-          select: {
-            id: true,
-            authorId: true,
-            createdAt: true,
-            note: { select: { subjectId: true } },
-          },
-        }),
-        // Each coach's own calendar (not a block the client queued while solo), and only what
-        // they added since they started coaching, not workouts planned before.
-        Promise.all(
-          coachLinks.map(async (link) =>
-            (
-              await db.scheduledWorkout.groupBy({
-                by: ["assignmentId", "createdAt"],
-                where: {
-                  assignment: { clientId: userId, coachId: link.coach.id },
-                  createdAt: { gte: since > link.createdAt ? since : link.createdAt },
-                },
-                _count: { _all: true },
-              })
-            ).map((row) => ({ ...row, coachId: link.coach.id })),
-          ),
-        ).then((groups) => groups.flat()),
-      ]);
-      return mergeInbox(
-        [
-          ...finished.map((row) => ({
-            id: `workoutFinished:${row.id}`,
-            kind: "workoutFinished" as const,
-            view: "coach" as const,
-            at: row.completedReceivedAt!,
-            personId: row.clientId,
-            personName: names.get(row.clientId) ?? "",
-            title: row.planDayTitle,
-            count: null,
-            sessionId: row.id,
-          })),
-          ...notes.map((row) => ({
-            id: `${row.kind === "pain" ? "painFlag" : "note"}:${row.id}`,
-            kind: row.kind === "pain" ? ("painFlag" as const) : ("note" as const),
-            view: "coach" as const,
-            at: row.createdAt,
-            personId: row.authorId,
-            personName: names.get(row.authorId) ?? "",
-            title: null,
-            count: null,
-            sessionId: row.subjectId,
-          })),
-          ...invites.map((row) => ({
-            id: `inviteAccepted:${row.id}`,
-            kind: "inviteAccepted" as const,
-            view: "coach" as const,
-            at: row.acceptedAt!,
-            personId: row.acceptedByUserId!,
-            personName: names.get(row.acceptedByUserId!) ?? "",
-            title: null,
-            count: null,
-          })),
-          // Not one they trained on its planned date after all.
-          ...moved
-            .filter((row) => row.clientMovedFrom?.getTime() !== row.localDate.getTime())
-            .map((row) => ({
-              id: `workoutMoved:${row.id}`,
-              kind: "workoutMoved" as const,
-              view: "coach" as const,
-              at: row.clientMovedAt!,
-              personId: row.assignment.clientId,
-              personName: names.get(row.assignment.clientId) ?? "",
-              title: row.dayTitle,
-              count: null,
-              date: fromUtcDate(row.localDate),
-            })),
-          ...replies.map((row) => ({
-            id: `coachReplied:${row.id}`,
-            kind: "coachReplied" as const,
-            view: "client" as const,
-            at: row.createdAt,
-            personId: row.authorId,
-            personName: coachById.get(row.authorId)?.displayName ?? "",
-            title: null,
-            count: null,
-            sessionId: row.note.subjectId,
-          })),
-          ...scheduled.map((row) => ({
-            id: `workoutsScheduled:${row.assignmentId}:${row.createdAt.getTime()}`,
-            kind: "workoutsScheduled" as const,
-            view: "client" as const,
-            at: row.createdAt,
-            personId: row.coachId,
-            personName: coachById.get(row.coachId)?.displayName ?? "",
-            title: null,
-            count: row._count._all,
-          })),
-        ],
-        limit,
-      );
-    },
     async ensureUser(id, { displayName }) {
       const db = getDb();
       const existing = await db.user.findUnique({ where: { id }, select: userSelect });
@@ -1584,27 +1272,6 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         where: { id },
         data: definedFields(update),
         select: userSelect,
-      });
-    },
-
-    async coachPlan(userId) {
-      const [user, clients] = await Promise.all([
-        getDb().user.findUniqueOrThrow({ where: { id: userId }, select: { coachPlan: true } }),
-        getDb().coachClient.count({ where: { coachId: userId, status: "active" } }),
-      ]);
-      return { plan: user.coachPlan, clients };
-    },
-
-    coachProfile(userId) {
-      return getDb().coachProfile.findUnique({ where: { userId }, select: coachProfileSelect });
-    },
-
-    saveCoachProfile(userId, profile) {
-      return getDb().coachProfile.upsert({
-        where: { userId },
-        create: { userId, ...profile },
-        update: profile,
-        select: coachProfileSelect,
       });
     },
 
@@ -1643,14 +1310,6 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         chosen: user.trainingWithId,
         solo: user.isCoach && user.selfCoached,
         coachIds: links.map((link) => link.coachId),
-      });
-    },
-
-    async setTrainingWith(clientId, coachId) {
-      await getDb().user.update({
-        where: { id: clientId },
-        data: { trainingWithId: coachId },
-        select: { id: true },
       });
     },
 
@@ -1974,144 +1633,8 @@ export function prismaStore(getDb: () => PrismaClient): Store {
   };
 }
 
-class AcceptAborted extends Error {
-  constructor(readonly result: Exclude<AcceptResult, "accepted">) {
-    super(result);
-  }
-}
-
-export function prismaRelationshipStore(
-  getDb: () => PrismaClient,
-): Pick<
-  Store,
-  "createInvite" | "findInvite" | "acceptInvite" | "listClients" | "listCoaches" | "endRelationship"
-> {
+export function prismaRelationshipStore(getDb: () => PrismaClient): Pick<Store, "endRelationship"> {
   return {
-    createInvite({ coachId, tokenHash, clientName, expiresAt }) {
-      return getDb().invite.create({
-        data: { coachId, tokenHash, clientName, expiresAt },
-        select: { id: true, clientName: true, expiresAt: true },
-      });
-    },
-
-    async findInvite(tokenHash) {
-      const invite = await getDb().invite.findUnique({
-        where: { tokenHash },
-        select: {
-          id: true,
-          coachId: true,
-          clientName: true,
-          expiresAt: true,
-          acceptedAt: true,
-          coach: { select: { displayName: true } },
-        },
-      });
-      if (!invite) return null;
-      const { coach, ...rest } = invite;
-      return { ...rest, coachName: coach.displayName };
-    },
-
-    async acceptInvite(inviteId, clientId, now, trainNow) {
-      try {
-        return await getDb().$transaction(async (tx) => {
-          const { coachId } = await tx.invite.findUniqueOrThrow({
-            where: { id: inviteId },
-            select: { coachId: true },
-          });
-          if (await tx.coachClient.findFirst({ where: { coachId, clientId, status: "active" } })) {
-            throw new AcceptAborted("alreadyCoached");
-          }
-          // The conditional update is what makes the link single use: of two concurrent
-          // accepts, only one matches a row that is still unused and unexpired.
-          const used = await tx.invite.updateMany({
-            where: { id: inviteId, acceptedAt: null, expiresAt: { gt: now } },
-            data: { acceptedAt: now, acceptedByUserId: clientId },
-          });
-          if (used.count !== 1) throw new AcceptAborted("unavailable");
-          // "Later" keeps the plan the client follows today, so pin it before the new link
-          // could change what an unset choice resolves to (a solo user would otherwise move).
-          let keep: string | null = null;
-          if (!trainNow) {
-            const [user, links] = await Promise.all([
-              tx.user.findUnique({
-                where: { id: clientId },
-                select: { trainingWithId: true, isCoach: true, selfCoached: true },
-              }),
-              tx.coachClient.findMany({
-                where: { clientId, status: "active" },
-                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-                select: { coachId: true },
-              }),
-            ]);
-            if (user) {
-              keep = resolveTrainingWith({
-                clientId,
-                chosen: user.trainingWithId,
-                solo: user.isCoach && user.selfCoached,
-                coachIds: links.map((link) => link.coachId),
-              });
-            }
-          }
-          await tx.coachClient.create({ data: { coachId, clientId, status: "active" } });
-          // Only the client's own row changes: the coaches they already have aren't told.
-          const trainingWithId = trainNow ? coachId : keep;
-          if (trainingWithId) {
-            await tx.user.update({
-              where: { id: clientId },
-              data: { trainingWithId },
-              select: { id: true },
-            });
-          }
-          return "accepted" as const;
-        });
-      } catch (err) {
-        if (err instanceof AcceptAborted) return err.result;
-        // Another accept of this coach for this client won the race on the one-active-link index.
-        if (isUniqueViolation(err)) return "alreadyCoached";
-        throw err;
-      }
-    },
-
-    async listClients(coachId) {
-      const links = await getDb().coachClient.findMany({
-        where: { coachId, status: "active" },
-        orderBy: { createdAt: "asc" },
-        select: {
-          clientId: true,
-          createdAt: true,
-          client: {
-            select: {
-              displayName: true,
-              invitesAccepted: {
-                where: { coachId },
-                orderBy: { acceptedAt: "desc" },
-                take: 1,
-                select: { clientName: true },
-              },
-            },
-          },
-        },
-      });
-      return links.map(({ clientId, createdAt, client }) => ({
-        clientId,
-        since: createdAt,
-        name: client.displayName || client.invitesAccepted[0]?.clientName || null,
-      }));
-    },
-
-    async listCoaches(clientId) {
-      const links = await getDb().coachClient.findMany({
-        where: { clientId, status: "active" },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { coachId: true, createdAt: true, coach: { select: { displayName: true } } },
-      });
-      return links.map((link) => ({
-        coachId: link.coachId,
-        name: link.coach.displayName,
-        since: link.createdAt,
-      }));
-    },
-
     async endRelationship(coachId, clientId, now) {
       return getDb().$transaction(async (tx) => {
         const ended = await tx.coachClient.updateMany({
@@ -2160,13 +1683,6 @@ export function prismaRelationshipStore(
       });
     },
   };
-}
-
-/** Newest first, at most `limit`; ties by id so the order is stable. */
-export function mergeInbox(events: InboxEventRecord[], limit: number): InboxEventRecord[] {
-  return events
-    .toSorted((a, b) => b.at.getTime() - a.at.getTime() || a.id.localeCompare(b.id))
-    .slice(0, limit);
 }
 
 /** What a client wrote during a workout (add the author). */

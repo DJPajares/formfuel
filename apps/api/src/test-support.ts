@@ -11,7 +11,6 @@ import {
   nextBlockStart,
   resolveTrainingWith,
   type ScheduleMode,
-  type CoachPlan,
   swapSuggestions,
   CLIENT_NOTE_SUBJECTS,
   targetChangeDate,
@@ -36,9 +35,6 @@ import {
   MAX_CALENDAR_DAYS,
   MAX_LIBRARY_PLAN_DAYS,
   type ExerciseRecord,
-  type InboxEventRecord,
-  mergeInbox,
-  type CoachProfileRecord,
   type PlanDetailRecord,
   type ScheduledWorkoutInput,
   type ScheduledWorkoutRecord,
@@ -71,16 +67,6 @@ export const noFoodLogged = new Proxy(noServices, {
   get: (services, area) =>
     area === "nutrition" ? { countLoggedDays: async () => 0 } : Reflect.get(services, area),
 });
-
-export interface StoredInvite {
-  id: string;
-  tokenHash: string;
-  coachId: string;
-  clientName: string | null;
-  expiresAt: Date;
-  acceptedAt: Date | null;
-  acceptedByUserId: string | null;
-}
 
 export const SUPABASE_URL = "https://project.supabase.test";
 const ISSUER = `${SUPABASE_URL}/auth/v1`;
@@ -209,8 +195,6 @@ export function memoryStore(
   const exercises = new Map<string, MemoryExercise>(initialExercises.map((e) => [e.id, e]));
   const plans = new Map<string, StoredPlan>();
   const sessions: MemorySession[] = [...initialSessions];
-  const coachPlans = new Map<string, CoachPlan>();
-  const coachProfiles = new Map<string, CoachProfileRecord>();
   const assignments: MemoryAssignment[] = [];
   const scheduled: MemoryScheduled[] = [];
   /** A scheduled workout as the Prisma store reads it: a deleted day reads as null (PRD §8.3). */
@@ -312,7 +296,6 @@ export function memoryStore(
     ...rest,
     category: rest.category ?? "strength",
   });
-  const invites: StoredInvite[] = [];
 
   /** A deep copy with new ids throughout, like the Prisma store (PRD §5). */
   function copyStored(
@@ -478,136 +461,7 @@ export function memoryStore(
         category: exercises.get(set.exerciseId)?.category ?? "strength",
       })),
   });
-  const inboxSeen = new Map<string, Date>();
   const store: Store = {
-    async inboxSeenAt(userId) {
-      return inboxSeen.get(userId) ?? null;
-    },
-    async markInboxSeen(userId, upTo) {
-      inboxSeen.set(userId, upTo);
-    },
-    async inboxEvents(userId, since, limit) {
-      const clientIds = links
-        .filter((l) => l.coachId === userId && l.status === "active")
-        .map((l) => l.clientId);
-      const coachLinks = links.filter((l) => l.clientId === userId && l.status === "active");
-      const events: InboxEventRecord[] = [];
-      for (const x of sessions) {
-        if (!clientIds.includes(x.clientId) || x.deletedAt || !x.completedAt) continue;
-        const at = new Date(x.completedReceivedAt ?? x.completedAt);
-        if (at < since) continue;
-        events.push({
-          id: `workoutFinished:${x.id ?? `${x.clientId}:${x.localDate}`}`,
-          kind: "workoutFinished",
-          view: "coach",
-          at,
-          personId: x.clientId,
-          personName: userName(x.clientId),
-          title: x.record?.planDayTitle ?? null,
-          count: null,
-          sessionId: x.id ?? null,
-        });
-      }
-      for (const n of notes.values()) {
-        if (!clientIds.includes(n.authorId) || n.deletedAt) continue;
-        if (n.noteKind !== "note" && n.noteKind !== "pain") continue;
-        if (!CLIENT_NOTE_SUBJECTS.includes(n.subject)) continue;
-        const at = new Date(n.createdAt);
-        if (at < since) continue;
-        const kind = n.noteKind === "pain" ? "painFlag" : "note";
-        events.push({
-          id: `${kind}:${n.id}`,
-          kind,
-          view: "coach",
-          at,
-          personId: n.authorId,
-          personName: userName(n.authorId),
-          title: null,
-          count: null,
-          sessionId: n.subjectId,
-        });
-      }
-      for (const reply of replies) {
-        const note = notes.get(reply.noteId);
-        if (!note || note.authorId !== userId || note.deletedAt || reply.createdAt < since)
-          continue;
-        if (!coachLinks.some((l) => l.coachId === reply.coachId)) continue;
-        events.push({
-          id: `coachReplied:${reply.id}`,
-          kind: "coachReplied",
-          view: "client",
-          at: reply.createdAt,
-          personId: reply.coachId,
-          personName: userName(reply.coachId),
-          title: null,
-          count: null,
-          sessionId: note.subjectId,
-        });
-      }
-      for (const i of invites) {
-        if (i.coachId !== userId || !i.acceptedAt || i.acceptedAt < since) continue;
-        if (!i.acceptedByUserId || !clientIds.includes(i.acceptedByUserId)) continue;
-        events.push({
-          id: `inviteAccepted:${i.id}`,
-          kind: "inviteAccepted",
-          view: "coach",
-          at: i.acceptedAt,
-          personId: i.acceptedByUserId,
-          personName: userName(i.acceptedByUserId),
-          title: null,
-          count: null,
-        });
-      }
-      for (const row of clientIds.flatMap((clientId) => scheduledOf(clientId, null))) {
-        if (!row.clientMovedAt || row.clientMovedAt < since) continue;
-        if (row.clientMovedFrom === row.localDate) continue;
-        const assignment = assignments.find((a) => a.id === row.assignmentId)!;
-        if (plans.get(assignment.planId)?.ownerId !== userId) continue;
-        events.push({
-          id: `workoutMoved:${row.id}`,
-          kind: "workoutMoved",
-          view: "coach",
-          at: row.clientMovedAt,
-          personId: assignment.clientId,
-          personName: userName(assignment.clientId),
-          title: row.dayTitle,
-          count: null,
-          date: row.localDate,
-        });
-      }
-      // Each coach's own calendar, and only what they added since they started coaching.
-      for (const coachLink of coachLinks) {
-        const from =
-          coachLink.createdAt && coachLink.createdAt > since ? coachLink.createdAt : since;
-        const groups = new Map<string, { assignmentId: string; at: Date; count: number }>();
-        for (const row of scheduledOf(userId, null)) {
-          if (!row.createdAt || row.createdAt < from) continue;
-          const assignment = assignments.find((a) => a.id === row.assignmentId);
-          if (plans.get(assignment?.planId ?? "")?.ownerId !== coachLink.coachId) continue;
-          const key = `${row.assignmentId}:${row.createdAt.getTime()}`;
-          const group = groups.get(key) ?? {
-            assignmentId: row.assignmentId,
-            at: row.createdAt,
-            count: 0,
-          };
-          group.count += 1;
-          groups.set(key, group);
-        }
-        for (const [key, group] of groups) {
-          events.push({
-            id: `workoutsScheduled:${key}`,
-            kind: "workoutsScheduled",
-            view: "client",
-            at: group.at,
-            personId: coachLink.coachId,
-            personName: userName(coachLink.coachId),
-            title: null,
-            count: group.count,
-          });
-        }
-      }
-      return mergeInbox(events, limit);
-    },
     async ensureUser(id, { displayName }) {
       const user = readUser(id) ?? {
         id,
@@ -622,20 +476,6 @@ export function memoryStore(
     },
     async trainingDaysOf(id) {
       return readUser(id)?.trainingDaysPerWeek ?? null;
-    },
-    async coachPlan(userId) {
-      return {
-        plan: coachPlans.get(userId) ?? "free",
-        clients: links.filter((l) => l.coachId === userId && l.status === "active").length,
-      };
-    },
-    async coachProfile(userId) {
-      const profile = coachProfiles.get(userId);
-      return profile ? { ...profile, specialties: [...profile.specialties] } : null;
-    },
-    async saveCoachProfile(userId, profile) {
-      coachProfiles.set(userId, { ...profile, specialties: [...profile.specialties] });
-      return { ...profile, specialties: [...profile.specialties] };
     },
     async updateUser(id, update) {
       const user = { ...readUser(id)!, ...definedFields(update) };
@@ -683,18 +523,10 @@ export function memoryStore(
       removeRows(weeklyTargets, (_, key) => key.split(":").includes(id));
       removeRows(notes, (note) => note.authorId === id);
       removeWhere(links, (link) => mine(link) || link.coachId === id);
-      removeWhere(invites, (invite) => invite.coachId === id);
-      for (const invite of invites) {
-        if (invite.acceptedByUserId !== id) continue;
-        invite.acceptedByUserId = null;
-        invite.clientName = null;
-      }
       trainingWithIds.delete(id);
       for (const [clientId, coachId] of trainingWithIds) {
         if (coachId === id) trainingWithIds.delete(clientId);
       }
-      coachProfiles.delete(id);
-      coachPlans.delete(id);
       users.delete(id);
     },
     async isActiveCoachOf(coachId, clientId) {
@@ -704,34 +536,6 @@ export function memoryStore(
     },
     async hasActiveCoach(clientId) {
       return links.some((l) => l.clientId === clientId && l.status === "active");
-    },
-    async createInvite(input) {
-      const invite = {
-        ...input,
-        id: `0193a8f0-0000-7000-8000-${String(invites.length + 1).padStart(12, "0")}`,
-        acceptedAt: null,
-        acceptedByUserId: null,
-      };
-      invites.push(invite);
-      return { id: invite.id, clientName: invite.clientName, expiresAt: invite.expiresAt };
-    },
-    async findInvite(tokenHash) {
-      const invite = invites.find((i) => i.tokenHash === tokenHash);
-      if (!invite) return null;
-      const { id, coachId, clientName, expiresAt, acceptedAt } = invite;
-      const coachName = users.get(coachId)?.displayName ?? "";
-      return { id, coachId, coachName, clientName, expiresAt, acceptedAt };
-    },
-    async acceptInvite(inviteId, clientId, now, trainNow) {
-      const invite = invites.find((i) => i.id === inviteId);
-      if (invite && active(invite.coachId, clientId)) return "alreadyCoached";
-      if (!invite || invite.acceptedAt || invite.expiresAt <= now) return "unavailable";
-      invite.acceptedAt = now;
-      invite.acceptedByUserId = clientId;
-      const keep = trainNow ? invite.coachId : await this.trainingWith(clientId);
-      links.push({ coachId: invite.coachId, clientId, status: "active", createdAt: now });
-      if (keep) trainingWithIds.set(clientId, keep);
-      return "accepted";
     },
     async trainingWith(clientId) {
       const user = readUser(clientId);
@@ -744,31 +548,6 @@ export function memoryStore(
           .filter((l) => l.clientId === clientId && l.status === "active")
           .map((l) => l.coachId),
       });
-    },
-    async setTrainingWith(clientId, coachId) {
-      trainingWithIds.set(clientId, coachId);
-    },
-    async listClients(coachId) {
-      return links
-        .filter((l) => l.coachId === coachId && l.status === "active")
-        .map((l) => ({
-          clientId: l.clientId,
-          since: l.createdAt ?? new Date(0),
-          name:
-            users.get(l.clientId)?.displayName ||
-            invites.findLast((i) => i.coachId === coachId && i.acceptedByUserId === l.clientId)
-              ?.clientName ||
-            null,
-        }));
-    },
-    async listCoaches(clientId) {
-      return links
-        .filter((l) => l.clientId === clientId && l.status === "active")
-        .map((l) => ({
-          coachId: l.coachId,
-          name: users.get(l.coachId)?.displayName ?? "",
-          since: l.createdAt ?? new Date(0),
-        }));
     },
     async endRelationship(coachId, clientId, now) {
       const link = active(coachId, clientId);
@@ -821,12 +600,7 @@ export function memoryStore(
               )
               .map((a) => ({
                 id: a.clientId,
-                displayName:
-                  users.get(a.clientId)?.displayName ||
-                  invites.findLast(
-                    (i) => i.coachId === coachId && i.acceptedByUserId === a.clientId,
-                  )?.clientName ||
-                  "",
+                displayName: users.get(a.clientId)?.displayName ?? "",
                 isSelf: a.clientId === coachId,
               })),
           ),
@@ -1740,11 +1514,7 @@ export function memoryStore(
         .toSorted((a, b) => a.displayName.localeCompare(b.displayName))
         .map(({ id, displayName, unitPreference }) => ({
           id,
-          displayName:
-            displayName ||
-            invites.findLast((i) => i.coachId === coachId && i.acceptedByUserId === id)
-              ?.clientName ||
-            "",
+          displayName: displayName,
           unitPreference,
           hasPlan: assignments.some(
             (a) => a.clientId === id && isCurrent(a) && plans.get(a.planId)?.ownerId === coachId,
@@ -2131,9 +1901,8 @@ export function memoryStore(
     store,
     users,
     links,
-    invites,
-    /** Each coach's plan; free when not set. */
-    coachPlans,
+    /** Whose plan each client chose to train with. */
+    trainingWithIds,
     exercises,
     plans,
     sessions,

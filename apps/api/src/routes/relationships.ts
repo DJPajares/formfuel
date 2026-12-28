@@ -1,4 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { canTrainWith } from "@formfuel/shared";
+import { requireActiveCoachOf } from "../auth/access";
+import { errorBody } from "../errors";
+import { createRouter } from "../router";
+import type { ProfileService } from "../services/profiles";
+import type { RelationshipService } from "../services/relationships";
+import type { Store } from "../store";
 import { CoachProfileSchema } from "./coach-profile";
 
 const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
@@ -148,3 +155,66 @@ export const listClientActivityRoute = createRoute({
     422: error("The request is not valid"),
   },
 });
+
+/** Mounted by createApp, which signs the caller in first. */
+export function relationshipRoutes(
+  store: Store,
+  relationships: RelationshipService,
+  profiles: ProfileService,
+  now: () => Date,
+) {
+  return createRouter()
+    .openapi(listCoachClientsRoute, async (c) => {
+      const user = c.get("user");
+      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have clients."), 403);
+      const clients = await relationships.listClients(user.id);
+      return c.json(
+        clients.map((client) => ({ ...client, since: client.since.toISOString() })),
+        200,
+      );
+    })
+    .openapi(endClientRoute, async (c) => {
+      const { clientId } = c.req.valid("param");
+      await requireActiveCoachOf(store, c.get("user"), clientId);
+      await store.endRelationship(c.get("user").id, clientId, now());
+      return c.body(null, 204);
+    })
+    .openapi(listMyCoachesRoute, async (c) => {
+      // Only the caller's own coaches: no ids in the request (PRD §3.6).
+      const userId = c.get("user").id;
+      const [links, trainingWith] = await Promise.all([
+        relationships.listCoaches(userId),
+        store.trainingWith(userId),
+      ]);
+      const coaches = await Promise.all(
+        links.map(async (coach) => ({
+          ...coach,
+          since: coach.since.toISOString(),
+          profile: await profiles.get(coach.coachId),
+        })),
+      );
+      return c.json({ trainingWith, coaches }, 200);
+    })
+    .openapi(setTrainingWithRoute, async (c) => {
+      const user = c.get("user");
+      const { coachId } = c.req.valid("json");
+      const coaches = await relationships.listCoaches(user.id);
+      const allowed = canTrainWith({
+        clientId: user.id,
+        coachId,
+        solo: user.isCoach && user.selfCoached,
+        coachIds: coaches.map((coach) => coach.coachId),
+      });
+      if (!allowed) {
+        return c.json(errorBody("not_your_coach", "You can't train with that plan."), 409);
+      }
+      // Only the client's own row changes: no coach is told (their choice is private).
+      await relationships.setTrainingWith(user.id, coachId);
+      return c.body(null, 204);
+    })
+    .openapi(endMyCoachRoute, async (c) => {
+      const user = c.get("user");
+      await store.endRelationship(c.req.valid("param").coachId, user.id, now());
+      return c.body(null, 204);
+    });
+}

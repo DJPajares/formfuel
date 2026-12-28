@@ -15,7 +15,6 @@ import {
   requireCoach,
   requireSelf,
 } from "./auth/access";
-import { getInboxRoute, INBOX_DAYS, INBOX_LIMIT, markInboxSeenRoute } from "./routes/inbox";
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
 import type { Services } from "./services";
@@ -23,16 +22,12 @@ import type { NoteReplyRecord, SessionDetailRecord, SyncStatus } from "./store";
 import {
   addDays,
   blockFits,
-  canTrainWith,
-  canInvite,
-  inviteExpiresAt,
   isScheduledLive,
   SCHEDULE_RANGE_MAX_DAYS,
   scheduledStatus,
   repeatRange,
   scheduledWeek,
   sortScheduled,
-  isInviteOpen,
   normalizeSupersetGroups,
   type PersonalRecord,
   personalRecordsBySession,
@@ -51,7 +46,6 @@ import {
 } from "@formfuel/shared";
 
 import { createRouter } from "./router";
-import { hashInviteToken, newInviteToken } from "./invite-token";
 import { assignmentOverview, scheduledRef, toScheduledDto } from "./assignment-overview";
 import { assignPlanRoute, getAssignmentRoute } from "./routes/assignments";
 import {
@@ -75,10 +69,11 @@ import { exerciseRoutes } from "./routes/exercises";
 import { foodRoutes, syncRoute } from "./routes/food";
 import { availabilityRoutes } from "./routes/availability";
 import { healthRoute } from "./routes/health";
-import { acceptInviteRoute, createInviteRoute, lookupInviteRoute } from "./routes/invites";
+import { inboxRoutes } from "./routes/inbox";
+import { inviteRoutes } from "./routes/invites";
 import { deleteMeRoute, getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
-import { getCoachPlanRoute } from "./routes/coach-plan";
-import { getCoachProfileRoute, saveCoachProfileRoute } from "./routes/coach-profile";
+import { coachPlanRoutes } from "./routes/coach-plan";
+import { coachProfileRoutes } from "./routes/coach-profile";
 import {
   acknowledgePainFlagRoute,
   getClientProgressRoute,
@@ -95,14 +90,7 @@ import {
   UNSEEN_REPLY_DAYS,
   SESSION_HISTORY_MAX,
 } from "./routes/workout";
-import {
-  endClientRoute,
-  endMyCoachRoute,
-  listClientActivityRoute,
-  listCoachClientsRoute,
-  listMyCoachesRoute,
-  setTrainingWithRoute,
-} from "./routes/relationships";
+import { listClientActivityRoute, relationshipRoutes } from "./routes/relationships";
 import { listClientsRoute, nutritionRoutes } from "./routes/nutrition";
 import {
   copyPlanRoute,
@@ -270,10 +258,6 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
   app.use("/clients/*", signedIn);
   app.use("/sync", signedIn);
   const { store } = auth;
-  const inviteGone = errorBody(
-    "invite_unavailable",
-    "This invite has expired or was already used. Ask your coach for a new one.",
-  );
   /** The client's active assignment from `ownerId`, when it's on the calendar (PRD §8.3). */
   const calendarAssignment = async (clientId: string, ownerId: string | null) => {
     const assignment = await store.findActiveAssignment(clientId, ownerId);
@@ -293,11 +277,6 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
     }
     return { kind: "ok" as const, id: assignment.id };
   };
-  const findOpenInvite = async (token: string) => {
-    const invite = await store.findInvite(hashInviteToken(token));
-    return invite && isInviteOpen(invite, now()) ? invite : null;
-  };
-
   const meBody = async (user: AuthEnv["Variables"]["user"]) => {
     const [hasActiveCoach, trainingWith] = await Promise.all([
       auth.store.hasActiveCoach(user.id),
@@ -322,51 +301,6 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
     .openapi(deleteMeRoute, async (c) => {
       // Only ever the caller: no id in the request (PRD §3.6).
       await store.deleteUser(c.get("user").id, now());
-      return c.body(null, 204);
-    })
-    .openapi(getCoachProfileRoute, async (c) => {
-      // Only the caller's own Profile: no ids in the request (PRD §3.6).
-      const user = c.get("user");
-      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a Profile."), 403);
-      return c.json({ profile: await store.coachProfile(user.id) }, 200);
-    })
-    .openapi(saveCoachProfileRoute, async (c) => {
-      const user = c.get("user");
-      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a Profile."), 403);
-      const profile = await store.saveCoachProfile(user.id, c.req.valid("json"));
-      return c.json({ profile }, 200);
-    })
-    .openapi(getCoachPlanRoute, async (c) => {
-      // Only the caller's own plan and count: no ids in the request (PRD §3.6).
-      const user = c.get("user");
-      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a plan."), 403);
-      return c.json(await store.coachPlan(user.id), 200);
-    })
-    .openapi(getInboxRoute, async (c) => {
-      // Only the caller's own inbox: no ids in the request (PRD §3.6).
-      const user = c.get("user");
-      const at = now();
-      const since = new Date(at.getTime() - INBOX_DAYS * 24 * 60 * 60 * 1000);
-      const [events, seenAt] = await Promise.all([
-        store.inboxEvents(user.id, since, INBOX_LIMIT),
-        store.inboxSeenAt(user.id),
-      ]);
-      const items = events.map((event) => ({
-        ...event,
-        date: event.date ?? null,
-        sessionId: event.sessionId ?? null,
-        at: event.at.toISOString(),
-        // `at` is when the server got it (a late offline sync is still new).
-        unread: seenAt === null || event.at > seenAt,
-      }));
-      const unread = { coach: 0, client: 0 };
-      for (const item of items) if (item.unread) unread[item.view] += 1;
-      return c.json({ items, unread }, 200);
-    })
-    .openapi(markInboxSeenRoute, async (c) => {
-      const upTo = new Date(c.req.valid("json").upTo);
-      const at = now();
-      await store.markInboxSeen(c.get("user").id, upTo > at ? at : upTo);
       return c.body(null, 204);
     })
     .openapi(getMeStatsRoute, async (c) => {
@@ -430,61 +364,6 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       ]);
       return c.json({ client, coach }, 200);
     })
-    .openapi(createInviteRoute, async (c) => {
-      const user = c.get("user");
-      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches can invite."), 403);
-      const { plan, clients } = await store.coachPlan(user.id);
-      if (!canInvite(plan, clients)) {
-        return c.json(
-          errorBody("client_limit", "You have as many clients as your plan allows."),
-          409,
-        );
-      }
-      const token = newInviteToken();
-      const invite = await store.createInvite({
-        coachId: user.id,
-        tokenHash: hashInviteToken(token),
-        clientName: c.req.valid("json").clientName || null,
-        expiresAt: inviteExpiresAt(now()),
-      });
-      return c.json({ ...invite, token, expiresAt: invite.expiresAt.toISOString() }, 201);
-    })
-    .openapi(lookupInviteRoute, async (c) => {
-      const invite = await findOpenInvite(c.req.valid("json").token);
-      if (!invite) return c.json(inviteGone, 404);
-      return c.json(
-        {
-          coachName: invite.coachName,
-          coachProfile: await store.coachProfile(invite.coachId),
-          expiresAt: invite.expiresAt.toISOString(),
-        },
-        200,
-      );
-    })
-    .openapi(acceptInviteRoute, async (c) => {
-      const user = c.get("user");
-      const { token, trainNow = true } = c.req.valid("json");
-      const invite = await findOpenInvite(token);
-      if (!invite) return c.json(inviteGone, 404);
-      if (invite.coachId === user.id) {
-        return c.json(errorBody("own_invite", "This is your own invite."), 409);
-      }
-      const result = await store.acceptInvite(invite.id, user.id, now(), trainNow);
-      if (result === "unavailable") return c.json(inviteGone, 404);
-      if (result === "alreadyCoached") {
-        return c.json(errorBody("already_coached", "This coach already coaches you."), 409);
-      }
-      return c.json({ coachName: invite.coachName }, 200);
-    })
-    .openapi(listCoachClientsRoute, async (c) => {
-      const user = c.get("user");
-      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have clients."), 403);
-      const clients = await store.listClients(user.id);
-      return c.json(
-        clients.map((client) => ({ ...client, since: client.since.toISOString() })),
-        200,
-      );
-    })
     .openapi(listClientActivityRoute, async (c) => {
       const user = c.get("user");
       requireCoach(user);
@@ -518,50 +397,6 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
         }),
         200,
       );
-    })
-    .openapi(endClientRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      await requireActiveCoachOf(store, c.get("user"), clientId);
-      await store.endRelationship(c.get("user").id, clientId, now());
-      return c.body(null, 204);
-    })
-    .openapi(listMyCoachesRoute, async (c) => {
-      // Only the caller's own coaches: no ids in the request (PRD §3.6).
-      const userId = c.get("user").id;
-      const [links, trainingWith] = await Promise.all([
-        store.listCoaches(userId),
-        store.trainingWith(userId),
-      ]);
-      const coaches = await Promise.all(
-        links.map(async (coach) => ({
-          ...coach,
-          since: coach.since.toISOString(),
-          profile: await store.coachProfile(coach.coachId),
-        })),
-      );
-      return c.json({ trainingWith, coaches }, 200);
-    })
-    .openapi(setTrainingWithRoute, async (c) => {
-      const user = c.get("user");
-      const { coachId } = c.req.valid("json");
-      const coaches = await store.listCoaches(user.id);
-      const allowed = canTrainWith({
-        clientId: user.id,
-        coachId,
-        solo: user.isCoach && user.selfCoached,
-        coachIds: coaches.map((coach) => coach.coachId),
-      });
-      if (!allowed) {
-        return c.json(errorBody("not_your_coach", "You can't train with that plan."), 409);
-      }
-      // Only the client's own row changes: no coach is told (their choice is private).
-      await store.setTrainingWith(user.id, coachId);
-      return c.body(null, 204);
-    })
-    .openapi(endMyCoachRoute, async (c) => {
-      const user = c.get("user");
-      await store.endRelationship(c.req.valid("param").coachId, user.id, now());
-      return c.body(null, 204);
     })
     .openapi(listPlansRoute, async (c) => {
       const user = c.get("user");
@@ -1412,7 +1247,12 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
     .route("/", availabilityRoutes(store, services.gyms))
     .route("/", exerciseRoutes(store, services.exercises))
     .route("/", nutritionRoutes(store, services.nutrition))
-    .route("/", foodRoutes(store, services.nutrition));
+    .route("/", foodRoutes(store, services.nutrition))
+    .route("/", coachProfileRoutes(services.profiles))
+    .route("/", coachPlanRoutes(services.relationships))
+    .route("/", inboxRoutes(services.inbox, now))
+    .route("/", inviteRoutes(services.relationships, services.profiles, now))
+    .route("/", relationshipRoutes(store, services.relationships, services.profiles, now));
 }
 
 export type AppType = ReturnType<typeof createApp>;

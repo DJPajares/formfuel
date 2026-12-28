@@ -1,5 +1,8 @@
-import { createRoute, z } from "@hono/zod-openapi";
 import { COACH_PROFILE_LIMITS as L, COACHING_FORMATS } from "@formfuel/shared";
+import { createRoute, z } from "@hono/zod-openapi";
+import { errorBody } from "../errors";
+import { createRouter } from "../router";
+import type { ProfileService } from "../services/profiles";
 
 const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const error = (description: string) => ({
@@ -113,3 +116,20 @@ export const saveCoachProfileRoute = createRoute({
     422: error("The request is not valid"),
   },
 });
+
+/** Mounted by createApp, which signs the caller in first. */
+export function coachProfileRoutes(profiles: ProfileService) {
+  return createRouter()
+    .openapi(getCoachProfileRoute, async (c) => {
+      // Only the caller's own Profile: no ids in the request (PRD §3.6).
+      const user = c.get("user");
+      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a Profile."), 403);
+      return c.json({ profile: await profiles.get(user.id) }, 200);
+    })
+    .openapi(saveCoachProfileRoute, async (c) => {
+      const user = c.get("user");
+      if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have a Profile."), 403);
+      const profile = await profiles.save(user.id, c.req.valid("json"));
+      return c.json({ profile }, 200);
+    });
+}
