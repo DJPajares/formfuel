@@ -112,11 +112,10 @@ describe("DELETE /me", () => {
     expect(s.mem.exercises.get(LOGGED)).toMatchObject({
       name: "Pause squat",
       ownerCoachId: null,
+      retiredAt: expect.any(Date),
       defaultCues: [],
       videoUrl: null,
     });
     expect(s.mem.exercises.has(UNUSED)).toBe(false);
-    const library = await (await s.send("GET", "/exercises", COACH_B)).json();
-    expect(JSON.stringify(library)).not.toContain("Pause squat");
   });
 });

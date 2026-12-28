@@ -71,14 +71,7 @@ import {
   getSessionRoute,
   saveSessionRoute,
 } from "./routes/schedule";
-import {
-  createExerciseRoute,
-  deleteExerciseRoute,
-  lastLoggedExerciseRoute,
-  listExercisesRoute,
-  normalizeExerciseInput,
-  updateExerciseRoute,
-} from "./routes/exercises";
+import { exerciseRoutes } from "./routes/exercises";
 import { foodRoutes, syncRoute } from "./routes/food";
 import { availabilityRoutes } from "./routes/availability";
 import { healthRoute } from "./routes/health";
@@ -138,9 +131,6 @@ const STATUS_CODES: Partial<Record<number, ApiErrorCode>> = {
 };
 
 export const API_VERSION = packageJson.version;
-
-/** How many recently used exercises the exercise list returns for the picker. */
-const RECENT_EXERCISES_MAX = 12;
 
 /** Parses the comma-separated `WEB_ORIGIN` env value. */
 export function parseOrigins(value: string | undefined): string[] {
@@ -571,49 +561,6 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
     .openapi(endMyCoachRoute, async (c) => {
       const user = c.get("user");
       await store.endRelationship(c.req.valid("param").coachId, user.id, now());
-      return c.body(null, 204);
-    })
-    .openapi(listExercisesRoute, async (c) => {
-      const { q, recent } = c.req.valid("query");
-      const userId = c.get("user").id;
-      const [exercises, recentIds] = await Promise.all([
-        auth.store.listExercises(userId, q),
-        recent ? auth.store.recentExerciseIds(userId, RECENT_EXERCISES_MAX) : [],
-      ]);
-      return c.json({ exercises, recentIds }, 200);
-    })
-    .openapi(lastLoggedExerciseRoute, async (c) => {
-      const { clientId, exerciseId } = c.req.valid("param");
-      await requirePlanAuthority(store, c.get("user"), clientId);
-      return c.json({ last: await store.lastLoggedExercise(clientId, exerciseId) }, 200);
-    })
-    .openapi(createExerciseRoute, async (c) => {
-      const user = c.get("user");
-      requireCoach(user);
-      const input = normalizeExerciseInput(c.req.valid("json"));
-      return c.json(await store.createExercise(user.id, input), 201);
-    })
-    .openapi(updateExerciseRoute, async (c) => {
-      const user = c.get("user");
-      requireCoach(user);
-      const { id } = c.req.valid("param");
-      const input = normalizeExerciseInput(c.req.valid("json"));
-      const exercise = await store.updateExercise(user.id, id, input);
-      if (!exercise) return c.json(errorBody("not_found", "Exercise not found."), 404);
-      return c.json(exercise, 200);
-    })
-    .openapi(deleteExerciseRoute, async (c) => {
-      const user = c.get("user");
-      requireCoach(user);
-      const { id } = c.req.valid("param");
-      const result = await store.deleteExercise(user.id, id);
-      if (result === "notFound") return c.json(errorBody("not_found", "Exercise not found."), 404);
-      if (result === "inUse") {
-        return c.json(
-          errorBody("exercise_in_use", "A plan or logged workout uses this exercise."),
-          409,
-        );
-      }
       return c.body(null, 204);
     })
     .openapi(listPlansRoute, async (c) => {
@@ -1463,6 +1410,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       return c.json({ planId: result.planId }, 201);
     })
     .route("/", availabilityRoutes(store, services.gyms))
+    .route("/", exerciseRoutes(store, services.exercises))
     .route("/", nutritionRoutes(store, services.nutrition))
     .route("/", foodRoutes(store, services.nutrition));
 }

@@ -35,7 +35,6 @@ import {
   KEEP_DONE_DAYS,
   MAX_CALENDAR_DAYS,
   MAX_LIBRARY_PLAN_DAYS,
-  type ExerciseListRecord,
   type ExerciseRecord,
   type InboxEventRecord,
   mergeInbox,
@@ -313,11 +312,6 @@ export function memoryStore(
     ...rest,
     category: rest.category ?? "strength",
   });
-  const toListExercise = (exercise: MemoryExercise): ExerciseListRecord => ({
-    ...toPublicExercise(exercise),
-    isCustom: exercise.ownerCoachId !== null,
-  });
-
   const invites: StoredInvite[] = [];
 
   /** A deep copy with new ids throughout, like the Prisma store (PRD §5). */
@@ -798,81 +792,6 @@ export function memoryStore(
         }
       }
       return true;
-    },
-    async listExercises(userId, query) {
-      const q = query?.trim().toLowerCase();
-      return [...exercises.values()]
-        .filter((e) => (e.ownerCoachId === null && !e.retiredAt) || e.ownerCoachId === userId)
-        .filter((e) => (!q ? true : e.name.toLowerCase().includes(q)))
-        .toSorted((a, b) => a.name.localeCompare(b.name))
-        .map(toListExercise);
-    },
-    async recentExerciseIds(ownerId, limit) {
-      const ids = [...plans.values()]
-        .filter((plan) => plan.ownerId === ownerId)
-        .toSorted((a, b) => b.detail.updatedAt.localeCompare(a.detail.updatedAt))
-        .flatMap((plan) =>
-          plan.detail.days.flatMap((day) => day.exercises.map((e) => e.exerciseId)),
-        );
-      return [...new Set(ids)].slice(0, limit);
-    },
-    async lastLoggedExercise(clientId, exerciseId) {
-      const finished = new Map(
-        sessions
-          .filter((x) => x.clientId === clientId && !x.deletedAt && x.completedAt && x.id)
-          .map((x) => [x.id!, x]),
-      );
-      const sets = [...loggedSets.values()].filter(
-        (set) => set.exerciseId === exerciseId && !set.deletedAt && finished.has(set.sessionId),
-      );
-      // The most recently finished session with the exercise, as the Prisma store does.
-      const latest = [...new Set(sets.map((set) => set.sessionId))]
-        .map((id) => finished.get(id)!)
-        .toSorted((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))[0];
-      if (!latest) return null;
-      return {
-        localDate: latest.localDate,
-        sets: sets
-          .filter((set) => set.sessionId === latest.id)
-          .toSorted((a, b) => a.exercisePosition - b.exercisePosition || a.position - b.position)
-          .map(({ setType, reps, loadKg, durationSeconds }) => ({
-            setType,
-            reps,
-            loadKg,
-            durationSeconds: durationSeconds ?? null,
-          })),
-      };
-    },
-    async createExercise(coachId, input) {
-      const exercise: MemoryExercise = {
-        id: uuidv7(),
-        imagePath: null,
-        animationClip: null,
-        ...input,
-        ownerCoachId: coachId,
-      };
-      exercises.set(exercise.id, exercise);
-      return toListExercise(exercise);
-    },
-    async updateExercise(coachId, exerciseId, input) {
-      const existing = exercises.get(exerciseId);
-      if (!existing || existing.ownerCoachId !== coachId) return null;
-      const updated = { ...existing, ...input };
-      exercises.set(exerciseId, updated);
-      return toListExercise(updated);
-    },
-    async deleteExercise(coachId, exerciseId) {
-      const existing = exercises.get(exerciseId);
-      if (!existing || existing.ownerCoachId !== coachId) return "notFound";
-      const inPlan = [...plans.values()].some((p) =>
-        p.detail.days.some((d) => d.exercises.some((e) => e.exerciseId === exerciseId)),
-      );
-      const logged = [...loggedSets.values()].some(
-        (set) => set.exerciseId === exerciseId || set.swappedFromExerciseId === exerciseId,
-      );
-      if (inPlan || logged) return "inUse";
-      exercises.delete(exerciseId);
-      return "deleted";
     },
     async listPlans(coachId) {
       return [...plans.values()]

@@ -95,7 +95,6 @@ describe("plans and exercises API", () => {
     const { app, tokenClient } = await setup();
 
     expect((await app.request("/plans")).status).toBe(401);
-    expect((await app.request("/exercises")).status).toBe(401);
 
     const clientList = await app.request("/plans", {
       headers: { Authorization: `Bearer ${tokenClient}` },
@@ -140,24 +139,6 @@ describe("plans and exercises API", () => {
         })
       ).status,
     ).toBe(403);
-  });
-
-  it("lists global exercises and the caller's custom exercises only", async () => {
-    const { app, tokenA, tokenB } = await setup();
-
-    const resA = await app.request("/exercises", {
-      headers: { Authorization: `Bearer ${tokenA}` },
-    });
-    expect(resA.status).toBe(200);
-    const bodyA = (await resA.json()) as { exercises: { id: string }[] };
-    expect(bodyA.exercises.map((e) => e.id)).toEqual([EX_SQUAT, EX_BENCH]);
-
-    const resB = await app.request("/exercises?q=secret", {
-      headers: { Authorization: `Bearer ${tokenB}` },
-    });
-    expect(resB.status).toBe(200);
-    const bodyB = (await resB.json()) as { exercises: { id: string }[] };
-    expect(bodyB.exercises.map((e) => e.id)).toEqual([EX_COACH_B_CUSTOM]);
   });
 
   it("creates, saves with days/exercises/sets, reorders, and deletes a plan while denying other coaches", async () => {

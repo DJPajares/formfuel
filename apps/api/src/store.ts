@@ -142,31 +142,6 @@ export interface ExerciseRecord {
   defaultCues: string[];
 }
 
-/** One exercise in the client's last finished session that logged it. */
-export interface LastLoggedExerciseRecord {
-  /** The client's calendar date of that session. */
-  localDate: string;
-  sets: { setType: SetType; reps: number; loadKg: number; durationSeconds: number | null }[];
-}
-
-/** An exercise in the Exercises list; `isCustom` when it is the caller's own (PRD §7.1). */
-export interface ExerciseListRecord extends ExerciseRecord {
-  isCustom: boolean;
-}
-
-/** The editable fields of a coach's custom exercise, already validated and normalized. */
-export interface ExerciseInput {
-  name: string;
-  primaryMuscles: string[];
-  secondaryMuscles: string[];
-  equipment: string;
-  category: string;
-  defaultCues: string[];
-  videoUrl: string | null;
-}
-
-export type DeleteExerciseResult = "deleted" | "notFound" | "inUse";
-
 export interface PlanSetRecord {
   id: string;
   position: number;
@@ -678,33 +653,6 @@ export interface Store {
    * false when there was no active relationship.
    */
   endRelationship(coachId: string, clientId: string, now: Date): Promise<boolean>;
-  /** Lists global exercises and the caller's own custom exercises. */
-  listExercises(userId: string, query?: string): Promise<ExerciseListRecord[]>;
-  /**
-   * The exercises in plans the caller owns (calendar copies included), most recently saved first, each
-   * once: the exercise picker's "Recent in your plans". At most `limit`.
-   */
-  recentExerciseIds(ownerId: string, limit: number): Promise<string[]>;
-  /**
-   * The sets the client logged for this exercise in their last finished session that has it, for
-   * the coach's "last did it" while planning. Null when they have never logged it.
-   */
-  lastLoggedExercise(
-    clientId: string,
-    exerciseId: string,
-  ): Promise<LastLoggedExerciseRecord | null>;
-  createExercise(coachId: string, input: ExerciseInput): Promise<ExerciseListRecord>;
-  /** Null unless the exercise is the coach's own: library exercises are read-only. */
-  updateExercise(
-    coachId: string,
-    exerciseId: string,
-    input: ExerciseInput,
-  ): Promise<ExerciseListRecord | null>;
-  /**
-   * Deletes the coach's own exercise. `inUse` while any plan or logged set (performed or swapped
-   * from) refers to it, so plans and history never change (PRD §5).
-   */
-  deleteExercise(coachId: string, exerciseId: string): Promise<DeleteExerciseResult>;
   /** Lists the plans and templates owned by `coachId`. */
   listPlans(coachId: string): Promise<PlanSummaryRecord[]>;
   /** Returns a plan or template owned by `coachId`, or null if missing or owned by someone else. */
@@ -1060,13 +1008,6 @@ const exerciseSelect = {
   animationClip: true,
   defaultCues: true,
 } satisfies Prisma.ExerciseSelect;
-
-function toListRecord({
-  ownerCoachId,
-  ...exercise
-}: ExerciseRecord & { ownerCoachId: string | null }): ExerciseListRecord {
-  return { ...exercise, isCustom: ownerCoachId !== null };
-}
 
 const planDetailInclude = {
   days: {
@@ -1719,103 +1660,6 @@ export function prismaStore(getDb: () => PrismaClient): Store {
         select: { id: true },
       });
       return link !== null;
-    },
-
-    async listExercises(userId, query) {
-      const q = query?.trim();
-      const rows = await getDb().exercise.findMany({
-        where: {
-          OR: [{ ownerCoachId: null, retiredAt: null }, { ownerCoachId: userId }],
-          ...(q ? { name: { contains: q, mode: "insensitive" } } : {}),
-        },
-        orderBy: { name: "asc" },
-        select: { ...exerciseSelect, ownerCoachId: true },
-      });
-      return rows.map(toListRecord);
-    },
-
-    async recentExerciseIds(ownerId, limit) {
-      const rows = await getDb().planExercise.findMany({
-        where: { planDay: { plan: { ownerId } } },
-        // Plans are found by their indexed owner; the most recently saved plan comes first.
-        orderBy: [{ planDay: { plan: { updatedAt: "desc" } } }, { position: "asc" }],
-        select: { exerciseId: true },
-        // Enough rows to find `limit` distinct exercises in practice, without reading every plan.
-        take: limit * 20,
-      });
-      return [...new Set(rows.map((row) => row.exerciseId))].slice(0, limit);
-    },
-
-    async lastLoggedExercise(clientId, exerciseId) {
-      const db = getDb();
-      // From the client's own sessions (indexed by client), newest first, so the cost follows
-      // their history, not everyone's sets of a popular exercise.
-      const latest = await db.workoutSession.findFirst({
-        where: {
-          clientId,
-          deletedAt: null,
-          completedAt: { not: null },
-          sets: { some: { exerciseId, deletedAt: null } },
-        },
-        orderBy: { completedAt: "desc" },
-        select: { id: true, localDate: true },
-      });
-      if (!latest) return null;
-      const sets = await db.loggedSet.findMany({
-        where: { sessionId: latest.id, exerciseId, deletedAt: null },
-        orderBy: [{ exercisePosition: "asc" }, { position: "asc" }],
-        select: { setType: true, reps: true, loadKg: true, durationSeconds: true },
-      });
-      return {
-        localDate: latest.localDate.toISOString().slice(0, 10),
-        sets: sets.map((set) => ({ ...set, loadKg: Number(set.loadKg) })),
-      };
-    },
-
-    async createExercise(coachId, input) {
-      const row = await getDb().exercise.create({
-        data: { ...input, ownerCoachId: coachId },
-        select: { ...exerciseSelect, ownerCoachId: true },
-      });
-      return toListRecord(row);
-    },
-
-    async updateExercise(coachId, exerciseId, input) {
-      const db = getDb();
-      const updated = await db.exercise.updateMany({
-        where: { id: exerciseId, ownerCoachId: coachId },
-        data: input,
-      });
-      if (updated.count === 0) return null;
-      const row = await db.exercise.findFirst({
-        where: { id: exerciseId, ownerCoachId: coachId },
-        select: { ...exerciseSelect, ownerCoachId: true },
-      });
-      return row && toListRecord(row);
-    },
-
-    async deleteExercise(coachId, exerciseId) {
-      const db = getDb();
-      const own = { id: exerciseId, ownerCoachId: coachId };
-      const exercise = await db.exercise.findFirst({
-        where: own,
-        select: {
-          _count: { select: { planExercises: true, loggedSets: true, swappedFrom: true } },
-        },
-      });
-      if (!exercise) return "notFound";
-      const uses = exercise._count;
-      if (uses.planExercises + uses.loggedSets + uses.swappedFrom > 0) return "inUse";
-      try {
-        const deleted = await db.exercise.deleteMany({ where: own });
-        return deleted.count > 0 ? "deleted" : "notFound";
-      } catch (err) {
-        // A plan or set that started using it since the check: the foreign keys restrict.
-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
-          return "inUse";
-        }
-        throw err;
-      }
     },
 
     async listPlans(coachId) {
