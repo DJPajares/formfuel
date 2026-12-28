@@ -89,7 +89,7 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - Each area (ADR 0005) keeps its queries and rules in `src/services/<area>.ts` and its handlers in
   `src/routes/<area>.ts`, mounted by `create-app.ts`. Its tests call the app on a real database with
   `useTestApp()` from `src/test-database.ts`.
-- The esbuild bundle is ESM with a `createRequire` banner, because `pg` (under Prisma's adapter)
+- The esbuild bundle is ESM with a `createRequire` banner, because `pg` (under Prisma 8)
   is CommonJS and calls `require("events")`. Without it the function crashes on first DB use.
   Vercel runs `pnpm build` in `apps/api` without Turborepo, so that script generates the Prisma
   client itself first.
@@ -222,4 +222,4 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - 2026-11-29 (#41): the TS 7 bump broke lint ("typescript-eslint does not support TS 7.0"); ESLint was replaced by oxlint.
 - 2026-11-29 (#44): Vercel's zero-config Hono build failed with TS2688 (no 'node' types) on TS 7; the API now ships an esbuild bundle.
 - 2026-11-29 (#44): `engines.node` `>=24` made Vercel use Node 26; pin `24.x`.
-- 2026-11-29 (#44): the API esbuild bundle inlines all dependencies; when Prisma lands, mark `@prisma/client` external.
+- 2026-11-29 (#44): the API esbuild bundle inlines all dependencies.
