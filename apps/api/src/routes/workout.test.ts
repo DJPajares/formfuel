@@ -124,16 +124,10 @@ async function setup() {
     ],
   });
   expect(saved.status).toBe(200);
-  const assigned = await call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, { planId });
-  const { id: assignmentId, planId: copyId } = (await assigned.json()) as {
-    id: string;
-    planId: string;
-  };
-  // The client follows their own copy of the plan (PRD §8.5).
-  const copy = await call("GET", `/plans/${copyId}`, COACH_A);
-  const plan = (await copy.json()) as { days: { id: string }[] };
+  // The client follows their own copy of the plan (PRD §8.3).
+  const { id: assignmentId, plan } = mem.follow(CLIENT_1, planId, clock);
   const anonymous = (path: string) => app.request(path);
-  return { mem, call, anonymous, dayId: plan.days[0]!.id, assignmentId, clientPlanId: copyId };
+  return { mem, call, anonymous, dayId: plan.days[0]!.id, assignmentId, clientPlanId: plan.id };
 }
 
 let s: Awaited<ReturnType<typeof setup>>;
@@ -415,10 +409,18 @@ describe("syncing a workout", () => {
     expect(s.mem.loggedSets.get(edited.id)!.reps).toBe(6);
 
     const done = "2026-11-30T01:40:00.000Z";
-    await sync(CLIENT_1, [session({ completedAt: done, updatedAt: done })]);
+    const scheduledWorkoutId = uuidv7();
+    s.mem.scheduled.push({
+      id: scheduledWorkoutId,
+      assignmentId: s.assignmentId,
+      planDayId: s.dayId,
+      dayTitle: "Push",
+      localDate: TODAY,
+    });
+    await sync(CLIENT_1, [session({ scheduledWorkoutId, completedAt: done, updatedAt: done })]);
     const overview = await s.call("GET", `/clients/${CLIENT_1}/assignment?date=${TODAY}`, CLIENT_1);
     expect(await overview.json()).toMatchObject({
-      assignment: { week: { completed: 1, target: 2 } },
+      assignment: { week: { completed: 1, target: 1 } },
     });
   });
 
@@ -513,11 +515,24 @@ describe("syncing a workout", () => {
 });
 
 describe("GET /coach/clients/activity", () => {
-  it("gives the coach each client's week: sessions vs target, last session", async () => {
+  it("gives the coach each client's week: done vs scheduled, last session", async () => {
     const done = "2026-11-30T01:40:00.000Z";
+    const [monday, thursday] = [uuidv7(), uuidv7()];
+    for (const [id, localDate] of [
+      [monday, "2026-11-30"],
+      [thursday, "2026-12-03"],
+    ] as const) {
+      const { assignmentId, dayId: planDayId } = s;
+      s.mem.scheduled.push({ id, assignmentId, planDayId, dayTitle: "Push", localDate });
+    }
     await sync(CLIENT_1, [
       // Monday of the week holding 2026-12-03, and the Sunday before it (last week).
-      session({ localDate: "2026-11-30", completedAt: done, updatedAt: done }),
+      session({
+        localDate: "2026-11-30",
+        scheduledWorkoutId: monday,
+        completedAt: done,
+        updatedAt: done,
+      }),
       session({ id: uuidv7(), localDate: "2026-11-29", completedAt: done, updatedAt: done }),
       // Started, never finished: not counted.
       session({ id: uuidv7(), localDate: "2026-12-01" }),
@@ -529,7 +544,7 @@ describe("GET /coach/clients/activity", () => {
     expect(clients.find((c) => c.clientId === CLIENT_1)).toEqual({
       clientId: CLIENT_1,
       hasPlan: true,
-      calendar: null,
+      calendar: { lastDate: "2026-12-03" },
       week: { completed: 1, target: 2 },
       lastSessionDate: "2026-11-30",
       foodLogDays: 0,
@@ -900,27 +915,10 @@ const read = async (res: Response) => {
   expect(res.status).toBe(200);
   return (await res.json()) as Digest;
 };
-/** Saves the plan with a new weekly target, on the coach's `localDate`. */
-const editTarget = async (
-  weeklyTarget: number | null,
-  localDate: string,
-  serverDate: string = localDate,
-) => {
-  clock = new Date(`${serverDate}T02:00:00Z`);
-  // The coach edits the client's own copy of the plan (PRD §8.5).
-  const res = await s.call("PUT", `/plans/${s.clientPlanId}`, COACH_A, {
-    title: "Press",
-    description: null,
-    weeklyTarget,
-    days: [],
-    localDate,
-  });
-  expect(res.status).toBe(200);
-};
-
 describe("GET /clients/{clientId}/digest", () => {
   it("gives the coach the week: workouts vs target, PRs, pain and readiness", async () => {
     await twoSessions();
+    s.mem.recordTarget(CLIENT_1, COACH_A, 2, "2026-11-30");
     await sync(CLIENT_1, [
       session({
         id: "0193a8f0-5000-7000-8000-000000000004",
@@ -976,41 +974,19 @@ describe("GET /clients/{clientId}/digest", () => {
     expect((await read(await digest(CLIENT_1, COACH_A))).painFlags).toEqual({ total: 1, open: 0 });
   });
 
-  it("keeps a past week's target when the plan is edited later", async () => {
-    // Assigned (target 2) on 2026-11-30. Raised to 4 on the following Wednesday.
-    await editTarget(4, "2026-12-09");
-    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-01"))).target).toBe(2);
-    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-08"))).target).toBe(4);
-    // Before the plan was assigned there was no target.
-    expect((await read(await digest(CLIENT_1, COACH_A, "2026-11-23"))).target).toBeNull();
-
-    // Removing the target later changes neither past week; two edits on one day keep the last.
-    await editTarget(null, "2026-12-16");
-    await editTarget(5, "2026-12-16");
-    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-01"))).target).toBe(2);
-    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-08"))).target).toBe(4);
-    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-16"))).target).toBe(5);
-  });
-
-  it("gives a plan assigned right after another is deleted its target", async () => {
-    const list = await s.call("GET", "/plans", COACH_A);
-    const { plans } = (await list.json()) as { plans: { id: string }[] };
-    expect((await s.call("DELETE", `/plans/${plans[0]!.id}`, COACH_A)).status).toBe(204);
-    const created = await s.call("POST", "/plans", COACH_A, { title: "Pull", weeklyTarget: 4 });
-    const { id } = (await created.json()) as { id: string };
-    await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
-      planId: id,
-      localDate: "2026-11-30",
-    });
-    expect((await read(await digest(CLIENT_1, COACH_A, "2026-11-30"))).target).toBe(4);
-    expect((await read(await digest(CLIENT_1, COACH_A, "2026-12-14"))).target).toBe(4);
-  });
-
-  it("never lets a far-off device date rewrite a past week's target", async () => {
-    // The server's today is 2026-11-30: a date more than a day away counts as that.
-    await editTarget(4, "2026-11-01", "2026-11-30");
-    expect((await read(await digest(CLIENT_1, COACH_A, "2026-11-02"))).target).toBeNull();
-    expect((await read(await digest(CLIENT_1, COACH_A, "2026-11-30"))).target).toBe(4);
+  it("reads each past week against the target it had then", async () => {
+    // Kept from before the calendar: 2 a week from 2026-11-30, then 4, then none.
+    s.mem.recordTarget(CLIENT_1, COACH_A, 2, "2026-11-30");
+    s.mem.recordTarget(CLIENT_1, COACH_A, 4, "2026-12-09");
+    s.mem.recordTarget(CLIENT_1, COACH_A, null, "2026-12-16");
+    for (const [week, target] of [
+      ["2026-11-23", null],
+      ["2026-12-01", 2],
+      ["2026-12-08", 4],
+      ["2026-12-16", null],
+    ] as const) {
+      expect((await read(await digest(CLIENT_1, COACH_A, week))).target).toBe(target);
+    }
   });
 
   it("is for the client and their active coach only", async () => {

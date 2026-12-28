@@ -59,8 +59,6 @@ export function nutritionService(getOrm: () => Orm) {
             clientId,
             coachId,
             endedAt: null,
-            queued: false,
-            scheduleMode: "calendar",
           }),
         )
         .first(),

@@ -40,15 +40,6 @@ function groupDatesByWeek(sessionDates: readonly string[]): Map<string, string[]
   return byWeek;
 }
 
-function weekTarget(
-  weekEnd: string,
-  targetChanges: readonly WeeklyTargetChangeRecord[],
-  fallbackTarget: number | null,
-): number | null {
-  if (targetChanges.length === 0) return fallbackTarget;
-  return targetForWeek(targetChanges, weekEnd);
-}
-
 function isWeekMet(completed: number, target: number | null): boolean {
   const required = target !== null && target > 0 ? target : 1;
   return completed >= required;
@@ -63,10 +54,8 @@ export function weeklyStreak(input: {
   today: string;
   sessionDates: readonly string[];
   targetChanges?: readonly WeeklyTargetChangeRecord[];
-  fallbackTarget?: number | null;
 }): WeeklyStreak {
   const changes = input.targetChanges ?? [];
-  const fallback = input.fallbackTarget ?? null;
   const byWeek = groupDatesByWeek(input.sessionDates);
   if (byWeek.size === 0) return { current: 0, best: 0 };
 
@@ -75,7 +64,7 @@ export function weeklyStreak(input: {
   for (const [start, dates] of byWeek) {
     if (start > thisWeekStart) continue;
     const end = addDays(start, 6);
-    const target = weekTarget(end, changes, fallback);
+    const target = targetForWeek(changes, end);
     if (isWeekMet(dates.length, target)) metWeeks.add(start);
   }
   if (metWeeks.size === 0) return { current: 0, best: 0 };
@@ -110,11 +99,9 @@ export function consistencyWeeks(input: {
   count?: number;
   sessionDates: readonly string[];
   targetChanges?: readonly WeeklyTargetChangeRecord[];
-  fallbackTarget?: number | null;
 }): ConsistencyWeek[] {
   const count = Math.max(1, input.count ?? 12);
   const changes = input.targetChanges ?? [];
-  const fallback = input.fallbackTarget ?? null;
   const byWeek = groupDatesByWeek(input.sessionDates);
   const thisWeekStart = weekOf(input.today).start;
 
@@ -124,7 +111,7 @@ export function consistencyWeeks(input: {
     const end = addDays(start, 6);
     const rawDates = byWeek.get(start) ?? [];
     const uniqueDates = [...new Set(rawDates)].toSorted();
-    const target = weekTarget(end, changes, fallback);
+    const target = targetForWeek(changes, end);
     weeks.push({
       weekStart: start,
       weekEnd: end,

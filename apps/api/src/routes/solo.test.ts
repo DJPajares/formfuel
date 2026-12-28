@@ -22,7 +22,15 @@ beforeEach(async () => {
   coach = await person({ displayName: "Coach Ana", isCoach: true });
 });
 
-const assign = (planId: string) => solo.call("PUT", `/clients/${solo.id}/assignment`, { planId });
+/** Puts a workout of `by`'s on a client's calendar, which starts it when they have none. */
+const plan = (by: Person, clientId: string, calendarTitle: string, planId?: string) =>
+  by.call("POST", `/clients/${clientId}/calendar`, {
+    entries: [{ id: uuidv7(), localDate: TODAY, title: "Full body" }],
+    calendarTitle,
+    localDate: TODAY,
+    planId,
+  });
+const planOwn = (planId?: string) => plan(solo, solo.id, "My training", planId);
 const setTargets = () => solo.call("PUT", `/clients/${solo.id}/nutrition/targets`, TARGETS);
 
 async function goSolo() {
@@ -57,14 +65,14 @@ describe("solo mode", () => {
     expect(await off.json()).toMatchObject({ isCoach: true, selfCoached: false });
   });
 
-  it("lets a solo user assign their own plan and set their own targets", async () => {
+  it("lets a solo user follow their own plan and set their own targets", async () => {
     await goSolo();
     const planId = await ownPlan();
-    expect((await assign(planId)).status).toBe(200);
+    expect((await planOwn(planId)).status).toBe(201);
     expect((await setTargets()).status).toBe(200);
 
     const overview = await solo.call("GET", `/clients/${solo.id}/assignment?date=${TODAY}`);
-    expect(await overview.json()).toMatchObject({ assignment: { planTitle: "My split" } });
+    expect(await overview.json()).toMatchObject({ assignment: { planTitle: "My training" } });
     const targets = await solo.call("GET", `/clients/${solo.id}/nutrition/targets?date=${TODAY}`);
     expect(await targets.json()).toMatchObject({ training: { kcal: 2600 }, rest: { kcal: 2200 } });
     // The plans list shows the solo user as training on their own plan.
@@ -74,19 +82,18 @@ describe("solo mode", () => {
     });
   });
 
-  it("refuses self-assignment and own targets when solo mode is off", async () => {
+  it("refuses planning for yourself and own targets when solo mode is off", async () => {
     // A coach without solo mode can't assign to themselves either.
     await models.User.where({ id: solo.id }).updateFirst({ isCoach: true });
     const planId = await ownPlan();
-    expect((await assign(planId)).status).toBe(403);
+    expect((await planOwn(planId)).status).toBe(403);
     expect((await setTargets()).status).toBe(403);
   });
 
   it("never reaches anyone else's plan or targets", async () => {
     await goSolo();
-    const planId = await ownPlan();
     const other = coach.id;
-    expect((await solo.call("PUT", `/clients/${other}/assignment`, { planId })).status).toBe(403);
+    expect((await plan(solo, other, "Theirs")).status).toBe(403);
     expect((await solo.call("PUT", `/clients/${other}/nutrition/targets`, TARGETS)).status).toBe(
       403,
     );
@@ -96,7 +103,7 @@ describe("solo mode", () => {
     await goSolo();
     const planId = await ownPlan();
     await link(coach, solo, "active");
-    expect((await assign(planId)).status).toBe(403);
+    expect((await planOwn(planId)).status).toBe(403);
     expect((await setTargets()).status).toBe(403);
     // The coach still can.
     expect((await coach.call("PUT", `/clients/${solo.id}/nutrition/targets`, TARGETS)).status).toBe(
@@ -104,34 +111,29 @@ describe("solo mode", () => {
     );
 
     expect((await solo.call("PUT", "/me/training-with", { coachId: solo.id })).status).toBe(204);
-    expect((await assign(planId)).status).toBe(200);
+    expect((await planOwn(planId)).status).toBe(201);
     // Back to the coach's plan, then ending the coach resumes solo too.
     expect((await solo.call("PUT", "/me/training-with", { coachId: coach.id })).status).toBe(204);
-    expect((await assign(planId)).status).toBe(403);
+    expect((await planOwn(planId)).status).toBe(403);
     expect((await solo.call("DELETE", `/me/coaches/${coach.id}`)).status).toBe(204);
-    expect((await assign(planId)).status).toBe(200);
+    expect((await planOwn(planId)).status).toBe(201);
   });
 
   it("keeps each plan when switching: the client sees the one they train with", async () => {
     await goSolo();
-    expect((await assign(await ownPlan())).status).toBe(200);
+    expect((await planOwn()).status).toBe(201);
     const { token } = (await (await coach.call("POST", "/invites", {})).json()) as {
       token: string;
     };
     await solo.call("POST", "/invites/accept", { token });
-    const coachPlan = (await (
-      await coach.call("POST", "/plans", { title: "Ana's block" })
-    ).json()) as { id: string };
-    expect(
-      (await coach.call("PUT", `/clients/${solo.id}/assignment`, { planId: coachPlan.id })).status,
-    ).toBe(200);
+    expect((await plan(coach, solo.id, "Ana's block")).status).toBe(201);
     const mine = async () =>
       (await (await solo.call("GET", `/clients/${solo.id}/assignment?date=${TODAY}`)).json()) as {
         assignment: { planTitle: string } | null;
       };
     expect((await mine()).assignment?.planTitle).toBe("Ana's block");
     await solo.call("PUT", "/me/training-with", { coachId: solo.id });
-    expect((await mine()).assignment?.planTitle).toBe("My split");
+    expect((await mine()).assignment?.planTitle).toBe("My training");
     // The coach still sees their own plan for the client, so the switch shows nothing to them.
     const coachView = await coach.call("GET", `/clients/${solo.id}/assignment?date=${TODAY}`);
     expect(await coachView.json()).toMatchObject({ assignment: { planTitle: "Ana's block" } });
@@ -140,7 +142,7 @@ describe("solo mode", () => {
   it("hides history from a coach until the invite is accepted, then shows it", async () => {
     await goSolo();
     const planId = await ownPlan();
-    await assign(planId);
+    await planOwn(planId);
     await setTargets();
     const entryId = uuidv7();
     const sync = await solo.call("POST", "/sync", {
@@ -182,6 +184,6 @@ describe("solo mode", () => {
     // switch back to it, and solo writes wait until they do.
     const overview = await coach.call("GET", history[0]!);
     expect(await overview.json()).toEqual({ assignment: null });
-    expect((await assign(planId)).status).toBe(403);
+    expect((await planOwn(planId)).status).toBe(403);
   });
 });

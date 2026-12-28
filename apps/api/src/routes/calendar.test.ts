@@ -529,44 +529,6 @@ describe("POST /clients/{clientId}/calendar", () => {
     expect(reused.status).toBe(404);
   });
 
-  it("moves a client on a rotation plan onto the calendar, and ends a block queue", async () => {
-    const plan = await s.createPlan("Split");
-    const assigned = await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
-      planId: plan.id,
-      localDate: TODAY,
-    });
-    expect(assigned.status).toBe(200);
-    const queued = await s.call("POST", `/clients/${CLIENT_1}/program/blocks`, COACH_A, {
-      planId: plan.id,
-      start: "after",
-      lengthWeeks: 2,
-      lengthSessions: null,
-      scheduleMode: "rotation",
-      weekdays: [],
-      localDate: TODAY,
-    });
-    expect(queued.status).toBe(201);
-    const before = (await (
-      await s.call("GET", `/clients/${CLIENT_1}/assignment?date=${TODAY}`, COACH_A)
-    ).json()) as {
-      assignment: { planId: string; days: { dayId: string }[] };
-    };
-
-    const res = await s.add([
-      { id: newId(), localDate: TODAY, dayId: before.assignment.days[0]!.dayId },
-    ]);
-    expect(res.status).toBe(201);
-    // The client's own copy becomes the calendar: no new plan, and the date gets its own session.
-    expect(((await res.json()) as { planId: string }).planId).toBe(before.assignment.planId);
-    const { scheduleMode, entries } = await s.schedule();
-    expect(scheduleMode).toBe("calendar");
-    expect(entries.map((e) => e.title)).toEqual(["Upper"]);
-    const program = (await (
-      await s.call("GET", `/clients/${CLIENT_1}/program?date=${TODAY}`, COACH_A)
-    ).json()) as { blocks: { status: string; lengthWeeks: number | null }[] };
-    expect(program.blocks.map((b) => [b.status, b.lengthWeeks])).toEqual([["current", null]]);
-  });
-
   it("keeps a removed session's copy for Undo until the calendar next changes", async () => {
     const res = await s.add([
       { id: newId(), localDate: "2026-12-03", title: "Mobility" },
@@ -653,46 +615,6 @@ describe("POST /clients/{clientId}/calendar", () => {
       },
     );
     expect(saved.status).toBe(422);
-  });
-
-  it("names a rotation copy after the calendar and clears any weekly target", async () => {
-    const plan = await s.createPlan("PPL");
-    await s.call("PUT", `/plans/${plan.id}`, COACH_A, {
-      title: "PPL",
-      description: null,
-      weeklyTarget: 3,
-      days: [{ title: "Push", description: null, exercises: [] }],
-    });
-    // An earlier calendar assignment with the plan's weekly target copied in.
-    const assigned = await s.call("PUT", `/clients/${CLIENT_3}/assignment`, COACH_A, {
-      planId: plan.id,
-      scheduleMode: "calendar",
-      localDate: TODAY,
-    });
-    expect(assigned.status).toBe(200);
-    const res = await s.add(
-      [{ id: newId(), localDate: TODAY, title: "Mobility" }],
-      {},
-      COACH_A,
-      CLIENT_3,
-    );
-    expect(res.status).toBe(201);
-    const { planId } = (await res.json()) as { planId: string };
-    const detail = (await (await s.call("GET", `/plans/${planId}`, COACH_A)).json()) as {
-      weeklyTarget: number | null;
-    };
-    expect(detail.weeklyTarget).toBeNull();
-
-    const rotation = await s.createPlan("Split");
-    await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
-      planId: rotation.id,
-      localDate: TODAY,
-    });
-    const moved = await s.add([{ id: newId(), localDate: TODAY, title: "Mobility" }]);
-    const copy = (await (
-      await s.call("GET", `/plans/${((await moved.json()) as { planId: string }).planId}`, COACH_A)
-    ).json()) as { title: string };
-    expect(copy.title).toBe("Training");
   });
 
   it("keeps a library plan to 14 days, and edits a calendar only one session at a time", async () => {

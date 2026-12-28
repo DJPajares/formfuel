@@ -16,7 +16,7 @@ export const ScheduleSchema = z
   .object({
     /** The active assignment's mode, or null without a plan. */
     scheduleMode: ScheduleModeSchema.nullable(),
-    /** Its scheduled workouts in the range, by date. Empty in rotation mode. */
+    /** Its scheduled workouts in the range, by date. */
     entries: z.array(ScheduledWorkoutSchema),
   })
   .openapi("Schedule");

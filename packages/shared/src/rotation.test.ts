@@ -5,61 +5,10 @@ import {
   type DurationExercise,
   estimateDayMinutes,
   estimateDaySeconds,
-  nextUpIndex,
   typicalSessionMinutes,
   weekOf,
   weeklyProgress,
 } from "./rotation";
-
-const DAYS = [{ id: "d1" }, { id: "d2" }, { id: "d3" }, { id: "d4" }];
-const done = (planDayId: string | null, completedAt: string) => ({ planDayId, completedAt });
-
-describe("nextUpIndex (PRD §8 rotation)", () => {
-  it("starts at the first day when nothing is completed", () => {
-    expect(nextUpIndex(DAYS, [])).toBe(0);
-  });
-
-  it("follows the most recently completed day", () => {
-    const completed = [done("d1", "2026-11-23T08:00:00Z"), done("d2", "2026-11-25T08:00:00Z")];
-    expect(nextUpIndex(DAYS, completed)).toBe(2);
-  });
-
-  it("wraps to the first day after the last day", () => {
-    expect(nextUpIndex(DAYS, [done("d4", "2026-11-28T08:00:00Z")])).toBe(0);
-  });
-
-  it("follows an out-of-order completion: day 4 after day 1 makes Next up day 1", () => {
-    const completed = [done("d1", "2026-11-23T08:00:00Z"), done("d4", "2026-11-24T08:00:00Z")];
-    expect(nextUpIndex(DAYS, completed)).toBe(0);
-  });
-
-  it("orders by completion time, not by the order sessions arrive", () => {
-    // A session synced late (listed last) but completed earlier doesn't win.
-    const completed = [done("d3", "2026-11-26T08:00:00Z"), done("d1", "2026-11-24T08:00:00Z")];
-    expect(nextUpIndex(DAYS, completed)).toBe(3);
-  });
-
-  it("skips ad-hoc sessions and days no longer in the plan", () => {
-    const completed = [
-      done("d2", "2026-11-23T08:00:00Z"),
-      done(null, "2026-11-24T08:00:00Z"),
-      done("deleted-day", "2026-11-25T08:00:00Z"),
-    ];
-    expect(nextUpIndex(DAYS, completed)).toBe(2);
-  });
-
-  it("accepts Date timestamps", () => {
-    const completed = [
-      { planDayId: "d3", completedAt: new Date("2026-11-24T08:00:00Z") },
-      { planDayId: "d1", completedAt: new Date("2026-11-25T08:00:00Z") },
-    ];
-    expect(nextUpIndex(DAYS, completed)).toBe(1);
-  });
-
-  it("returns null for a plan with no days", () => {
-    expect(nextUpIndex([], [done("d1", "2026-11-23T08:00:00Z")])).toBeNull();
-  });
-});
 
 describe("weekOf", () => {
   it("runs Monday to Sunday", () => {

@@ -1,3 +1,4 @@
+import { uuidv7 } from "@formfuel/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../create-app";
 import {
@@ -111,25 +112,23 @@ describe("GET /me/stats", () => {
     expect(body).toEqual({ client: null, coach: null });
   });
 
-  it("counts the coach's plans and the client's week against their plan's target", async () => {
-    const created = await s.send("POST", "/plans", COACH_A, {
-      title: "Upper lower",
-      weeklyTarget: 4,
-    });
+  it("counts the coach's plans, and the client's week by what is scheduled", async () => {
+    const created = await s.send("POST", "/plans", COACH_A, { title: "Upper lower" });
     expect(created.status).toBe(201);
-    const { id: planId } = (await created.json()) as { id: string };
-    const assigned = await s.send("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
-      planId,
+    // Kept from before the calendar: earlier weeks still read against it, this week doesn't.
+    s.mem.recordTarget(CLIENT_1, COACH_A, 4, "2026-11-01");
+    const added = await s.send("POST", `/clients/${CLIENT_1}/calendar`, COACH_A, {
+      entries: [{ id: uuidv7(), localDate: TODAY, title: "Upper" }],
+      calendarTitle: "Training",
       localDate: TODAY,
     });
-    expect(assigned.status).toBe(200);
-
+    expect(added.status).toBe(201);
     const client = (await (await s.get(CLIENT_1)).json()) as { client: unknown };
     expect(client.client).toEqual({
       workouts: 3,
       thisMonth: 1,
-      week: { completed: 2, target: 4 },
-      streak: { current: 0, best: 1 },
+      week: { completed: 0, target: 1 },
+      streak: { current: 1, best: 1 },
     });
     const coach = (await (await s.get(COACH_A)).json()) as { coach: unknown };
     expect(coach.coach).toEqual({ activeClients: 1, plans: 1, clientWorkoutsThisWeek: 2 });

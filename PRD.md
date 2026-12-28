@@ -30,9 +30,8 @@ back trustworthy adherence data.
 - Speed in the gym beats completeness. Every in-workout action is one tap, reachable with one thumb.
 - Never lose a logged set. Logging works offline and syncs later, silently.
 - Glanceable first, detail on demand: static images before video, summaries before tables.
-- Rotation by default, the calendar when the coach wants it. In rotation, a missed day moves the
-  plan along and never breaks the week. In calendar mode the coach sets the dates, and a missed day
-  shows as missed.
+- The coach plans on the client's calendar (§8.3). A missed day shows as missed and never breaks
+  the week.
 - Keep the user in control: suggestions and pre-fills never silently change logged data.
 - Dark-mode first, zero clutter. If a screen element doesn't help the next action, it goes.
 - Every screen works on phone, tablet and desktop for every role. Device size never limits what a
@@ -56,8 +55,7 @@ First users are in **Singapore and the Philippines** (affects hosting region and
 1. **Build:** a coach builds a plan of training days from the exercise library, with sets, rep
    ranges, rest, supersets, set types and form cues. Every plan is reusable.
 2. **Invite and assign:** the coach invites a client by link or code; the client signs up, accepts, and the
-   coach adds a plan to the client's program as a block, with its days per week and length, and
-   lines up the next blocks (§8.5).
+   coach adds a plan to the client's calendar from a start date (§8.3).
 3. **Train:** the client opens the app, sees "Next up" with the day's focus, muscles and duration,
    starts the workout and completes sets with one tap each, with rest timers starting by themselves,
    even offline. They finish with a summary of PRs and volume.
@@ -330,15 +328,15 @@ in steps (§23, Phase 5) and points to the web for the rest.
 - Every seeded exercise has an image, at least one primary muscle and at least one cue.
 - No video bytes are requested until the user taps "Watch demo".
 
-# 8. Client Plan Overview and Rotation
+# 8. Client Plan Overview and Calendar
 
 ## 8.1 Behavior
 
 - Today screen shows **Next up**: the day title, description, target muscle tags (for example
   "Shoulder Day: Side Delts, Rear Delts, Traps"), estimated duration, and this week's progress
   ("2 of 4 sessions").
-- **Rotation:** Next up is the day after the most recently completed day in plan order, wrapping
-  to the first. A client may start any other day instead; Next up then follows that completion.
+- Next up is today's scheduled workout (§8.3). A client may start any other day instead. Rotation,
+  where Next up followed the last completed day, was removed on 2026-12-28.
 - The week runs Monday to Sunday by the client's own calendar dates: each session keeps the date
   on the client's device when it started, and FormFuel stores no time zone. Time logs
   (started, completed, logged-at) are stored in UTC, and each viewer's device converts them to its
@@ -351,14 +349,12 @@ in steps (§23, Phase 5) and points to the web for the rest.
 
 ## 8.2 Acceptance
 
-- After completing day 2 of 4, Next up shows day 3; after completing day 4, it shows day 1.
-- Starting day 4 out of order, then completing it, makes Next up day 1.
+- Next up shows today's scheduled workout until it is done, and none on a rest day.
 - Estimated duration matches the formula in unit tests for plans with supersets and warm-ups.
 
 ## 8.3 Calendar Mode
 
-Planning is calendar-only for now: the simple model below. Rotation (§8.1) still works for clients
-who were already on it, until their coach adds workouts to their calendar.
+Planning is calendar-only: the simple model below.
 
 - Each client has one **calendar**. The coach (or a solo user) plans by putting workouts on dates.
 - A **plan** (a block) is a reusable set of workouts the coach builds in the library (§6).
@@ -415,8 +411,9 @@ who were already on it, until their coach adds workouts to their calendar.
 
 ## 8.5 Programs and Blocks
 
-**On hold (2026-12-02):** replaced by the simple calendar (§8.3). The data model stays, so this can
-come back later. Nothing below is in the app now.
+**Removed (2026-12-28), on hold since 2026-12-02:** replaced by the simple calendar (§8.3). Neither
+the app nor the API has any of this now. The database columns stay, and this section and the code
+history keep the design, so it can be rebuilt later.
 
 - A client's **program** is a timeline of **blocks**. A block is one assignment: the client's own
   copy of a plan, with a start date, a length and a schedule mode (rotation or calendar). One block
@@ -457,7 +454,7 @@ come back later. Nothing below is in the app now.
 
 ## 8.6 Programs and Blocks Acceptance
 
-On hold with §8.5.
+Removed with §8.5.
 
 - Assigning the same library plan to two clients gives each a separate copy; editing one never
   changes the other or the library plan.
@@ -579,10 +576,7 @@ their numbers.
   the last weeks (§8.3).
 - Client detail: assigned plan, session history with logged sets vs prescribed, PRs, notes and pain
   flags, readiness history, nutrition totals by day.
-- From the client detail the coach can edit the client's plan copy and manage the client's program
-  timeline (§8.5): add, extend, reorder or remove blocks, make a deload week, and see finished
-  blocks as history.
-- For a calendar-mode client (§8.3), "sessions this week vs target" reads done vs scheduled, and
+- For a client with a calendar (§8.3), "sessions this week vs target" reads done vs scheduled, and
   missed workouts are listed. The client detail shows the calendar with done, missed and upcoming
   workouts, and the coach edits the schedule there.
 
@@ -781,8 +775,8 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-11-29 | Phone, tablet and desktop layouts for every screen and every role (coach and client)                                   | approved              | User request                                                                                                                                           | 1.1, 1.2, 3.1, 4.3, 4.4                        |
 | 2026-11-29 | TypeScript 7, with oxlint instead of ESLint                                                                            | approved              | User request; typescript-eslint has no TS 7 support; matches the user's other projects                                                                 | 3.4, 3.5                                       |
 | 2026-11-29 | No stored time zone: dates are the client's device calendar dates; time logs in UTC                                    | approved              | User decision; the coach reads the client's own dates, devices convert times                                                                           | 5, 8                                           |
-| 2026-12-02 | Schedule mode per assignment: rotation (default) or calendar                                                           | approved              | User choice; coaches with fixed days and timed programs need dates                                                                                     | 1.1, 2, 5, 8, 12, 13, 18, 25                   |
-| 2026-12-02 | Program of blocks per client; every assignment copies the plan; strict or flexible days per week                       | on hold 2026-12-02    | User choice; coaches plan in phases, switch styles and tailor plans per client                                                                         | 1.3, 5, 6, 8, 13, 17, 21                       |
+| 2026-12-02 | Schedule mode per assignment: rotation (default) or calendar                                                           | superseded 2026-12-28 | User choice; coaches with fixed days and timed programs need dates                                                                                     | 1.1, 2, 5, 8, 12, 13, 18, 25                   |
+| 2026-12-02 | Program of blocks per client; every assignment copies the plan; strict or flexible days per week                       | removed 2026-12-28    | User choice; coaches plan in phases, switch styles and tailor plans per client                                                                         | 1.3, 5, 6, 8, 13, 17, 21                       |
 | 2026-12-02 | Simple calendar-only planning: plans spread onto a client's calendar once; single sessions                             | approved              | User choice: blocks were too complex; start simple, add complexity later                                                                               | 6.1, 8.3, 8.4, 8.5, 8.6                        |
 | 2026-12-09 | Several coaches per client; the client trains with one coach's plan (or solo) at a time                                | approved              | User choice: switch freely, nothing deleted, coaches aren't told                                                                                       | 3, 5, 19                                       |
 | 2026-12-10 | Standardize load logging by equipment (per dumbbell, total barbell, added bodyweight); 1x volume                       | approved              | User choice: zero mental math mid-set, clear UI labels, no hidden volume multipliers                                                                   | 6, 9, 11                                       |
@@ -794,6 +788,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-26 | A coach can answer a client's note or pain flag, once per note; it shows on the client's Today. Not a chat             | approved              | User choice: a note or pain flag got no answer in the app                                                                                              | 15                                             |
 | 2026-12-27 | The coach sees whose calendar runs out within a week, and can repeat its last 1, 2 or 4 weeks                          | approved              | User choice: a plan ended without anyone noticing, and adding more weeks meant filling the calendar again                                              | 8.3, 13.1                                      |
 | 2026-12-27 | Coach plans with client limits (Free 3, Pro 15, Plus 50), nothing charged; no payment tracking or checkout for now     | approved              | User choice: plans without a way to pay, changed by hand for testing (the limits may still change); a connected client is one who has paid their coach | 2.2, 4.4, 5, 14.3, 17                          |
+| 2026-12-28 | Remove program blocks and rotation plans from the API; the database columns stay                                       | approved              | User choice: no screen used them, and moving the backend to Prisma 8 is simpler without them                                                           | 1.1, 1.3, 8, 13.1                              |
 
 # 23. Delivery Phases and Dependency Guidance
 

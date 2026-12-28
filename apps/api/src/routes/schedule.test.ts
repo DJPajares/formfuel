@@ -97,20 +97,12 @@ async function setup() {
     return (await saved.json()) as { id: string; days: { id: string; title: string }[] };
   }
 
-  /** Assigns a new plan to client 1 in calendar mode and returns it with its assignment id. */
+  /** Starts client 1's calendar from a new plan and returns their copy with its assignment id. */
   async function calendarPlan() {
     const library = await createPlan();
-    const res = await call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
-      planId: library.id,
-      localDate: TODAY,
-      scheduleMode: "calendar",
-    });
-    expect(res.status).toBe(200);
-    const assignment = (await res.json()) as { id: string; planId: string; scheduleMode: string };
-    expect(assignment.scheduleMode).toBe("calendar");
-    // The client follows their own copy of the plan (PRD §8.5).
-    const copy = await call("GET", `/plans/${assignment.planId}`, COACH_A);
-    return { plan: (await copy.json()) as typeof library, assignmentId: assignment.id };
+    // The client follows their own copy of the plan (PRD §8.3).
+    const { id: assignmentId, plan } = mem.follow(CLIENT_1, library.id);
+    return { plan, assignmentId };
   }
 
   const add = (as: string, entries: unknown[], extra: object = {}, clientId = CLIENT_1) =>
@@ -253,12 +245,9 @@ describe("calendar schedule access (PRD §3.6)", () => {
     expect((await s.read()).entries).toEqual([]);
   });
 
-  it("needs an active calendar plan to write", async () => {
+  it("needs an active plan to write", async () => {
     const day = "0193a8f0-0000-7000-8000-00000000d001";
     expect((await s.add(COACH_A, [entry(day, MON)])).status).toBe(404);
-    const plan = await s.createPlan();
-    await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, { planId: plan.id });
-    expect((await s.add(COACH_A, [entry(plan.days[0]!.id, MON)])).status).toBe(409);
   });
 
   it("validates dates and ranges", async () => {
@@ -423,29 +412,6 @@ describe("calendar schedule (PRD §8.3)", () => {
     });
   });
 
-  it("switching to rotation removes only future workouts that aren't done", async () => {
-    const { plan, assignmentId } = await s.calendarPlan();
-    const [a, b] = plan.days;
-    const mon = entry(a!.id, MON);
-    const today = entry(b!.id, TODAY);
-    const fri = entry(a!.id, FRI);
-    await s.add(COACH_A, [mon, today, fri]);
-    await s.finish(assignmentId, b!.id, today.id, TODAY);
-    const res = await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
-      planId: plan.id,
-      localDate: TODAY,
-    });
-    // The same assignment, now in rotation: history and the week's done one stay.
-    // The removed one comes back for undo.
-    expect(await res.json()).toMatchObject({
-      id: assignmentId,
-      scheduleMode: "rotation",
-      removed: [{ id: fri.id, dayId: a!.id, localDate: FRI }],
-    });
-    expect(s.mem.scheduled.map((row) => row.id)).toEqual([mon.id, today.id]);
-    expect((await s.overview()).calendar).toBeNull();
-  });
-
   it("edits a calendar one session at a time, never as a whole plan", async () => {
     const { plan } = await s.calendarPlan();
     const [a, b] = plan.days;
@@ -501,31 +467,10 @@ describe("calendar schedule (PRD §8.3)", () => {
     expect(stats.client.week).toEqual({ completed: 1, target: 3 });
   });
 
-  it("counts this week by sessions once the plan switched to rotation mid-week", async () => {
-    const { plan } = await s.calendarPlan();
-    // Monday's workout was missed, then the coach switched to rotation.
-    await s.add(COACH_A, [entry(plan.days[0]!.id, MON)]);
-    await s.call("PUT", `/clients/${CLIENT_1}/assignment`, COACH_A, {
-      planId: plan.id,
-      localDate: TODAY,
-    });
-    const digest = (await (
-      await s.call("GET", `/clients/${CLIENT_1}/digest?week=${TODAY}&date=${TODAY}`, COACH_A)
-    ).json()) as { completed: number; target: number | null; missed: unknown[] };
-    expect(digest.missed).toEqual([]);
-    expect(digest.target).not.toBe(1);
-  });
-
   it("lets a solo user schedule their own plan", async () => {
     await s.call("PATCH", "/me", CLIENT_2, { selfCoached: true });
     const plan = await s.createPlan(CLIENT_2, "Mine");
-    const res = await s.call("PUT", `/clients/${CLIENT_2}/assignment`, CLIENT_2, {
-      planId: plan.id,
-      scheduleMode: "calendar",
-    });
-    expect(res.status).toBe(200);
-    const { planId } = (await res.json()) as { planId: string };
-    const copy = (await (await s.call("GET", `/plans/${planId}`, CLIENT_2)).json()) as typeof plan;
+    const { plan: copy } = s.mem.follow(CLIENT_2, plan.id);
     expect((await s.add(CLIENT_2, [entry(copy.days[0]!.id, FRI)], {}, CLIENT_2)).status).toBe(204);
   });
 
