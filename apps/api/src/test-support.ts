@@ -1514,7 +1514,7 @@ export function memoryStore(
         .toSorted((a, b) => a.displayName.localeCompare(b.displayName))
         .map(({ id, displayName, unitPreference }) => ({
           id,
-          displayName: displayName,
+          displayName,
           unitPreference,
           hasPlan: assignments.some(
             (a) => a.clientId === id && isCurrent(a) && plans.get(a.planId)?.ownerId === coachId,

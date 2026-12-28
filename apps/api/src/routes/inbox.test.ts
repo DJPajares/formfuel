@@ -211,7 +211,7 @@ describe("a coach's inbox", () => {
     expect(await idsOf(ben)).toEqual([]);
   });
 
-  it("follows a workout the client moves in the app, and moves back", async () => {
+  it("follows a workout the client moves in the app, until it is moved back or by the coach", async () => {
     const id = uuidv7();
     const added = await ana.call("POST", `/clients/${cam.id}/calendar`, {
       entries: [{ id, localDate: "2026-12-08", title: "Legs" }],
@@ -219,11 +219,16 @@ describe("a coach's inbox", () => {
       localDate: "2026-12-06",
     });
     expect(added.status).toBe(201);
-    const move = (localDate: string) =>
-      cam.call("PATCH", `/clients/${cam.id}/schedule/${id}`, { localDate });
+    const move = (localDate: string, who = cam) =>
+      who.call("PATCH", `/clients/${cam.id}/schedule/${id}`, { localDate });
     expect((await move("2026-12-09")).status).toBe(204);
     expect((await inbox(ana)).items).toMatchObject([{ kind: "workoutMoved", date: "2026-12-09" }]);
     expect((await move("2026-12-08")).status).toBe(204);
+    expect(await idsOf(ana)).toEqual([]);
+    await move("2026-12-10");
+    expect(await idsOf(ana)).toHaveLength(1);
+    // The coach's own move isn't news to them.
+    expect((await move("2026-12-11", ana)).status).toBe(204);
     expect(await idsOf(ana)).toEqual([]);
   });
 });
