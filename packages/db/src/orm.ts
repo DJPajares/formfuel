@@ -1,4 +1,5 @@
 import postgres from "@prisma/orm-postgres/runtime";
+import type { ModelAccessor } from "@prisma/orm-postgres/orm-client";
 import { contractFromJson } from "@prisma/orm-postgres/static";
 import type { Contract } from "./generated/prisma8/contract";
 import contractJson from "./generated/prisma8/contract.json" with { type: "json" };
@@ -27,6 +28,13 @@ export function createOrm(url: string) {
 }
 
 export type Orm = ReturnType<typeof createOrm>;
+
+/** A model's row as a `where` callback gets it, to name a condition that several queries use. */
+export type RowOf<Model extends keyof Orm["orm"]["formfuel"] & string> = ModelAccessor<
+  Contract,
+  Model,
+  "formfuel"
+>;
 
 let client: Orm | undefined;
 

@@ -1,68 +1,50 @@
 import { uuidv7 } from "@formfuel/shared";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createApp } from "../create-app";
-import {
-  CLIENT_1,
-  CLIENT_2,
-  COACH_A,
-  COACH_B,
-  memoryStore,
-  testKeys,
-  noServices,
-} from "../test-support";
+import { useTestApp } from "../test-database";
 
 // GET /me/stats: the profile's counts. It reads only the caller's own data (PRD §3.6).
 
 const TODAY = "2026-12-02"; // A Wednesday; its week is Mon 30 Nov to Sun 6 Dec.
-const DONE = "2026-12-01T09:00:00.000Z";
+const DONE = new Date("2026-12-01T09:00:00Z");
+
+const { callAs, link, models, person } = useTestApp({
+  now: () => new Date(`${TODAY}T02:00:00Z`),
+});
+
+/** A new user, by id. */
+const newPerson = async (isCoach: boolean) => (await person({ isCoach })).id;
+
+const session = (clientId: string, localDate: string, completed = true, deleted = false) => ({
+  id: uuidv7(),
+  clientId,
+  localDate,
+  startedAt: DONE,
+  completedAt: completed ? DONE : null,
+  updatedAt: DONE,
+  deletedAt: deleted ? DONE : null,
+});
+
+const get = (as?: string, date = TODAY) => callAs("GET", `/me/stats?date=${date}`, as);
 
 async function setup() {
-  const keys = await testKeys();
-  const mem = memoryStore(
-    [
-      { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
-      { coachId: COACH_B, clientId: CLIENT_2, status: "active" },
-      { coachId: COACH_A, clientId: CLIENT_2, status: "ended" },
-    ],
-    [],
-    [
-      // CLIENT_1: two finished this week, one last month, one deleted, one unfinished.
-      { clientId: CLIENT_1, localDate: "2026-11-30", completedAt: DONE },
-      { clientId: CLIENT_1, localDate: "2026-12-01", completedAt: DONE },
-      { clientId: CLIENT_1, localDate: "2026-11-20", completedAt: DONE },
-      { clientId: CLIENT_1, localDate: "2026-12-01", completedAt: DONE, deletedAt: DONE },
-      { clientId: CLIENT_1, localDate: "2026-12-02", completedAt: null },
-      // CLIENT_2 trains with COACH_B now: never counted for CLIENT_1 or COACH_A.
-      { clientId: CLIENT_2, localDate: "2026-12-01", completedAt: DONE },
-      { clientId: CLIENT_2, localDate: "2026-12-02", completedAt: DONE },
-    ],
-  );
-  await mem.store.ensureUser(COACH_A, { displayName: "Ana" });
-  await mem.store.updateUser(COACH_A, { isCoach: true });
-  await mem.store.ensureUser(COACH_B, { displayName: "Ben" });
-  await mem.store.updateUser(COACH_B, { isCoach: true });
-  await mem.store.ensureUser(CLIENT_1, { displayName: "Cam" });
-  await mem.store.ensureUser(CLIENT_2, { displayName: "Dee" });
-  const app = createApp({
-    services: noServices,
-    webOrigins: [],
-    auth: { verifyToken: keys.verifyToken, store: mem.store },
-    now: () => new Date("2026-12-02T02:00:00.000Z"),
-  });
-  const get = async (as: string | null, date = TODAY) =>
-    app.request(`/me/stats?date=${date}`, {
-      headers: as ? { Authorization: `Bearer ${await keys.sign(as)}` } : {},
-    });
-  const send = async (method: string, path: string, as: string, body: unknown) =>
-    app.request(path, {
-      method,
-      headers: {
-        Authorization: `Bearer ${await keys.sign(as)}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-  return { mem, get, send };
+  const [coachA, coachB] = [await newPerson(true), await newPerson(true)];
+  const [client1, client2] = [await newPerson(false), await newPerson(false)];
+  await link({ id: coachA }, { id: client1 }, "active");
+  await link({ id: coachB }, { id: client2 }, "active");
+  await link({ id: coachA }, { id: client2 }, "ended");
+
+  await models.WorkoutSession.createAndCount([
+    // Client 1: two finished this week, one last month, one deleted, one unfinished.
+    session(client1, "2026-11-30"),
+    session(client1, "2026-12-01"),
+    session(client1, "2026-11-20"),
+    session(client1, "2026-12-01", true, true),
+    session(client1, "2026-12-02", false),
+    // Client 2 trains with coach B now: never counted for client 1 or coach A.
+    session(client2, "2026-12-01"),
+    session(client2, "2026-12-02"),
+  ]);
+  return { coachA, coachB, client1, client2 };
 }
 
 let s: Awaited<ReturnType<typeof setup>>;
@@ -72,15 +54,15 @@ beforeEach(async () => {
 
 describe("GET /me/stats", () => {
   it("needs a signed-in user", async () => {
-    expect((await s.get(null)).status).toBe(401);
+    expect((await get()).status).toBe(401);
   });
 
   it("rejects a date that isn't a calendar date", async () => {
-    expect((await s.get(CLIENT_1, "tomorrow")).status).toBe(422);
+    expect((await get(s.client1, "tomorrow")).status).toBe(422);
   });
 
   it("counts only the client's own finished, non-deleted workouts", async () => {
-    const res = await s.get(CLIENT_1);
+    const res = await get(s.client1);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       client: {
@@ -94,46 +76,51 @@ describe("GET /me/stats", () => {
   });
 
   it("counts only the coach's active clients, plans and their workouts this week", async () => {
-    // COACH_A coached CLIENT_2 once (ended); only CLIENT_1 counts.
-    const res = await s.get(COACH_A);
+    // coach A coached client 2 once (ended); only client 1 counts.
+    const res = await get(s.coachA);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       client: null,
       coach: { activeClients: 1, plans: 0, clientWorkoutsThisWeek: 2 },
     });
 
-    const other = (await (await s.get(COACH_B)).json()) as { coach: unknown };
+    const other = (await (await get(s.coachB)).json()) as { coach: unknown };
     expect(other.coach).toEqual({ activeClients: 1, plans: 0, clientWorkoutsThisWeek: 2 });
   });
 
   it("shows no client counts to a user with no coach and solo mode off", async () => {
-    await s.mem.store.ensureUser("0193a8f0-0000-7000-8000-0000000000ff", { displayName: "New" });
-    const body = await (await s.get("0193a8f0-0000-7000-8000-0000000000ff")).json();
+    const { call } = await person();
+    const body = await (await call("GET", `/me/stats?date=${TODAY}`)).json();
     expect(body).toEqual({ client: null, coach: null });
   });
 
   it("counts the coach's plans, and the client's week by what is scheduled", async () => {
-    const created = await s.send("POST", "/plans", COACH_A, { title: "Upper lower" });
+    const created = await callAs("POST", "/plans", s.coachA, { title: "Upper lower" });
     expect(created.status).toBe(201);
     // Kept from before the calendar: earlier weeks still read against it, this week doesn't.
-    s.mem.recordTarget(CLIENT_1, COACH_A, 4, "2026-11-01");
-    const added = await s.send("POST", `/clients/${CLIENT_1}/calendar`, COACH_A, {
+    await models.WeeklyTargetChange.create({
+      clientId: s.client1,
+      coachId: s.coachA,
+      weeklyTarget: 4,
+      effectiveFrom: "2026-11-01",
+    });
+    const added = await callAs("POST", `/clients/${s.client1}/calendar`, s.coachA, {
       entries: [{ id: uuidv7(), localDate: TODAY, title: "Upper" }],
       calendarTitle: "Training",
       localDate: TODAY,
     });
     expect(added.status).toBe(201);
-    const client = (await (await s.get(CLIENT_1)).json()) as { client: unknown };
+    const client = (await (await get(s.client1)).json()) as { client: unknown };
     expect(client.client).toEqual({
       workouts: 3,
       thisMonth: 1,
       week: { completed: 0, target: 1 },
       streak: { current: 1, best: 1 },
     });
-    const coach = (await (await s.get(COACH_A)).json()) as { coach: unknown };
+    const coach = (await (await get(s.coachA)).json()) as { coach: unknown };
     expect(coach.coach).toEqual({ activeClients: 1, plans: 1, clientWorkoutsThisWeek: 2 });
     // Another coach's plans never count.
-    const other = (await (await s.get(COACH_B)).json()) as { coach: { plans: number } };
+    const other = (await (await get(s.coachB)).json()) as { coach: { plans: number } };
     expect(other.coach.plans).toBe(0);
   });
 });

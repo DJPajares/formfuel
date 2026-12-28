@@ -5,9 +5,12 @@ import { uuidv7 } from "@formfuel/shared";
 import { afterAll, beforeAll } from "vitest";
 import { createApp } from "./create-app";
 import { createServices } from "./services";
+import { insertDays } from "./services/plan-days";
 import { prismaStore } from "./store";
 import { TEST_DATABASE_URL } from "./test-database-url";
 import { testKeys } from "./test-support";
+
+type Call = (method: string, path: string, body?: unknown) => Promise<Response>;
 
 /**
  * The app on the test database, for one test file. Files run at the same time on the same database
@@ -33,19 +36,34 @@ export function useTestApp({ now }: { now?: () => Date } = {}) {
     await Promise.all([orm.close(), db.$disconnect()]);
   });
 
+  const people = new Map<string, Call>();
+  /** Calls the API signed out. */
+  const signedOut: Call = async (method, path, body) =>
+    app.request(path, {
+      method,
+      ...(body === undefined
+        ? {}
+        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    });
+
   return {
     models: orm.orm.formfuel,
+    signedOut,
+    /** Calls the API as the person with this id, or signed out without one. */
+    callAs: (method: string, path: string, as?: string, body?: unknown) =>
+      (as ? people.get(as)! : signedOut)(method, path, body),
     /** A new user, and a function that calls the API as them. */
     async person(user: { displayName?: string; isCoach?: boolean } = {}) {
       const id = uuidv7();
       await orm.orm.formfuel.User.create({ id, displayName: "Test", ...user });
       const token = await keys.sign(id);
-      const call = (method: string, path: string, body?: unknown) =>
+      const call: Call = async (method, path, body) =>
         app.request(path, {
           method,
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         });
+      people.set(id, call);
       return { id, call };
     },
     /** Makes `coach` the client's coach, or one who is only invited or no longer theirs. */
@@ -63,13 +81,32 @@ export function useTestApp({ now }: { now?: () => Date } = {}) {
       });
       return id;
     },
-    /** Calls the API signed out. */
-    signedOut: (method: string, path: string, body?: unknown) =>
-      app.request(path, {
-        method,
-        ...(body === undefined
-          ? {}
-          : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-      }),
+    /** Starts the client's calendar from this coach with a workout for each title, on no dates. */
+    async calendar(clientId: string, coachId: string, titles: string[], exerciseId: string) {
+      const { Assignment, Plan } = orm.orm.formfuel;
+      const plan = await Plan.select("id").create({
+        ownerId: coachId,
+        forClientId: clientId,
+        title: "Training",
+      });
+      const days = titles.map((title, position) => ({ id: uuidv7(), position, title }));
+      const set = { setType: "working" as const, repMin: 5, repMax: 5, targetRir: 2 };
+      const exercises = [
+        { exerciseId, restSeconds: 90, cues: [], sets: [{ ...set, targetLoadKg: 50 }] },
+      ];
+      await insertDays(
+        orm.orm.formfuel,
+        plan.id,
+        days.map((day) => ({ ...day, description: null, exercises })),
+      );
+      const { id } = await Assignment.select("id").create({
+        planId: plan.id,
+        clientId,
+        coachId,
+        scheduleMode: "calendar",
+        ...(now && { startedAt: now() }),
+      });
+      return { assignmentId: id, plan: { id: plan.id, days } };
+    },
   };
 }

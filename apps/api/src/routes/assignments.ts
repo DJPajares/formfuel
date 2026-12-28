@@ -1,5 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { SCHEDULE_MODES } from "@formfuel/shared";
+import { planOwner, requireClientAccess } from "../auth/access";
+import { createRouter } from "../router";
+import type { CalendarService } from "../services/calendar";
+import type { Store } from "../store";
 
 const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const error = (description: string) => ({
@@ -106,3 +110,15 @@ export const getAssignmentRoute = createRoute({
     422: error("The request is not valid"),
   },
 });
+
+/** Mounted by createApp, which signs the caller in first. */
+export function assignmentRoutes(store: Store, calendar: CalendarService) {
+  return createRouter().openapi(getAssignmentRoute, async (c) => {
+    const user = c.get("user");
+    const { clientId } = c.req.valid("param");
+    await requireClientAccess(store, user, clientId);
+    const planner = await planOwner(store, user, clientId);
+    const assignment = await calendar.overview(clientId, planner, c.req.valid("query").date);
+    return c.json({ assignment }, 200);
+  });
+}

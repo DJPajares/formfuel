@@ -1,7 +1,17 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { SCHEDULE_WRITE_MAX } from "@formfuel/shared";
+import { addDays, SCHEDULE_RANGE_MAX_DAYS, SCHEDULE_WRITE_MAX } from "@formfuel/shared";
+import {
+  planOwner,
+  plansOwnTraining,
+  requireClientAccess,
+  requirePlanAuthority,
+} from "../auth/access";
+import { errorBody } from "../errors";
+import { createRouter } from "../router";
+import { type CalendarService, toScheduledDto } from "../services/calendar";
+import type { Store } from "../store";
 import { ScheduleModeSchema, ScheduledWorkoutSchema } from "./assignments";
-import { PlanDayInputSchema, PlanDaySchema } from "./plans";
+import { PlanDayInputSchema, PlanDaySchema, withSupersets } from "./plans";
 
 const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const error = (description: string) => ({
@@ -300,3 +310,162 @@ export const saveSessionRoute = createRoute({
     422: error("The request is not valid, or an exercise isn't available to you"),
   },
 });
+
+const noCalendar = errorBody("not_found", "There's no active plan.");
+const noWorkout = errorBody("not_found", "Scheduled workout not found.");
+const noSession = errorBody("not_found", "Session not found.");
+const locked = (effect: string) =>
+  errorBody("session_locked", `The client has started this session, so it ${effect}.`);
+
+/**
+ * Mounted by createApp, which signs the caller in first. A calendar's planner is the client's
+ * coach, or the user themselves in solo mode: each has their own calendar for the client.
+ */
+export function scheduleRoutes(store: Store, calendar: CalendarService, now: () => Date) {
+  return createRouter()
+    .openapi(getScheduleRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId } = c.req.valid("param");
+      await requireClientAccess(store, user, clientId);
+      const { from, to } = c.req.valid("query");
+      if (to < from || to > addDays(from, SCHEDULE_RANGE_MAX_DAYS)) {
+        return c.json(
+          errorBody("validation_error", `Pick at most ${SCHEDULE_RANGE_MAX_DAYS} days.`),
+          422,
+        );
+      }
+      const calendarId = await calendar.idOf(clientId, await planOwner(store, user, clientId));
+      if (!calendarId) return c.json({ scheduleMode: null, entries: [] }, 200);
+      const entries = await calendar.list(calendarId, { from, to });
+      return c.json(
+        { scheduleMode: "calendar" as const, entries: entries.map(toScheduledDto) },
+        200,
+      );
+    })
+    .openapi(getCalendarWorkoutsRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId } = c.req.valid("param");
+      await requirePlanAuthority(store, user, clientId);
+      const calendarId = await calendar.idOf(clientId, user.id);
+      if (!calendarId) return c.json({ workouts: [], lastDate: null, lastWeeks: [] }, 200);
+      return c.json(await calendar.workouts(calendarId, c.req.valid("query").date), 200);
+    })
+    .openapi(addScheduledRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId } = c.req.valid("param");
+      await requirePlanAuthority(store, user, clientId);
+      const calendarId = await calendar.idOf(clientId, user.id);
+      if (!calendarId) return c.json(noCalendar, 404);
+      const { entries, replaceFrom } = c.req.valid("json");
+      if (!(await calendar.place(calendarId, entries, replaceFrom ?? null))) {
+        return c.json(errorBody("not_found", "That day isn't in this plan."), 404);
+      }
+      return c.body(null, 204);
+    })
+    .openapi(moveScheduledRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId, scheduledId } = c.req.valid("param");
+      // A client moves their own workouts too, within limits; whoever plans moves any of them.
+      const byClient = user.id === clientId && !(await plansOwnTraining(store, user));
+      if (!byClient) await requirePlanAuthority(store, user, clientId);
+      const calendarId = await calendar.idOf(clientId, await planOwner(store, user, clientId));
+      if (!calendarId) return c.json(noCalendar, 404);
+      const { localDate, from = null } = c.req.valid("json");
+      const result = byClient
+        ? await calendar.moveByClient(calendarId, scheduledId, localDate, from, now())
+        : await calendar.move(calendarId, scheduledId, localDate);
+      if (result === "changed") {
+        return c.json(errorBody("schedule_changed", "The calendar changed meanwhile."), 409);
+      }
+      if (result === "outOfRange") {
+        return c.json(
+          errorBody("validation_error", "Pick a day from today to the end of next week."),
+          422,
+        );
+      }
+      if (result === "notFound") return c.json(noWorkout, 404);
+      if (result === "locked") return c.json(locked("stays on its date"), 409);
+      return c.body(null, 204);
+    })
+    .openapi(removeScheduledRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId, scheduledId } = c.req.valid("param");
+      await requirePlanAuthority(store, user, clientId);
+      const calendarId = await calendar.idOf(clientId, user.id);
+      if (!calendarId) return c.json(noCalendar, 404);
+      const result = await calendar.remove(calendarId, scheduledId);
+      if (result === "notFound") return c.json(noWorkout, 404);
+      if (result === "locked") return c.json(locked("can't be removed"), 409);
+      return c.body(null, 204);
+    })
+    .openapi(getSessionRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId, scheduledId } = c.req.valid("param");
+      await requirePlanAuthority(store, user, clientId);
+      const calendarId = await calendar.idOf(clientId, user.id);
+      if (!calendarId) return c.json(noCalendar, 404);
+      const session = await calendar.getSession(calendarId, scheduledId);
+      return session ? c.json(session, 200) : c.json(noSession, 404);
+    })
+    .openapi(saveSessionRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId, scheduledId } = c.req.valid("param");
+      await requirePlanAuthority(store, user, clientId);
+      const calendarId = await calendar.idOf(clientId, user.id);
+      if (!calendarId) return c.json(noCalendar, 404);
+      const input = c.req.valid("json");
+      const result = await calendar.saveSession(calendarId, scheduledId, {
+        ...input,
+        exercises: withSupersets(input.exercises),
+      });
+      if (result === "notFound") return c.json(noSession, 404);
+      if (result === "locked") return c.json(locked("can't change"), 409);
+      if (result === "invalidExercise") {
+        return c.json(errorBody("validation_error", "One or more exercises are not valid."), 422);
+      }
+      return c.json(result, 200);
+    })
+    .openapi(addToCalendarRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId } = c.req.valid("param");
+      await requirePlanAuthority(store, user, clientId);
+      const { entries, replace, calendarTitle, localDate, planId } = c.req.valid("json");
+      // Workouts go on today or later: a past date would be missed from the start.
+      if (entries.some((e) => e.localDate < localDate) || (replace && replace.from < localDate)) {
+        return c.json(errorBody("validation_error", "Workouts go on today or later."), 422);
+      }
+      const result = await calendar.add(
+        user.id,
+        clientId,
+        {
+          entries: entries.map(({ id, localDate: date, dayId, title }) => ({
+            id,
+            localDate: date,
+            // The schema takes one or the other.
+            ...(dayId === undefined ? { title: title! } : { dayId }),
+          })),
+          replace: replace ?? null,
+          calendarTitle,
+          planId: planId ?? null,
+        },
+        now(),
+        localDate,
+      );
+      if (result === "notFound") {
+        return c.json(errorBody("not_found", "That workout isn't in your plans."), 404);
+      }
+      if (result === "full") {
+        return c.json(
+          errorBody("calendar_full", "The calendar is full. Remove some workouts first."),
+          422,
+        );
+      }
+      if (result === "conflict") {
+        return c.json(
+          errorBody("assignment_conflict", "The plan changed at the same time. Try again."),
+          409,
+        );
+      }
+      return c.json(result, 201);
+    });
+}

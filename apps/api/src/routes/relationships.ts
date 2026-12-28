@@ -176,7 +176,7 @@ export function relationshipRoutes(
     .openapi(endClientRoute, async (c) => {
       const { clientId } = c.req.valid("param");
       await requireActiveCoachOf(store, c.get("user"), clientId);
-      await store.endRelationship(c.get("user").id, clientId, now());
+      await relationships.end(c.get("user").id, clientId, now());
       return c.body(null, 204);
     })
     .openapi(listMyCoachesRoute, async (c) => {
@@ -214,7 +214,7 @@ export function relationshipRoutes(
     })
     .openapi(endMyCoachRoute, async (c) => {
       const user = c.get("user");
-      await store.endRelationship(c.req.valid("param").coachId, user.id, now());
+      await relationships.end(c.req.valid("param").coachId, user.id, now());
       return c.body(null, 204);
     });
 }

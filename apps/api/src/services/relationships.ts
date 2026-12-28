@@ -1,8 +1,8 @@
 import { isUniqueViolation, type Orm } from "@formfuel/db/orm";
 import { type CoachPlan, resolveTrainingWith } from "@formfuel/shared";
+import { endCalendar } from "./calendar";
 
-// Invites, and who coaches whom (PRD §3.6, §14). Reads and writes go through Prisma 8. Ending a
-// relationship also ends the coach's plan for the client, so it is still in ../store.ts.
+// Invites, and who coaches whom (PRD §3.6, §14). Reads and writes go through Prisma 8.
 
 /** Undoes an accept that can't go through. */
 class AcceptAborted extends Error {
@@ -142,6 +142,21 @@ export function relationshipService(getOrm: () => Orm) {
         name: coach!.displayName,
         since: createdAt,
       }));
+    },
+
+    /**
+     * Ends the active relationship between them, if any, and the coach's calendar for the client.
+     * Logged sessions don't change, so the client's history stays theirs.
+     */
+    async end(coachId: string, clientId: string, now: Date): Promise<void> {
+      await getOrm().transaction(async (tx) => {
+        const ended = await tx.orm.formfuel.CoachClient.where({
+          coachId,
+          clientId,
+          status: "active",
+        }).updateAndCount({ status: "ended", endedAt: now });
+        if (ended > 0) await endCalendar(tx.orm.formfuel, clientId, coachId, now);
+      });
     },
 
     /** Records whose plan the client trains with. The caller checks that it's allowed. */

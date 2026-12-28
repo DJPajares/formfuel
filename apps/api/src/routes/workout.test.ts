@@ -9,7 +9,7 @@ import {
   type MemoryExercise,
   memoryStore,
   testKeys,
-  noFoodLogged,
+  onlyServices,
 } from "../test-support";
 
 // Live workout mode (PRD §9) and its offline sync (PRD §20.1).
@@ -81,7 +81,10 @@ async function setup() {
     mem.users.set(id, { id, displayName: id, unitPreference: "kg", isCoach });
   }
   const app = createApp({
-    services: noFoodLogged,
+    services: onlyServices({
+      calendar: mem.calendar,
+      nutrition: { countLoggedDays: async () => 0 },
+    }),
     webOrigins: [],
     auth: { verifyToken: keys.verifyToken, store: mem.store },
     now: () => clock,
@@ -96,14 +99,11 @@ async function setup() {
     });
   };
 
-  // A one-day plan with a warm-up and two working sets, assigned to Client 1.
-  const created = await call("POST", "/plans", COACH_A, { title: "Press", weeklyTarget: 2 });
-  const { id: planId } = (await created.json()) as { id: string };
-  const saved = await call("PUT", `/plans/${planId}`, COACH_A, {
-    title: "Press",
-    description: null,
-    weeklyTarget: 2,
-    days: [
+  // A one-day plan with a warm-up and two working sets, on Client 1's calendar.
+  const { id: assignmentId, days } = mem.follow(
+    CLIENT_1,
+    COACH_A,
+    [
       {
         title: "Push",
         description: "Shoulders first, heavy and slow",
@@ -122,12 +122,10 @@ async function setup() {
         ],
       },
     ],
-  });
-  expect(saved.status).toBe(200);
-  // The client follows their own copy of the plan (PRD §8.3).
-  const { id: assignmentId, plan } = mem.follow(CLIENT_1, planId, clock);
+    clock,
+  );
   const anonymous = (path: string) => app.request(path);
-  return { mem, call, anonymous, dayId: plan.days[0]!.id, assignmentId, clientPlanId: plan.id };
+  return { mem, call, anonymous, dayId: days[0]!.id, assignmentId };
 }
 
 let s: Awaited<ReturnType<typeof setup>>;
@@ -208,12 +206,6 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
       previousSets: [],
       recordSets: [],
     });
-  });
-
-  it("keeps active rest through the save and the client's copy of the plan", async () => {
-    const copy = await s.call("GET", `/plans/${s.clientPlanId}`, COACH_A);
-    const plan = (await copy.json()) as { days: { exercises: { activeRest: boolean }[] }[] };
-    expect(plan.days[0]!.exercises[0]!.activeRest).toBe(true);
   });
 
   it("suggests swaps sharing a primary muscle, never another coach's private exercise", async () => {
@@ -418,10 +410,8 @@ describe("syncing a workout", () => {
       localDate: TODAY,
     });
     await sync(CLIENT_1, [session({ scheduledWorkoutId, completedAt: done, updatedAt: done })]);
-    const overview = await s.call("GET", `/clients/${CLIENT_1}/assignment?date=${TODAY}`, CLIENT_1);
-    expect(await overview.json()).toMatchObject({
-      assignment: { week: { completed: 1, target: 1 } },
-    });
+    const stats = await s.call("GET", `/me/stats?date=${TODAY}`, CLIENT_1);
+    expect(await stats.json()).toMatchObject({ client: { week: { completed: 1, target: 1 } } });
   });
 
   it("asks the device to retry a set whose session hasn't arrived", async () => {
@@ -637,16 +627,6 @@ describe("GET /clients/{clientId}/sessions", () => {
     ]);
     expect(first!.prs).toEqual([]);
     expect(first!.volumeKg).toBe(40 * 8);
-  });
-
-  it("stays the same when the coach deletes the plan (PRD §5)", async () => {
-    await twoSessions();
-    const before = await (await history(CLIENT_1, CLIENT_1)).json();
-    // Only its owner can.
-    const path = `/plans/${s.clientPlanId}`;
-    expect((await s.call("DELETE", path, COACH_B)).status).toBe(404);
-    expect((await s.call("DELETE", path, COACH_A)).status).toBe(204);
-    expect(await (await history(CLIENT_1, CLIENT_1)).json()).toEqual(before);
   });
 
   it("is for the client and their active coach only", async () => {
@@ -1001,48 +981,8 @@ describe("GET /clients/{clientId}/digest", () => {
 });
 
 describe("timed sets (duration tracking mode)", () => {
-  it("persists targetDurationSeconds on plan sets, syncs durationSeconds, and excludes timed sets from PRs", async () => {
+  it("syncs durationSeconds, and excludes timed sets from PRs", async () => {
     const { dayId } = s;
-    const created = await s.call("POST", "/plans", COACH_A, {
-      title: "Timed plan",
-      description: null,
-      weeklyTarget: 3,
-    });
-    const plan = (await created.json()) as { id: string };
-    const saved = await s.call("PUT", `/plans/${plan.id}`, COACH_A, {
-      title: "Timed plan",
-      description: null,
-      weeklyTarget: 3,
-      days: [
-        {
-          title: "Mobility",
-          description: null,
-          exercises: [
-            {
-              exerciseId: EX_PRESS,
-              restSeconds: 30,
-              cues: [],
-              sets: [
-                {
-                  setType: "working",
-                  repMin: 0,
-                  repMax: 0,
-                  targetLoadKg: null,
-                  targetRir: null,
-                  targetDurationSeconds: 45,
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    });
-    expect(saved.status).toBe(200);
-    const savedBody = (await saved.json()) as {
-      days: { exercises: { sets: { targetDurationSeconds: number | null }[] }[] }[];
-    };
-    expect(savedBody.days[0]!.exercises[0]!.sets[0]!.targetDurationSeconds).toBe(45);
-
     const sid = uuidv7();
     const setId = uuidv7();
     const timedSet = loggedSet(0, {
