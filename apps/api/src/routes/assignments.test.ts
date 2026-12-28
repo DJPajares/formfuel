@@ -118,6 +118,18 @@ describe("ending coaching", () => {
         .all();
     expect((await rows(assignmentId)).map((row) => row.id)).toEqual(kept);
     expect(await rows(elsewhere.assignmentId)).toHaveLength(1);
+    // It has no client date, so it ends on the latest date anywhere on Earth. No weekly target
+    // from then on, which streaks and old digests read.
+    const lastDay = "2026-11-27";
+    expect(await models.Assignment.first({ id: assignmentId })).toMatchObject({ endedOn: lastDay });
+    const targets = await models.WeeklyTargetChange.select(
+      "coachId",
+      "weeklyTarget",
+      "effectiveFrom",
+    )
+      .where({ clientId: client.id })
+      .all();
+    expect(targets).toEqual([{ coachId: coach.id, weeklyTarget: null, effectiveFrom: lastDay }]);
     const sessions = await models.WorkoutSession.select("assignmentId")
       .where({ clientId: client.id })
       .all();

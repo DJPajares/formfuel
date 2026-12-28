@@ -181,19 +181,19 @@ export async function endCalendar(
 ): Promise<void> {
   const calendar = await calendarOf(models, clientId, coachId).select("id", "startsOn").first();
   if (!calendar) return;
-  // The server has no client date, so its last day is today in UTC, and what wasn't started goes
-  // from tomorrow: no time zone loses its history.
-  const today = targetChangeDate(undefined, now);
+  // The server has no client date, so its last day is the latest date anywhere on Earth, and what
+  // wasn't started goes after it: no time zone loses its history.
+  const lastDay = targetChangeDate(undefined, now);
   await models.ScheduledWorkout.where({ assignmentId: calendar.id })
-    .where((row) => row.localDate.gt(today))
+    .where((row) => row.localDate.gt(lastDay))
     .where(isUnstarted)
     .deleteAndCount();
   const { startsOn } = calendar;
   await models.Assignment.where({ id: calendar.id }).updateAndCount({
     endedAt: now,
-    endedOn: startsOn !== null && startsOn > today ? startsOn : today,
+    endedOn: startsOn !== null && startsOn > lastDay ? startsOn : lastDay,
   });
-  await clearWeeklyTarget(models, clientId, coachId, today);
+  await clearWeeklyTarget(models, clientId, coachId, lastDay);
 }
 
 /** The client's calendar from this coach; a new, empty one starting today when they have none. */
@@ -205,8 +205,14 @@ async function ensureCalendar(
   now: Date,
   localDate: string,
 ) {
-  const current = await calendarOf(models, clientId, coachId).select("id", "planId").first();
-  if (current) return current;
+  const current = await calendarOf(models, clientId, coachId)
+    .select("id", "planId")
+    .include("plan", (plan) => plan.select("forClientId"))
+    .first();
+  if (current?.plan!.forClientId === clientId) return current;
+  // From before every client had their own copy, this one follows a library plan. Writing to it
+  // would change the coach's plan, so it ends.
+  if (current) await endCalendar(models, clientId, coachId, now);
   const plan = await models.Plan.select("id").create({
     ownerId: coachId,
     title,
@@ -565,11 +571,16 @@ export function calendarService(getOrm: () => Orm) {
     ): Promise<ScheduledSession | "notFound" | "locked" | "invalidExercise"> {
       const result = await getOrm().transaction(async (tx) => {
         const tables = tx.orm.formfuel;
-        const { Plan, PlanDay, PlanExercise, ScheduledWorkout } = tables;
+        const { Assignment, Plan, PlanDay, PlanExercise, ScheduledWorkout } = tables;
+        const calendar = await Assignment.select("planId", "coachId").first({ id: calendarId });
+        if (!calendar) return "notFound" as const;
+        const { planId, coachId } = calendar;
+        // First, so another change to this calendar waits for this one. The exercise picker offers
+        // the exercises of the plans saved last first.
+        await Plan.where({ id: planId }).updateAndCount({ updatedAt: new Date() });
         const workout = ScheduledWorkout.where({ id, assignmentId: calendarId });
         const row = await workout
           .select("planDayId")
-          .include("assignment", (assignment) => assignment.select("planId", "coachId"))
           // Once the client starts it (maybe offline), it is theirs: what they follow stays.
           .include("sessions", (sessions) =>
             sessions.select("id").where({ deletedAt: null }).limit(1),
@@ -577,7 +588,6 @@ export function calendarService(getOrm: () => Orm) {
           .first();
         if (!row) return "notFound" as const;
         if (row.sessions.length > 0) return "locked" as const;
-        const { planId, coachId } = row.assignment!;
         if (!(await canUseExercises(tables, coachId, [input]))) return "invalidExercise" as const;
 
         const { title, exercises } = input;
@@ -598,8 +608,6 @@ export function calendarService(getOrm: () => Orm) {
           await insertExercises(tables, [{ id: dayId, exercises }]);
         }
         await workout.updateAndCount({ planDayId: dayId, dayTitle: title });
-        // The exercise picker offers the exercises of the plans saved last first.
-        await Plan.where({ id: planId }).updateAndCount({ updatedAt: new Date() });
         return "saved" as const;
       });
       return result === "saved" ? ((await getSession(calendarId, id)) ?? "notFound") : result;

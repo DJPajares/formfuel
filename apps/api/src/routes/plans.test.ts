@@ -153,6 +153,64 @@ describe("the plan library", () => {
     expect((await coach.call("GET", `/plans/${saved.id}`)).status).toBe(404);
   });
 
+  it("keeps the plan whole when two saves overlap", async () => {
+    const { coach, squat, create, read } = await setup();
+    const { id } = await create("Plan");
+    const save = async (days: unknown[]) =>
+      (await coach.call("PUT", `/plans/${id}`, body("Plan", days))).status;
+    const days = [day("A", [lift(squat)]), day("B")];
+    expect(await Promise.all([save(days), save(days), save(days)])).toEqual([200, 200, 200]);
+    const { days: stored } = await read(id);
+    expect(stored.map((d) => [d.title, d.position])).toEqual([
+      ["A", 0],
+      ["B", 1],
+    ]);
+    expect(await save(stored.map((d) => day(d.title, [], d.id)))).toBe(200);
+  });
+
+  it("keeps every detail through a copy and onto a client's calendar", async () => {
+    const { coach, client, squat, create, read } = await setup();
+    await link(coach, client, "active");
+    const detail = {
+      exerciseId: squat,
+      supersetGroup: null,
+      restSeconds: 75,
+      trackingMode: "duration",
+      section: "cooldown",
+      activeRest: true,
+      cues: ["Brace", "Slow down"],
+    };
+    const set = { ...SET, repMin: 0, targetLoadKg: 42.5, targetDurationSeconds: 45 };
+    const source = await create("Source", [day("A", [{ ...detail, sets: [set] }])]);
+    const expected = [{ title: "A", exercises: [{ ...detail, sets: [set] }] }];
+    expect(source.days).toMatchObject(expected);
+
+    const copied = await coach.call("POST", `/plans/${source.id}/copy`, { asTemplate: false });
+    expect(((await copied.json()) as PlanDetail).days).toMatchObject(expected);
+
+    const added = await coach.call("POST", `/clients/${client.id}/calendar`, {
+      entries: [{ id: uuidv7(), localDate: "2026-12-01", dayId: source.days[0]!.id }],
+      calendarTitle: "Training",
+      localDate: "2026-12-01",
+    });
+    const { planId } = (await added.json()) as { planId: string };
+    expect((await read(planId)).days).toMatchObject(expected);
+  });
+
+  it("keeps the weekly frequency when a save leaves it out, and lists the last saved first", async () => {
+    const { coach, create } = await setup();
+    const first = await create("First");
+    const second = await create("Second");
+    const save = async (input: object) =>
+      (await coach.call("PUT", `/plans/${first.id}`, { ...body("First", []), ...input })).json();
+    const flexible = { frequency: "flexible", weeklyTargetMax: 5, suggestedWeekdays: [2, 4, 6] };
+    expect(await save(flexible)).toMatchObject(flexible);
+    expect(await save({})).toMatchObject(flexible);
+    expect(await save({ frequency: "strict" })).toMatchObject({ weeklyTargetMax: null });
+    const { plans } = (await (await coach.call("GET", "/plans")).json()) as { plans: PlanDetail[] };
+    expect(plans.map((plan) => plan.id)).toEqual([first.id, second.id]);
+  });
+
   it("gives a day id of another plan a new one, leaving that plan alone", async () => {
     const { create, read } = await setup();
     const first = await create("First", [day("A")]);

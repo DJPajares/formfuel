@@ -184,16 +184,15 @@ export function planService(getOrm: () => Orm) {
       const result = await getOrm().transaction(async (tx) => {
         const tables = tx.orm.formfuel;
         const { Plan, PlanDay, PlanExercise } = tables;
-        const plan = await Plan.select("forClientId")
-          .include("days", (days) => days.select("id"))
-          .first({ id: planId, ownerId: coachId });
+        const plan = await Plan.select("forClientId").first({ id: planId, ownerId: coachId });
         if (!plan) return "notFound" as const;
         if (plan.forClientId !== null) return "calendar" as const;
         if (input.days.length > MAX_LIBRARY_PLAN_DAYS) return "tooManyDays" as const;
         if (!(await canUseExercises(tables, coachId, input.days)))
           return "invalidExercise" as const;
 
-        await Plan.where({ id: planId }).updateAndCount({
+        // Before the days are read, so another save of this plan waits and then sees these days.
+        const updated = await Plan.where({ id: planId }).updateAndCount({
           title: input.title,
           description: input.description || null,
           weeklyTarget: input.weeklyTarget,
@@ -204,8 +203,12 @@ export function planService(getOrm: () => Orm) {
           }),
         });
 
+        // Deleted meanwhile.
+        if (updated === 0) return "notFound" as const;
+
         // Each stored day is kept once, by the first day that names it; what is left goes.
-        const left = new Set(plan.days.map((day) => day.id));
+        const stored = await PlanDay.select("id").where({ planId }).all();
+        const left = new Set(stored.map((day) => day.id));
         const days = input.days.map((day, position) => {
           const isKept = day.id !== undefined && left.delete(day.id);
           return { ...day, position, isKept, id: isKept ? day.id! : uuidv7() };

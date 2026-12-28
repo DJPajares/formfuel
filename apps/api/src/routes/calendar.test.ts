@@ -411,6 +411,25 @@ describe("POST /clients/{clientId}/calendar", () => {
     expect(detail.days.map((d) => d.title)).toEqual(["Lower"]);
   });
 
+  it("never writes to a library plan an old assignment still follows", async () => {
+    const plan = await s.createPlan("Split");
+    const old = await models.Assignment.select("id").create({
+      planId: plan.id,
+      clientId: client1,
+      coachId: coachA,
+      startedAt: new Date("2026-11-01T00:00:00Z"),
+    });
+    const res = await s.add([{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }]);
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { planId: string }).planId).not.toBe(plan.id);
+    const library = await s.call("GET", `/plans/${plan.id}`, coachA);
+    expect(((await library.json()) as { days: { id: string }[] }).days.map((d) => d.id)).toEqual(
+      plan.days.map((d) => d.id),
+    );
+    expect((await models.Assignment.first({ id: old.id }))?.endedAt).not.toBeNull();
+    expect((await s.schedule()).entries.map((e) => e.title)).toEqual(["Upper"]);
+  });
+
   it("adds many dates of a long workout in one request", async () => {
     const created = await s.call("POST", "/plans", coachA, { title: "Long" });
     const { id } = (await created.json()) as { id: string };
