@@ -25,9 +25,9 @@ backend as part of the upgrade.
 - Prisma 7 owns the schema and migrations until the last area has moved. Then Prisma 8 adopts the
   database, and Prisma 7, `store.ts` and the in-memory store are removed.
 - Order: gyms and exercise availability (done, the pilot), nutrition (done), exercises (done), coach
-  profiles, inbox and invites (done), plans, the calendar and ending a relationship (done), then
-  workouts and progress, account deletion, access checks and the user's own record, and last the
-  seed and migrations.
+  profiles, inbox and invites (done), plans, the calendar and ending a relationship (done),
+  workouts and progress (done), then account deletion, access checks and the user's own record, and
+  last the seed and migrations.
 
 ## Consequences
 

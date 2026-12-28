@@ -1,14 +1,13 @@
-import { addDays, CHECK_IN_RESULTS, FOOD_LIMITS, GYM_LIMITS } from "@formfuel/shared";
+import { addDays, CHECK_IN_RESULTS, FOOD_LIMITS } from "@formfuel/shared";
 import { createRoute, z } from "@hono/zod-openapi";
 import { requireClientAccess, requireSelf } from "../auth/access";
 import { errorBody } from "../errors";
 import { createRouter } from "../router";
 import type { NutritionService } from "../services/nutrition";
 import type { Store } from "../store";
-import { LoggedSetSchema, WorkoutNoteSchema, WorkoutSessionSchema } from "./workout";
 
-// Food logging (PRD §12) and the offline sync endpoint (PRD §20.1). The device writes locally
-// first and sends its changes here in batches; the reads let a device fill its local store.
+// The food log (PRD §12). Devices write it offline and send it through POST /sync; the reads here
+// let a device fill its local store.
 
 const errorResponse = {
   description: "Error",
@@ -59,79 +58,6 @@ export const NutritionCheckInSchema = z
   })
   .openapi("NutritionCheckIn");
 
-/**
- * Where a client can do one exercise, by gym. `id` is the exercise's id: there is one per client
- * and exercise. Both lists empty = not set. `text` is what builds before 2026-12-12 sent (a
- * free-text "Available at"); such a record has no gym lists and is answered `stale`.
- */
-export const ExerciseAvailabilitySyncSchema = z
-  .object({
-    id: z.uuid(),
-    gymIds: z.array(z.uuid()).max(GYM_LIMITS.maxPerUser).optional(),
-    notGymIds: z.array(z.uuid()).max(GYM_LIMITS.maxPerUser).optional(),
-    text: z.string().max(1000).optional(),
-    updatedAt: z.iso.datetime({ offset: true }),
-  })
-  .openapi("ExerciseAvailabilitySync");
-
-/** One record a device changed. */
-const SyncRecordSchema = z.discriminatedUnion("kind", [
-  FoodEntrySchema.extend({ kind: z.literal("foodEntry") }).strict(),
-  FavoriteMealSchema.extend({ kind: z.literal("favoriteMeal") }).strict(),
-  NutritionCheckInSchema.extend({ kind: z.literal("nutritionCheckIn") }).strict(),
-  WorkoutSessionSchema.extend({ kind: z.literal("workoutSession") }).strict(),
-  WorkoutNoteSchema.extend({ kind: z.literal("note") })
-    .strict()
-    .refine((value) => (value.subject === "loggedExercise") === (value.subjectPosition !== null), {
-      error: "subjectPosition is set for loggedExercise notes only",
-    }),
-  ExerciseAvailabilitySyncSchema.extend({ kind: z.literal("exerciseAvailability") }).strict(),
-  LoggedSetSchema.extend({ kind: z.literal("loggedSet") })
-    .strict()
-    .refine(
-      (value) =>
-        value.prescribedRepMin === null ||
-        value.prescribedRepMax === null ||
-        value.prescribedRepMax >= value.prescribedRepMin,
-      { error: "prescribedRepMax must be greater than or equal to prescribedRepMin" },
-    ),
-]);
-
-export const SYNC_KINDS = [
-  "foodEntry",
-  "favoriteMeal",
-  "workoutSession",
-  "loggedSet",
-  "note",
-  "exerciseAvailability",
-  "nutritionCheckIn",
-] as const;
-
-export const SYNC_BATCH_MAX = 100;
-
-export const SyncBatchSchema = z
-  .object({ records: z.array(SyncRecordSchema).min(1).max(SYNC_BATCH_MAX) })
-  .strict()
-  .openapi("SyncBatch");
-
-/**
- * `applied`: stored. `stale`: the server already has this change or a newer one (a replay is
- * `stale`). `forbidden`: the id belongs to someone else, or the record points at something that
- * doesn't exist (an unknown exercise); the device should drop it. `retry`: a set or note whose session
- * hasn't arrived yet; the device keeps it and sends it again.
- */
-export const SyncResultSchema = z
-  .object({
-    results: z.array(
-      z.object({
-        kind: z.enum(SYNC_KINDS),
-        id: z.uuid(),
-        status: z.enum(["applied", "stale", "forbidden", "retry"]),
-      }),
-    ),
-  })
-  .openapi("SyncResult");
-
 /** How many days one read of food entries may span. */
 const FOOD_RANGE_MAX_DAYS = 31;
 
@@ -176,27 +102,6 @@ export const listFavoriteMealsRoute = createRoute({
     },
     401: { ...errorResponse, description: "Not signed in" },
     403: { ...errorResponse, description: "Only the client may view their favorite meals" },
-    422: { ...errorResponse, description: "The request is not valid" },
-  },
-});
-
-export const syncRoute = createRoute({
-  method: "post",
-  path: "/sync",
-  tags: ["Sync"],
-  summary: "Apply a batch of the signed-in user's offline changes (idempotent)",
-  description:
-    "Each record is upserted by its client-generated id. The latest updatedAt wins, and replaying a batch changes nothing. Sessions are applied before sets and notes in a batch.",
-  security: [{ bearerAuth: [] }],
-  request: {
-    body: { required: true, content: { "application/json": { schema: SyncBatchSchema } } },
-  },
-  responses: {
-    200: {
-      description: "Per-record outcome, in request order",
-      content: { "application/json": { schema: SyncResultSchema } },
-    },
-    401: { ...errorResponse, description: "Not signed in" },
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });

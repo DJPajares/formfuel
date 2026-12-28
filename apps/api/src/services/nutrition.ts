@@ -14,7 +14,7 @@ import {
   roundGrams,
   uuidv7Time,
 } from "@formfuel/shared";
-import { lastWriteWins } from "./last-write-wins";
+import { lastWriteWins, syncTimes } from "./last-write-wins";
 
 // Nutrition targets, meal picks and the food log (PRD §12). Reads and writes go through Prisma 8.
 
@@ -32,11 +32,6 @@ const macrosOf = (row: ReturnType<typeof macrosToRow>): NutritionMacros => ({
   proteinG: row.proteinG.toNumber(),
   carbsG: row.carbsG.toNumber(),
   fatG: row.fatG.toNumber(),
-});
-
-const syncTimes = (record: { updatedAt: string; deletedAt: string | null }) => ({
-  updatedAt: new Date(record.updatedAt),
-  deletedAt: record.deletedAt === null ? null : new Date(record.deletedAt),
 });
 
 export function nutritionService(getOrm: () => Orm) {
