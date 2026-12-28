@@ -4,26 +4,23 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./orm": "./src/orm.ts",
     "./orm-client": "./src/orm-client.ts"
   },
   "scripts": {
     "build": "pnpm generate",
-    "generate": "prisma7 generate && node scripts/contract-schema.ts && prisma contract emit",
+    "generate": "node scripts/contract-schema.ts && prisma contract emit",
     "migrate": "prisma7 migrate deploy && pnpm generate",
     "migrate:deploy": "prisma7 migrate deploy",
     "migrate:prod": "PRISMA_ENV_FILE=.env.production prisma7 migrate deploy && pnpm generate",
     "migrate:dev": "prisma7 migrate dev",
-    "seed": "prisma7 db seed",
-    "seed:prod": "PRISMA_ENV_FILE=.env.production prisma7 db seed",
+    "seed": "tsx prisma/seed.ts",
+    "seed:prod": "PRISMA_ENV_FILE=.env.production tsx prisma/seed.ts",
     "lint": "oxlint --deny-warnings --ignore-pattern 'src/generated/**' .",
     "typecheck": "pnpm generate && tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
     "@prisma/orm-family-sql": "^8.0.1",
     "@prisma/orm-framework": "^8.0.1",
     "@prisma/orm-postgres": "^8.0.1",

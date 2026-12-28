@@ -22,12 +22,13 @@ backend as part of the upgrade.
   meanwhile. A transaction never spans both clients, so code that shares one moves together.
 - A moved area is tested through the real app on a real Postgres. Its half of the `Store` interface and
   of the in-memory store is deleted in the same PR.
-- Prisma 7 owns the schema and migrations until the last area has moved. Then Prisma 8 adopts the
-  database, and Prisma 7, `store.ts` and the in-memory store are removed.
+- Prisma 7 owns the schema and migrations until the last area has moved. Then `store.ts`, the
+  in-memory store and the Prisma 7 client are removed. The Prisma 7 command line tool stays for the
+  migrations while FormFuel shares its database with other apps (see Consequences).
 - Order: gyms and exercise availability (done, the pilot), nutrition (done), exercises (done), coach
   profiles, inbox and invites (done), plans, the calendar and ending a relationship (done),
   workouts and progress (done), account deletion, access checks and the user's own record (done), and
-  last the seed and migrations.
+  last the seed (done).
 
 ## Consequences
 
@@ -35,9 +36,11 @@ backend as part of the upgrade.
   2026-12-28), so they are not moved. Their database columns stay.
 - No schema or behavior change while areas move, and each PR can be reverted on its own.
 - The API runs on Prisma 8 alone since 2026-12-28, with one connection pool per instance and a server
-  bundle of 3.5 MB instead of 8.8 MB. Only the seed and the migrations still use Prisma 7.
+  bundle of 3.5 MB instead of 8.8 MB. The seed uses it too. Only the migrations still use Prisma 7.
 - Prisma 8 can't read a partial `@@unique`, so it gets a copy of the schema without the two of them
   (`packages/db/scripts/contract-schema.ts`). The database still enforces both.
-- The database carries no Prisma 8 signature yet. Adopting it creates a `prisma` schema, which on the
-  shared `wProject` needs checking against the other apps first.
+- Prisma 8 migrations keep one record per database (the `app` row in `prisma.signatures`), whatever
+  schema an app uses. In a trial with two apps on one database the second was refused, and forcing it
+  locked out the first. `wProject` also holds other apps, so Prisma 8 doesn't run its migrations
+  there. They can move once FormFuel has a database of its own.
 - The API tests need a local Postgres (`pnpm db:up`), and CI runs one.

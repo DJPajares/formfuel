@@ -1,10 +1,8 @@
 import { existsSync } from "node:fs";
 import { defineConfig } from "@prisma/prisma7/config";
 
-// Prisma 7 CLI settings (`prisma7`). It owns the schema and migrations until the API has moved to
-// Prisma 8 (ADR 0005). Migrations use the direct connection (port 5432); the app connects at
-// runtime through the pooled DATABASE_URL in src/index.ts. `prisma7 generate` needs no database,
-// so an empty URL is fine in CI.
+// Prisma 7 CLI settings (`prisma7`), used only to write and apply migrations (ADR 0005). They use the
+// direct connection (port 5432); the app connects through the pooled DATABASE_URL in src/orm.ts.
 const envFile = process.env.PRISMA_ENV_FILE;
 if (envFile) {
   const candidates = [
@@ -37,7 +35,6 @@ export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
-    seed: "tsx prisma/seed.ts",
   },
   datasource: {
     url: migrationUrl(process.env.DIRECT_URL),

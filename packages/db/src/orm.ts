@@ -15,7 +15,7 @@ const logged = (event: unknown): string => {
 const log = {
   info: () => {},
   warn: (event: unknown) => {
-    // The database carries no Prisma 8 signature while Prisma 7 owns the migrations (ADR 0005), and
+    // The database carries no Prisma 8 signature while Prisma 7 runs the migrations (ADR 0005), and
     // each new process would warn about that.
     if (logged(event) !== "CONTRACT.SIGNATURE_MISSING") console.warn("Prisma:", logged(event));
   },
