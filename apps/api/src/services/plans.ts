@@ -289,7 +289,7 @@ export function planService(getOrm: () => Orm) {
           )
           .first({ id: planId, ownerId: coachId });
         if (!plan) return false;
-        await unlinkSessions(tables, planId);
+        await unlinkSessions(tables, [planId]);
         await tables.Plan.where({ id: planId }).deleteAndCount();
         for (const { clientId } of plan.assignments) {
           await clearWeeklyTarget(tables, clientId, coachId, targetChangeDate(undefined, now));
@@ -301,16 +301,18 @@ export function planService(getOrm: () => Orm) {
 }
 
 /**
- * Sessions let go of a plan before it is deleted, so logged history stays (PRD §5). Leaving it to
- * SET NULL fails: a session has three links into its plan, and Postgres checks the others while
- * clearing one.
+ * Sessions let go of these plans before the plans are deleted, so logged history stays (PRD §5).
+ * Leaving it to SET NULL fails: a session has three links into its plan, and Postgres checks the
+ * others while clearing one.
  */
-async function unlinkSessions(models: Models, planId: string): Promise<void> {
+export async function unlinkSessions(models: Models, planIds: string[]): Promise<void> {
   await models.WorkoutSession.where((session) =>
     or(
-      session.assignment.some({ planId }),
-      session.planDay.some({ planId }),
-      session.scheduledWorkout.some((row) => row.assignment.some({ planId })),
+      session.assignment.some((row) => row.planId.in(planIds)),
+      session.planDay.some((row) => row.planId.in(planIds)),
+      session.scheduledWorkout.some((row) =>
+        row.assignment.some((calendar) => calendar.planId.in(planIds)),
+      ),
     ),
   ).updateAndCount({ assignmentId: null, planDayId: null, scheduledWorkoutId: null });
 }

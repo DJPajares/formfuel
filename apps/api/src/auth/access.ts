@@ -1,5 +1,5 @@
 import { forbidden } from "../errors";
-import type { Store, UserRecord } from "../store";
+import type { UserRecord, UserService } from "../services/users";
 
 // Authorization helpers (PRD §3.6). `user` always comes from the verified token (the auth
 // middleware), never from the request body or path.
@@ -16,21 +16,21 @@ export function requireSelf(user: UserRecord, clientId: string): void {
 
 /** The caller is the client's coach and the relationship is active (not invited or ended). */
 export async function requireActiveCoachOf(
-  store: Store,
+  users: UserService,
   user: UserRecord,
   clientId: string,
 ): Promise<void> {
-  if (!(await store.isActiveCoachOf(user.id, clientId))) throw forbidden();
+  if (!(await users.isActiveCoachOf(user.id, clientId))) throw forbidden();
 }
 
 /** The caller is the client or their active coach. Returns which, for routes that differ. */
 export async function requireClientAccess(
-  store: Store,
+  users: UserService,
   user: UserRecord,
   clientId: string,
 ): Promise<"self" | "coach"> {
   if (user.id === clientId) return "self";
-  await requireActiveCoachOf(store, user, clientId);
+  await requireActiveCoachOf(users, user, clientId);
   return "coach";
 }
 
@@ -40,17 +40,17 @@ export async function requireClientAccess(
  * own plan in solo mode (PRD §19). Coaches aren't told which plan the client trains with.
  */
 export async function requirePlanAuthority(
-  store: Store,
+  users: UserService,
   user: UserRecord,
   clientId: string,
 ): Promise<void> {
-  if (user.id !== clientId) return requireActiveCoachOf(store, user, clientId);
-  if (!(await plansOwnTraining(store, user))) throw forbidden();
+  if (user.id !== clientId) return requireActiveCoachOf(users, user, clientId);
+  if (!(await plansOwnTraining(users, user))) throw forbidden();
 }
 
 /** The user trains with their own plan, in solo mode, so nobody else plans for them. */
-export async function plansOwnTraining(store: Store, user: UserRecord): Promise<boolean> {
-  return user.isCoach && user.selfCoached && (await store.trainingWith(user.id)) === user.id;
+export async function plansOwnTraining(users: UserService, user: UserRecord): Promise<boolean> {
+  return user.isCoach && user.selfCoached && (await users.trainingWith(user.id)) === user.id;
 }
 
 /**
@@ -58,9 +58,9 @@ export async function plansOwnTraining(store: Store, user: UserRecord): Promise<
  * for the client; the client reads the plan they train with (one coach's at a time, or solo).
  */
 export async function planOwner(
-  store: Store,
+  users: UserService,
   user: UserRecord,
   clientId: string,
 ): Promise<string | null> {
-  return user.id === clientId ? store.trainingWith(clientId) : user.id;
+  return user.id === clientId ? users.trainingWith(clientId) : user.id;
 }

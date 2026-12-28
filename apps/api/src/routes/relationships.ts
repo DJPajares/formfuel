@@ -7,7 +7,7 @@ import { scheduledRef } from "../services/calendar";
 import type { ClientService } from "../services/clients";
 import type { ProfileService } from "../services/profiles";
 import type { RelationshipService } from "../services/relationships";
-import type { Store } from "../store";
+import type { UserService } from "../services/users";
 import { CoachProfileSchema } from "./coach-profile";
 
 const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
@@ -160,7 +160,7 @@ export const listClientActivityRoute = createRoute({
 
 /** Mounted by createApp, which signs the caller in first. */
 export function relationshipRoutes(
-  store: Store,
+  users: UserService,
   relationships: RelationshipService,
   profiles: ProfileService,
   clients: ClientService,
@@ -210,7 +210,7 @@ export function relationshipRoutes(
     })
     .openapi(endClientRoute, async (c) => {
       const { clientId } = c.req.valid("param");
-      await requireActiveCoachOf(store, c.get("user"), clientId);
+      await requireActiveCoachOf(users, c.get("user"), clientId);
       await relationships.end(c.get("user").id, clientId, now());
       return c.body(null, 204);
     })
@@ -219,7 +219,7 @@ export function relationshipRoutes(
       const userId = c.get("user").id;
       const [links, trainingWith] = await Promise.all([
         relationships.listCoaches(userId),
-        store.trainingWith(userId),
+        users.trainingWith(userId),
       ]);
       const coaches = await Promise.all(
         links.map(async (coach) => ({

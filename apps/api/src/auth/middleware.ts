@@ -1,12 +1,7 @@
 import { createMiddleware } from "hono/factory";
 import { unauthorized } from "../errors";
-import type { Store, UserRecord } from "../store";
+import type { UserRecord, UserService } from "../services/users";
 import { InvalidTokenError, type TokenVerifier } from "./verify-token";
-
-export interface AuthDeps {
-  verifyToken: TokenVerifier;
-  store: Store;
-}
 
 export interface AuthEnv {
   Variables: { user: UserRecord };
@@ -16,7 +11,7 @@ export interface AuthEnv {
  * Requires a valid Supabase access token in `Authorization: Bearer`, then loads the caller's
  * user row (creating it on first use). Never logs the token or anything from it.
  */
-export function requireAuth({ verifyToken, store }: AuthDeps) {
+export function requireAuth(verifyToken: TokenVerifier, users: UserService) {
   return createMiddleware<AuthEnv>(async (c, next) => {
     const token = /^Bearer\s+(\S+)$/i.exec(c.req.header("Authorization") ?? "")?.[1];
     if (!token) throw unauthorized();
@@ -29,7 +24,7 @@ export function requireAuth({ verifyToken, store }: AuthDeps) {
       throw err;
     }
 
-    c.set("user", await store.ensureUser(identity.userId, { displayName: identity.name ?? "" }));
+    c.set("user", await users.ensure(identity.userId, { displayName: identity.name ?? "" }));
     await next();
   });
 }

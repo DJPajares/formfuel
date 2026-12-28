@@ -2,7 +2,7 @@
 // Export the app itself, not a wrapper, so its notFound and onError handlers apply.
 import { Hono } from "hono";
 import { createApp, parseOrigins } from "./create-app";
-import { authFromEnv, servicesFromEnv } from "./deps";
+import { servicesFromEnv, tokenVerifierFromEnv } from "./deps";
 
 const webOrigins = parseOrigins(process.env.WEB_ORIGIN);
 if (webOrigins.length === 0) {
@@ -11,7 +11,11 @@ if (webOrigins.length === 0) {
   );
 }
 
-const app = createApp({ webOrigins, auth: authFromEnv(), services: servicesFromEnv() });
+const app = createApp({
+  webOrigins,
+  verifyToken: tokenVerifierFromEnv(),
+  services: servicesFromEnv(),
+});
 
 // Guards against exporting a wrapper instead of the Hono app.
 if (!(app instanceof Hono)) throw new Error("The API app must be a Hono instance.");

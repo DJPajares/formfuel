@@ -85,11 +85,10 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 - Signed-in routes sit behind `requireAuth` (`src/auth/middleware.ts`), which puts the caller in
   `c.get("user")`. `app.use("/me")` matches only that exact path, so each new route path needs
   its own `requireAuth`. Routes that touch a client's data call `requireSelf`, `requireActiveCoachOf` or
-  `requireClientAccess` from `src/auth/access.ts`, with deny tests. An
-  area that has moved (ADR 0005) keeps its queries and rules in `src/services/<area>.ts` and its
-  handlers in `src/routes/<area>.ts`, mounted by `create-app.ts`; its tests call the app on a real
-  database with `useTestApp()` from `src/test-database.ts`. The rest still goes through the `Store`
-  interface (`src/store.ts`) and `memoryStore()`. Don't add methods to `Store`: move the area.
+  `requireClientAccess` from `src/auth/access.ts`, with deny tests.
+- Each area (ADR 0005) keeps its queries and rules in `src/services/<area>.ts` and its handlers in
+  `src/routes/<area>.ts`, mounted by `create-app.ts`. Its tests call the app on a real database with
+  `useTestApp()` from `src/test-database.ts`.
 - The esbuild bundle is ESM with a `createRequire` banner, because `pg` (under Prisma's adapter)
   is CommonJS and calls `require("events")`. Without it the function crashes on first DB use.
   Vercel runs `pnpm build` in `apps/api` without Turborepo, so that script generates the Prisma
@@ -109,13 +108,12 @@ rule below. When a rule here and the current official docs disagree, the docs wi
 
 ## Prisma (`packages/db`)
 
-- The API is moving from Prisma 7 to 8 one area at a time (ADR 0005). New and moved code uses 8:
-  `getOrm()` from `@formfuel/db/orm`, helpers from `@formfuel/db/orm-client`. Prisma 8 is a different
+- The API uses Prisma 8 only (ADR 0005): `getOrm()` from `@formfuel/db/orm`, helpers from
+  `@formfuel/db/orm-client`. Prisma 7 is left for the seed and the migrations. Prisma 8 is a different
   API, so read `node_modules/@prisma/orm-postgres/skills/prisma-8/` in `packages/db` first.
 - Prisma 8 differences that bite: `undefined` in a filter throws; `where` on a to-one relation is
   `.some(...)`; list columns read as nullable (use `listOf`); `Decimal` is a `BigNumber`; `@db.Date` is
   an ISO string; a duplicate is SQL state 23505 (`isUniqueViolation`), not `P2002`.
-- Never run one transaction across both clients. Move code that shares a transaction together.
 - Until every area has moved, Prisma 7 owns the schema and migrations (`prisma7` CLI,
   `prisma7.config.ts`). After a schema change run `pnpm --filter @formfuel/db generate`.
 - Prisma 7 reads CLI connection settings from `prisma7.config.ts`

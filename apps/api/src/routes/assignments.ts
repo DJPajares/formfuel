@@ -3,7 +3,7 @@ import { SCHEDULE_MODES } from "@formfuel/shared";
 import { planOwner, requireClientAccess } from "../auth/access";
 import { createRouter } from "../router";
 import type { CalendarService } from "../services/calendar";
-import type { Store } from "../store";
+import type { UserService } from "../services/users";
 
 const ErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const error = (description: string) => ({
@@ -112,12 +112,12 @@ export const getAssignmentRoute = createRoute({
 });
 
 /** Mounted by createApp, which signs the caller in first. */
-export function assignmentRoutes(store: Store, calendar: CalendarService) {
+export function assignmentRoutes(users: UserService, calendar: CalendarService) {
   return createRouter().openapi(getAssignmentRoute, async (c) => {
     const user = c.get("user");
     const { clientId } = c.req.valid("param");
-    await requireClientAccess(store, user, clientId);
-    const planner = await planOwner(store, user, clientId);
+    await requireClientAccess(users, user, clientId);
+    const planner = await planOwner(users, user, clientId);
     const assignment = await calendar.overview(clientId, planner, c.req.valid("query").date);
     return c.json({ assignment }, 200);
   });
