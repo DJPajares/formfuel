@@ -25,7 +25,7 @@ import { createRouter } from "../router";
 import type { Services } from "../services";
 import { scheduledRef } from "../services/calendar";
 import type { PastSession } from "../services/history";
-import type { Store } from "../store";
+import type { UserService } from "../services/users";
 import { NoteReplySchema, replyDto } from "./notes";
 import { errorResponse } from "./workout";
 
@@ -327,14 +327,14 @@ const sessionDto = ({ completedAt: _completedAt, ...row }: PastSession, prs: Per
 
 /** Mounted by createApp, which signs the caller in first. */
 export function historyRoutes(
-  store: Store,
+  users: UserService,
   { calendar, history, nutrition }: Pick<Services, "calendar" | "history" | "nutrition">,
 ) {
   return createRouter()
     .openapi(listSessionHistoryRoute, async (c) => {
       const { clientId } = c.req.valid("param");
       const user = c.get("user");
-      const who = await requireClientAccess(store, user, clientId);
+      const who = await requireClientAccess(users, user, clientId);
       const { before } = c.req.valid("query");
       // One extra, to know whether there is an older page.
       const rows = await history.list(
@@ -369,7 +369,7 @@ export function historyRoutes(
     .openapi(getSessionDetailRoute, async (c) => {
       const { clientId, sessionId } = c.req.valid("param");
       const user = c.get("user");
-      const who = await requireClientAccess(store, user, clientId);
+      const who = await requireClientAccess(users, user, clientId);
       const row = await history.get(clientId, sessionId, who === "self" ? null : user.id);
       if (!row) return c.json(errorBody("not_found", "Workout not found."), 404);
       const { completedAt } = row;
@@ -389,7 +389,7 @@ export function historyRoutes(
     })
     .openapi(getWeeklyDigestRoute, async (c) => {
       const { clientId } = c.req.valid("param");
-      await requireClientAccess(store, c.get("user"), clientId);
+      await requireClientAccess(users, c.get("user"), clientId);
       const query = c.req.valid("query");
       const { start, end } = weekOf(query.week);
       // Without the viewer's today, the week is read as if it were over.
@@ -400,7 +400,7 @@ export function historyRoutes(
       const thisWeek = today <= end;
       // Only the viewer's own calendar and target (a coach's), or the plan the client trains with:
       // another coach's plan never shows.
-      const owner = await planOwner(store, c.get("user"), clientId);
+      const owner = await planOwner(users, c.get("user"), clientId);
       const [targetChanges, all, foodLogDays, scheduledRows, calendarId] = await Promise.all([
         history.targetChanges(clientId, owner),
         history.digest(clientId, previousStart, end),
@@ -485,11 +485,11 @@ export function historyRoutes(
     })
     .openapi(getClientProgressRoute, async (c) => {
       const { clientId } = c.req.valid("param");
-      await requireClientAccess(store, c.get("user"), clientId);
+      await requireClientAccess(users, c.get("user"), clientId);
 
       const today = c.req.valid("query").date;
       const { start, end } = weekOf(today);
-      const owner = await planOwner(store, c.get("user"), clientId);
+      const owner = await planOwner(users, c.get("user"), clientId);
       const [sessions, targetChanges] = await Promise.all([
         history.finished(clientId),
         history.targetChanges(clientId, owner),

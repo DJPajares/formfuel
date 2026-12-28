@@ -8,7 +8,7 @@ import {
   uuidv7,
   type WorkoutSection,
 } from "@formfuel/shared";
-import type { ExerciseRecord } from "../store";
+import type { ExerciseRecord } from "./exercises";
 
 // A plan's days with their exercises and sets, as library plans (plans.ts) and clients' calendars
 // (calendar.ts) both read and write them. Reads and writes go through Prisma 8.

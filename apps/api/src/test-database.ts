@@ -1,12 +1,10 @@
-// Test helpers for areas that have moved to a service (ADR 0005): the real app on a real database.
-import { createDb } from "@formfuel/db";
+// Test helpers: the real app on a real database.
 import { createOrm } from "@formfuel/db/orm";
 import { uuidv7 } from "@formfuel/shared";
 import { afterAll, beforeAll } from "vitest";
 import { createApp } from "./create-app";
 import { createServices } from "./services";
 import { type DayInput, insertDays } from "./services/plan-days";
-import { prismaStore } from "./store";
 import { TEST_DATABASE_URL } from "./test-database-url";
 import { testKeys } from "./test-support";
 
@@ -19,7 +17,7 @@ type Call = (method: string, path: string, body?: unknown) => Promise<Response>;
  */
 export function useTestApp({ now }: { now?: () => Date } = {}) {
   const orm = createOrm(TEST_DATABASE_URL);
-  const db = createDb(TEST_DATABASE_URL);
+  const services = createServices(() => orm);
   let keys: Awaited<ReturnType<typeof testKeys>>;
   let app: ReturnType<typeof createApp>;
 
@@ -27,13 +25,13 @@ export function useTestApp({ now }: { now?: () => Date } = {}) {
     keys = await testKeys();
     app = createApp({
       webOrigins: [],
-      auth: { verifyToken: keys.verifyToken, store: prismaStore(() => db) },
-      services: createServices(() => orm),
+      verifyToken: keys.verifyToken,
+      services,
       ...(now && { now }),
     });
   });
   afterAll(async () => {
-    await Promise.all([orm.close(), db.$disconnect()]);
+    await orm.close();
   });
 
   const people = new Map<string, Call>();
@@ -48,6 +46,11 @@ export function useTestApp({ now }: { now?: () => Date } = {}) {
 
   return {
     models: orm.orm.formfuel,
+    services,
+    /** Calls the API as is, such as with a token from `sign`. */
+    request: async (path: string, init?: RequestInit) => app.request(path, init),
+    /** An access token shaped like Supabase's. Override claims to make a bad one. */
+    sign: (...claims: Parameters<typeof keys.sign>) => keys.sign(...claims),
     signedOut,
     /** Calls the API as the person with this id, or signed out without one. */
     callAs: (method: string, path: string, as?: string, body?: unknown) =>

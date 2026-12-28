@@ -4,7 +4,7 @@ import { requireClientAccess } from "../auth/access";
 import { errorBody } from "../errors";
 import { createRouter } from "../router";
 import type { GymService } from "../services/gyms";
-import type { Store } from "../store";
+import type { UserService } from "../services/users";
 
 // Exercise availability by gym (2026-12-12). A person names their gyms here (Settings › Where you
 // train); each exercise's gyms are written through POST /sync (kind exerciseAvailability). The
@@ -123,12 +123,12 @@ export const deleteGymRoute = createRoute({
 });
 
 /** Mounted by createApp, which signs the caller in first. */
-export function availabilityRoutes(store: Store, gyms: GymService) {
+export function availabilityRoutes(users: UserService, gyms: GymService) {
   return createRouter()
     .openapi(listExerciseAvailabilityRoute, async (c) => {
       const { clientId } = c.req.valid("param");
       // The client edits it (through /sync); their active coach reads it.
-      await requireClientAccess(store, c.get("user"), clientId);
+      await requireClientAccess(users, c.get("user"), clientId);
       return c.json(await gyms.listAvailability(clientId), 200);
     })
     .openapi(createGymRoute, async (c) => {

@@ -4,7 +4,7 @@ import { requireClientAccess, requireSelf } from "../auth/access";
 import { errorBody } from "../errors";
 import { createRouter } from "../router";
 import type { NutritionService } from "../services/nutrition";
-import type { Store } from "../store";
+import type { UserService } from "../services/users";
 
 // The food log (PRD §12). Devices write it offline and send it through POST /sync; the reads here
 // let a device fill its local store.
@@ -175,7 +175,7 @@ const badRange = errorBody(
  * The food log's reads; its writes come through POST /sync. Mounted by createApp, which signs the
  * caller in first.
  */
-export function foodRoutes(store: Store, nutrition: NutritionService) {
+export function foodRoutes(users: UserService, nutrition: NutritionService) {
   return createRouter()
     .openapi(listRecentFoodRoute, async (c) => {
       const { clientId } = c.req.valid("param");
@@ -191,7 +191,7 @@ export function foodRoutes(store: Store, nutrition: NutritionService) {
     .openapi(listCheckInsRoute, async (c) => {
       const { clientId } = c.req.valid("param");
       const range = c.req.valid("query");
-      await requireClientAccess(store, c.get("user"), clientId);
+      await requireClientAccess(users, c.get("user"), clientId);
       if (!rangeFits(range)) return c.json(badRange, 422);
       return c.json(
         { checkIns: await nutrition.listCheckIns(clientId, range.from, range.to) },
@@ -201,7 +201,7 @@ export function foodRoutes(store: Store, nutrition: NutritionService) {
     .openapi(listFoodEntriesRoute, async (c) => {
       const { clientId } = c.req.valid("param");
       const range = c.req.valid("query");
-      await requireClientAccess(store, c.get("user"), clientId);
+      await requireClientAccess(users, c.get("user"), clientId);
       if (!rangeFits(range)) return c.json(badRange, 422);
       return c.json({ entries: await nutrition.listEntries(clientId, range.from, range.to) }, 200);
     })

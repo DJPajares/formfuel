@@ -11,7 +11,7 @@ import { requireCoach, requirePlanAuthority } from "../auth/access";
 import { errorBody } from "../errors";
 import { createRouter } from "../router";
 import type { ExerciseInput, ExerciseService } from "../services/exercises";
-import type { Store } from "../store";
+import type { UserService } from "../services/users";
 
 /** How many recently used exercises the exercise list returns for the picker. */
 const RECENT_EXERCISES_MAX = 12;
@@ -230,7 +230,7 @@ export const lastLoggedExerciseRoute = createRoute({
 });
 
 /** Mounted by createApp, which signs the caller in first. */
-export function exerciseRoutes(store: Store, exercises: ExerciseService) {
+export function exerciseRoutes(users: UserService, exercises: ExerciseService) {
   return createRouter()
     .openapi(listExercisesRoute, async (c) => {
       const { q, recent } = c.req.valid("query");
@@ -243,7 +243,7 @@ export function exerciseRoutes(store: Store, exercises: ExerciseService) {
     })
     .openapi(lastLoggedExerciseRoute, async (c) => {
       const { clientId, exerciseId } = c.req.valid("param");
-      await requirePlanAuthority(store, c.get("user"), clientId);
+      await requirePlanAuthority(users, c.get("user"), clientId);
       return c.json({ last: await exercises.lastLogged(clientId, exerciseId) }, 200);
     })
     .openapi(createExerciseRoute, async (c) => {

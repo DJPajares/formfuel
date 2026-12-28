@@ -1,71 +1,50 @@
+import { BigNumber } from "@formfuel/db/orm-client";
+import { uuidv7 } from "@formfuel/shared";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createApp } from "../create-app";
-import {
-  CLIENT_1,
-  CLIENT_2,
-  COACH_A,
-  COACH_B,
-  memoryStore,
-  testKeys,
-  noServices,
-} from "../test-support";
+import { useTestApp } from "../test-database";
 
 // DELETE /me: only ever the caller's account (PRD §3.6), and never someone else's history (PRD §5).
 
 const NOW = new Date("2026-12-22T02:00:00.000Z");
-const LOGGED = "0193a8f0-0000-7000-8000-0000000000e1";
-const UNUSED = "0193a8f0-0000-7000-8000-0000000000e2";
-const SESSION = "0193a8f0-0000-7000-8000-0000000000f1";
 
-const exercise = (id: string, name: string) => ({
-  id,
-  name,
-  primaryMuscles: ["quads"],
-  secondaryMuscles: [],
-  equipment: "barbell",
-  imagePath: null,
-  videoUrl: "https://example.com/demo",
-  animationClip: null,
-  defaultCues: ["Brace"],
-  ownerCoachId: COACH_A,
+const { calendar, callAs, exercise, link, models, person, signedOut } = useTestApp({
+  now: () => NOW,
 });
 
-async function setup() {
-  const keys = await testKeys();
-  const mem = memoryStore(
-    [
-      { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
-      { coachId: COACH_B, clientId: CLIENT_2, status: "active" },
-    ],
-    [exercise(LOGGED, "Pause squat"), exercise(UNUSED, "Box squat")],
-    [{ id: SESSION, clientId: CLIENT_1 }, { clientId: CLIENT_2 }],
-  );
-  for (const [id, displayName] of [
-    [COACH_A, "Ana"],
-    [COACH_B, "Ben"],
-    [CLIENT_1, "Cam"],
-    [CLIENT_2, "Dee"],
-  ] as const) {
-    await mem.store.ensureUser(id, { displayName });
-  }
-  await mem.store.updateUser(COACH_A, { isCoach: true });
-  await mem.store.updateUser(COACH_B, { isCoach: true });
-  const app = createApp({
-    services: noServices,
-    webOrigins: [],
-    auth: { verifyToken: keys.verifyToken, store: mem.store },
-    now: () => NOW,
+/** A finished workout of the client's, with a set of each exercise. */
+async function workout(clientId: string, exerciseIds: string[], links: object = {}) {
+  const id = uuidv7();
+  const times = { completedAt: NOW, updatedAt: NOW };
+  await models.WorkoutSession.select("id").create({
+    id,
+    clientId,
+    localDate: "2026-12-20",
+    startedAt: NOW,
+    ...times,
+    ...links,
   });
-  const send = async (method: string, path: string, as: string | null, body?: unknown) =>
-    app.request(path, {
-      method,
-      headers: {
-        ...(as && { Authorization: `Bearer ${await keys.sign(as)}` }),
-        "Content-Type": "application/json",
-      },
-      ...(body !== undefined && { body: JSON.stringify(body) }),
-    });
-  return { mem, send };
+  await models.LoggedSet.createAndCount(
+    exerciseIds.map((exerciseId, exercisePosition) => ({
+      id: uuidv7(),
+      sessionId: id,
+      exerciseId,
+      exercisePosition,
+      position: 0,
+      setType: "working" as const,
+      reps: 5,
+      loadKg: new BigNumber(50),
+      ...times,
+    })),
+  );
+  return id;
+}
+
+async function setup() {
+  const [coachA, coachB] = [await person({ isCoach: true }), await person({ isCoach: true })];
+  const [client1, client2] = [await person(), await person()];
+  await link(coachA, client1, "active");
+  await link(coachB, client2, "active");
+  return { coachA: coachA.id, coachB: coachB.id, client1: client1.id, client2: client2.id };
 }
 
 let s: Awaited<ReturnType<typeof setup>>;
@@ -73,41 +52,100 @@ beforeEach(async () => {
   s = await setup();
 });
 
+const deleteMe = async (as: string) => expect((await callAs("DELETE", "/me", as)).status).toBe(204);
+const userExists = async (id: string) => (await models.User.first({ id })) !== null;
+const sets = (clientId: string) =>
+  models.LoggedSet.where((set) => set.session.some({ clientId })).all();
+
 describe("DELETE /me", () => {
   it("needs a signed-in user", async () => {
-    expect((await s.send("DELETE", "/me", null)).status).toBe(401);
-    expect(s.mem.users.size).toBe(4);
+    expect((await signedOut("DELETE", "/me")).status).toBe(401);
   });
 
   it("deletes only the caller, and their coach loses access", async () => {
-    expect((await s.send("DELETE", "/me", CLIENT_1)).status).toBe(204);
-    expect([...s.mem.users.keys()].toSorted()).toEqual([CLIENT_2, COACH_A, COACH_B].toSorted());
-    expect(s.mem.sessions.map((x) => x.clientId)).toEqual([CLIENT_2]);
-    const read = await s.send("GET", `/clients/${CLIENT_1}/nutrition?date=2026-12-20`, COACH_A);
-    expect([403, 404]).toContain(read.status);
+    const squat = await exercise("Squat");
+    await workout(s.client1, [squat]);
+    await workout(s.client2, [squat]);
+    // What their coach planned for them, and typed on the invite, is about them too.
+    const { plan } = await calendar(s.client1, s.coachA, ["Legs"], squat);
+    const invite = await models.Invite.select("id").create({
+      coachId: s.coachA,
+      tokenHash: uuidv7(),
+      clientName: "Cam",
+      expiresAt: NOW,
+      acceptedAt: NOW,
+      acceptedByUserId: s.client1,
+    });
+
+    await deleteMe(s.client1);
+
+    expect(await userExists(s.client1)).toBe(false);
+    for (const id of [s.client2, s.coachA, s.coachB]) expect(await userExists(id)).toBe(true);
+    expect(await sets(s.client1)).toEqual([]);
+    expect(await sets(s.client2)).toHaveLength(1);
+    expect(await models.Plan.first({ id: plan.id })).toBeNull();
+    expect((await models.Invite.first({ id: invite.id }))!.clientName).toBeNull();
+    const path = `/clients/${s.client1}/sessions`;
+    expect((await callAs("GET", path, s.coachA)).status).toBe(403);
   });
 
   it("starts empty when the same person signs in again", async () => {
-    await s.send("DELETE", "/me", COACH_A);
-    const me = (await (await s.send("GET", "/me", COACH_A)).json()) as { isCoach: boolean };
+    await deleteMe(s.coachA);
+    const me = (await (await callAs("GET", "/me", s.coachA)).json()) as { isCoach: boolean };
     expect(me.isCoach).toBe(false);
   });
 
   it("keeps a client's logs when their coach leaves, and hides the coach's exercises", async () => {
-    const setId = "0193a8f0-0000-7000-8000-0000000000d1";
-    s.mem.loggedSets.set(setId, { sessionId: SESSION, exerciseId: LOGGED });
-
-    expect((await s.send("DELETE", "/me", COACH_A)).status).toBe(204);
-
-    expect(s.mem.sessions.some((x) => x.id === SESSION)).toBe(true);
-    expect(s.mem.loggedSets.has(setId)).toBe(true);
-    expect(s.mem.exercises.get(LOGGED)).toMatchObject({
-      name: "Pause squat",
-      ownerCoachId: null,
-      retiredAt: expect.any(Date),
-      defaultCues: [],
-      videoUrl: null,
+    const [logged, given, unused] = [
+      await exercise("Pause squat", s.coachA),
+      await exercise("Tempo squat", s.coachA),
+      await exercise("Box squat", s.coachA),
+    ];
+    await models.Exercise.where({ id: logged }).updateAndCount({
+      videoUrl: "https://example.com/demo",
     });
-    expect(s.mem.exercises.has(UNUSED)).toBe(false);
+    // On their calendar, so a set of it may still be waiting on their phone.
+    const { assignmentId, plan } = await calendar(s.client1, s.coachA, ["Legs"], given);
+    const planDayId = plan.days[0]!.id;
+    const scheduled = await models.ScheduledWorkout.select("id").create({
+      id: uuidv7(),
+      assignmentId,
+      planDayId,
+      dayTitle: "Legs",
+      localDate: "2026-12-20",
+    });
+    const sessionId = await workout(s.client1, [logged], {
+      assignmentId,
+      planDayId,
+      scheduledWorkoutId: scheduled.id,
+    });
+
+    await deleteMe(s.coachA);
+
+    expect(await models.WorkoutSession.first({ id: sessionId })).toMatchObject({
+      assignmentId: null,
+      planDayId: null,
+      scheduledWorkoutId: null,
+    });
+    expect(await sets(s.client1)).toMatchObject([{ exerciseId: logged }]);
+    expect(await models.Plan.first({ id: plan.id })).toBeNull();
+    const retired = { ownerCoachId: null, retiredAt: NOW, defaultCues: [], videoUrl: null };
+    expect(await models.Exercise.first({ id: logged })).toMatchObject({
+      name: "Pause squat",
+      ...retired,
+    });
+    expect(await models.Exercise.first({ id: given })).toMatchObject(retired);
+    expect(await models.Exercise.first({ id: unused })).toBeNull();
+  });
+
+  it("removes a retired exercise with the last person who logged it", async () => {
+    const drill = await exercise("Pause squat", s.coachA);
+    await workout(s.client1, [drill]);
+    await workout(s.client2, [drill]);
+    await deleteMe(s.coachA);
+    await deleteMe(s.client1);
+    expect(await models.Exercise.first({ id: drill })).not.toBeNull();
+    await deleteMe(s.client2);
+    expect(await models.Exercise.first({ id: drill })).toBeNull();
   });
 });

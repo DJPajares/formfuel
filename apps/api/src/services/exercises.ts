@@ -1,6 +1,5 @@
 import { isForeignKeyViolation, type Orm } from "@formfuel/db/orm";
 import { and, listOf, or } from "@formfuel/db/orm-client";
-import type { ExerciseRecord } from "../store";
 
 // The exercise library and coaches' custom exercises (PRD §7.1). Reads and writes go through
 // Prisma 8.
@@ -18,6 +17,20 @@ const COLUMNS = [
   "defaultCues",
   "ownerCoachId",
 ] as const;
+
+export interface ExerciseRecord {
+  id: string;
+  name: string;
+  primaryMuscles: string[];
+  secondaryMuscles: string[];
+  equipment: string;
+  category: string;
+  imagePath: string | null;
+  videoUrl: string | null;
+  /** A licensed library clip's file name (seeded exercises only). */
+  animationClip: string | null;
+  defaultCues: string[];
+}
 
 type Items = readonly (string | null)[] | null;
 type ExerciseRow = Omit<ExerciseRecord, "primaryMuscles" | "secondaryMuscles" | "defaultCues"> & {

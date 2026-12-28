@@ -1,4 +1,3 @@
-import { Prisma } from "@formfuel/db";
 import { sqlStateOf } from "@formfuel/db/orm";
 import { swaggerUI } from "@hono/swagger-ui";
 import { cors } from "hono/cors";
@@ -6,12 +5,10 @@ import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
 import { routePath } from "hono/route";
 import packageJson from "../package.json" with { type: "json" };
-import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
+import { requireAuth } from "./auth/middleware";
+import type { TokenVerifier } from "./auth/verify-token";
 import { type ApiErrorCode, errorBody } from "./errors";
 import type { Services } from "./services";
-import { scheduledRef } from "./services/calendar";
-import { scheduledWeek, weeklyStreak, weekOf } from "@formfuel/shared";
-
 import { createRouter } from "./router";
 import { assignmentRoutes } from "./routes/assignments";
 import { scheduleRoutes } from "./routes/schedule";
@@ -21,7 +18,7 @@ import { availabilityRoutes } from "./routes/availability";
 import { healthRoute } from "./routes/health";
 import { inboxRoutes } from "./routes/inbox";
 import { inviteRoutes } from "./routes/invites";
-import { deleteMeRoute, getMeRoute, getMeStatsRoute, updateMeRoute } from "./routes/me";
+import { meRoutes } from "./routes/me";
 import { coachPlanRoutes } from "./routes/coach-plan";
 import { coachProfileRoutes } from "./routes/coach-profile";
 import { historyRoutes } from "./routes/history";
@@ -35,9 +32,9 @@ import { planRoutes } from "./routes/plans";
 export interface AppOptions {
   /** Browser origins allowed to call the API (CORS). Anything else gets no CORS headers. */
   webOrigins: string[];
-  /** Token verification and data access for signed-in routes. */
-  auth: AuthDeps;
-  /** The areas that have moved out of `auth.store` (ADR 0005). */
+  /** Checks the access token of signed-in routes. */
+  verifyToken: TokenVerifier;
+  /** The API's areas, with their data (ADR 0005). */
   services: Services;
   /** The clock, so tests can move past an invite's expiry. */
   now?: () => Date;
@@ -82,13 +79,12 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function safeErrorCode(err: unknown): string | undefined {
-  if (err instanceof Prisma.PrismaClientKnownRequestError) return err.code;
-  if (err instanceof Prisma.PrismaClientInitializationError) return err.errorCode;
-  return sqlStateOf(err);
-}
-
-export function createApp({ webOrigins, auth, services, now = () => new Date() }: AppOptions) {
+export function createApp({
+  webOrigins,
+  verifyToken,
+  services,
+  now = () => new Date(),
+}: AppOptions) {
   const app = createRouter();
 
   app.use("*", requestId());
@@ -125,7 +121,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       const code = STATUS_CODES[err.status] ?? "http_error";
       return c.json(errorBody(code, err.message || "Request failed."), err.status, headers);
     }
-    const code = safeErrorCode(err);
+    const code = sqlStateOf(err);
     console.error(
       JSON.stringify({ requestId: c.get("requestId"), error: err.name, ...(code ? { code } : {}) }),
     );
@@ -144,7 +140,7 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
   app.get("/docs", swaggerUI({ url: "/openapi.json" }));
 
   // Each signed-in route path needs its own requireAuth middleware; `/x/*` also matches `/x`.
-  const signedIn = requireAuth(auth);
+  const signedIn = requireAuth(verifyToken, services.users);
   app.use("/me", signedIn);
   app.use("/me/coaches", signedIn);
   app.use("/me/coaches/*", signedIn);
@@ -165,88 +161,34 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
   app.use("/plans/*", signedIn);
   app.use("/clients/*", signedIn);
   app.use("/sync", signedIn);
-  const { store } = auth;
-  const meBody = async (user: AuthEnv["Variables"]["user"]) => {
-    const [hasActiveCoach, trainingWith] = await Promise.all([
-      auth.store.hasActiveCoach(user.id),
-      auth.store.trainingWith(user.id),
-    ]);
-    return { ...user, hasActiveCoach, trainingWith };
-  };
-
   // Chain the typed routes so `AppType` carries them for the RPC client.
   return app
     .openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: API_VERSION }, 200))
-    .openapi(getMeRoute, async (c) => c.json(await meBody(c.get("user")), 200))
-    .openapi(updateMeRoute, async (c) => {
-      const input = c.req.valid("json");
-      // Solo mode builds plans with the coach tools, so it brings the coach capability.
-      const user = await auth.store.updateUser(c.get("user").id, {
-        ...input,
-        ...(input.selfCoached && { isCoach: true as const }),
-      });
-      return c.json(await meBody(user), 200);
-    })
-    .openapi(deleteMeRoute, async (c) => {
-      // Only ever the caller: no id in the request (PRD §3.6).
-      await store.deleteUser(c.get("user").id, now());
-      return c.body(null, 204);
-    })
-    .openapi(getMeStatsRoute, async (c) => {
-      // Only the caller's own counts: no ids in the request, so nobody else's data can be asked for.
-      const user = c.get("user");
-      const today = c.req.valid("query").date;
-      const hasCoach = await store.hasActiveCoach(user.id);
-      const { start, end } = weekOf(today);
-      const clientStats = async () => {
-        const owner = await store.trainingWith(user.id);
-        const [finished, calendarId, targetChanges] = await Promise.all([
-          services.history.finishedDates(user.id),
-          services.calendar.idOf(user.id, owner),
-          services.history.targetChanges(user.id, owner),
-        ]);
-        const counts = {
-          workouts: finished.length,
-          thisMonth: finished.filter((date) => date >= `${today.slice(0, 8)}01`).length,
-          streak: weeklyStreak({ today, sessionDates: finished, targetChanges }),
-        };
-        // With a plan, the week counts the scheduled workouts, as on Today (PRD §8.3).
-        if (calendarId) {
-          const scheduled = await services.calendar.list(calendarId, { from: start, to: end });
-          const week = scheduledWeek({ today, entries: scheduled.map(scheduledRef) });
-          return {
-            ...counts,
-            week: { completed: week.completed, target: week.target || null },
-          };
-        }
-        // Without a plan, workouts still count, against no target.
-        const completed = finished.filter((date) => date >= start && date <= end).length;
-        return { ...counts, week: { completed, target: null } };
-      };
-      const [client, coach] = await Promise.all([
-        hasCoach || user.selfCoached ? clientStats() : null,
-        user.isCoach ? services.clients.counts(user.id, start, end) : null,
-      ]);
-      return c.json({ client, coach }, 200);
-    })
-    .route("/", assignmentRoutes(store, services.calendar))
-    .route("/", scheduleRoutes(store, services.calendar, now))
+    .route("/", meRoutes(services, now))
+    .route("/", assignmentRoutes(services.users, services.calendar))
+    .route("/", scheduleRoutes(services.users, services.calendar, now))
     .route("/", planRoutes(services.plans, now))
-    .route("/", availabilityRoutes(store, services.gyms))
-    .route("/", exerciseRoutes(store, services.exercises))
-    .route("/", nutritionRoutes(store, services.nutrition, services.clients))
+    .route("/", availabilityRoutes(services.users, services.gyms))
+    .route("/", exerciseRoutes(services.users, services.exercises))
+    .route("/", nutritionRoutes(services.users, services.nutrition, services.clients))
     .route("/", workoutRoutes(services.workouts, now))
-    .route("/", historyRoutes(store, services))
-    .route("/", noteRoutes(store, services.notes, now))
+    .route("/", historyRoutes(services.users, services))
+    .route("/", noteRoutes(services.users, services.notes, now))
     .route("/", syncRoutes(services))
-    .route("/", foodRoutes(store, services.nutrition))
+    .route("/", foodRoutes(services.users, services.nutrition))
     .route("/", coachProfileRoutes(services.profiles))
     .route("/", coachPlanRoutes(services.relationships))
     .route("/", inboxRoutes(services.inbox, now))
     .route("/", inviteRoutes(services.relationships, services.profiles, now))
     .route(
       "/",
-      relationshipRoutes(store, services.relationships, services.profiles, services.clients, now),
+      relationshipRoutes(
+        services.users,
+        services.relationships,
+        services.profiles,
+        services.clients,
+        now,
+      ),
     );
 }
 

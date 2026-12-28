@@ -4,7 +4,7 @@ import { requireActiveCoachOf, requirePlanAuthority } from "../auth/access";
 import { errorBody } from "../errors";
 import { createRouter } from "../router";
 import type { NoteReply, NoteService } from "../services/notes";
-import type { Store } from "../store";
+import type { UserService } from "../services/users";
 import { errorResponse, position, syncFields } from "./workout";
 
 // Clients' notes and pain flags on their workouts, and their coaches' replies (PRD §15). A client
@@ -225,11 +225,11 @@ export const replyDto = (reply: NoteReply) => ({
 });
 
 /** Mounted by createApp, which signs the caller in first. */
-export function noteRoutes(store: Store, notes: NoteService, now: () => Date) {
+export function noteRoutes(users: UserService, notes: NoteService, now: () => Date) {
   return createRouter()
     .openapi(listPainFlagsRoute, async (c) => {
       const { clientId } = c.req.valid("param");
-      await requirePlanAuthority(store, c.get("user"), clientId);
+      await requirePlanAuthority(users, c.get("user"), clientId);
       const flags = await notes.listOpenPainFlags(clientId);
       return c.json(
         { flags: flags.map((flag) => ({ ...flag, createdAt: flag.createdAt.toISOString() })) },
@@ -239,7 +239,7 @@ export function noteRoutes(store: Store, notes: NoteService, now: () => Date) {
     .openapi(acknowledgePainFlagRoute, async (c) => {
       const { clientId, noteId } = c.req.valid("param");
       // The coach, or a solo user looking after themselves (PRD §19).
-      await requirePlanAuthority(store, c.get("user"), clientId);
+      await requirePlanAuthority(users, c.get("user"), clientId);
       const acknowledgedAt = await notes.acknowledgePainFlag(clientId, noteId, now());
       if (!acknowledgedAt) return c.json(errorBody("not_found", "Pain flag not found."), 404);
       return c.json({ acknowledgedAt: acknowledgedAt.toISOString() }, 200);
@@ -247,7 +247,7 @@ export function noteRoutes(store: Store, notes: NoteService, now: () => Date) {
     .openapi(replyToNoteRoute, async (c) => {
       const { clientId, noteId } = c.req.valid("param");
       const user = c.get("user");
-      await requireActiveCoachOf(store, user, clientId);
+      await requireActiveCoachOf(users, user, clientId);
       const { body } = c.req.valid("json");
       const saved = await notes.reply(user.id, clientId, noteId, body, now());
       if (!saved) return c.json(errorBody("not_found", "Note not found."), 404);
@@ -262,7 +262,7 @@ export function noteRoutes(store: Store, notes: NoteService, now: () => Date) {
     .openapi(removeReplyRoute, async (c) => {
       const { clientId, noteId } = c.req.valid("param");
       const user = c.get("user");
-      await requireActiveCoachOf(store, user, clientId);
+      await requireActiveCoachOf(users, user, clientId);
       const acknowledgedAt = await notes.removeReply(user.id, clientId, noteId);
       return c.json({ acknowledgedAt: acknowledgedAt?.toISOString() ?? null }, 200);
     })

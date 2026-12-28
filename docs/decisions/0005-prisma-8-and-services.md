@@ -26,7 +26,7 @@ backend as part of the upgrade.
   database, and Prisma 7, `store.ts` and the in-memory store are removed.
 - Order: gyms and exercise availability (done, the pilot), nutrition (done), exercises (done), coach
   profiles, inbox and invites (done), plans, the calendar and ending a relationship (done),
-  workouts and progress (done), then account deletion, access checks and the user's own record, and
+  workouts and progress (done), account deletion, access checks and the user's own record (done), and
   last the seed and migrations.
 
 ## Consequences
@@ -34,7 +34,8 @@ backend as part of the upgrade.
 - Program blocks and rotation plans, which no screen used, were removed from the API first (approved
   2026-12-28), so they are not moved. Their database columns stay.
 - No schema or behavior change while areas move, and each PR can be reverted on its own.
-- Until the end there are two clients, so up to two small connection pools per API instance.
+- The API runs on Prisma 8 alone since 2026-12-28, with one connection pool per instance and a server
+  bundle of 3.5 MB instead of 8.8 MB. Only the seed and the migrations still use Prisma 7.
 - Prisma 8 can't read a partial `@@unique`, so it gets a copy of the schema without the two of them
   (`packages/db/scripts/contract-schema.ts`). The database still enforces both.
 - The database carries no Prisma 8 signature yet. Adopting it creates a `prisma` schema, which on the

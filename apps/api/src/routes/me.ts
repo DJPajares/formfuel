@@ -1,5 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { PROFILE_LIMITS } from "@formfuel/shared";
+import { PROFILE_LIMITS, scheduledWeek, weeklyStreak, weekOf } from "@formfuel/shared";
+import { createRouter } from "../router";
+import type { Services } from "../services";
+import { scheduledRef } from "../services/calendar";
+import type { UserRecord } from "../services/users";
 
 export const MeSchema = z
   .object({
@@ -143,3 +147,76 @@ export const getMeStatsRoute = createRoute({
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });
+
+/** Mounted by createApp, which signs the caller in first. */
+export function meRoutes(
+  {
+    calendar,
+    clients,
+    history,
+    users,
+  }: Pick<Services, "calendar" | "clients" | "history" | "users">,
+  now: () => Date,
+) {
+  const meBody = async (user: UserRecord) => {
+    const [hasActiveCoach, trainingWith] = await Promise.all([
+      users.hasActiveCoach(user.id),
+      users.trainingWith(user.id),
+    ]);
+    return { ...user, hasActiveCoach, trainingWith };
+  };
+
+  return createRouter()
+    .openapi(getMeRoute, async (c) => c.json(await meBody(c.get("user")), 200))
+    .openapi(updateMeRoute, async (c) => {
+      const input = c.req.valid("json");
+      // Solo mode builds plans with the coach tools, so it brings the coach capability.
+      const user = await users.update(c.get("user").id, {
+        ...input,
+        ...(input.selfCoached && { isCoach: true as const }),
+      });
+      return c.json(await meBody(user), 200);
+    })
+    .openapi(deleteMeRoute, async (c) => {
+      // Only ever the caller: no id in the request (PRD §3.6).
+      await users.remove(c.get("user").id, now());
+      return c.body(null, 204);
+    })
+    .openapi(getMeStatsRoute, async (c) => {
+      // Only the caller's own counts: no ids in the request, so nobody else's data can be asked for.
+      const user = c.get("user");
+      const today = c.req.valid("query").date;
+      const hasCoach = await users.hasActiveCoach(user.id);
+      const { start, end } = weekOf(today);
+      const clientStats = async () => {
+        const owner = await users.trainingWith(user.id);
+        const [finished, calendarId, targetChanges] = await Promise.all([
+          history.finishedDates(user.id),
+          calendar.idOf(user.id, owner),
+          history.targetChanges(user.id, owner),
+        ]);
+        const counts = {
+          workouts: finished.length,
+          thisMonth: finished.filter((date) => date >= `${today.slice(0, 8)}01`).length,
+          streak: weeklyStreak({ today, sessionDates: finished, targetChanges }),
+        };
+        // With a plan, the week counts the scheduled workouts, as on Today (PRD §8.3).
+        if (calendarId) {
+          const scheduled = await calendar.list(calendarId, { from: start, to: end });
+          const week = scheduledWeek({ today, entries: scheduled.map(scheduledRef) });
+          return {
+            ...counts,
+            week: { completed: week.completed, target: week.target || null },
+          };
+        }
+        // Without a plan, workouts still count, against no target.
+        const completed = finished.filter((date) => date >= start && date <= end).length;
+        return { ...counts, week: { completed, target: null } };
+      };
+      const [client, coach] = await Promise.all([
+        hasCoach || user.selfCoached ? clientStats() : null,
+        user.isCoach ? clients.counts(user.id, start, end) : null,
+      ]);
+      return c.json({ client, coach }, 200);
+    });
+}

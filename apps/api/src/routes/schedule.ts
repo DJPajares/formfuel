@@ -9,7 +9,7 @@ import {
 import { errorBody } from "../errors";
 import { createRouter } from "../router";
 import { type CalendarService, toScheduledDto } from "../services/calendar";
-import type { Store } from "../store";
+import type { UserService } from "../services/users";
 import { ScheduleModeSchema, ScheduledWorkoutSchema } from "./assignments";
 import { PlanDayInputSchema, PlanDaySchema, withSupersets } from "./plans";
 
@@ -321,12 +321,12 @@ const locked = (effect: string) =>
  * Mounted by createApp, which signs the caller in first. A calendar's planner is the client's
  * coach, or the user themselves in solo mode: each has their own calendar for the client.
  */
-export function scheduleRoutes(store: Store, calendar: CalendarService, now: () => Date) {
+export function scheduleRoutes(users: UserService, calendar: CalendarService, now: () => Date) {
   return createRouter()
     .openapi(getScheduleRoute, async (c) => {
       const user = c.get("user");
       const { clientId } = c.req.valid("param");
-      await requireClientAccess(store, user, clientId);
+      await requireClientAccess(users, user, clientId);
       const { from, to } = c.req.valid("query");
       if (to < from || to > addDays(from, SCHEDULE_RANGE_MAX_DAYS)) {
         return c.json(
@@ -334,7 +334,7 @@ export function scheduleRoutes(store: Store, calendar: CalendarService, now: () 
           422,
         );
       }
-      const calendarId = await calendar.idOf(clientId, await planOwner(store, user, clientId));
+      const calendarId = await calendar.idOf(clientId, await planOwner(users, user, clientId));
       if (!calendarId) return c.json({ scheduleMode: null, entries: [] }, 200);
       const entries = await calendar.list(calendarId, { from, to });
       return c.json(
@@ -345,7 +345,7 @@ export function scheduleRoutes(store: Store, calendar: CalendarService, now: () 
     .openapi(getCalendarWorkoutsRoute, async (c) => {
       const user = c.get("user");
       const { clientId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
+      await requirePlanAuthority(users, user, clientId);
       const calendarId = await calendar.idOf(clientId, user.id);
       if (!calendarId) return c.json({ workouts: [], lastDate: null, lastWeeks: [] }, 200);
       return c.json(await calendar.workouts(calendarId, c.req.valid("query").date), 200);
@@ -353,7 +353,7 @@ export function scheduleRoutes(store: Store, calendar: CalendarService, now: () 
     .openapi(addScheduledRoute, async (c) => {
       const user = c.get("user");
       const { clientId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
+      await requirePlanAuthority(users, user, clientId);
       const calendarId = await calendar.idOf(clientId, user.id);
       if (!calendarId) return c.json(noCalendar, 404);
       const { entries, replaceFrom } = c.req.valid("json");
@@ -366,9 +366,9 @@ export function scheduleRoutes(store: Store, calendar: CalendarService, now: () 
       const user = c.get("user");
       const { clientId, scheduledId } = c.req.valid("param");
       // A client moves their own workouts too, within limits; whoever plans moves any of them.
-      const byClient = user.id === clientId && !(await plansOwnTraining(store, user));
-      if (!byClient) await requirePlanAuthority(store, user, clientId);
-      const calendarId = await calendar.idOf(clientId, await planOwner(store, user, clientId));
+      const byClient = user.id === clientId && !(await plansOwnTraining(users, user));
+      if (!byClient) await requirePlanAuthority(users, user, clientId);
+      const calendarId = await calendar.idOf(clientId, await planOwner(users, user, clientId));
       if (!calendarId) return c.json(noCalendar, 404);
       const { localDate, from = null } = c.req.valid("json");
       const result = byClient
@@ -390,7 +390,7 @@ export function scheduleRoutes(store: Store, calendar: CalendarService, now: () 
     .openapi(removeScheduledRoute, async (c) => {
       const user = c.get("user");
       const { clientId, scheduledId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
+      await requirePlanAuthority(users, user, clientId);
       const calendarId = await calendar.idOf(clientId, user.id);
       if (!calendarId) return c.json(noCalendar, 404);
       const result = await calendar.remove(calendarId, scheduledId);
@@ -401,7 +401,7 @@ export function scheduleRoutes(store: Store, calendar: CalendarService, now: () 
     .openapi(getSessionRoute, async (c) => {
       const user = c.get("user");
       const { clientId, scheduledId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
+      await requirePlanAuthority(users, user, clientId);
       const calendarId = await calendar.idOf(clientId, user.id);
       if (!calendarId) return c.json(noCalendar, 404);
       const session = await calendar.getSession(calendarId, scheduledId);
@@ -410,7 +410,7 @@ export function scheduleRoutes(store: Store, calendar: CalendarService, now: () 
     .openapi(saveSessionRoute, async (c) => {
       const user = c.get("user");
       const { clientId, scheduledId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
+      await requirePlanAuthority(users, user, clientId);
       const calendarId = await calendar.idOf(clientId, user.id);
       if (!calendarId) return c.json(noCalendar, 404);
       const input = c.req.valid("json");
@@ -428,7 +428,7 @@ export function scheduleRoutes(store: Store, calendar: CalendarService, now: () 
     .openapi(addToCalendarRoute, async (c) => {
       const user = c.get("user");
       const { clientId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
+      await requirePlanAuthority(users, user, clientId);
       const { entries, replace, calendarTitle, localDate, planId } = c.req.valid("json");
       // Workouts go on today or later: a past date would be missed from the start.
       if (entries.some((e) => e.localDate < localDate) || (replace && replace.from < localDate)) {

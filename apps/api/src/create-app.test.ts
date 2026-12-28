@@ -1,8 +1,7 @@
-import { Prisma } from "@formfuel/db";
 import { describe, expect, it, vi } from "vitest";
 import { HTTPException } from "hono/http-exception";
 import { createApp, originMatcher, parseOrigins } from "./create-app";
-import { memoryStore, noServices } from "./test-support";
+import { noServices } from "./test-support";
 
 const WEB = "http://localhost:3000";
 
@@ -12,7 +11,7 @@ function makeApp() {
   return createApp({
     services: noServices,
     webOrigins: [WEB],
-    auth: { verifyToken: () => Promise.reject(new Error("unused")), store: memoryStore().store },
+    verifyToken: () => Promise.reject(new Error("unused")),
   });
 }
 
@@ -57,13 +56,13 @@ describe("error shape", () => {
     expect(text).not.toContain("hunter2");
   });
 
-  it("logs Prisma error codes without leaking messages or meta", async () => {
+  it("logs the code of a database error without leaking its message or details", async () => {
     const app = makeApp();
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     app.get("/db-boom", () => {
-      throw new Prisma.PrismaClientKnownRequestError(
-        "The column `User.selfCoached` does not exist for secret@example.com",
-        { code: "P2022", clientVersion: "7.0.0", meta: { column: "User.selfCoached" } },
+      throw Object.assign(
+        new Error('duplicate key value violates unique constraint for "secret@example.com"'),
+        { name: "SqlQueryError", sqlState: "23505", detail: "Key (email)=(secret@example.com)" },
       );
     });
     const res = await app.request("/db-boom");
@@ -73,10 +72,10 @@ describe("error shape", () => {
     });
     const logged = errorSpy.mock.calls.at(-1)?.[0] as string;
     const parsed = JSON.parse(logged) as Record<string, unknown>;
-    expect(parsed.error).toBe("PrismaClientKnownRequestError");
-    expect(parsed.code).toBe("P2022");
+    expect(parsed.error).toBe("SqlQueryError");
+    expect(parsed.code).toBe("23505");
     expect(logged).not.toContain("secret@example.com");
-    expect(logged).not.toContain("selfCoached");
+    expect(logged).not.toContain("duplicate key");
   });
 
   it("keeps an HTTPException's headers but returns JSON", async () => {

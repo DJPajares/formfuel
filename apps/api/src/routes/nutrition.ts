@@ -5,7 +5,7 @@ import { errorBody } from "../errors";
 import { createRouter } from "../router";
 import type { ClientService } from "../services/clients";
 import type { NutritionService } from "../services/nutrition";
-import type { Store } from "../store";
+import type { UserService } from "../services/users";
 
 const DayTypeSchema = z.enum(DAY_TYPES);
 
@@ -250,7 +250,11 @@ export const deleteMealPickRoute = createRoute({
 });
 
 /** Targets, tracking level and meal picks. Mounted by createApp, which signs the caller in first. */
-export function nutritionRoutes(store: Store, nutrition: NutritionService, clients: ClientService) {
+export function nutritionRoutes(
+  users: UserService,
+  nutrition: NutritionService,
+  clients: ClientService,
+) {
   return createRouter()
     .openapi(listClientsRoute, async (c) => {
       const user = c.get("user");
@@ -260,21 +264,21 @@ export function nutritionRoutes(store: Store, nutrition: NutritionService, clien
     .openapi(getNutritionTargetsRoute, async (c) => {
       const user = c.get("user");
       const { clientId } = c.req.valid("param");
-      await requireClientAccess(store, user, clientId);
+      await requireClientAccess(users, user, clientId);
       // A coach reads the targets they set; the client, those of the plan they train with.
-      const owner = await planOwner(store, user, clientId);
+      const owner = await planOwner(users, user, clientId);
       return c.json(await nutrition.getDay(clientId, owner, c.req.valid("query").date), 200);
     })
     .openapi(setNutritionTargetsRoute, async (c) => {
       const user = c.get("user");
       const { clientId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
+      await requirePlanAuthority(users, user, clientId);
       return c.json(await nutrition.setTargets(clientId, user.id, c.req.valid("json")), 200);
     })
     .openapi(setNutritionLevelRoute, async (c) => {
       const user = c.get("user");
       const { clientId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
+      await requirePlanAuthority(users, user, clientId);
       const { level } = c.req.valid("json");
       await nutrition.setLevel(clientId, user.id, level);
       return c.json({ level }, 200);
@@ -282,7 +286,7 @@ export function nutritionRoutes(store: Store, nutrition: NutritionService, clien
     .openapi(addMealPickRoute, async (c) => {
       const user = c.get("user");
       const { clientId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
+      await requirePlanAuthority(users, user, clientId);
       const pick = await nutrition.addPick(clientId, user.id, c.req.valid("json"), MEAL_PICKS_MAX);
       if (!pick) {
         return c.json(
@@ -295,7 +299,7 @@ export function nutritionRoutes(store: Store, nutrition: NutritionService, clien
     .openapi(deleteMealPickRoute, async (c) => {
       const user = c.get("user");
       const { clientId, pickId } = c.req.valid("param");
-      await requirePlanAuthority(store, user, clientId);
+      await requirePlanAuthority(users, user, clientId);
       if (!(await nutrition.removePick(clientId, user.id, pickId))) {
         return c.json(errorBody("not_found", "Meal pick not found."), 404);
       }
