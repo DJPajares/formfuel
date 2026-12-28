@@ -1,5 +1,6 @@
 /**
- * A plan's sessions a week and the training days suggested for them. Pure rules shared by the API, the web app and the phone app.
+ * A plan's sessions a week and the training days suggested for them. Pure rules
+ * shared by the API, the web app and the phone app.
  */
 
 import { MAX_WEEKLY_TARGET, MIN_WEEKLY_TARGET } from "./plans";

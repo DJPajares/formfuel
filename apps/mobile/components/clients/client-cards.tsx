@@ -54,7 +54,7 @@ export function WeekCard({
     today,
     workouts: week.workouts,
     missed: week.missed,
-    entries: plan?.calendar?.entries ?? [],
+    entries: plan?.calendar.entries ?? [],
   }).map(({ date, mark }) => {
     const day = format.dateTime(calendarDate(date), { weekday: "long", timeZone: "UTC" });
     const status = mark === "none" ? null : mark === "planned" ? "upcoming" : mark;

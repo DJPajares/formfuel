@@ -285,7 +285,7 @@ function WorkoutRow({
   title: string;
   /** Undefined once the day is gone from the plan: a finished workout. */
   day: DaySummary | undefined;
-  note?: { text: string; shown?: ReactNode };
+  note?: { text: string; shown: ReactNode };
   onOpen: () => void;
   /** `floating` is what it says over the page, for the plan's one main action. */
   start?: {
@@ -343,8 +343,7 @@ function WorkoutRow({
             {title}
           </Text>
           <View className="flex-row flex-wrap items-center gap-x-2">
-            {note &&
-              (note.shown ?? <Text className="text-sm text-muted-foreground">{note.text}</Text>)}
+            {note?.shown}
             {minutes && (
               <Text style={tabular} className="text-sm text-muted-foreground">
                 {minutes}

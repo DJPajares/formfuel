@@ -12,7 +12,10 @@ const error = (description: string) => ({
 
 const ClientIdParamSchema = z.object({ clientId: z.uuid() });
 
-/** How the plan is scheduled: always on a calendar. Apps installed before 2026-12-28 still read it. */
+/**
+ * How the plan is scheduled: always on a calendar. The web calendar reads it to tell "no plan"
+ * (null) from an empty one, and older installed apps read it too.
+ */
 export const ScheduleModeSchema = z.literal("calendar").openapi("ScheduleMode");
 
 /**
