@@ -182,7 +182,7 @@ function ClientCalendar({
                 </Text>
               </View>
               <View className="flex-row flex-wrap gap-2">
-                {data && !data.rotation && (
+                {data && (
                   <Button
                     fit
                     small
@@ -205,11 +205,6 @@ function ClientCalendar({
             {data && failed && (
               <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
                 {tStates("earlierCopy")}
-              </Text>
-            )}
-            {data?.rotation && (
-              <Text className="rounded-2xl bg-secondary p-4 text-base text-secondary-foreground">
-                {t(self ? "rotationSelf" : "rotation")}
               </Text>
             )}
             <ViewChoice

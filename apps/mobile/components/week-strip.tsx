@@ -36,7 +36,7 @@ function Mark({ status, selected }: { status: ScheduledStatus | null; selected: 
 
 /**
  * This week, Monday to Sunday, one column a day. With `onSelect` each day is a button that shows
- * its workout; without it (a rotation has no dates to open) the week is only read.
+ * its workout; without it the week is only read.
  */
 export function WeekStrip({
   days,

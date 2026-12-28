@@ -27,8 +27,8 @@ import { entryStatus } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 
 /**
- * Client Plan (/plan): the plan with this week's progress, then its workouts. On a calendar they
- * are this week's and next week's dates; in rotation, the days in order with the next one marked.
+ * Client Plan (/plan): the plan with this week's progress, then this week's
+ * and next week's workouts on their dates.
  * Tapping a workout previews its exercises (from the offline workout-day cache) and starts it; the
  * one that is up has its own start button.
  */
@@ -47,14 +47,13 @@ export function ClientPlanView() {
   const previewOf = useScheduledPreview();
 
   const overview = load.kind === "ready" ? load.assignment : null;
-  const calendar = overview?.calendar ?? null;
   const today = toLocalDateString();
   const mover = useMoveWorkout({ clientId, today });
   const header = (
     <PageHeader
       title={t("title")}
       actions={
-        calendar && (
+        overview && (
           <Link
             href="/plan/calendar"
             aria-label={tSchedule("openCalendarLabel")}
@@ -82,14 +81,14 @@ export function ClientPlanView() {
     );
   }
 
-  const { days, dayCount, nextUp, week } = overview;
+  const { days, calendar, week } = overview;
   const resume = open?.planDayId ? { ...open, planDayId: open.planDayId } : null;
   const targetMet = week.target !== null && week.completed >= week.target;
   const dayOf = (dayId: string | null) => days.find((day) => day.dayId === dayId);
 
   // The one thing to start or go on with, which floats over the page while its own button is out of
-  // view: the open workout, else today's first, else the next in the rotation.
-  const todays = calendar?.entries.find(
+  // view: the open workout, else today's first.
+  const todays = calendar.entries.find(
     (entry) => entry.dayId !== null && ["today", "inProgress"].includes(entryStatus(entry, today)),
   );
   const main = resume
@@ -104,14 +103,7 @@ export function ClientPlanView() {
               ? t("startWorkoutLabel", { title: todays.title })
               : tSchedule("resumeLabelFor", { title: todays.title }),
         }
-      : !calendar && nextUp
-        ? {
-            id: nextUp.dayId,
-            href: startHref(nextUp.dayId),
-            label: t("startWorkout"),
-            spoken: t("startWorkoutLabel", { title: nextUp.title }),
-          }
-        : null;
+      : null;
 
   /** From the preview: it makes way for the days to pick from. */
   const moveFrom = (entry: ScheduledEntry) => {
@@ -153,10 +145,10 @@ export function ClientPlanView() {
       />
     );
   };
-  const thisWeek = calendar?.entries.filter(
+  const thisWeek = calendar.entries.filter(
     (e) => e.localDate >= week.weekStart && e.localDate <= week.weekEnd,
   );
-  const nextWeek = calendar?.entries.filter((e) => e.localDate > week.weekEnd);
+  const nextWeek = calendar.entries.filter((e) => e.localDate > week.weekEnd);
 
   return (
     <div className="flex w-full flex-col gap-4 md:gap-6">
@@ -209,19 +201,17 @@ export function ClientPlanView() {
           </h2>
           <p className="text-muted-foreground">
             {week.target === null
-              ? calendar
-                ? calendar.next && nextWeek?.length === 0
-                  ? tSchedule("restNext", {
-                      title: calendar.next.title,
-                      date: format.dateTime(utcDate(calendar.next.localDate), {
-                        weekday: "long",
-                        month: "short",
-                        day: "numeric",
-                        timeZone: "UTC",
-                      }),
-                    })
-                  : tSchedule("clientEmpty")
-                : t("doneThisWeek", { count: week.completed })
+              ? calendar.next && nextWeek.length === 0
+                ? tSchedule("restNext", {
+                    title: calendar.next.title,
+                    date: format.dateTime(utcDate(calendar.next.localDate), {
+                      weekday: "long",
+                      month: "short",
+                      day: "numeric",
+                      timeZone: "UTC",
+                    }),
+                  })
+                : tSchedule("clientEmpty")
               : targetMet
                 ? t("targetHit")
                 : t("leftThisWeek", { count: week.target - week.completed })}
@@ -229,56 +219,18 @@ export function ClientPlanView() {
         </div>
       </section>
 
-      {thisWeek && nextWeek ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-8">
-          {thisWeek.length > 0 && (
-            <WorkoutList id="plan-this-week" title={t("thisWeek")}>
-              {thisWeek.map(datedRow)}
-            </WorkoutList>
-          )}
-          {nextWeek.length > 0 && (
-            <WorkoutList id="plan-next-week" title={t("nextWeek")}>
-              {nextWeek.map(datedRow)}
-            </WorkoutList>
-          )}
-        </div>
-      ) : (
-        <WorkoutList id="plan-days" title={t("rotation")} note={t("anyDay")} columns>
-          {days.map((day) => (
-            <WorkoutRow
-              key={day.dayId}
-              lead={
-                <>
-                  <span className="text-muted-foreground block text-sm">{t("dayLead")}</span>
-                  <span className="block text-xl leading-tight font-semibold">
-                    {day.position + 1}
-                  </span>
-                </>
-              }
-              title={day.title}
-              day={day}
-              note={day.dayId === nextUp?.dayId ? t("nextUp") : undefined}
-              onOpen={() =>
-                setPreview({
-                  dayId: day.dayId,
-                  title: day.title,
-                  meta: t("dayOf", { position: day.position + 1, count: dayCount }),
-                  start: {
-                    href: startHref(day.dayId),
-                    label: t("startDay", { title: day.title }),
-                  },
-                })
-              }
-              startRef={main?.id === day.dayId ? setMainButton : undefined}
-              start={
-                day.dayId === nextUp?.dayId
-                  ? { href: startHref(day.dayId), label: t("startDay", { title: day.title }) }
-                  : undefined
-              }
-            />
-          ))}
-        </WorkoutList>
-      )}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-8">
+        {thisWeek.length > 0 && (
+          <WorkoutList id="plan-this-week" title={t("thisWeek")}>
+            {thisWeek.map(datedRow)}
+          </WorkoutList>
+        )}
+        {nextWeek.length > 0 && (
+          <WorkoutList id="plan-next-week" title={t("nextWeek")}>
+            {nextWeek.map(datedRow)}
+          </WorkoutList>
+        )}
+      </div>
 
       {main && (
         <FloatingAction anchor={mainButton}>
@@ -305,31 +257,13 @@ export function ClientPlanView() {
   );
 }
 
-function WorkoutList({
-  id,
-  title,
-  note,
-  columns = false,
-  children,
-}: {
-  id: string;
-  title: string;
-  note?: string;
-  /** Two columns on a wide screen, for a list that has it to itself. */
-  columns?: boolean;
-  children: ReactNode;
-}) {
+function WorkoutList({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-1">
-        <h2 id={id} className="text-lg font-semibold tracking-tight">
-          {title}
-        </h2>
-        {note && <p className="text-muted-foreground text-sm">{note}</p>}
-      </div>
-      <ol className={cn("-mx-1 grid grid-cols-1 gap-1 md:mx-0", columns && "lg:grid-cols-2")}>
-        {children}
-      </ol>
+      <h2 id={id} className="px-1 text-lg font-semibold tracking-tight">
+        {title}
+      </h2>
+      <ol className="-mx-1 grid grid-cols-1 gap-1 md:mx-0">{children}</ol>
     </section>
   );
 }

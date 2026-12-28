@@ -107,29 +107,20 @@ export default function TodayScreen() {
 const DAY_STATUS_ORDER = ["inProgress", "today", "missed", "upcoming", "done"] as const;
 
 /** This week's days, each with what it holds, also in words. */
-function useWeekDays(
-  overview: DeviceOverview,
-  today: string,
-  /** The dates with a finished workout, or null when that isn't known. */
-  trained: readonly string[] | null,
-): StripDay[] {
+function useWeekDays(overview: DeviceOverview, today: string): StripDay[] {
   const t = useTranslations("Schedule");
   const format = useFormatter();
   const { start } = weekOf(today);
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(start, i);
-    const planned = (overview.calendar?.entries ?? [])
+    const planned = overview.calendar.entries
       .filter((entry) => entry.localDate === date)
       .map((entry) => ({ title: entry.title, status: entryStatus(entry, today) }));
-    const status = overview.calendar
-      ? (DAY_STATUS_ORDER.find((one) => planned.some((entry) => entry.status === one)) ?? null)
-      : trained?.includes(date)
-        ? "done"
-        : null;
-    const summary = overview.calendar
-      ? planned.map((entry) => `${entry.title} (${t(`status_${entry.status}`)})`).join(", ") ||
-        t("dayNothing")
-      : status && t("status_done");
+    const status =
+      DAY_STATUS_ORDER.find((one) => planned.some((entry) => entry.status === one)) ?? null;
+    const summary =
+      planned.map((entry) => `${entry.title} (${t(`status_${entry.status}`)})`).join(", ") ||
+      t("dayNothing");
     const day = {
       date: format.dateTime(calendarDate(date), {
         weekday: "long",
@@ -142,8 +133,7 @@ function useWeekDays(
     return {
       date,
       status,
-      // A rotation has no dates, so only what was done is said.
-      label: summary ? t("dayLabel", { ...day, summary }) : t("dayLabelPlain", day),
+      label: t("dayLabel", { ...day, summary }),
     };
   });
 }
@@ -172,16 +162,12 @@ function Plan({
   // A copy saved in an earlier week can't tell this one.
   const week = progress?.weeks.at(-1);
   const current = week?.weekStart === weekOf(today).start ? week : null;
-  const days = useWeekDays(
-    seen,
-    today,
-    current && [...current.dates, ...finished.map(({ localDate }) => localDate)],
-  );
+  const days = useWeekDays(seen, today);
 
   // Kept for this visit and until the date changes: coming back always opens on today.
   const [pick, setPick] = useState<{ date: string; madeOn: string } | null>(null);
   useFocusEffect(useCallback(() => () => setPick(null), []));
-  const pickable = seen.calendar !== null && !resume;
+  const pickable = !resume;
   const picked = pickable && pick?.madeOn === today ? pick.date : today;
 
   const strip = (

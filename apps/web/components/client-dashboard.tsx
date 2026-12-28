@@ -340,7 +340,7 @@ function PlanCard({
     caption = plan;
     title = t("noDays");
   } else if (status.kind === "workout") {
-    caption = t(status.scheduledToday ? "planToday" : "planNext", { plan });
+    caption = t("planToday", { plan });
     title = status.title;
     note = t("minutes", { minutes: status.minutes });
   } else {

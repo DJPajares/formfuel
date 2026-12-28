@@ -4,7 +4,7 @@ import { type ReactNode, useCallback } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { Text } from "./text";
 import { useTranslations } from "use-intl";
-import { isSolo, useAccount, useOpenView } from "../lib/account";
+import { isSolo, useAccount } from "../lib/account";
 import { useOpenWorkout } from "../lib/live";
 import { Button } from "./button";
 import { useColors } from "./colors";
@@ -23,7 +23,6 @@ export function PlanGate({
   children: (overview: PlanOverview) => ReactNode;
 }) {
   const t = useTranslations("Today");
-  const tSolo = useTranslations("Solo");
   const tStates = useTranslations("States");
   const colors = useColors();
   const { account, me, overview: answer } = useAccount();
@@ -36,7 +35,6 @@ export function PlanGate({
       if (solo) void refresh();
     }, [solo, refresh]),
   );
-  const openView = useOpenView();
   const open = useOpenWorkout(account.id);
   // Also without a plan: the coach may end it in the middle of a workout.
   const resume = open && <ResumeCard workout={open} />;
@@ -75,22 +73,6 @@ export function PlanGate({
         {resume}
         <Section title={t("emptyTitle")} body={t(solo ? "emptyBodySolo" : "emptyBody")}>
           {solo && <SoloSetUp />}
-        </Section>
-      </>
-    );
-  }
-  // An empty calendar is a rest day, not an unfinished plan (PRD §8.3).
-  if (!overview.calendar && overview.days.length === 0) {
-    return (
-      <>
-        {stale}
-        {resume}
-        <Section title={t("noDaysTitle")} body={t(solo ? "noDaysBodySolo" : "noDaysBody")}>
-          {solo && (
-            <View className="flex-row">
-              <Button label={tSolo("openPlans")} onPress={() => openView("coach", "/plans")} />
-            </View>
-          )}
         </Section>
       </>
     );

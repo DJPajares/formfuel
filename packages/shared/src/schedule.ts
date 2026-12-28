@@ -1,13 +1,10 @@
 /**
- * Calendar scheduling (PRD §8.3): an assignment in calendar mode places its plan days on the
- * client's own calendar dates. Pure rules shared by the API and the web app. Dates are
+ * Calendar scheduling (PRD §8.3): an assignment places its plan days on the client's own
+ * calendar dates. Pure rules shared by the API and the web app. Dates are
  * "YYYY-MM-DD" calendar dates; FormFuel stores no time zone, so nothing here converts zones.
  */
 
 import { addDays, daysBetween, weekOf } from "./rotation";
-
-export const SCHEDULE_MODES = ["rotation", "calendar"] as const;
-export type ScheduleMode = (typeof SCHEDULE_MODES)[number];
 
 /** The most scheduled workouts one write may add (12 weeks of 7 days, with room to spare). */
 export const SCHEDULE_WRITE_MAX = 100;

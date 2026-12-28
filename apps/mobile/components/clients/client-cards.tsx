@@ -149,7 +149,7 @@ export function PlanCard({
     if (status.kind === "noDays") {
       title = t("noDays");
     } else if (status.kind === "workout") {
-      caption = t(status.scheduledToday ? "planToday" : "planNext", { plan: name });
+      caption = t("planToday", { plan: name });
       title = status.title;
       note = t("minutes", { minutes: status.minutes });
       tags = plan.nextUp?.muscleTags ?? [];

@@ -52,12 +52,12 @@ describe("weekMarks", () => {
 });
 
 describe("planStatus", () => {
-  const plan: ClientPlan = { scheduleMode: "calendar", dayCount: 3, nextUp: null, calendar: null };
+  const plan: ClientPlan = { dayCount: 3, nextUp: null, calendar: { entries: [], next: null } };
 
   it("tells a plan without days from a workout to do", () => {
     expect(planStatus({ ...plan, dayCount: 0 }, today)).toEqual({ kind: "noDays" });
     expect(planStatus({ ...plan, nextUp: { title: "Pull", estimatedMinutes: 40 } }, today)).toEqual(
-      { kind: "workout", scheduledToday: true, title: "Pull", minutes: 40 },
+      { kind: "workout", title: "Pull", minutes: 40 },
     );
   });
 

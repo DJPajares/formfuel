@@ -1,5 +1,4 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { SCHEDULE_MODES } from "@formfuel/shared";
 import { planOwner, requireClientAccess } from "../auth/access";
 import { createRouter } from "../router";
 import type { CalendarService } from "../services/calendar";
@@ -13,8 +12,8 @@ const error = (description: string) => ({
 
 const ClientIdParamSchema = z.object({ clientId: z.uuid() });
 
-/** Always "calendar" now. "rotation" stays in the type for copies that devices cached earlier. */
-export const ScheduleModeSchema = z.enum(SCHEDULE_MODES).openapi("ScheduleMode");
+/** How the plan is scheduled: always on a calendar. Apps installed before 2026-12-28 still read it. */
+export const ScheduleModeSchema = z.literal("calendar").openapi("ScheduleMode");
 
 /**
  * A plan day on one of the client's calendar dates (PRD §8.3). Its status follows from the
@@ -79,12 +78,10 @@ export const AssignmentOverviewSchema = z
        * This week's and next week's scheduled workouts (PRD §8.3), so Today
        * opens offline, and the first one after them that isn't done.
        */
-      calendar: z
-        .object({
-          entries: z.array(ScheduledWorkoutSchema),
-          next: ScheduledWorkoutSchema.nullable(),
-        })
-        .nullable(),
+      calendar: z.object({
+        entries: z.array(ScheduledWorkoutSchema),
+        next: ScheduledWorkoutSchema.nullable(),
+      }),
     }).nullable(),
   })
   .openapi("AssignmentOverview");

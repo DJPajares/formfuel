@@ -15,12 +15,11 @@ import {
   toDisplayLoad,
   toLocalDateString,
   weekOf,
-  weeklyPace,
   DEFAULT_NUTRITION_LEVEL,
   type NutritionLevel,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
-import { AlertTriangle, Check, Moon, Play, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
+import { Check, Moon, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -75,7 +74,6 @@ import { flushSyncQuick } from "@/lib/offline/sync";
 import { discardSession, restartSession } from "@/lib/offline/workout";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
 import { entryStatus } from "@/lib/schedule";
-import { cn } from "@/lib/utils";
 import { DAY_TYPE_OVERRIDE_PREFIX } from "@/lib/sign-out";
 import { MuscleZoom } from "@/components/muscle-zoom";
 
@@ -339,20 +337,15 @@ export function ClientTodayDashboard() {
 
   const states = withHeader(<OverviewStates load={load} retry={retry} namespace="Today" />);
   if (load.kind !== "ready" || !load.assignment) return states;
-  // Calendar mode (PRD §8.3) has no Next up on a rest day; rotation has one once it has days.
-  const calendar = load.assignment.calendar !== null;
-  if (!calendar && !load.assignment.nextUp) return states;
 
   const overview = load.assignment;
-  const { nextUp, nextUpScheduledId, dayCount, week, planTitle } = overview;
+  const { nextUp, nextUpScheduledId, week, planTitle } = overview;
   const resume = open?.planDayId ? { ...open, planDayId: open.planDayId } : null;
   const targetMet = week.target !== null && week.completed >= week.target;
-  const nextScheduled = calendar && !nextUp ? nextScheduledAfter(overview, today) : null;
-  // Calendar mode with nothing left today: done if something was scheduled, else a rest day.
+  const nextScheduled = !nextUp ? nextScheduledAfter(overview, today) : null;
+  // Nothing left today: done if something was scheduled, else a rest day.
   const doneToday =
-    calendar &&
-    !nextUp &&
-    (overview.calendar?.entries ?? []).some((e) => e.localDate === today && e.doneDate !== null);
+    !nextUp && overview.calendar.entries.some((e) => e.localDate === today && e.doneDate !== null);
 
   // Resolve today's active nutrition target honoring any day-type override set on /nutrition.
   const override = clientId ? readDayTypeOverride(clientId, today) : null;
@@ -368,7 +361,7 @@ export function ClientTodayDashboard() {
           // Offline on a new day the cached targets can't tell; the cached schedule can.
           scheduledDates:
             targetsData.scheduled === true ||
-            (overview.calendar?.entries ?? []).some((e) => e.localDate === today)
+            overview.calendar.entries.some((e) => e.localDate === today)
               ? [today]
               : [],
           override,
@@ -383,17 +376,8 @@ export function ClientTodayDashboard() {
   const totals = sumMacros(entries);
   const overTarget = activeTarget !== null && totals.kcal > activeTarget.kcal;
 
-  // Rotation pace (PRD §8.5): worked out on this device, so it stays right offline.
-  const pace = calendar
-    ? null
-    : weeklyPace({ today, target: week.target, completed: week.completed });
-  // Completed workout dates from digest + unsynced local completions for honest M–S dots.
-  const completedDates = new Set([
-    ...(digest?.workouts ?? []).filter((w) => w.completed).map((w) => w.localDate),
-    ...(unsyncedWorkoutDates ?? []),
-  ]);
   const currentWeek = weekOf(today);
-  const weekEntries = (overview.calendar?.entries ?? []).filter(
+  const weekEntries = overview.calendar.entries.filter(
     (e) => e.localDate >= currentWeek.start && e.localDate <= currentWeek.end,
   );
   const stripDays: StripDay[] = Array.from({ length: 7 }, (_, i) => {
@@ -402,18 +386,11 @@ export function ClientTodayDashboard() {
       .filter((e) => e.localDate === date)
       .map((entry) => ({ title: entry.title, status: entryStatus(entry, today) }));
     // Several on one day: what's still to do speaks for it.
-    const status = calendar
-      ? (DAY_STATUS_ORDER.find((s) => statuses.some((e) => e.status === s)) ?? null)
-      : digest && completedDates.has(date)
-        ? "done"
-        : null;
-    const summary = calendar
-      ? statuses.length > 0
+    const status = DAY_STATUS_ORDER.find((s) => statuses.some((e) => e.status === s)) ?? null;
+    const summary =
+      statuses.length > 0
         ? format.list(statuses.map((e) => `${e.title} (${tSchedule(`status_${e.status}`)})`))
-        : tSchedule("dayNothing")
-      : status === "done"
-        ? tSchedule("status_done")
-        : null;
+        : tSchedule("dayNothing");
     const dateLabel = {
       date: format.dateTime(utcDate(date), {
         weekday: "long",
@@ -426,16 +403,12 @@ export function ClientTodayDashboard() {
     return {
       date,
       status,
-      // A rotation has no dates, and offline the done days aren't known: then only the date is said.
-      label:
-        summary === null
-          ? tSchedule("dayLabelPlain", dateLabel)
-          : tSchedule("dayLabel", { ...dateLabel, summary }),
+      label: tSchedule("dayLabel", { ...dateLabel, summary }),
     };
   });
   // The day the hero shows: today, or another day of this week picked on the strip.
   const picked =
-    calendar && !resume && pick?.madeOn === today && weekOf(pick.date).start === currentWeek.start
+    !resume && pick?.madeOn === today && weekOf(pick.date).start === currentWeek.start
       ? pick.date
       : today;
   const pickedEntries = weekEntries.filter((e) => e.localDate === picked);
@@ -701,53 +674,10 @@ export function ClientTodayDashboard() {
       tSchedule("restBadge"),
       tSchedule(picked < today ? "dayNothingPast" : "dayRest"),
     );
-  } else if (!calendar && nextUp && targetMet && week.target !== null) {
-    hero = (
-      <div className="flex flex-1 flex-col justify-between gap-8">
-        <div className="flex flex-col gap-3 px-1">
-          <Sparkles className="text-success size-9" aria-hidden="true" />
-          <h2 id="today-hero-title" className={HERO_TITLE}>
-            {t("targetHitHeadline")}
-          </h2>
-          <p className="text-muted-foreground max-w-prose text-base">
-            {t("targetHitBody", { target: week.target })}
-          </p>
-        </div>
-        <Link href={startHref(nextUp.dayId)} className={heroLink("secondary")}>
-          <Play className="size-5" aria-hidden="true" />
-          <span className="truncate">{t("startNextRotation", { title: nextUp.title })}</span>
-        </Link>
-      </div>
-    );
-  } else if (!nextUp) {
+  } else {
     hero = doneToday
       ? restHero(tSchedule("doneToday"), nextLine, true)
       : restHero(tSchedule("restBadge"), nextLine);
-  } else {
-    hero = (
-      <WorkoutHero
-        title={nextUp.title}
-        note={
-          <span>
-            {calendar
-              ? tDay("minutes", { minutes: nextUp.estimatedMinutes })
-              : t("rotationNote", {
-                  minutes: nextUp.estimatedMinutes,
-                  position: nextUp.position + 1,
-                  count: dayCount,
-                })}
-          </span>
-        }
-        day={nextUp}
-      >
-        <StartLink href={startHref(nextUp.dayId, nextUpScheduledId)} label={t("start")} />
-        {!calendar && (
-          <Link href="/plan" className={QUIET_ACTION}>
-            {t("pickAnother")}
-          </Link>
-        )}
-      </WorkoutHero>
-    );
   }
 
   const strip = (
@@ -756,7 +686,7 @@ export function ClientTodayDashboard() {
       selected={picked}
       label={t("thisWeekHeading")}
       today={today}
-      onSelect={calendar && !resume ? (date) => setPick({ date, madeOn: today }) : undefined}
+      onSelect={!resume ? (date) => setPick({ date, madeOn: today }) : undefined}
     />
   );
   const kcalLeft = activeTarget ? activeTarget.kcal - totals.kcal : null;
@@ -896,19 +826,6 @@ export function ClientTodayDashboard() {
               </p>
             )}
           </div>
-          {pace && pace.left > 0 && pace.left >= pace.daysLeft && (
-            <p
-              className={cn(
-                "flex items-start gap-1.5 text-sm leading-snug",
-                pace.behind ? "text-warning" : "text-muted-foreground",
-              )}
-            >
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              {pace.behind
-                ? t("paceBehind", { left: pace.left, days: pace.daysLeft })
-                : t("paceTight", { days: pace.daysLeft })}
-            </p>
-          )}
         </Link>
 
         {/* Food today, or the day's check-in at that level */}

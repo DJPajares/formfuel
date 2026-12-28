@@ -1,10 +1,9 @@
 /**
- * A plan's sessions a week: the training days suggested for them and the week's pace. Pure rules
- * shared by the API, the web app and the phone app.
+ * A plan's sessions a week and the training days suggested for them. Pure rules shared by the API, the web app and the phone app.
  */
 
 import { MAX_WEEKLY_TARGET, MIN_WEEKLY_TARGET } from "./plans";
-import { type IsoWeekday, isoWeekday } from "./schedule";
+import type { IsoWeekday } from "./schedule";
 
 export const PLAN_FREQUENCIES = ["strict", "flexible"] as const;
 /** Strict: exactly `weeklyTarget` sessions a week. Flexible: `weeklyTarget` to `weeklyTargetMax`. */
@@ -40,25 +39,4 @@ export function planTrainingWeekdays(plan: {
   );
   if (own.length > 0) return [...new Set(own)].toSorted((a, b) => a - b);
   return suggestedWeekdays(plan.weeklyTarget ?? Math.max(1, plan.dayCount));
-}
-
-/** The week's pace against a weekly target. */
-export interface WeeklyPace {
-  /** Sessions still needed this week to reach the target. */
-  left: number;
-  /** Days left in the week (Monday to Sunday), today included. */
-  daysLeft: number;
-  /** More sessions left than days to do them in. */
-  behind: boolean;
-}
-
-export function weeklyPace(input: {
-  today: string;
-  target: number | null;
-  completed: number;
-}): WeeklyPace | null {
-  if (input.target === null) return null;
-  const left = Math.max(0, input.target - input.completed);
-  const daysLeft = 8 - isoWeekday(input.today);
-  return { left, daysLeft, behind: left > daysLeft };
 }

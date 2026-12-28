@@ -1,10 +1,4 @@
-import {
-  isScheduledLive,
-  type ScheduledStatus,
-  type ScheduleMode,
-  scheduledStatus,
-  scheduledWeek,
-} from "./schedule";
+import { isScheduledLive, type ScheduledStatus, scheduledStatus, scheduledWeek } from "./schedule";
 import { weekOf } from "./rotation";
 
 // A client's plan overview as Today and Plan show it (PRD §8), worked out again on the device, so
@@ -64,15 +58,14 @@ export interface DaySummary {
 /** The overview as the API sends it. */
 export interface PlanOverview {
   planTitle: string;
-  scheduleMode: ScheduleMode;
   dayCount: number;
-  /** In calendar mode, today's first scheduled workout that isn't done; none on a rest day. */
+  /** Today's first scheduled workout that isn't done; none on a rest day. */
   nextUp: DaySummary | null;
   days: DaySummary[];
-  /** Rotation: sessions vs the weekly target. Calendar: done vs scheduled (null: none). */
+  /** Done vs scheduled workouts (null: none scheduled). */
   week: { weekStart: string; weekEnd: string; completed: number; target: number | null };
-  /** Calendar mode (PRD §8.3): this week's and next week's workouts, and the first one after. */
-  calendar: { entries: ScheduledEntry[]; next: ScheduledEntry | null } | null;
+  /** This week's and next week's workouts, and the first one after (PRD §8.3). */
+  calendar: { entries: ScheduledEntry[]; next: ScheduledEntry | null };
 }
 
 /** The overview as the client sees it, with the calendar workout Next up starts from. */
@@ -95,17 +88,6 @@ export function overviewOnDevice<T extends PlanOverview>(
   finishedHere: readonly FinishedHere[],
   today: string,
 ): DeviceOverview<T> {
-  if (!overview.calendar) {
-    const { start, end } = weekOf(today);
-    const extra = finishedHere.filter((f) => f.localDate >= start && f.localDate <= end).length;
-    // A copy from an earlier week says nothing about this one.
-    const counted = overview.week.weekStart === start ? overview.week.completed : 0;
-    return {
-      ...overview,
-      nextUpScheduledId: null,
-      week: { ...overview.week, weekStart: start, weekEnd: end, completed: counted + extra },
-    };
-  }
   const doneHere = new Map(
     finishedHere.flatMap((f) =>
       f.scheduledWorkoutId ? [[f.scheduledWorkoutId, f.localDate] as const] : [],
@@ -131,9 +113,8 @@ export function overviewOnDevice<T extends PlanOverview>(
 
 /** The first workout scheduled after `today` that isn't done, for a rest day's "next" line. */
 export function nextScheduledAfter(overview: PlanOverview, today: string): ScheduledEntry | null {
-  const entries = overview.calendar?.entries ?? [];
+  const { entries, next } = overview.calendar;
   const later = entries.find((e) => e.localDate > today && e.doneDate === null && e.dayId !== null);
   if (later) return later;
-  const next = overview.calendar?.next ?? null;
   return next && next.localDate > today ? next : null;
 }
