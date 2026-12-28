@@ -1,6 +1,14 @@
 import { isUniqueViolation } from "@formfuel/db/orm";
 import { incomingWins } from "@formfuel/shared";
-import type { SyncStatus } from "../store";
+
+/** The outcome of one synced record (PRD §20.1). */
+export type SyncStatus = "applied" | "stale" | "forbidden" | "retry";
+
+/** When the device changed or deleted its record. */
+export const syncTimes = (record: { updatedAt: string; deletedAt: string | null }) => ({
+  updatedAt: new Date(record.updatedAt),
+  deletedAt: record.deletedAt === null ? null : new Date(record.deletedAt),
+});
 
 /**
  * Stores a device's record when it is newer than the stored one, without a read-then-write race: a

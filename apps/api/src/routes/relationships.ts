@@ -1,8 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { canTrainWith } from "@formfuel/shared";
-import { requireActiveCoachOf } from "../auth/access";
+import { canTrainWith, scheduledWeek, weeklyProgress, weekOf } from "@formfuel/shared";
+import { requireActiveCoachOf, requireCoach } from "../auth/access";
 import { errorBody } from "../errors";
 import { createRouter } from "../router";
+import { scheduledRef } from "../services/calendar";
+import type { ClientService } from "../services/clients";
 import type { ProfileService } from "../services/profiles";
 import type { RelationshipService } from "../services/relationships";
 import type { Store } from "../store";
@@ -161,15 +163,48 @@ export function relationshipRoutes(
   store: Store,
   relationships: RelationshipService,
   profiles: ProfileService,
+  clients: ClientService,
   now: () => Date,
 ) {
   return createRouter()
+    .openapi(listClientActivityRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      // The coach's week, applied to each client's own calendar dates (PRD §13).
+      const today = c.req.valid("query").date;
+      const { start, end } = weekOf(today);
+      const weeks = await clients.activity(user.id, start, end);
+      return c.json(
+        weeks.map((client) => {
+          // With a plan: done against scheduled (PRD §13, §8.3).
+          const week = client.hasPlan
+            ? (({ completed, target }) => ({ completed, target: target || null }))(
+                scheduledWeek({ today, entries: client.scheduled.map(scheduledRef) }),
+              )
+            : weeklyProgress({
+                today,
+                weeklyTarget: null,
+                sessions: client.sessions,
+              });
+          return {
+            clientId: client.clientId,
+            hasPlan: client.hasPlan,
+            calendar: client.hasPlan ? { lastDate: client.lastScheduledDate } : null,
+            week: { completed: week.completed, target: week.target },
+            lastSessionDate: client.lastSessionDate,
+            foodLogDays: client.foodLogDays,
+            openPainFlags: client.openPainFlags,
+          };
+        }),
+        200,
+      );
+    })
     .openapi(listCoachClientsRoute, async (c) => {
       const user = c.get("user");
       if (!user.isCoach) return c.json(errorBody("forbidden", "Only coaches have clients."), 403);
-      const clients = await relationships.listClients(user.id);
+      const links = await relationships.listClients(user.id);
       return c.json(
-        clients.map((client) => ({ ...client, since: client.since.toISOString() })),
+        links.map((client) => ({ ...client, since: client.since.toISOString() })),
         200,
       );
     })

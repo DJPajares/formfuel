@@ -5,7 +5,7 @@ import { uuidv7 } from "@formfuel/shared";
 import { afterAll, beforeAll } from "vitest";
 import { createApp } from "./create-app";
 import { createServices } from "./services";
-import { insertDays } from "./services/plan-days";
+import { type DayInput, insertDays } from "./services/plan-days";
 import { prismaStore } from "./store";
 import { TEST_DATABASE_URL } from "./test-database-url";
 import { testKeys } from "./test-support";
@@ -81,8 +81,17 @@ export function useTestApp({ now }: { now?: () => Date } = {}) {
       });
       return id;
     },
-    /** Starts the client's calendar from this coach with a workout for each title, on no dates. */
-    async calendar(clientId: string, coachId: string, titles: string[], exerciseId: string) {
+    /**
+     * Starts the client's calendar from this coach with a workout for each title, on no dates.
+     * Each has one set of the exercise, unless `day` says what is in it.
+     */
+    async calendar(
+      clientId: string,
+      coachId: string,
+      titles: string[],
+      exerciseId: string,
+      day: Partial<Omit<DayInput, "title">> = {},
+    ) {
       const { Assignment, Plan } = orm.orm.formfuel;
       const plan = await Plan.select("id").create({
         ownerId: coachId,
@@ -97,7 +106,7 @@ export function useTestApp({ now }: { now?: () => Date } = {}) {
       await insertDays(
         orm.orm.formfuel,
         plan.id,
-        days.map((day) => ({ ...day, description: null, exercises })),
+        days.map((row) => ({ description: null, exercises, ...day, ...row })),
       );
       const { id } = await Assignment.select("id").create({
         planId: plan.id,

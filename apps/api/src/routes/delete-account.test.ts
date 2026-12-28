@@ -38,10 +38,7 @@ async function setup() {
       { coachId: COACH_B, clientId: CLIENT_2, status: "active" },
     ],
     [exercise(LOGGED, "Pause squat"), exercise(UNUSED, "Box squat")],
-    [
-      { id: SESSION, clientId: CLIENT_1, localDate: "2026-12-20", completedAt: NOW.toISOString() },
-      { clientId: CLIENT_2, localDate: "2026-12-20", completedAt: NOW.toISOString() },
-    ],
+    [{ id: SESSION, clientId: CLIENT_1 }, { clientId: CLIENT_2 }],
   );
   for (const [id, displayName] of [
     [COACH_A, "Ana"],
@@ -97,18 +94,13 @@ describe("DELETE /me", () => {
   });
 
   it("keeps a client's logs when their coach leaves, and hides the coach's exercises", async () => {
-    const set = {
-      kind: "loggedSet",
-      id: "0193a8f0-0000-7000-8000-0000000000d1",
-      sessionId: SESSION,
-      exerciseId: LOGGED,
-    };
-    s.mem.loggedSets.set(set.id, set as never);
+    const setId = "0193a8f0-0000-7000-8000-0000000000d1";
+    s.mem.loggedSets.set(setId, { sessionId: SESSION, exerciseId: LOGGED });
 
     expect((await s.send("DELETE", "/me", COACH_A)).status).toBe(204);
 
     expect(s.mem.sessions.some((x) => x.id === SESSION)).toBe(true);
-    expect(s.mem.loggedSets.has(set.id)).toBe(true);
+    expect(s.mem.loggedSets.has(setId)).toBe(true);
     expect(s.mem.exercises.get(LOGGED)).toMatchObject({
       name: "Pause squat",
       ownerCoachId: null,

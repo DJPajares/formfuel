@@ -1,158 +1,85 @@
+import { uuidv7 } from "@formfuel/shared";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createApp } from "../create-app";
-import {
-  CLIENT_1,
-  CLIENT_2,
-  COACH_A,
-  COACH_B,
-  memoryStore,
-  testKeys,
-  noServices,
-} from "../test-support";
+import { useTestApp } from "../test-database";
 
 // GET /clients/:clientId/progress: client's own workout progress (PRD §3.6, §11).
 
 const TODAY = "2026-12-10"; // Thursday of week 2026-12-07..13
-const SESSION_1 = "0193a8f0-0000-7000-8000-000000000201";
-const SESSION_2 = "0193a8f0-0000-7000-8000-000000000202";
-const SET_1 = "0193a8f0-0000-7000-8000-000000000301";
-const SET_2 = "0193a8f0-0000-7000-8000-000000000302";
-const SET_3 = "0193a8f0-0000-7000-8000-000000000303";
 
-const BENCH_ID = "0193a8f0-0000-7000-8000-000000000101";
+const { callAs, link, models, person } = useTestApp({
+  now: () => new Date(`${TODAY}T02:00:00.000Z`),
+});
 
 async function setup() {
-  const keys = await testKeys();
-  const mem = memoryStore(
-    [
-      { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
-      { coachId: COACH_B, clientId: CLIENT_2, status: "active" },
-      { coachId: COACH_A, clientId: CLIENT_2, status: "ended" },
-    ],
-    [
+  const [coachA, coachB] = [await person({ isCoach: true }), await person({ isCoach: true })];
+  const [client1, client2] = [await person(), await person()];
+  await link(coachA, client1, "active");
+  await link(coachB, client2, "active");
+  await link(coachA, client2, "ended");
+  const bench = await models.Exercise.select("id").create({
+    name: "Barbell Bench Press",
+    primaryMuscles: ["chest"],
+    secondaryMuscles: ["triceps"],
+    equipment: "barbell",
+    defaultCues: [],
+  });
+
+  // Two finished workouts in consecutive weeks for Client 1.
+  const workout = (
+    localDate: string,
+    sets: { setType: string; reps: number; loadKg: number }[],
+  ) => {
+    const sessionId = uuidv7();
+    const at = `${localDate}T08:45:00.000Z`;
+    const stamps = { completedAt: at, updatedAt: at, deletedAt: null };
+    return [
       {
-        id: BENCH_ID,
-        name: "Barbell Bench Press",
-        primaryMuscles: ["chest"],
-        secondaryMuscles: ["triceps"],
-        equipment: "barbell",
-        category: "strength",
-        imagePath: null,
-        videoUrl: null,
-        animationClip: null,
-        defaultCues: [],
-        ownerCoachId: null,
+        kind: "workoutSession",
+        id: sessionId,
+        localDate,
+        assignmentId: null,
+        planDayId: null,
+        planDayTitle: "Push A",
+        startedAt: `${localDate}T08:00:00.000Z`,
+        ...stamps,
       },
+      ...sets.map((set, position) => ({
+        kind: "loggedSet",
+        id: uuidv7(),
+        sessionId,
+        exerciseId: bench.id,
+        exercisePosition: 0,
+        position,
+        prescribedRepMin: 8,
+        prescribedRepMax: 10,
+        prescribedLoadKg: 80,
+        prescribedRir: 2,
+        ...set,
+        ...stamps,
+      })),
+    ];
+  };
+  const synced = await client1.call("POST", "/sync", {
+    records: [
+      ...workout("2026-12-03", [{ setType: "working", reps: 8, loadKg: 80 }]),
+      ...workout("2026-12-09", [
+        { setType: "warmup", reps: 10, loadKg: 40 },
+        { setType: "working", reps: 8, loadKg: 85 },
+      ]),
     ],
-  );
-  await mem.store.ensureUser(COACH_A, { displayName: "Ana" });
-  await mem.store.updateUser(COACH_A, { isCoach: true });
-  await mem.store.ensureUser(COACH_B, { displayName: "Ben" });
-  await mem.store.updateUser(COACH_B, { isCoach: true });
-  await mem.store.ensureUser(CLIENT_1, { displayName: "Cam" });
-  await mem.store.ensureUser(CLIENT_2, { displayName: "Dee" });
-
-  const bench = { id: BENCH_ID };
-
-  // Sync two finished sessions across two consecutive weeks for CLIENT_1.
-  await mem.store.syncWorkoutSession(CLIENT_1, {
-    id: SESSION_1,
-    localDate: "2026-12-03",
-    assignmentId: null,
-    planDayId: null,
-    planDayTitle: "Push A",
-    startedAt: "2026-12-03T08:00:00.000Z",
-    completedAt: "2026-12-03T08:45:00.000Z",
-    updatedAt: "2026-12-03T08:45:00.000Z",
-    deletedAt: null,
   });
-  await mem.store.syncLoggedSet(CLIENT_1, {
-    id: SET_1,
-    sessionId: SESSION_1,
-    exerciseId: bench.id,
-    exercisePosition: 0,
-    position: 0,
-    setType: "working",
-    reps: 8,
-    loadKg: 80,
-    durationSeconds: null,
-    prescribedRepMin: 8,
-    prescribedRepMax: 10,
-    prescribedLoadKg: 80,
-    prescribedRir: 2,
-    prescribedDurationSeconds: null,
-    swappedFromExerciseId: null,
-    completedAt: "2026-12-03T08:10:00.000Z",
-    updatedAt: "2026-12-03T08:10:00.000Z",
-    deletedAt: null,
-  });
-
-  await mem.store.syncWorkoutSession(CLIENT_1, {
-    id: SESSION_2,
-    localDate: "2026-12-09",
-    assignmentId: null,
-    planDayId: null,
-    planDayTitle: "Push A",
-    startedAt: "2026-12-09T08:00:00.000Z",
-    completedAt: "2026-12-09T08:50:00.000Z",
-    updatedAt: "2026-12-09T08:50:00.000Z",
-    deletedAt: null,
-  });
-  await mem.store.syncLoggedSet(CLIENT_1, {
-    id: SET_2,
-    sessionId: SESSION_2,
-    exerciseId: bench.id,
-    exercisePosition: 0,
-    position: 0,
-    setType: "warmup",
-    reps: 10,
-    loadKg: 40,
-    durationSeconds: null,
-    prescribedRepMin: 10,
-    prescribedRepMax: 10,
-    prescribedLoadKg: 40,
-    prescribedRir: null,
-    prescribedDurationSeconds: null,
-    swappedFromExerciseId: null,
-    completedAt: "2026-12-09T08:05:00.000Z",
-    updatedAt: "2026-12-09T08:05:00.000Z",
-    deletedAt: null,
-  });
-  await mem.store.syncLoggedSet(CLIENT_1, {
-    id: SET_3,
-    sessionId: SESSION_2,
-    exerciseId: bench.id,
-    exercisePosition: 0,
-    position: 1,
-    setType: "working",
-    reps: 8,
-    loadKg: 85,
-    durationSeconds: null,
-    prescribedRepMin: 8,
-    prescribedRepMax: 10,
-    prescribedLoadKg: 82.5,
-    prescribedRir: 2,
-    prescribedDurationSeconds: null,
-    swappedFromExerciseId: null,
-    completedAt: "2026-12-09T08:15:00.000Z",
-    updatedAt: "2026-12-09T08:15:00.000Z",
-    deletedAt: null,
-  });
-
-  const app = createApp({
-    services: noServices,
-    webOrigins: [],
-    auth: { verifyToken: keys.verifyToken, store: mem.store },
-    now: () => new Date("2026-12-10T02:00:00.000Z"),
-  });
-
-  const get = async (as: string | null, clientId = CLIENT_1, date = TODAY) =>
-    app.request(`/clients/${clientId}/progress?date=${date}`, {
-      headers: as ? { Authorization: `Bearer ${await keys.sign(as)}` } : {},
-    });
-
-  return { bench, get };
+  expect(synced.status).toBe(200);
+  return {
+    bench,
+    client1: client1.id,
+    client2: client2.id,
+    coachA: coachA.id,
+    coachB: coachB.id,
+  };
 }
+
+const get = (as: string | undefined, clientId = s.client1, date = TODAY) =>
+  callAs("GET", `/clients/${clientId}/progress?date=${date}`, as);
 
 let s: Awaited<ReturnType<typeof setup>>;
 beforeEach(async () => {
@@ -161,22 +88,22 @@ beforeEach(async () => {
 
 describe("GET /clients/:clientId/progress", () => {
   it("requires authentication", async () => {
-    expect((await s.get(null)).status).toBe(401);
+    expect((await get(undefined)).status).toBe(401);
   });
 
   it("rejects an invalid date query param", async () => {
-    expect((await s.get(CLIENT_1, CLIENT_1, "not-a-date")).status).toBe(422);
+    expect((await get(s.client1, s.client1, "not-a-date")).status).toBe(422);
   });
 
   it("denies another client, another coach, and an ended coach relationship", async () => {
-    expect((await s.get(CLIENT_2, CLIENT_1)).status).toBe(403);
-    expect((await s.get(COACH_B, CLIENT_1)).status).toBe(403);
-    // COACH_A's link with CLIENT_2 is ended.
-    expect((await s.get(COACH_A, CLIENT_2)).status).toBe(403);
+    expect((await get(s.client2, s.client1)).status).toBe(403);
+    expect((await get(s.coachB, s.client1)).status).toBe(403);
+    // s.coachA's link with s.client2 is ended.
+    expect((await get(s.coachA, s.client2)).status).toBe(403);
   });
 
   it("returns streaks, 12-week rhythm, muscle focus, recent PR, and exercise trends for client and active coach", async () => {
-    const clientRes = await s.get(CLIENT_1, CLIENT_1);
+    const clientRes = await get(s.client1, s.client1);
     expect(clientRes.status).toBe(200);
     const body = (await clientRes.json()) as {
       totalWorkouts: number;
@@ -212,7 +139,7 @@ describe("GET /clients/:clientId/progress", () => {
     expect(body.exercises[0]?.points).toHaveLength(2);
 
     // Active coach can read the same progress.
-    const coachRes = await s.get(COACH_A, CLIENT_1);
+    const coachRes = await get(s.coachA, s.client1);
     expect(coachRes.status).toBe(200);
   });
 });

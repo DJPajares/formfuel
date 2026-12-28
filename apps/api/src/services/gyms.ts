@@ -6,7 +6,7 @@ import {
   GYM_LIMITS,
   type GymRecord,
 } from "@formfuel/shared";
-import type { SyncStatus } from "../store";
+import type { SyncStatus } from "./last-write-wins";
 import { lastWriteWins } from "./last-write-wins";
 
 // A person's gyms, and which of them have each exercise. Reads and writes go through Prisma 8.

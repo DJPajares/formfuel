@@ -1,131 +1,75 @@
 import { uuidv7 } from "@formfuel/shared";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createApp } from "../create-app";
-import {
-  CLIENT_1,
-  CLIENT_2,
-  COACH_A,
-  COACH_B,
-  type MemoryExercise,
-  memoryStore,
-  testKeys,
-  onlyServices,
-} from "../test-support";
+import { useTestApp } from "../test-database";
 
 // Live workout mode (PRD §9) and its offline sync (PRD §20.1).
 
-const EX_PRESS = "0193a8f0-0000-7000-8000-000000000101";
-const EX_PRIVATE = "0193a8f0-0000-7000-8000-000000000102";
-const EX_DB_PRESS = "0193a8f0-0000-7000-8000-000000000103";
-const EXERCISES: MemoryExercise[] = [
-  {
-    id: EX_PRESS,
-    name: "Overhead Press",
-    primaryMuscles: ["frontDelts"],
-    secondaryMuscles: ["triceps"],
-    equipment: "barbell",
-    imagePath: "overhead-press.svg",
-    videoUrl: null,
-    animationClip: null,
-    defaultCues: ["Brace"],
-    ownerCoachId: null,
-  },
-  {
-    id: EX_PRIVATE,
-    name: "Another coach's drill",
-    primaryMuscles: ["frontDelts"],
-    secondaryMuscles: [],
-    equipment: "barbell",
-    imagePath: null,
-    videoUrl: null,
-    animationClip: null,
-    defaultCues: [],
-    ownerCoachId: COACH_B,
-  },
-  {
-    id: EX_DB_PRESS,
-    name: "Dumbbell Shoulder Press",
-    primaryMuscles: ["frontDelts"],
-    secondaryMuscles: [],
-    equipment: "dumbbell",
-    imagePath: null,
-    videoUrl: null,
-    animationClip: null,
-    defaultCues: [],
-    ownerCoachId: null,
-  },
-];
 const TODAY = "2026-11-30";
 
 /** The server's clock; a test may move it. */
 let clock = new Date("2026-11-30T02:00:00Z");
 
+const { calendar, callAs, link, models, person, signedOut } = useTestApp({ now: () => clock });
+
 async function setup() {
   clock = new Date("2026-11-30T02:00:00Z");
-  const keys = await testKeys();
-  const mem = memoryStore(
-    [
-      { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
-      { coachId: COACH_A, clientId: CLIENT_2, status: "active" },
-      // Coached Client 1 once: no access now.
-      { coachId: COACH_B, clientId: CLIENT_1, status: "ended" },
-    ],
-    EXERCISES,
-  );
-  for (const [id, isCoach] of [
-    [COACH_A, true],
-    [COACH_B, true],
-    [CLIENT_1, false],
-    [CLIENT_2, false],
-  ] as const) {
-    mem.users.set(id, { id, displayName: id, unitPreference: "kg", isCoach });
-  }
-  const app = createApp({
-    services: onlyServices({
-      calendar: mem.calendar,
-      nutrition: { countLoggedDays: async () => 0 },
-    }),
-    webOrigins: [],
-    auth: { verifyToken: keys.verifyToken, store: mem.store },
-    now: () => clock,
-  });
-  const call = async (method: string, path: string, as: string, body?: unknown) => {
-    const headers: Record<string, string> = { Authorization: `Bearer ${await keys.sign(as)}` };
-    if (body !== undefined) headers["Content-Type"] = "application/json";
-    return app.request(path, {
-      method,
-      headers,
-      ...(body !== undefined && { body: JSON.stringify(body) }),
+  const [coachA, coachB] = [await person({ isCoach: true }), await person({ isCoach: true })];
+  const [client1, client2] = [await person(), await person()];
+  await link(coachA, client1, "active");
+  await link(coachA, client2, "active");
+  // Coached Client 1 once: no access now.
+  await link(coachB, client1, "ended");
+
+  // Its own muscle, so other tests' exercises are never suggested as swaps.
+  const tag = uuidv7().slice(-8);
+  const exercise = async (name: string, equipment: string, ownerCoachId: string | null = null) => {
+    const { id } = await models.Exercise.select("id").create({
+      name,
+      primaryMuscles: [`frontDelts-${tag}`],
+      secondaryMuscles: ["triceps"],
+      equipment,
+      imagePath: "exercise.svg",
+      defaultCues: ["Brace"],
+      ownerCoachId,
     });
+    return id;
   };
+  const press = await exercise("Overhead Press", "barbell");
+  const privateDrill = await exercise("Another coach's drill", "barbell", coachB.id);
+  const dumbbellPress = await exercise("Dumbbell Shoulder Press", "dumbbell");
 
   // A one-day plan with a warm-up and two working sets, on Client 1's calendar.
-  const { id: assignmentId, days } = mem.follow(
-    CLIENT_1,
-    COACH_A,
-    [
+  const working = { setType: "working" as const, repMin: 6, repMax: 8, targetRir: 2 };
+  const { assignmentId, plan } = await calendar(client1.id, coachA.id, ["Push"], press, {
+    description: "Shoulders first, heavy and slow",
+    exercises: [
       {
-        title: "Push",
-        description: "Shoulders first, heavy and slow",
-        exercises: [
-          {
-            exerciseId: EX_PRESS,
-            restSeconds: 90,
-            activeRest: true,
-            cues: [],
-            sets: [
-              { setType: "warmup", repMin: 10, repMax: 10, targetLoadKg: 20, targetRir: null },
-              { setType: "working", repMin: 6, repMax: 8, targetLoadKg: 40, targetRir: 2 },
-              { setType: "working", repMin: 6, repMax: 8, targetLoadKg: 40, targetRir: 2 },
-            ],
-          },
+        exerciseId: press,
+        restSeconds: 90,
+        activeRest: true,
+        cues: [],
+        sets: [
+          { setType: "warmup", repMin: 10, repMax: 10, targetLoadKg: 20, targetRir: null },
+          { ...working, targetLoadKg: 40 },
+          { ...working, targetLoadKg: 40 },
         ],
       },
     ],
-    clock,
-  );
-  const anonymous = (path: string) => app.request(path);
-  return { mem, call, anonymous, dayId: days[0]!.id, assignmentId };
+  });
+  return {
+    coachA: coachA.id,
+    coachB: coachB.id,
+    client1: client1.id,
+    client2: client2.id,
+    press,
+    privateDrill,
+    dumbbellPress,
+    assignmentId,
+    dayId: plan.days[0]!.id,
+    /** This test's nth workout, set or note, older than any uuidv7(). */
+    id: (n: number, kind: "workout" | "set" | "note" = "workout") =>
+      `0193a8f0-${{ workout: 5000, set: 6000, note: 7000 }[kind]}-7000-8000-${tag}000${n}`,
+  };
 }
 
 let s: Awaited<ReturnType<typeof setup>>;
@@ -133,18 +77,54 @@ beforeEach(async () => {
   s = await setup();
 });
 
+/** What the database has of Client 1's workouts. */
+const storedSets = () =>
+  models.LoggedSet.where((set) => set.session.some({ clientId: s.client1 }))
+    .orderBy((set) => set.id.asc())
+    .all();
+const storedSessions = (clientId = s.client1) =>
+  models.WorkoutSession.where({ clientId })
+    .orderBy((row) => row.id.asc())
+    .all();
+const storedNotes = () =>
+  models.Note.where({ authorId: s.client1 })
+    .orderBy((row) => row.id.asc())
+    .all();
+const schedule = (localDate: string, id = uuidv7()) =>
+  models.ScheduledWorkout.select("id").create({
+    id,
+    assignmentId: s.assignmentId,
+    planDayId: s.dayId,
+    dayTitle: "Push",
+    localDate,
+  });
+/** Client 1's weekly target, kept from before the calendar. */
+const recordTarget = (weeklyTarget: number | null, effectiveFrom: string) =>
+  models.WeeklyTargetChange.create({
+    clientId: s.client1,
+    coachId: s.coachA,
+    weeklyTarget,
+    effectiveFrom,
+  });
+/** Coach B coaches Client 1 again. */
+const relinkCoachB = () =>
+  models.CoachClient.where({ coachId: s.coachB, clientId: s.client1 }).updateAndCount({
+    status: "active",
+    endedAt: null,
+  });
+
 const dayPath = (clientId: string, dayId: string) => `/clients/${clientId}/workout-days/${dayId}`;
 
 /** What Client 1's workout day says of last time. */
 const lastSets = async () => {
-  const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
+  const res = await callAs("GET", dayPath(s.client1, s.dayId), s.client1);
   return ((await res.json()) as { previousSets: object[] }).previousSets;
 };
 
 function session(overrides: Record<string, unknown> = {}) {
   return {
     kind: "workoutSession",
-    id: "0193a8f0-5000-7000-8000-000000000001",
+    id: s.id(1),
     localDate: TODAY,
     assignmentId: s.assignmentId,
     planDayId: s.dayId,
@@ -160,9 +140,9 @@ function session(overrides: Record<string, unknown> = {}) {
 function loggedSet(position: number, overrides: Record<string, unknown> = {}) {
   return {
     kind: "loggedSet",
-    id: `0193a8f0-6000-7000-8000-00000000000${position}`,
-    sessionId: "0193a8f0-5000-7000-8000-000000000001",
-    exerciseId: EX_PRESS,
+    id: s.id(position, "set"),
+    sessionId: s.id(1),
+    exerciseId: s.press,
     exercisePosition: 0,
     position,
     setType: position === 0 ? "warmup" : "working",
@@ -179,13 +159,13 @@ function loggedSet(position: number, overrides: Record<string, unknown> = {}) {
   };
 }
 
-const sync = (as: string, records: unknown[]) => s.call("POST", "/sync", as, { records });
+const sync = (as: string, records: unknown[]) => callAs("POST", "/sync", as, { records });
 const statuses = async (res: Response) =>
   ((await res.json()) as { results: { status: string }[] }).results.map((r) => r.status);
 
 describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
   it("gives the client the day with cues falling back to the library's", async () => {
-    const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
+    const res = await callAs("GET", dayPath(s.client1, s.dayId), s.client1);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
       assignmentId: s.assignmentId,
@@ -194,9 +174,9 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
       description: "Shoulders first, heavy and slow",
       exercises: [
         {
-          exerciseId: EX_PRESS,
+          exerciseId: s.press,
           name: "Overhead Press",
-          imagePath: "overhead-press.svg",
+          imagePath: "exercise.svg",
           secondaryMuscles: ["triceps"],
           cues: ["Brace"],
           activeRest: true,
@@ -209,28 +189,28 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
   });
 
   it("suggests swaps sharing a primary muscle, never another coach's private exercise", async () => {
-    const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
+    const res = await callAs("GET", dayPath(s.client1, s.dayId), s.client1);
     const day = (await res.json()) as {
       exercises: { alternatives: { id: string; equipment?: string }[] }[];
     };
     expect(
       day.exercises[0]!.alternatives.map((a) => ({ id: a.id, equipment: a.equipment })),
-    ).toEqual([{ id: EX_DB_PRESS, equipment: "dumbbell" }]);
+    ).toEqual([{ id: s.dumbbellPress, equipment: "dumbbell" }]);
   });
 
   it("is only for the client, and only for a day of their active plan", async () => {
-    expect((await s.call("GET", dayPath(CLIENT_1, s.dayId), COACH_A)).status).toBe(403);
-    expect((await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_2)).status).toBe(403);
+    expect((await callAs("GET", dayPath(s.client1, s.dayId), s.coachA)).status).toBe(403);
+    expect((await callAs("GET", dayPath(s.client1, s.dayId), s.client2)).status).toBe(403);
     // Client 2 has no plan with this day.
-    expect((await s.call("GET", dayPath(CLIENT_2, s.dayId), CLIENT_2)).status).toBe(404);
-    expect((await s.call("GET", dayPath(CLIENT_1, uuidv7()), CLIENT_1)).status).toBe(404);
+    expect((await callAs("GET", dayPath(s.client2, s.dayId), s.client2)).status).toBe(404);
+    expect((await callAs("GET", dayPath(s.client1, uuidv7()), s.client1)).status).toBe(404);
   });
 
   it("returns the sets of the last finished session that logged each exercise", async () => {
-    const older = "0193a8f0-5000-7000-8000-000000000002";
-    const inProgress = "0193a8f0-5000-7000-8000-000000000003";
+    const older = s.id(2);
+    const inProgress = s.id(3);
     const done = "2026-11-30T01:40:00.000Z";
-    await sync(CLIENT_1, [
+    await sync(s.client1, [
       session({ completedAt: done, updatedAt: done }),
       session({ id: older, startedAt: "2026-11-20T01:00:00.000Z", completedAt: done }),
       session({ id: inProgress, startedAt: "2026-11-30T02:00:00.000Z" }),
@@ -249,7 +229,7 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
         completedAt: "2026-11-20T01:05:00.000Z",
       }),
     ]);
-    const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
+    const res = await callAs("GET", dayPath(s.client1, s.dayId), s.client1);
     const { previousSets } = (await res.json()) as {
       previousSets: { reps: number; setType: string }[];
     };
@@ -260,15 +240,15 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
 
   it("sends what the plan asked for last time, and whether pain was flagged there", async () => {
     const done = "2026-11-30T01:40:00.000Z";
-    await sync(CLIENT_1, [session({ completedAt: done, updatedAt: done }), loggedSet(1)]);
+    await sync(s.client1, [session({ completedAt: done, updatedAt: done }), loggedSet(1)]);
     expect(await lastSets()).toMatchObject([
       { prescribedLoadKg: 40, prescribedRepMin: 6, prescribedRepMax: 8, pain: false },
     ]);
 
     // Pain on another exercise, and a plain note, say nothing about this one.
-    await sync(CLIENT_1, [painFlag({ subjectPosition: 1 }), note({ id: uuidv7() })]);
+    await sync(s.client1, [painFlag({ subjectPosition: 1 }), note({ id: uuidv7() })]);
     expect(await lastSets()).toMatchObject([{ pain: false }]);
-    await sync(CLIENT_1, [painFlag({ id: uuidv7() })]);
+    await sync(s.client1, [painFlag({ id: uuidv7() })]);
     const sets = await lastSets();
     expect(sets).toMatchObject([{ pain: true }]);
     // Only that there was pain, never what the client wrote.
@@ -276,9 +256,9 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
   });
 
   it("returns the best working sets of finished sessions, for PRs", async () => {
-    const inProgress = "0193a8f0-5000-7000-8000-000000000003";
+    const inProgress = s.id(3);
     const done = "2026-11-30T01:40:00.000Z";
-    await sync(CLIENT_1, [
+    await sync(s.client1, [
       session({ completedAt: done, updatedAt: done }),
       session({ id: inProgress, startedAt: "2026-11-30T02:00:00.000Z" }),
       loggedSet(1, { reps: 8 }),
@@ -286,15 +266,21 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
       loggedSet(0, { setType: "warmup", reps: 20 }),
       loggedSet(1, { id: uuidv7(), sessionId: inProgress, reps: 30 }),
       // The swap candidate counts too.
-      loggedSet(1, { id: uuidv7(), position: 3, exerciseId: EX_DB_PRESS, loadKg: 20, reps: 10 }),
+      loggedSet(1, {
+        id: uuidv7(),
+        position: 3,
+        exerciseId: s.dumbbellPress,
+        loadKg: 20,
+        reps: 10,
+      }),
     ]);
     // Another client's finished sets of the same exercise never count.
-    const theirs = "0193a8f0-5000-7000-8000-000000000009";
-    await sync(CLIENT_2, [
+    const theirs = s.id(9);
+    await sync(s.client2, [
       session({ id: theirs, assignmentId: null, planDayId: null, completedAt: done }),
       loggedSet(1, { id: uuidv7(), sessionId: theirs, reps: 40 }),
     ]);
-    const res = await s.call("GET", dayPath(CLIENT_1, s.dayId), CLIENT_1);
+    const res = await callAs("GET", dayPath(s.client1, s.dayId), s.client1);
     const { recordSets } = (await res.json()) as {
       recordSets: { exerciseId: string; reps: number }[];
     };
@@ -302,26 +288,24 @@ describe("GET /clients/{clientId}/workout-days/{dayId}", () => {
     // warm-up or the session in progress.
     expect(
       recordSets
-        .map((set) => `${set.exerciseId === EX_PRESS ? "press" : "db"}:${set.reps}`)
+        .map((set) => `${set.exerciseId === s.press ? "press" : "db"}:${set.reps}`)
         .toSorted(),
     ).toEqual(["db:10", "press:15", "press:8"]);
   });
 });
 
-const openPath = (known = "") => `/clients/${CLIENT_1}/open-workouts${known && `?known=${known}`}`;
+const openPath = (known = "") => `/clients/${s.client1}/open-workouts${known && `?known=${known}`}`;
 
 const openWorkouts = async (known?: string) =>
   (
-    (await (await s.call("GET", openPath(known), CLIENT_1)).json()) as {
+    (await (await callAs("GET", openPath(known), s.client1)).json()) as {
       workouts: { session: { id: string; completedAt: string | null }; sets: { id: string }[] }[];
     }
   ).workouts;
 
 describe("GET /clients/{clientId}/open-workouts", () => {
-  const ID = "0193a8f0-5000-7000-8000-000000000001";
-
   it("gives the workout in progress with its sets, undone ones too", async () => {
-    await sync(CLIENT_1, [
+    await sync(s.client1, [
       session(),
       loggedSet(0),
       loggedSet(1, { deletedAt: "2026-11-30T01:02:00.000Z" }),
@@ -329,177 +313,201 @@ describe("GET /clients/{clientId}/open-workouts", () => {
     const workouts = await openWorkouts();
     expect(workouts).toHaveLength(1);
     expect(workouts[0]).toMatchObject({
-      session: { id: ID, planDayId: s.dayId, completedAt: null },
+      session: { id: s.id(1), planDayId: s.dayId, completedAt: null },
       sets: [{ position: 0, reps: 8, deletedAt: null }, { position: 1 }],
     });
   });
 
   it("tells a device what became of the one it has open, and offers nothing else closed", async () => {
-    await sync(CLIENT_1, [session({ completedAt: "2026-11-30T01:30:00.000Z" })]);
+    await sync(s.client1, [session({ completedAt: "2026-11-30T01:30:00.000Z" })]);
     expect(await openWorkouts()).toEqual([]);
-    expect((await openWorkouts(ID))[0]?.session.completedAt).toBe("2026-11-30T01:30:00.000Z");
+    expect((await openWorkouts(s.id(1)))[0]?.session.completedAt).toBe("2026-11-30T01:30:00.000Z");
   });
 
   it("leaves out one started more than a week ago", async () => {
-    await sync(CLIENT_1, [session()]);
+    await sync(s.client1, [session()]);
     clock = new Date("2026-12-08T02:00:00Z");
     expect(await openWorkouts()).toEqual([]);
   });
 
   it("is only for the client", async () => {
-    await sync(CLIENT_1, [session()]);
-    expect((await s.call("GET", openPath(), COACH_A)).status).toBe(403);
-    expect((await s.call("GET", openPath(), CLIENT_2)).status).toBe(403);
-    expect((await s.anonymous(openPath())).status).toBe(401);
+    await sync(s.client1, [session()]);
+    expect((await callAs("GET", openPath(), s.coachA)).status).toBe(403);
+    expect((await callAs("GET", openPath(), s.client2)).status).toBe(403);
+    expect((await signedOut("GET", openPath())).status).toBe(401);
     // Naming someone else's workout shows nothing.
-    const other = await s.call("GET", `/clients/${CLIENT_2}/open-workouts?known=${ID}`, CLIENT_2);
+    const other = await callAs(
+      "GET",
+      `/clients/${s.client2}/open-workouts?known=${s.id(1)}`,
+      s.client2,
+    );
     expect(await other.json()).toEqual({ workouts: [] });
   });
 });
 
 describe("syncing a workout", () => {
   it("keeps a swapped set on the performed exercise and records the plan's", async () => {
-    await sync(CLIENT_1, [session()]);
-    const swapped = loggedSet(1, { exerciseId: EX_DB_PRESS, swappedFromExerciseId: EX_PRESS });
-    expect(await statuses(await sync(CLIENT_1, [swapped]))).toEqual(["applied"]);
-    expect(s.mem.loggedSets.get(swapped.id)).toMatchObject({
-      exerciseId: EX_DB_PRESS,
-      swappedFromExerciseId: EX_PRESS,
-    });
+    await sync(s.client1, [session()]);
+    const swapped = loggedSet(1, { exerciseId: s.dumbbellPress, swappedFromExerciseId: s.press });
+    expect(await statuses(await sync(s.client1, [swapped]))).toEqual(["applied"]);
+    expect(await storedSets()).toMatchObject([
+      { exerciseId: s.dumbbellPress, swappedFromExerciseId: s.press },
+    ]);
     // An older app that doesn't send the field logs an unswapped set.
-    expect(await statuses(await sync(CLIENT_1, [loggedSet(2)]))).toEqual(["applied"]);
-    expect([...s.mem.loggedSets.values()].at(-1)!.swappedFromExerciseId).toBeNull();
+    expect(await statuses(await sync(s.client1, [loggedSet(2)]))).toEqual(["applied"]);
+    expect((await storedSets()).at(-1)!.swappedFromExerciseId).toBeNull();
     // Neither side may be another coach's private exercise.
-    const sneaky = loggedSet(0, { exerciseId: EX_DB_PRESS, swappedFromExerciseId: EX_PRIVATE });
-    expect(await statuses(await sync(CLIENT_1, [sneaky]))).toEqual(["forbidden"]);
+    const sneaky = loggedSet(0, {
+      exerciseId: s.dumbbellPress,
+      swappedFromExerciseId: s.privateDrill,
+    });
+    expect(await statuses(await sync(s.client1, [sneaky]))).toEqual(["forbidden"]);
   });
 
   it("stores a session and its sets in one batch, sets listed first", async () => {
-    const res = await sync(CLIENT_1, [loggedSet(0), loggedSet(1), session()]);
+    const res = await sync(s.client1, [loggedSet(0), loggedSet(1), session()]);
     expect(res.status).toBe(200);
     expect(await statuses(res)).toEqual(["applied", "applied", "applied"]);
-    expect(s.mem.loggedSets.size).toBe(2);
+    expect(await storedSets()).toHaveLength(2);
   });
 
   it("is a no-op when the same batch is replayed", async () => {
     const batch = [session(), loggedSet(0), loggedSet(1), loggedSet(2)];
-    await sync(CLIENT_1, batch);
-    const before = structuredClone([...s.mem.loggedSets.values()]);
-    const sessionsBefore = s.mem.sessions.length;
+    await sync(s.client1, batch);
+    const before = [await storedSessions(), await storedSets()];
 
-    const replay = await sync(CLIENT_1, batch);
+    const replay = await sync(s.client1, batch);
     expect(await statuses(replay)).toEqual(["stale", "stale", "stale", "stale"]);
-    expect([...s.mem.loggedSets.values()]).toEqual(before);
-    expect(s.mem.sessions.length).toBe(sessionsBefore);
+    expect([await storedSessions(), await storedSets()]).toEqual(before);
   });
 
   it("keeps the latest change of a set, and a finished session counts for the week", async () => {
-    await sync(CLIENT_1, [session(), loggedSet(1)]);
+    await sync(s.client1, [session(), loggedSet(1)]);
     const edited = loggedSet(1, { reps: 6, updatedAt: "2026-11-30T01:30:00.000Z" });
-    expect(await statuses(await sync(CLIENT_1, [edited]))).toEqual(["applied"]);
-    expect(await statuses(await sync(CLIENT_1, [loggedSet(1)]))).toEqual(["stale"]);
-    expect(s.mem.loggedSets.get(edited.id)!.reps).toBe(6);
+    expect(await statuses(await sync(s.client1, [edited]))).toEqual(["applied"]);
+    expect(await statuses(await sync(s.client1, [loggedSet(1)]))).toEqual(["stale"]);
+    expect((await storedSets())[0]!.reps).toBe(6);
 
     const done = "2026-11-30T01:40:00.000Z";
-    const scheduledWorkoutId = uuidv7();
-    s.mem.scheduled.push({
-      id: scheduledWorkoutId,
-      assignmentId: s.assignmentId,
-      planDayId: s.dayId,
-      dayTitle: "Push",
-      localDate: TODAY,
-    });
-    await sync(CLIENT_1, [session({ scheduledWorkoutId, completedAt: done, updatedAt: done })]);
-    const stats = await s.call("GET", `/me/stats?date=${TODAY}`, CLIENT_1);
+    const { id: scheduledWorkoutId } = await schedule(TODAY);
+    await sync(s.client1, [session({ scheduledWorkoutId, completedAt: done, updatedAt: done })]);
+    const stats = await callAs("GET", `/me/stats?date=${TODAY}`, s.client1);
     expect(await stats.json()).toMatchObject({ client: { week: { completed: 1, target: 1 } } });
   });
 
   it("asks the device to retry a set whose session hasn't arrived", async () => {
-    expect(await statuses(await sync(CLIENT_1, [loggedSet(0)]))).toEqual(["retry"]);
-    expect(s.mem.loggedSets.size).toBe(0);
+    expect(await statuses(await sync(s.client1, [loggedSet(0)]))).toEqual(["retry"]);
+    expect(await storedSets()).toHaveLength(0);
   });
 
   it("refuses another client's session and sets in it", async () => {
-    await sync(CLIENT_1, [session(), loggedSet(0)]);
-    const hijack = await sync(CLIENT_2, [
+    await sync(s.client1, [session(), loggedSet(0)]);
+    const hijack = await sync(s.client2, [
       session({ updatedAt: "2026-11-30T03:00:00.000Z" }),
       loggedSet(0, { reps: 1, updatedAt: "2026-11-30T03:00:00.000Z" }),
       loggedSet(1, { id: uuidv7() }),
     ]);
     expect(await statuses(hijack)).toEqual(["forbidden", "forbidden", "forbidden"]);
-    expect(s.mem.loggedSets.size).toBe(1);
-    expect([...s.mem.loggedSets.values()][0]!.reps).toBe(8);
+    expect(await storedSets()).toHaveLength(1);
+    expect((await storedSets())[0]!.reps).toBe(8);
   });
 
   it("drops links to an assignment or day that isn't the client's", async () => {
-    await sync(CLIENT_2, [session({ id: uuidv7() })]);
-    const stored = s.mem.sessions.find((x) => x.clientId === CLIENT_2)!;
-    expect(stored).toMatchObject({ assignmentId: null, planDayId: null });
+    await sync(s.client2, [session({ id: uuidv7() })]);
+    expect(await storedSessions(s.client2)).toMatchObject([
+      { assignmentId: null, planDayId: null },
+    ]);
   });
 
   it("keeps a finished workout from a device that still shows it open", async () => {
     const done = "2026-11-30T02:00:00.000Z";
     const later = "2026-11-30T03:00:00.000Z";
     const pulse = { readinessEnergy: 4, readinessSoreness: 2 };
-    await sync(CLIENT_1, [session(pulse), loggedSet(1)]);
+    await sync(s.client1, [session(pulse), loggedSet(1)]);
     const finish = session({
       completedAt: done,
       updatedAt: done,
       readinessEnergy: null,
       readinessSoreness: null,
     });
-    expect(await statuses(await sync(CLIENT_1, [finish]))).toEqual(["applied"]);
+    expect(await statuses(await sync(s.client1, [finish]))).toEqual(["applied"]);
     const late = [
       session({ updatedAt: later }),
       session({ updatedAt: later, deletedAt: later }),
       loggedSet(1, { updatedAt: later, deletedAt: later }),
     ];
-    expect(await statuses(await sync(CLIENT_1, late))).toEqual(["stale", "stale", "stale"]);
-    expect((await openWorkouts(session().id))[0]).toMatchObject({
+    expect(await statuses(await sync(s.client1, late))).toEqual(["stale", "stale", "stale"]);
+    expect((await openWorkouts(s.id(1)))[0]).toMatchObject({
       session: { completedAt: done, deletedAt: null, ...pulse },
       sets: [{ deletedAt: null }],
     });
     // One of two sets logged for the same place still goes.
-    const twin = loggedSet(1, { id: "0193a8f0-6000-7000-8000-000000000009" });
+    const twin = loggedSet(1, { id: s.id(9, "set") });
     const removed = { ...twin, updatedAt: later, deletedAt: later };
-    await sync(CLIENT_1, [twin]);
-    expect(await statuses(await sync(CLIENT_1, [removed]))).toEqual(["applied"]);
+    await sync(s.client1, [twin]);
+    expect(await statuses(await sync(s.client1, [removed]))).toEqual(["applied"]);
   });
 
   it("keeps a cancelled workout from a device that still shows it open, unless it finishes it", async () => {
     const cancelled = "2026-11-30T02:00:00.000Z";
     const later = "2026-11-30T03:00:00.000Z";
-    await sync(CLIENT_1, [session(), session({ updatedAt: cancelled, deletedAt: cancelled })]);
+    await sync(s.client1, [session(), session({ updatedAt: cancelled, deletedAt: cancelled })]);
     const tap = session({ updatedAt: later, readinessEnergy: 4 });
-    expect(await statuses(await sync(CLIENT_1, [tap]))).toEqual(["stale"]);
-    expect((await openWorkouts(session().id))[0]).toMatchObject({
+    expect(await statuses(await sync(s.client1, [tap]))).toEqual(["stale"]);
+    expect((await openWorkouts(s.id(1)))[0]).toMatchObject({
       session: { deletedAt: cancelled, readinessEnergy: null },
     });
     const finish = session({ updatedAt: later, completedAt: later });
-    expect(await statuses(await sync(CLIENT_1, [finish]))).toEqual(["applied"]);
+    expect(await statuses(await sync(s.client1, [finish]))).toEqual(["applied"]);
+  });
+
+  it("moves a scheduled workout to the date it is trained on, and back when cancelled", async () => {
+    const { id: scheduledWorkoutId } = await schedule("2026-12-03");
+    const dates = () =>
+      models.ScheduledWorkout.select("localDate", "originalLocalDate").first({
+        id: scheduledWorkoutId,
+      });
+    const first = session({ scheduledWorkoutId });
+    const second = session({
+      id: s.id(2),
+      scheduledWorkoutId,
+      localDate: "2026-12-01",
+      startedAt: "2026-12-01T01:00:00.000Z",
+    });
+    await sync(s.client1, [second]);
+    expect(await dates()).toEqual({ localDate: "2026-12-01", originalLocalDate: "2026-12-03" });
+    // Trained twice: the first one counts, and its own date is still the coach's.
+    await sync(s.client1, [first]);
+    expect(await dates()).toEqual({ localDate: TODAY, originalLocalDate: "2026-12-03" });
+    const gone = { updatedAt: "2026-12-02T01:00:00.000Z", deletedAt: "2026-12-02T01:00:00.000Z" };
+    await sync(s.client1, [
+      { ...first, ...gone },
+      { ...second, ...gone },
+    ]);
+    expect(await dates()).toEqual({ localDate: "2026-12-03", originalLocalDate: null });
   });
 
   it("refuses a set for an exercise that doesn't exist, and invalid values", async () => {
-    await sync(CLIENT_1, [session()]);
-    expect(await statuses(await sync(CLIENT_1, [loggedSet(0, { exerciseId: uuidv7() })]))).toEqual([
-      "forbidden",
-    ]);
+    await sync(s.client1, [session()]);
+    expect(await statuses(await sync(s.client1, [loggedSet(0, { exerciseId: uuidv7() })]))).toEqual(
+      ["forbidden"],
+    );
     // Another coach's private exercise the client was never given.
     expect(
-      await statuses(await sync(CLIENT_1, [loggedSet(0, { exerciseId: EX_PRIVATE })])),
+      await statuses(await sync(s.client1, [loggedSet(0, { exerciseId: s.privateDrill })])),
     ).toEqual(["forbidden"]);
-    expect((await sync(CLIENT_1, [loggedSet(0, { reps: -1 })])).status).toBe(422);
-    expect((await sync(CLIENT_1, [loggedSet(0, { loadKg: 5000 })])).status).toBe(422);
+    expect((await sync(s.client1, [loggedSet(0, { reps: -1 })])).status).toBe(422);
+    expect((await sync(s.client1, [loggedSet(0, { loadKg: 5000 })])).status).toBe(422);
     // The heaviest target a plan accepts still syncs once it's pre-filled and logged.
     expect(
       await statuses(
-        await sync(CLIENT_1, [loggedSet(0, { loadKg: 2000, prescribedLoadKg: 2000 })]),
+        await sync(s.client1, [loggedSet(0, { loadKg: 2000, prescribedLoadKg: 2000 })]),
       ),
     ).toEqual(["applied"]);
-    expect((await sync(CLIENT_1, [loggedSet(0, { clientId: CLIENT_2 })])).status).toBe(422);
+    expect((await sync(s.client1, [loggedSet(0, { clientId: s.client2 })])).status).toBe(422);
     // Prescribed rep range must satisfy the DB check constraint (prescribedRepMax >= prescribedRepMin).
     expect(
-      (await sync(CLIENT_1, [loggedSet(0, { prescribedRepMin: 10, prescribedRepMax: 8 })])).status,
+      (await sync(s.client1, [loggedSet(0, { prescribedRepMin: 10, prescribedRepMax: 8 })])).status,
     ).toBe(422);
   });
 });
@@ -507,15 +515,9 @@ describe("syncing a workout", () => {
 describe("GET /coach/clients/activity", () => {
   it("gives the coach each client's week: done vs scheduled, last session", async () => {
     const done = "2026-11-30T01:40:00.000Z";
-    const [monday, thursday] = [uuidv7(), uuidv7()];
-    for (const [id, localDate] of [
-      [monday, "2026-11-30"],
-      [thursday, "2026-12-03"],
-    ] as const) {
-      const { assignmentId, dayId: planDayId } = s;
-      s.mem.scheduled.push({ id, assignmentId, planDayId, dayTitle: "Push", localDate });
-    }
-    await sync(CLIENT_1, [
+    const { id: monday } = await schedule("2026-11-30");
+    await schedule("2026-12-03");
+    await sync(s.client1, [
       // Monday of the week holding 2026-12-03, and the Sunday before it (last week).
       session({
         localDate: "2026-11-30",
@@ -527,12 +529,12 @@ describe("GET /coach/clients/activity", () => {
       // Started, never finished: not counted.
       session({ id: uuidv7(), localDate: "2026-12-01" }),
     ]);
-    const res = await s.call("GET", "/coach/clients/activity?date=2026-12-03", COACH_A);
+    const res = await callAs("GET", "/coach/clients/activity?date=2026-12-03", s.coachA);
     expect(res.status).toBe(200);
     const clients = (await res.json()) as { clientId: string }[];
-    expect(clients.map((c) => c.clientId).toSorted()).toEqual([CLIENT_1, CLIENT_2].toSorted());
-    expect(clients.find((c) => c.clientId === CLIENT_1)).toEqual({
-      clientId: CLIENT_1,
+    expect(clients.map((c) => c.clientId).toSorted()).toEqual([s.client1, s.client2].toSorted());
+    expect(clients.find((c) => c.clientId === s.client1)).toEqual({
+      clientId: s.client1,
       hasPlan: true,
       calendar: { lastDate: "2026-12-03" },
       week: { completed: 1, target: 2 },
@@ -540,8 +542,8 @@ describe("GET /coach/clients/activity", () => {
       foodLogDays: 0,
       openPainFlags: 0,
     });
-    expect(clients.find((c) => c.clientId === CLIENT_2)).toEqual({
-      clientId: CLIENT_2,
+    expect(clients.find((c) => c.clientId === s.client2)).toEqual({
+      clientId: s.client2,
       hasPlan: false,
       calendar: null,
       week: { completed: 0, target: null },
@@ -552,23 +554,23 @@ describe("GET /coach/clients/activity", () => {
   });
 
   it("is only for coaches, and only lists their active clients", async () => {
-    expect((await s.call("GET", "/coach/clients/activity?date=2026-12-03", CLIENT_1)).status).toBe(
+    expect((await callAs("GET", "/coach/clients/activity?date=2026-12-03", s.client1)).status).toBe(
       403,
     );
-    expect((await s.anonymous("/coach/clients/activity?date=2026-12-03")).status).toBe(401);
+    expect((await signedOut("GET", "/coach/clients/activity?date=2026-12-03")).status).toBe(401);
     // Coach B's link to Client 1 has ended.
-    const res = await s.call("GET", "/coach/clients/activity?date=2026-12-03", COACH_B);
+    const res = await callAs("GET", "/coach/clients/activity?date=2026-12-03", s.coachB);
     expect(await res.json()).toEqual([]);
-    expect((await s.call("GET", "/coach/clients/activity?date=soon", COACH_A)).status).toBe(422);
+    expect((await callAs("GET", "/coach/clients/activity?date=soon", s.coachA)).status).toBe(422);
   });
 });
 
 const history = (clientId: string, as: string, query = "") =>
-  s.call("GET", `/clients/${clientId}/sessions${query}`, as);
+  callAs("GET", `/clients/${clientId}/sessions${query}`, as);
 
 async function twoSessions() {
-  const second = "0193a8f0-5000-7000-8000-000000000004";
-  await sync(CLIENT_1, [
+  const second = s.id(4);
+  await sync(s.client1, [
     session({ completedAt: "2026-11-23T01:40:00.000Z", localDate: "2026-11-23" }),
     loggedSet(0),
     loggedSet(1, { reps: 8, loadKg: 40 }),
@@ -583,8 +585,8 @@ async function twoSessions() {
     loggedSet(2, {
       id: uuidv7(),
       sessionId: second,
-      exerciseId: EX_DB_PRESS,
-      swappedFromExerciseId: EX_PRESS,
+      exerciseId: s.dumbbellPress,
+      swappedFromExerciseId: s.press,
       reps: 10,
       loadKg: 16,
     }),
@@ -594,7 +596,7 @@ async function twoSessions() {
 describe("GET /clients/{clientId}/sessions", () => {
   it("gives the coach finished sessions, newest first, logged vs prescribed, with PRs", async () => {
     await twoSessions();
-    const res = await history(CLIENT_1, COACH_A);
+    const res = await history(s.client1, s.coachA);
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       sessions: { localDate: string; volumeKg: number; prs: unknown[]; sets: unknown[] }[];
@@ -622,8 +624,8 @@ describe("GET /clients/{clientId}/sessions", () => {
     expect(latest!.volumeKg).toBe(42.5 * 8 + 16 * 10);
     // Heavier than last week; the dumbbell press has no history yet. Warm-ups don't count.
     expect(latest!.prs).toEqual([
-      expect.objectContaining({ exerciseId: EX_PRESS, kind: "load", value: 42.5, previous: 40 }),
-      expect.objectContaining({ exerciseId: EX_PRESS, kind: "e1rm" }),
+      expect.objectContaining({ exerciseId: s.press, kind: "load", value: 42.5, previous: 40 }),
+      expect.objectContaining({ exerciseId: s.press, kind: "e1rm" }),
     ]);
     expect(first!.prs).toEqual([]);
     expect(first!.volumeKg).toBe(40 * 8);
@@ -631,23 +633,23 @@ describe("GET /clients/{clientId}/sessions", () => {
 
   it("is for the client and their active coach only", async () => {
     await twoSessions();
-    expect((await s.anonymous(`/clients/${CLIENT_1}/sessions`)).status).toBe(401);
-    expect((await history(CLIENT_1, CLIENT_1)).status).toBe(200);
-    expect((await history(CLIENT_1, CLIENT_2)).status).toBe(403);
+    expect((await signedOut("GET", `/clients/${s.client1}/sessions`)).status).toBe(401);
+    expect((await history(s.client1, s.client1)).status).toBe(200);
+    expect((await history(s.client1, s.client2)).status).toBe(403);
     // An ended relationship gives no access.
-    expect((await history(CLIENT_1, COACH_B)).status).toBe(403);
-    expect((await history(CLIENT_2, COACH_B)).status).toBe(403);
-    expect((await history(CLIENT_1, COACH_A, "?before=yesterday")).status).toBe(422);
+    expect((await history(s.client1, s.coachB)).status).toBe(403);
+    expect((await history(s.client2, s.coachB)).status).toBe(403);
+    expect((await history(s.client1, s.coachA, "?before=yesterday")).status).toBe(422);
   });
 
   it("pages with before, and leaves out unfinished sessions", async () => {
     await twoSessions();
-    await sync(CLIENT_1, [
+    await sync(s.client1, [
       session({ id: uuidv7(), localDate: "2026-11-30", startedAt: "2026-11-30T03:00:00.000Z" }),
     ]);
     // A full page says where the next one starts.
     await sync(
-      CLIENT_1,
+      s.client1,
       Array.from({ length: 4 }, (_, i) =>
         session({
           id: uuidv7(),
@@ -657,13 +659,13 @@ describe("GET /clients/{clientId}/sessions", () => {
         }),
       ),
     );
-    const first = (await (await history(CLIENT_1, COACH_A)).json()) as {
+    const first = (await (await history(s.client1, s.coachA)).json()) as {
       sessions: unknown[];
       nextBefore: string | null;
     };
     expect(first.sessions).toHaveLength(5);
     expect(first.nextBefore).toBe("2026-11-11T01:30:00.000Z");
-    const res = await history(CLIENT_1, COACH_A, "?before=2026-11-30T01:45:00.000Z");
+    const res = await history(s.client1, s.coachA, "?before=2026-11-30T01:45:00.000Z");
     const body = (await res.json()) as { sessions: { localDate: string }[] };
     expect(body.sessions.map((x) => x.localDate)).toEqual([
       "2026-11-23",
@@ -677,14 +679,12 @@ describe("GET /clients/{clientId}/sessions", () => {
 
 // In-context feedback (PRD §15) and the readiness pulse (PRD §16).
 
-const SESSION_ID = "0193a8f0-5000-7000-8000-000000000001";
-
 function note(overrides: Record<string, unknown> = {}) {
   return {
     kind: "note",
-    id: "0193a8f0-7000-7000-8000-000000000001",
+    id: s.id(1, "note"),
     subject: "loggedExercise",
-    subjectId: SESSION_ID,
+    subjectId: s.id(1),
     subjectPosition: 0,
     noteKind: "note",
     body: "Left shoulder pinched on the last rep",
@@ -697,42 +697,42 @@ const painFlag = (overrides: Record<string, unknown> = {}) =>
   note({ noteKind: "pain", ...overrides });
 
 const activityOf = async (clientId: string) => {
-  const res = await s.call("GET", "/coach/clients/activity?date=2026-12-03", COACH_A);
+  const res = await callAs("GET", "/coach/clients/activity?date=2026-12-03", s.coachA);
   return ((await res.json()) as { clientId: string; openPainFlags: number }[]).find(
     (c) => c.clientId === clientId,
   )!;
 };
 const acknowledge = (clientId: string, noteId: string, as: string) =>
-  s.call("POST", `/clients/${clientId}/notes/${noteId}/acknowledge`, as);
+  callAs("POST", `/clients/${clientId}/notes/${noteId}/acknowledge`, as);
 
 describe("syncing notes and pain flags", () => {
   it("stores a pain flag sent offline with its new session; a replay changes nothing", async () => {
     const batch = [painFlag(), session()];
-    expect(await statuses(await sync(CLIENT_1, batch))).toEqual(["applied", "applied"]);
-    expect(await statuses(await sync(CLIENT_1, batch))).toEqual(["stale", "stale"]);
-    expect(s.mem.notes.size).toBe(1);
-    expect([...s.mem.notes.values()][0]).toMatchObject({ authorId: CLIENT_1, noteKind: "pain" });
+    expect(await statuses(await sync(s.client1, batch))).toEqual(["applied", "applied"]);
+    expect(await statuses(await sync(s.client1, batch))).toEqual(["stale", "stale"]);
+    expect(await storedNotes()).toHaveLength(1);
+    expect(await storedNotes()).toMatchObject([{ kind: "pain" }]);
   });
 
   it("asks the device to retry a note whose session hasn't arrived", async () => {
-    expect(await statuses(await sync(CLIENT_1, [note()]))).toEqual(["retry"]);
-    expect(s.mem.notes.size).toBe(0);
+    expect(await statuses(await sync(s.client1, [note()]))).toEqual(["retry"]);
+    expect(await storedNotes()).toHaveLength(0);
   });
 
   it("refuses a note on another client's session, or taking over another's note", async () => {
-    await sync(CLIENT_1, [session(), note()]);
+    await sync(s.client1, [session(), note()]);
     const later = "2026-11-30T03:00:00.000Z";
-    const res = await sync(CLIENT_2, [
+    const res = await sync(s.client2, [
       note({ id: uuidv7(), updatedAt: later }),
       note({ body: "mine now", updatedAt: later }),
     ]);
     expect(await statuses(res)).toEqual(["forbidden", "forbidden"]);
-    expect(s.mem.notes.size).toBe(1);
-    expect([...s.mem.notes.values()][0]!.body).toBe("Left shoulder pinched on the last rep");
+    expect(await storedNotes()).toHaveLength(1);
+    expect((await storedNotes())[0]!.body).toBe("Left shoulder pinched on the last rep");
   });
 
   it("refuses a blank or too long note, and a position that doesn't match the subject", async () => {
-    await sync(CLIENT_1, [session()]);
+    await sync(s.client1, [session()]);
     for (const bad of [
       note({ body: "   " }),
       note({ body: "x".repeat(501) }),
@@ -740,27 +740,27 @@ describe("syncing notes and pain flags", () => {
       note({ subjectPosition: null }),
       note({ noteKind: "checkIn" }),
     ]) {
-      expect((await sync(CLIENT_1, [bad])).status).toBe(422);
+      expect((await sync(s.client1, [bad])).status).toBe(422);
     }
     expect(
-      await statuses(await sync(CLIENT_1, [note({ subject: "session", subjectPosition: null })])),
+      await statuses(await sync(s.client1, [note({ subject: "session", subjectPosition: null })])),
     ).toEqual(["applied"]);
   });
 
   it("stores the readiness pulse on the session, 1 to 5", async () => {
-    await sync(CLIENT_1, [session({ readinessEnergy: 4, readinessSoreness: 2 })]);
-    expect(s.mem.sessions.find((x) => x.id === SESSION_ID)!.record).toMatchObject({
+    await sync(s.client1, [session({ readinessEnergy: 4, readinessSoreness: 2 })]);
+    expect((await storedSessions())[0]).toMatchObject({
       readinessEnergy: 4,
       readinessSoreness: 2,
     });
-    expect((await sync(CLIENT_1, [session({ readinessEnergy: 6 })])).status).toBe(422);
-    expect((await sync(CLIENT_1, [session({ readinessSoreness: 0 })])).status).toBe(422);
+    expect((await sync(s.client1, [session({ readinessEnergy: 6 })])).status).toBe(422);
+    expect((await sync(s.client1, [session({ readinessSoreness: 0 })])).status).toBe(422);
   });
 });
 
 async function flagged() {
   const done = "2026-11-30T01:40:00.000Z";
-  await sync(CLIENT_1, [
+  await sync(s.client1, [
     session({ completedAt: done, updatedAt: done, readinessEnergy: 2, readinessSoreness: 4 }),
     loggedSet(1),
     painFlag(),
@@ -771,33 +771,33 @@ async function flagged() {
 describe("pain flags for the coach", () => {
   it("counts unacknowledged pain flags on the client list until the coach acknowledges", async () => {
     await flagged();
-    expect((await activityOf(CLIENT_1)).openPainFlags).toBe(1);
-    expect((await activityOf(CLIENT_2)).openPainFlags).toBe(0);
+    expect((await activityOf(s.client1)).openPainFlags).toBe(1);
+    expect((await activityOf(s.client2)).openPainFlags).toBe(0);
     const id = painFlag().id;
-    const res = await acknowledge(CLIENT_1, id, COACH_A);
+    const res = await acknowledge(s.client1, id, s.coachA);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ acknowledgedAt: "2026-11-30T02:00:00.000Z" });
-    expect((await activityOf(CLIENT_1)).openPainFlags).toBe(0);
+    expect((await activityOf(s.client1)).openPainFlags).toBe(0);
     // Again: no change. The client syncing the note again doesn't clear it either.
-    expect((await acknowledge(CLIENT_1, id, COACH_A)).status).toBe(200);
-    await sync(CLIENT_1, [painFlag({ updatedAt: "2026-11-30T04:00:00.000Z" })]);
-    expect((await activityOf(CLIENT_1)).openPainFlags).toBe(0);
+    expect((await acknowledge(s.client1, id, s.coachA)).status).toBe(200);
+    await sync(s.client1, [painFlag({ updatedAt: "2026-11-30T04:00:00.000Z" })]);
+    expect((await activityOf(s.client1)).openPainFlags).toBe(0);
   });
 
   it("drops deleted flags, but keeps one from a workout left unfinished or dropped", async () => {
     await flagged();
-    await sync(CLIENT_1, [
+    await sync(s.client1, [
       painFlag({ updatedAt: "2026-11-30T05:00:00.000Z", deletedAt: "2026-11-30T05:00:00.000Z" }),
     ]);
-    expect((await activityOf(CLIENT_1)).openPainFlags).toBe(0);
+    expect((await activityOf(s.client1)).openPainFlags).toBe(0);
     // Flagged on an exercise, then the workout was dropped with nothing logged.
     const other = uuidv7();
     const flag = painFlag({ id: uuidv7(), subjectId: other, subjectName: "Back Squat" });
     const gone = "2026-11-30T06:00:00.000Z";
-    await sync(CLIENT_1, [session({ id: other }), flag]);
-    await sync(CLIENT_1, [session({ id: other, updatedAt: gone, deletedAt: gone })]);
-    expect((await activityOf(CLIENT_1)).openPainFlags).toBe(1);
-    const res = await s.call("GET", `/clients/${CLIENT_1}/pain-flags`, COACH_A);
+    await sync(s.client1, [session({ id: other }), flag]);
+    await sync(s.client1, [session({ id: other, updatedAt: gone, deletedAt: gone })]);
+    expect((await activityOf(s.client1)).openPainFlags).toBe(1);
+    const res = await callAs("GET", `/clients/${s.client1}/pain-flags`, s.coachA);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       flags: [
@@ -812,23 +812,23 @@ describe("pain flags for the coach", () => {
         },
       ],
     });
-    expect((await acknowledge(CLIENT_1, flag.id, COACH_A)).status).toBe(200);
-    const after = await s.call("GET", `/clients/${CLIENT_1}/pain-flags`, COACH_A);
+    expect((await acknowledge(s.client1, flag.id, s.coachA)).status).toBe(200);
+    const after = await callAs("GET", `/clients/${s.client1}/pain-flags`, s.coachA);
     expect(await after.json()).toEqual({ flags: [] });
   });
 
   it("lists open pain flags for the active coach only", async () => {
     await flagged();
-    const path = `/clients/${CLIENT_1}/pain-flags`;
-    expect((await s.anonymous(path)).status).toBe(401);
-    expect((await s.call("GET", path, CLIENT_2)).status).toBe(403);
-    expect((await s.call("GET", path, COACH_B)).status).toBe(403);
-    expect((await s.call("GET", path, CLIENT_1)).status).toBe(403);
-    expect((await s.call("GET", `/clients/${CLIENT_2}/pain-flags`, COACH_A)).status).toBe(200);
+    const path = `/clients/${s.client1}/pain-flags`;
+    expect((await signedOut("GET", path)).status).toBe(401);
+    expect((await callAs("GET", path, s.client2)).status).toBe(403);
+    expect((await callAs("GET", path, s.coachB)).status).toBe(403);
+    expect((await callAs("GET", path, s.client1)).status).toBe(403);
+    expect((await callAs("GET", `/clients/${s.client2}/pain-flags`, s.coachA)).status).toBe(200);
   });
 
   it("keeps the pulse when a device on an older build sends the session without it", async () => {
-    await sync(CLIENT_1, [session({ readinessEnergy: 3, readinessSoreness: 1 })]);
+    await sync(s.client1, [session({ readinessEnergy: 3, readinessSoreness: 1 })]);
     const {
       readinessEnergy: _e,
       readinessSoreness: _s,
@@ -836,8 +836,8 @@ describe("pain flags for the coach", () => {
     } = session({
       updatedAt: "2026-11-30T01:30:00.000Z",
     }) as Record<string, unknown>;
-    expect(await statuses(await sync(CLIENT_1, [old]))).toEqual(["applied"]);
-    expect(s.mem.sessions.find((x) => x.id === SESSION_ID)!.record).toMatchObject({
+    expect(await statuses(await sync(s.client1, [old]))).toEqual(["applied"]);
+    expect((await storedSessions())[0]).toMatchObject({
       readinessEnergy: 3,
       readinessSoreness: 1,
     });
@@ -845,7 +845,7 @@ describe("pain flags for the coach", () => {
 
   it("shows readiness, notes and pain flags in session history", async () => {
     await flagged();
-    const body = (await (await history(CLIENT_1, COACH_A)).json()) as {
+    const body = (await (await history(s.client1, s.coachA)).json()) as {
       sessions: Record<string, unknown>[];
     };
     expect(body.sessions[0]).toMatchObject({
@@ -861,25 +861,25 @@ describe("pain flags for the coach", () => {
   it("lets only the active coach acknowledge (or a solo client their own)", async () => {
     await flagged();
     const id = painFlag().id;
-    const anonymous = await s.anonymous(`/clients/${CLIENT_1}/notes/${id}/acknowledge`);
+    const anonymous = await signedOut("GET", `/clients/${s.client1}/notes/${id}/acknowledge`);
     expect(anonymous.status).toBe(401);
-    expect((await acknowledge(CLIENT_1, id, CLIENT_2)).status).toBe(403);
+    expect((await acknowledge(s.client1, id, s.client2)).status).toBe(403);
     // Coach B's relationship has ended.
-    expect((await acknowledge(CLIENT_1, id, COACH_B)).status).toBe(403);
+    expect((await acknowledge(s.client1, id, s.coachB)).status).toBe(403);
     // A coached client doesn't acknowledge their own flags; their coach does.
-    expect((await acknowledge(CLIENT_1, id, CLIENT_1)).status).toBe(403);
+    expect((await acknowledge(s.client1, id, s.client1)).status).toBe(403);
     // Another client's id in the path doesn't reach this note.
-    expect((await acknowledge(CLIENT_2, id, COACH_A)).status).toBe(404);
+    expect((await acknowledge(s.client2, id, s.coachA)).status).toBe(404);
     // A plain note isn't a pain flag.
-    const plain = [...s.mem.notes.values()].find((n) => n.noteKind === "note")!.id;
-    expect((await acknowledge(CLIENT_1, plain, COACH_A)).status).toBe(404);
-    expect((await acknowledge(CLIENT_1, "nope", COACH_A)).status).toBe(422);
-    expect((await activityOf(CLIENT_1)).openPainFlags).toBe(1);
+    const plain = (await storedNotes()).find((n) => n.kind === "note")!.id;
+    expect((await acknowledge(s.client1, plain, s.coachA)).status).toBe(404);
+    expect((await acknowledge(s.client1, "nope", s.coachA)).status).toBe(422);
+    expect((await activityOf(s.client1)).openPainFlags).toBe(1);
   });
 });
 
 const digest = (clientId: string, as: string, week = "2026-12-02") =>
-  s.call("GET", `/clients/${clientId}/digest?week=${week}`, as);
+  callAs("GET", `/clients/${clientId}/digest?week=${week}`, as);
 interface Digest {
   weekStart: string;
   weekEnd: string;
@@ -898,26 +898,26 @@ const read = async (res: Response) => {
 describe("GET /clients/{clientId}/digest", () => {
   it("gives the coach the week: workouts vs target, PRs, pain and readiness", async () => {
     await twoSessions();
-    s.mem.recordTarget(CLIENT_1, COACH_A, 2, "2026-11-30");
-    await sync(CLIENT_1, [
+    await recordTarget(2, "2026-11-30");
+    await sync(s.client1, [
       session({
-        id: "0193a8f0-5000-7000-8000-000000000004",
+        id: s.id(4),
         localDate: "2026-11-30",
         completedAt: "2026-11-30T01:45:00.000Z",
         readinessEnergy: 4,
         readinessSoreness: 2,
         updatedAt: "2026-11-30T02:00:00.000Z",
       }),
-      painFlag({ subjectId: "0193a8f0-5000-7000-8000-000000000004" }),
+      painFlag({ subjectId: s.id(4) }),
       // Started on Wednesday, not finished: shown, but not counted.
       session({
-        id: "0193a8f0-5000-7000-8000-000000000005",
+        id: s.id(5),
         localDate: "2026-12-02",
         readinessEnergy: 3,
         readinessSoreness: null,
       }),
     ]);
-    const body = await read(await digest(CLIENT_1, COACH_A));
+    const body = await read(await digest(s.client1, s.coachA));
     expect(body).toMatchObject({
       weekStart: "2026-11-30",
       weekEnd: "2026-12-06",
@@ -946,37 +946,41 @@ describe("GET /clients/{clientId}/digest", () => {
       expect.objectContaining({ exerciseName: "Overhead Press", kind: "e1rm" }),
     ]);
 
-    const lastWeek = await read(await digest(CLIENT_1, COACH_A, "2026-11-23"));
+    const lastWeek = await read(await digest(s.client1, s.coachA, "2026-11-23"));
     expect(lastWeek).toMatchObject({ completed: 1, prs: [], weekStart: "2026-11-23" });
     // Acknowledging the flag leaves it in the week's count, no longer open.
-    const [flag] = s.mem.notes.keys();
-    await s.call("POST", `/clients/${CLIENT_1}/notes/${flag}/acknowledge`, COACH_A);
-    expect((await read(await digest(CLIENT_1, COACH_A))).painFlags).toEqual({ total: 1, open: 0 });
+    await callAs("POST", `/clients/${s.client1}/notes/${painFlag().id}/acknowledge`, s.coachA);
+    expect((await read(await digest(s.client1, s.coachA))).painFlags).toEqual({
+      total: 1,
+      open: 0,
+    });
   });
 
   it("reads each past week against the target it had then", async () => {
     // Kept from before the calendar: 2 a week from 2026-11-30, then 4, then none.
-    s.mem.recordTarget(CLIENT_1, COACH_A, 2, "2026-11-30");
-    s.mem.recordTarget(CLIENT_1, COACH_A, 4, "2026-12-09");
-    s.mem.recordTarget(CLIENT_1, COACH_A, null, "2026-12-16");
+    await recordTarget(2, "2026-11-30");
+    await recordTarget(4, "2026-12-09");
+    await recordTarget(null, "2026-12-16");
     for (const [week, target] of [
       ["2026-11-23", null],
       ["2026-12-01", 2],
       ["2026-12-08", 4],
       ["2026-12-16", null],
     ] as const) {
-      expect((await read(await digest(CLIENT_1, COACH_A, week))).target).toBe(target);
+      expect((await read(await digest(s.client1, s.coachA, week))).target).toBe(target);
     }
   });
 
   it("is for the client and their active coach only", async () => {
-    expect((await s.anonymous(`/clients/${CLIENT_1}/digest?week=2026-12-02`)).status).toBe(401);
-    expect((await digest(CLIENT_1, CLIENT_1)).status).toBe(200);
-    expect((await digest(CLIENT_1, CLIENT_2)).status).toBe(403);
+    expect((await signedOut("GET", `/clients/${s.client1}/digest?week=2026-12-02`)).status).toBe(
+      401,
+    );
+    expect((await digest(s.client1, s.client1)).status).toBe(200);
+    expect((await digest(s.client1, s.client2)).status).toBe(403);
     // An ended relationship gives no access.
-    expect((await digest(CLIENT_1, COACH_B)).status).toBe(403);
-    expect((await digest(CLIENT_1, COACH_A, "this-week")).status).toBe(422);
-    expect((await s.call("GET", `/clients/${CLIENT_1}/digest`, COACH_A)).status).toBe(422);
+    expect((await digest(s.client1, s.coachB)).status).toBe(403);
+    expect((await digest(s.client1, s.coachA, "this-week")).status).toBe(422);
+    expect((await callAs("GET", `/clients/${s.client1}/digest`, s.coachA)).status).toBe(422);
   });
 });
 
@@ -997,16 +1001,16 @@ describe("timed sets (duration tracking mode)", () => {
       prescribedRir: null,
       prescribedDurationSeconds: 45,
     });
-    const synced = await sync(CLIENT_1, [
+    const synced = await sync(s.client1, [
       session({ id: sid, completedAt: "2026-11-30T02:00:00.000Z" }),
       timedSet,
     ]);
     expect(synced.status).toBe(200);
 
     // Replaying the same timed set is idempotent.
-    expect((await sync(CLIENT_1, [timedSet])).status).toBe(200);
+    expect((await sync(s.client1, [timedSet])).status).toBe(200);
 
-    const hist = (await (await history(CLIENT_1, COACH_A)).json()) as {
+    const hist = (await (await history(s.client1, s.coachA)).json()) as {
       sessions: {
         volumeKg: number;
         prs: unknown[];
@@ -1020,7 +1024,7 @@ describe("timed sets (duration tracking mode)", () => {
       prescribedDurationSeconds: 45,
     });
 
-    const dayRes = await s.call("GET", `/clients/${CLIENT_1}/workout-days/${dayId}`, CLIENT_1);
+    const dayRes = await callAs("GET", `/clients/${s.client1}/workout-days/${dayId}`, s.client1);
     const dayBody = (await dayRes.json()) as {
       previousSets: { durationSeconds: number | null }[];
       recordSets: unknown[];
@@ -1030,130 +1034,129 @@ describe("timed sets (duration tracking mode)", () => {
   });
 });
 
-const reply = (as: string, body = "Go lighter next time", clientId = CLIENT_1) =>
-  s.call("PUT", `/clients/${clientId}/notes/${painFlag().id}/reply`, as, { body });
+const reply = (as: string, body = "Go lighter next time", clientId = s.client1) =>
+  callAs("PUT", `/clients/${clientId}/notes/${painFlag().id}/reply`, as, { body });
 const removeReply = (as: string) =>
-  s.call("DELETE", `/clients/${CLIENT_1}/notes/${painFlag().id}/reply`, as);
+  callAs("DELETE", `/clients/${s.client1}/notes/${painFlag().id}/reply`, as);
 const openFlagCount = async () => {
-  const res = await s.call("GET", `/clients/${CLIENT_1}/pain-flags`, COACH_A);
+  const res = await callAs("GET", `/clients/${s.client1}/pain-flags`, s.coachA);
   return ((await res.json()) as { flags: unknown[] }).flags.length;
 };
-const sessionPath = () => `/clients/${CLIENT_1}/sessions/${session().id}`;
+const sessionPath = () => `/clients/${s.client1}/sessions/${session().id}`;
 const repliesIn = async (as: string) => {
-  const { notes } = (await (await s.call("GET", sessionPath(), as)).json()) as {
+  const { notes } = (await (await callAs("GET", sessionPath(), as)).json()) as {
     notes: { replies: { body: string; coachId: string }[] }[];
   };
   return notes.flatMap((n) => n.replies.map(({ body, coachId }) => [body, coachId]));
 };
 const unseen = async (as: string) =>
-  ((await (await s.call("GET", "/me/replies", as)).json()) as { replies: { id: string }[] })
+  ((await (await callAs("GET", "/me/replies", as)).json()) as { replies: { id: string }[] })
     .replies;
 
 describe("a coach's replies to notes (PRD §15)", () => {
-  beforeEach(() => sync(CLIENT_1, [session(), painFlag()]));
+  beforeEach(() => sync(s.client1, [session(), painFlag()]));
 
   it("reaches the client, acknowledges the flag, and a new one replaces it", async () => {
-    const res = await reply(COACH_A);
+    const res = await reply(s.coachA);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
-      reply: { body: "Go lighter next time", coachId: COACH_A },
+      reply: { body: "Go lighter next time", coachId: s.coachA },
       acknowledgedAt: "2026-11-30T02:00:00.000Z",
     });
-    const flags = await s.call("GET", `/clients/${CLIENT_1}/pain-flags`, COACH_A);
+    const flags = await callAs("GET", `/clients/${s.client1}/pain-flags`, s.coachA);
     expect(await flags.json()).toEqual({ flags: [] });
-    expect((await reply(COACH_A, "Skip it")).status).toBe(200);
-    expect(await repliesIn(CLIENT_1)).toEqual([["Skip it", COACH_A]]);
-    expect(await unseen(CLIENT_1)).toMatchObject([
+    expect((await reply(s.coachA, "Skip it")).status).toBe(200);
+    expect(await repliesIn(s.client1)).toEqual([["Skip it", s.coachA]]);
+    expect(await unseen(s.client1)).toMatchObject([
       { body: "Skip it", note: { kind: "pain" }, session: { id: session().id } },
     ]);
   });
 
   it("is put away by the client only, and can be taken back by its coach only", async () => {
-    await reply(COACH_A);
-    const [mine] = await unseen(CLIENT_1);
-    const seen = (as: string) => s.call("POST", `/me/replies/${mine!.id}/seen`, as);
-    expect(await unseen(CLIENT_2)).toEqual([]);
-    expect((await seen(CLIENT_2)).status).toBe(404);
-    expect((await seen(COACH_A)).status).toBe(404);
-    expect((await seen(CLIENT_1)).status).toBe(204);
-    expect(await unseen(CLIENT_1)).toEqual([]);
+    await reply(s.coachA);
+    const [mine] = await unseen(s.client1);
+    const seen = (as: string) => callAs("POST", `/me/replies/${mine!.id}/seen`, as);
+    expect(await unseen(s.client2)).toEqual([]);
+    expect((await seen(s.client2)).status).toBe(404);
+    expect((await seen(s.coachA)).status).toBe(404);
+    expect((await seen(s.client1)).status).toBe(204);
+    expect(await unseen(s.client1)).toEqual([]);
     // Put away on Today, it stays with the workout.
-    expect(await repliesIn(CLIENT_1)).toHaveLength(1);
-    expect((await removeReply(COACH_B)).status).toBe(403);
-    expect((await removeReply(CLIENT_1)).status).toBe(403);
-    expect((await removeReply(COACH_A)).status).toBe(200);
-    expect(await repliesIn(CLIENT_1)).toEqual([]);
+    expect(await repliesIn(s.client1)).toHaveLength(1);
+    expect((await removeReply(s.coachB)).status).toBe(403);
+    expect((await removeReply(s.client1)).status).toBe(403);
+    expect((await removeReply(s.coachA)).status).toBe(200);
+    expect(await repliesIn(s.client1)).toEqual([]);
   });
 
   it("is for the client's active coaches, each seeing only their own", async () => {
-    for (const as of [COACH_B, CLIENT_1, CLIENT_2]) expect((await reply(as)).status).toBe(403);
-    expect((await s.call("GET", sessionPath(), COACH_B)).status).toBe(403);
-    expect((await s.call("GET", sessionPath(), CLIENT_2)).status).toBe(403);
-    expect((await s.anonymous(sessionPath())).status).toBe(401);
-    expect((await s.anonymous("/me/replies")).status).toBe(401);
-    expect((await reply(COACH_A, "  ")).status).toBe(422);
-    s.mem.links.push({ coachId: COACH_B, clientId: CLIENT_1, status: "active" });
-    await reply(COACH_A, "From A");
-    await reply(COACH_B, "From B");
-    expect(await repliesIn(COACH_B)).toEqual([["From B", COACH_B]]);
-    expect(await repliesIn(CLIENT_1)).toHaveLength(2);
+    for (const as of [s.coachB, s.client1, s.client2]) expect((await reply(as)).status).toBe(403);
+    expect((await callAs("GET", sessionPath(), s.coachB)).status).toBe(403);
+    expect((await callAs("GET", sessionPath(), s.client2)).status).toBe(403);
+    expect((await signedOut("GET", sessionPath())).status).toBe(401);
+    expect((await signedOut("GET", "/me/replies")).status).toBe(401);
+    expect((await reply(s.coachA, "  ")).status).toBe(422);
+    await relinkCoachB();
+    await reply(s.coachA, "From A");
+    await reply(s.coachB, "From B");
+    expect(await repliesIn(s.coachB)).toEqual([["From B", s.coachB]]);
+    expect(await repliesIn(s.client1)).toHaveLength(2);
     // Another client's workout under this client's id.
-    const other = `/clients/${CLIENT_2}/sessions/${session().id}`;
-    expect((await s.call("GET", other, CLIENT_2)).status).toBe(404);
+    const other = `/clients/${s.client2}/sessions/${session().id}`;
+    expect((await callAs("GET", other, s.client2)).status).toBe(404);
   });
 
   it("shows again when changed, also to a client who puts the old text away", async () => {
-    await reply(COACH_A);
-    const [old] = await unseen(CLIENT_1);
-    await reply(COACH_A, "Stop, see a physio");
-    const seen = await s.call("POST", `/me/replies/${old!.id}/seen`, CLIENT_1);
+    await reply(s.coachA);
+    const [old] = await unseen(s.client1);
+    await reply(s.coachA, "Stop, see a physio");
+    const seen = await callAs("POST", `/me/replies/${old!.id}/seen`, s.client1);
     expect(seen.status).toBe(404);
-    expect(await unseen(CLIENT_1)).toMatchObject([{ body: "Stop, see a physio" }]);
+    expect(await unseen(s.client1)).toMatchObject([{ body: "Stop, see a physio" }]);
   });
 
   it("opens the pain flag again when taken back, unless it was reviewed on its own", async () => {
-    await reply(COACH_A);
-    await reply(COACH_A, "Skip it");
-    expect(await (await removeReply(COACH_A)).json()).toEqual({ acknowledgedAt: null });
+    await reply(s.coachA);
+    await reply(s.coachA, "Skip it");
+    expect(await (await removeReply(s.coachA)).json()).toEqual({ acknowledgedAt: null });
     expect(await openFlagCount()).toBe(1);
-    await s.call("POST", `/clients/${CLIENT_1}/notes/${painFlag().id}/acknowledge`, COACH_A);
+    await callAs("POST", `/clients/${s.client1}/notes/${painFlag().id}/acknowledge`, s.coachA);
     clock = new Date("2026-11-30T03:00:00Z");
-    await reply(COACH_A);
-    await removeReply(COACH_A);
+    await reply(s.coachA);
+    await removeReply(s.coachA);
     expect(await openFlagCount()).toBe(0);
   });
 
   it("shows a coach only their own in the history too", async () => {
-    s.mem.links.push({ coachId: COACH_B, clientId: CLIENT_1, status: "active" });
+    await relinkCoachB();
     const at = "2026-11-30T05:00:00.000Z";
-    await sync(CLIENT_1, [session({ completedAt: at, updatedAt: at })]);
-    await reply(COACH_A, "From A");
-    await reply(COACH_B, "From B");
+    await sync(s.client1, [session({ completedAt: at, updatedAt: at })]);
+    await reply(s.coachA, "From A");
+    await reply(s.coachB, "From B");
     const inHistory = async (as: string) => {
-      const res = await s.call("GET", `/clients/${CLIENT_1}/sessions`, as);
+      const res = await callAs("GET", `/clients/${s.client1}/sessions`, as);
       const { sessions } = (await res.json()) as {
         sessions: { notes: { replies: { body: string }[] }[] }[];
       };
       return sessions.flatMap((x) => x.notes.flatMap((n) => n.replies.map((r) => r.body)));
     };
-    expect(await inHistory(COACH_B)).toEqual(["From B"]);
-    expect(await inHistory(CLIENT_1)).toHaveLength(2);
+    expect(await inHistory(s.coachB)).toEqual(["From B"]);
+    expect(await inHistory(s.client1)).toHaveLength(2);
   });
 
   it("can't reach a client's note through another client", async () => {
-    s.mem.links.push({ coachId: COACH_A, clientId: CLIENT_2, status: "active" });
-    const other = `/clients/${CLIENT_2}/notes/${painFlag().id}/reply`;
-    expect((await s.call("PUT", other, COACH_A, { body: "Hi" })).status).toBe(404);
-    await reply(COACH_A);
-    await s.call("DELETE", other, COACH_A);
-    expect(await repliesIn(CLIENT_1)).toHaveLength(1);
+    const other = `/clients/${s.client2}/notes/${painFlag().id}/reply`;
+    expect((await callAs("PUT", other, s.coachA, { body: "Hi" })).status).toBe(404);
+    await reply(s.coachA);
+    await callAs("DELETE", other, s.coachA);
+    expect(await repliesIn(s.client1)).toHaveLength(1);
   });
 
   it("goes when the client removes the note", async () => {
-    await reply(COACH_A);
+    await reply(s.coachA);
     const at = "2026-11-30T05:00:00.000Z";
-    await sync(CLIENT_1, [painFlag({ updatedAt: at, deletedAt: at })]);
-    expect(await unseen(CLIENT_1)).toEqual([]);
-    expect((await reply(COACH_A)).status).toBe(404);
+    await sync(s.client1, [painFlag({ updatedAt: at, deletedAt: at })]);
+    expect(await unseen(s.client1)).toEqual([]);
+    expect((await reply(s.coachA)).status).toBe(404);
   });
 });

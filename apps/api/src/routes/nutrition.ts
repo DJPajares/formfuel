@@ -1,8 +1,9 @@
 import { DAY_TYPES, FOOD_LIMITS, NUTRITION_LEVELS } from "@formfuel/shared";
 import { createRoute, z } from "@hono/zod-openapi";
-import { planOwner, requireClientAccess, requirePlanAuthority } from "../auth/access";
+import { planOwner, requireClientAccess, requireCoach, requirePlanAuthority } from "../auth/access";
 import { errorBody } from "../errors";
 import { createRouter } from "../router";
+import type { ClientService } from "../services/clients";
 import type { NutritionService } from "../services/nutrition";
 import type { Store } from "../store";
 
@@ -249,8 +250,13 @@ export const deleteMealPickRoute = createRoute({
 });
 
 /** Targets, tracking level and meal picks. Mounted by createApp, which signs the caller in first. */
-export function nutritionRoutes(store: Store, nutrition: NutritionService) {
+export function nutritionRoutes(store: Store, nutrition: NutritionService, clients: ClientService) {
   return createRouter()
+    .openapi(listClientsRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      return c.json({ clients: await clients.list(user.id) }, 200);
+    })
     .openapi(getNutritionTargetsRoute, async (c) => {
       const user = c.get("user");
       const { clientId } = c.req.valid("param");

@@ -70,7 +70,7 @@ export interface ScheduledRow {
   sessions: readonly { localDate: string; completedAt: Date | null }[];
 }
 
-export function toScheduledRecord(row: ScheduledRow): ScheduledWorkoutRecord {
+function toScheduledRecord(row: ScheduledRow): ScheduledWorkoutRecord {
   const done = row.sessions
     .filter((session) => session.completedAt !== null)
     .toSorted((a, b) => a.completedAt!.getTime() - b.completedAt!.getTime())[0];
@@ -260,7 +260,9 @@ export async function flipPositions(models: Models, planId: string): Promise<voi
 }
 
 /** Scheduled workouts by date, with what a ScheduledWorkoutRecord is made of. */
-async function readScheduled(rows: Models["ScheduledWorkout"]): Promise<ScheduledWorkoutRecord[]> {
+export async function readScheduled(
+  rows: Models["ScheduledWorkout"],
+): Promise<ScheduledWorkoutRecord[]> {
   const stored = await rows
     .select(
       "id",
