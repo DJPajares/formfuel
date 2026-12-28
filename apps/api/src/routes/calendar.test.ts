@@ -1,43 +1,24 @@
-import { addDays } from "@formfuel/shared";
+import { addDays, uuidv7 } from "@formfuel/shared";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createApp } from "../create-app";
-import {
-  CLIENT_1,
-  CLIENT_2,
-  COACH_A,
-  COACH_B,
-  type MemoryExercise,
-  memoryStore,
-  testKeys,
-  noServices,
-} from "../test-support";
+import { useTestApp } from "../test-database";
 
 // The simple planning model (PRD §8.3): a coach puts workouts on a client's calendar, a plan's
 // workouts spread over dates or one session at a time. Library days are copied in.
 
-const EX_PRESS = "0193a8f0-0000-7000-8000-000000000101";
-const EXERCISES: MemoryExercise[] = [
-  {
-    id: EX_PRESS,
-    name: "Overhead Press",
-    primaryMuscles: ["frontDelts"],
-    secondaryMuscles: [],
-    equipment: "barbell",
-    imagePath: null,
-    videoUrl: null,
-    animationClip: null,
-    defaultCues: [],
-    ownerCoachId: null,
-  },
-];
-
 // A Wednesday.
 const TODAY = "2026-12-02";
-const SOLO = "0193a8f0-0000-7000-8000-0000000000d9";
-const CLIENT_3 = "0193a8f0-0000-7000-8000-0000000000c3";
-let nextId = 1;
-const newId = () =>
-  `0193a8f0-0000-7000-8000-${(0xe0000000000 + nextId++).toString(16).padStart(12, "0")}`;
+const newId = () => uuidv7();
+
+const { callAs, exercise, link, models, person } = useTestApp({
+  now: () => new Date(`${TODAY}T02:00:00Z`),
+});
+let press: string;
+let coachA: string;
+let coachB: string;
+let client1: string;
+let client2: string;
+let client3: string;
+let solo: string;
 
 interface Entry {
   id: string;
@@ -46,50 +27,25 @@ interface Entry {
   localDate: string;
 }
 
+/** A new user, by id. */
+const newPerson = async (isCoach: boolean) => (await person({ isCoach })).id;
+
 async function setup() {
-  const keys = await testKeys();
-  const mem = memoryStore(
-    [
-      { coachId: COACH_A, clientId: CLIENT_1, status: "active" },
-      { coachId: COACH_A, clientId: CLIENT_2, status: "ended" },
-      { coachId: COACH_A, clientId: CLIENT_3, status: "active" },
-    ],
-    EXERCISES,
-  );
-  for (const [id, isCoach] of [
-    [COACH_A, true],
-    [COACH_B, true],
-    [CLIENT_1, false],
-    [CLIENT_2, false],
-    [CLIENT_3, false],
-  ] as const) {
-    mem.users.set(id, { id, displayName: id, unitPreference: "kg", isCoach });
-  }
-  mem.users.set(SOLO, {
-    id: SOLO,
-    displayName: "Solo",
-    unitPreference: "kg",
-    isCoach: true,
-    selfCoached: true,
-  });
-  const app = createApp({
-    services: noServices,
-    webOrigins: [],
-    auth: { verifyToken: keys.verifyToken, store: mem.store },
-    now: () => new Date(`${TODAY}T02:00:00Z`),
-  });
-  const call = async (method: string, path: string, as?: string, body?: unknown) =>
-    app.request(path, {
-      method,
-      headers: {
-        ...(as ? { Authorization: `Bearer ${await keys.sign(as)}` } : {}),
-        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
+  press = await exercise("Overhead Press");
+  [coachA, coachB, solo] = [await newPerson(true), await newPerson(true), await newPerson(true)];
+  [client1, client2, client3] = [
+    await newPerson(false),
+    await newPerson(false),
+    await newPerson(false),
+  ];
+  await models.User.where({ id: solo }).updateFirst({ selfCoached: true });
+  await link({ id: coachA }, { id: client1 }, "active");
+  await link({ id: coachA }, { id: client2 }, "ended");
+  await link({ id: coachA }, { id: client3 }, "active");
+  const call = callAs;
 
   /** A plan of `owner`'s with the given day titles, one exercise each. */
-  async function createPlan(title: string, dayTitles = ["Upper", "Lower"], owner = COACH_A) {
+  async function createPlan(title: string, dayTitles = ["Upper", "Lower"], owner = coachA) {
     const created = await call("POST", "/plans", owner, { title });
     const { id } = (await created.json()) as { id: string };
     const saved = await call("PUT", `/plans/${id}`, owner, {
@@ -101,7 +57,7 @@ async function setup() {
         description: null,
         exercises: [
           {
-            exerciseId: EX_PRESS,
+            exerciseId: press,
             restSeconds: 90,
             cues: [],
             sets: [{ setType: "working", repMin: 5, repMax: 5, targetLoadKg: 50, targetRir: 2 }],
@@ -113,7 +69,7 @@ async function setup() {
     return (await saved.json()) as { id: string; days: { id: string; title: string }[] };
   }
 
-  const add = (entries: object[], extra: object = {}, as = COACH_A, clientId = CLIENT_1) =>
+  const add = (entries: object[], extra: object = {}, as = coachA, clientId = client1) =>
     call("POST", `/clients/${clientId}/calendar`, as, {
       entries,
       calendarTitle: "Training",
@@ -121,7 +77,7 @@ async function setup() {
       ...extra,
     });
 
-  const schedule = async (clientId = CLIENT_1, as = CLIENT_1) => {
+  const schedule = async (clientId = client1, as = client1) => {
     const res = await call(
       "GET",
       `/clients/${clientId}/schedule?from=2026-11-30&to=2026-12-31`,
@@ -131,7 +87,7 @@ async function setup() {
     return (await res.json()) as { scheduleMode: string | null; entries: Entry[] };
   };
 
-  return { mem, call, createPlan, add, schedule };
+  return { call, createPlan, add, schedule };
 }
 
 let s: Awaited<ReturnType<typeof setup>>;
@@ -141,11 +97,19 @@ beforeEach(async () => {
 
 describe("POST /clients/{clientId}/calendar", () => {
   it("never lets a far-off device date erase earlier weekly targets", async () => {
-    s.mem.recordTarget(CLIENT_1, COACH_A, 3, "2026-11-02");
+    await models.WeeklyTargetChange.create({
+      clientId: client1,
+      coachId: coachA,
+      weeklyTarget: 3,
+      effectiveFrom: "2026-11-02",
+    });
     const past = "2025-01-01";
     const res = await s.add([{ id: newId(), localDate: past, title: "Run" }], { localDate: past });
     expect(res.status).toBe(201);
-    expect(await s.mem.store.listWeeklyTargetChanges(CLIENT_1, COACH_A)).toEqual([
+    const changes = models.WeeklyTargetChange.where({ clientId: client1 })
+      .select("effectiveFrom", "weeklyTarget")
+      .orderBy((change) => change.effectiveFrom.asc());
+    expect(await changes.all()).toEqual([
       { effectiveFrom: "2026-11-02", weeklyTarget: 3 },
       { effectiveFrom: addDays(TODAY, 1), weeklyTarget: null },
     ]);
@@ -154,22 +118,22 @@ describe("POST /clients/{clientId}/calendar", () => {
   it("lets only the client's coach, or a solo user for themselves, plan the calendar", async () => {
     const plan = await s.createPlan("Split");
     const entry = () => [{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }];
-    expect((await s.call("POST", `/clients/${CLIENT_1}/calendar`, undefined, {})).status).toBe(401);
-    expect((await s.add(entry(), {}, CLIENT_1)).status).toBe(403);
-    expect((await s.add(entry(), {}, COACH_B)).status).toBe(403);
+    expect((await s.call("POST", `/clients/${client1}/calendar`, undefined, {})).status).toBe(401);
+    expect((await s.add(entry(), {}, client1)).status).toBe(403);
+    expect((await s.add(entry(), {}, coachB)).status).toBe(403);
     // Coaching ended.
-    expect((await s.add(entry(), {}, COACH_A, CLIENT_2)).status).toBe(403);
+    expect((await s.add(entry(), {}, coachA, client2)).status).toBe(403);
     expect((await s.add(entry())).status).toBe(201);
 
-    const own = await s.createPlan("Mine", ["Full body"], SOLO);
-    const solo = await s.add(
+    const own = await s.createPlan("Mine", ["Full body"], solo);
+    const added = await s.add(
       [{ id: newId(), localDate: TODAY, dayId: own.days[0]!.id }],
       {},
-      SOLO,
-      SOLO,
+      solo,
+      solo,
     );
-    expect(solo.status).toBe(201);
-    expect((await s.schedule(SOLO, SOLO)).entries.map((e) => e.title)).toEqual(["Full body"]);
+    expect(added.status).toBe(201);
+    expect((await s.schedule(solo, solo)).entries.map((e) => e.title)).toEqual(["Full body"]);
   });
 
   it("spreads a plan's workouts on the calendar, each date its own copy of the workout", async () => {
@@ -198,12 +162,12 @@ describe("POST /clients/{clientId}/calendar", () => {
     // Editing a session on the calendar leaves the library plan as it was.
     const renamed = await s.call(
       "PUT",
-      `/clients/${CLIENT_1}/schedule/${entries[0]!.id}/session`,
-      COACH_A,
+      `/clients/${client1}/schedule/${entries[0]!.id}/session`,
+      coachA,
       { title: "Upper (client)", description: null, exercises: [] },
     );
     expect(renamed.status).toBe(200);
-    const library = (await (await s.call("GET", `/plans/${plan.id}`, COACH_A)).json()) as {
+    const library = (await (await s.call("GET", `/plans/${plan.id}`, coachA)).json()) as {
       days: { title: string; exercises: unknown[] }[];
     };
     expect(library.days.map((d) => [d.title, d.exercises.length])).toEqual([
@@ -211,7 +175,7 @@ describe("POST /clients/{clientId}/calendar", () => {
       ["Lower", 1],
     ]);
     // The calendar stays out of the coach's plan list.
-    const list = (await (await s.call("GET", "/plans", COACH_A)).json()) as {
+    const list = (await (await s.call("GET", "/plans", coachA)).json()) as {
       plans: { id: string; assignees: { id: string }[] }[];
     };
     expect(list.plans.map((p) => p.id)).toEqual([plan.id]);
@@ -221,10 +185,10 @@ describe("POST /clients/{clientId}/calendar", () => {
       planId: plan.id,
     });
     expect(named.status).toBe(201);
-    const after = (await (await s.call("GET", "/plans", COACH_A)).json()) as {
+    const after = (await (await s.call("GET", "/plans", coachA)).json()) as {
       plans: { assignees: { id: string }[] }[];
     };
-    expect(after.plans[0]!.assignees.map((a) => a.id)).toEqual([CLIENT_1]);
+    expect(after.plans[0]!.assignees.map((a) => a.id)).toEqual([client1]);
   });
 
   it("edits one session only: other dates of the same workout and the plan stay as they are", async () => {
@@ -239,9 +203,9 @@ describe("POST /clients/{clientId}/calendar", () => {
       ).status,
     ).toBe(201);
     const [first, second] = (await s.schedule()).entries;
-    const path = `/clients/${CLIENT_1}/schedule/${first!.id}/session`;
+    const path = `/clients/${client1}/schedule/${first!.id}/session`;
 
-    const opened = await s.call("GET", path, COACH_A);
+    const opened = await s.call("GET", path, coachA);
     expect(opened.status).toBe(200);
     const session = (await opened.json()) as {
       localDate: string;
@@ -255,7 +219,7 @@ describe("POST /clients/{clientId}/calendar", () => {
     ]);
     expect(session.day.exercises).toHaveLength(1);
 
-    const saved = await s.call("PUT", path, COACH_A, {
+    const saved = await s.call("PUT", path, coachA, {
       title: "Upper (light)",
       description: null,
       exercises: [],
@@ -267,10 +231,10 @@ describe("POST /clients/{clientId}/calendar", () => {
       ["2026-12-09", "Upper"],
     ]);
     const other = (await (
-      await s.call("GET", `/clients/${CLIENT_1}/schedule/${second!.id}/session`, COACH_A)
+      await s.call("GET", `/clients/${client1}/schedule/${second!.id}/session`, coachA)
     ).json()) as { day: { exercises: unknown[] } };
     expect(other.day.exercises).toHaveLength(1);
-    const library = (await (await s.call("GET", `/plans/${plan.id}`, COACH_A)).json()) as {
+    const library = (await (await s.call("GET", `/plans/${plan.id}`, coachA)).json()) as {
       days: { title: string; exercises: unknown[] }[];
     };
     expect(library.days[0]!.title).toBe("Upper");
@@ -282,20 +246,15 @@ describe("POST /clients/{clientId}/calendar", () => {
     await s.add([{ id: newId(), localDate: "2026-12-02", dayId: plan.days[0]!.id }]);
     const [first] = (await s.schedule()).entries;
     // Placing a calendar day on another date by id shares it, as older calendars did.
-    const placed = await s.call("POST", `/clients/${CLIENT_1}/schedule`, COACH_A, {
+    const placed = await s.call("POST", `/clients/${client1}/schedule`, coachA, {
       entries: [{ id: newId(), dayId: first!.dayId, localDate: "2026-12-09" }],
     });
     expect(placed.status).toBe(204);
-    const saved = await s.call(
-      "PUT",
-      `/clients/${CLIENT_1}/schedule/${first!.id}/session`,
-      COACH_A,
-      {
-        title: "Upper (light)",
-        description: null,
-        exercises: [],
-      },
-    );
+    const saved = await s.call("PUT", `/clients/${client1}/schedule/${first!.id}/session`, coachA, {
+      title: "Upper (light)",
+      description: null,
+      exercises: [],
+    });
     expect(saved.status).toBe(200);
     const entries = (await s.schedule()).entries;
     expect(entries.map((e) => e.title)).toEqual(["Upper (light)", "Upper"]);
@@ -307,67 +266,58 @@ describe("POST /clients/{clientId}/calendar", () => {
     const plan = await s.createPlan("Split");
     await s.add([{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }]);
     const [entry] = (await s.schedule()).entries;
-    const path = `/clients/${CLIENT_1}/schedule/${entry!.id}/session`;
+    const path = `/clients/${client1}/schedule/${entry!.id}/session`;
     const body = { title: "Changed", description: null, exercises: [] };
-    expect((await s.call("GET", path, COACH_B)).status).toBe(403);
-    expect((await s.call("PUT", path, COACH_B, body)).status).toBe(403);
+    expect((await s.call("GET", path, coachB)).status).toBe(403);
+    expect((await s.call("PUT", path, coachB, body)).status).toBe(403);
     // The client sees their calendar, but only the coach plans it.
-    expect((await s.call("GET", path, CLIENT_1)).status).toBe(403);
-    expect((await s.call("PUT", path, CLIENT_1, body)).status).toBe(403);
+    expect((await s.call("GET", path, client1)).status).toBe(403);
+    expect((await s.call("PUT", path, client1, body)).status).toBe(403);
     expect(
-      (await s.call("GET", `/clients/${CLIENT_2}/schedule/${entry!.id}/session`, COACH_A)).status,
+      (await s.call("GET", `/clients/${client2}/schedule/${entry!.id}/session`, coachA)).status,
     ).toBe(403);
-    const missing = `/clients/${CLIENT_1}/schedule/${newId()}/session`;
-    expect((await s.call("GET", missing, COACH_A)).status).toBe(404);
-    expect((await s.call("PUT", missing, COACH_A, body)).status).toBe(404);
+    const missing = `/clients/${client1}/schedule/${newId()}/session`;
+    expect((await s.call("GET", missing, coachA)).status).toBe(404);
+    expect((await s.call("PUT", missing, coachA, body)).status).toBe(404);
     expect((await s.schedule()).entries.map((e) => e.title)).toEqual(["Upper"]);
   });
 
   it("keeps two coaches of one client to their own calendars; the client sees the one they pick", async () => {
-    s.mem.links.push({
-      coachId: COACH_B,
-      clientId: CLIENT_1,
-      status: "active",
-      createdAt: new Date(),
-    });
+    await link({ id: coachB }, { id: client1 }, "active");
     const planA = await s.createPlan("Ana's split", ["Ana upper"]);
-    const planB = await s.createPlan("Ben's split", ["Ben legs"], COACH_B);
+    const planB = await s.createPlan("Ben's split", ["Ben legs"], coachB);
     await s.add([{ id: newId(), localDate: TODAY, dayId: planA.days[0]!.id }]);
-    const [entryA] = (await s.schedule(CLIENT_1, COACH_A)).entries;
+    const [entryA] = (await s.schedule(client1, coachA)).entries;
     // Coach B is the client's coach too, but can't see or change coach A's sessions.
-    expect((await s.schedule(CLIENT_1, COACH_B)).entries).toEqual([]);
-    const path = `/clients/${CLIENT_1}/schedule/${entryA!.id}`;
+    expect((await s.schedule(client1, coachB)).entries).toEqual([]);
+    const path = `/clients/${client1}/schedule/${entryA!.id}`;
     const body = { title: "Changed", description: null, exercises: [] };
     for (const res of [
-      await s.call("GET", `${path}/session`, COACH_B),
-      await s.call("PUT", `${path}/session`, COACH_B, body),
-      await s.call("PATCH", path, COACH_B, { localDate: "2026-12-03" }),
-      await s.call("DELETE", path, COACH_B),
+      await s.call("GET", `${path}/session`, coachB),
+      await s.call("PUT", `${path}/session`, coachB, body),
+      await s.call("PATCH", path, coachB, { localDate: "2026-12-03" }),
+      await s.call("DELETE", path, coachB),
     ]) {
       expect([404, 409]).toContain(res.status);
     }
     // Coach A's days can't go on coach B's calendar either.
     expect(
-      (await s.add([{ id: newId(), localDate: TODAY, dayId: planA.days[0]!.id }], {}, COACH_B))
+      (await s.add([{ id: newId(), localDate: TODAY, dayId: planA.days[0]!.id }], {}, coachB))
         .status,
     ).toBe(404);
-    await s.add([{ id: newId(), localDate: TODAY, dayId: planB.days[0]!.id }], {}, COACH_B);
-    expect((await s.schedule(CLIENT_1, COACH_A)).entries.map((e) => e.title)).toEqual([
-      "Ana upper",
-    ]);
-    expect((await s.schedule(CLIENT_1, COACH_B)).entries.map((e) => e.title)).toEqual(["Ben legs"]);
+    await s.add([{ id: newId(), localDate: TODAY, dayId: planB.days[0]!.id }], {}, coachB);
+    expect((await s.schedule(client1, coachA)).entries.map((e) => e.title)).toEqual(["Ana upper"]);
+    expect((await s.schedule(client1, coachB)).entries.map((e) => e.title)).toEqual(["Ben legs"]);
     // The client follows the oldest coach until they pick, then the one they picked.
     expect((await s.schedule()).entries.map((e) => e.title)).toEqual(["Ana upper"]);
-    s.mem.trainingWithIds.set(CLIENT_1, COACH_B);
+    await s.call("PUT", "/me/training-with", client1, { coachId: coachB });
     expect((await s.schedule()).entries.map((e) => e.title)).toEqual(["Ben legs"]);
-    expect((await s.schedule(CLIENT_1, COACH_A)).entries.map((e) => e.title)).toEqual([
-      "Ana upper",
-    ]);
+    expect((await s.schedule(client1, coachA)).entries.map((e) => e.title)).toEqual(["Ana upper"]);
   });
 
   it("adds a template straight to the calendar, with no new plan and no change to the template", async () => {
     const plan = await s.createPlan("Split");
-    const copied = await s.call("POST", `/plans/${plan.id}/copy`, COACH_A, { asTemplate: true });
+    const copied = await s.call("POST", `/plans/${plan.id}/copy`, coachA, { asTemplate: true });
     expect(copied.status).toBe(201);
     const template = (await copied.json()) as { id: string; days: { id: string }[] };
     const res = await s.add(
@@ -380,12 +330,12 @@ describe("POST /clients/{clientId}/calendar", () => {
     const [first] = (await s.schedule()).entries;
     const edited = await s.call(
       "PUT",
-      `/clients/${CLIENT_1}/schedule/${first!.id}/session`,
-      COACH_A,
+      `/clients/${client1}/schedule/${first!.id}/session`,
+      coachA,
       { title: "Upper (client)", description: null, exercises: [] },
     );
     expect(edited.status).toBe(200);
-    const after = (await (await s.call("GET", `/plans/${template.id}`, COACH_A)).json()) as {
+    const after = (await (await s.call("GET", `/plans/${template.id}`, coachA)).json()) as {
       isTemplate: boolean;
       days: { title: string; exercises: unknown[] }[];
     };
@@ -395,7 +345,7 @@ describe("POST /clients/{clientId}/calendar", () => {
       ["Lower", 1],
     ]);
     // The coach's library holds the plan and the template only: no plan made for the client.
-    const list = (await (await s.call("GET", "/plans", COACH_A)).json()) as {
+    const list = (await (await s.call("GET", "/plans", coachA)).json()) as {
       plans: { id: string }[];
     };
     expect(list.plans.map((p) => p.id).toSorted()).toEqual([plan.id, template.id].toSorted());
@@ -416,14 +366,14 @@ describe("POST /clients/{clientId}/calendar", () => {
       ["2026-12-05", "Mobility"],
     ]);
     expect(entries[1]!.dayId).not.toBe(mobility!.dayId);
-    const detail = (await (await s.call("GET", `/plans/${planId}`, COACH_A)).json()) as {
+    const detail = (await (await s.call("GET", `/plans/${planId}`, coachA)).json()) as {
       days: unknown[];
     };
     expect(detail.days).toHaveLength(2);
   });
 
   it("refuses days of another coach's plan or another client's calendar, writing nothing", async () => {
-    const theirs = await s.createPlan("Theirs", ["Push"], COACH_B);
+    const theirs = await s.createPlan("Theirs", ["Push"], coachB);
     const res = await s.add([{ id: newId(), localDate: TODAY, dayId: theirs.days[0]!.id }]);
     expect(res.status).toBe(404);
     expect((await s.schedule()).entries).toEqual([]);
@@ -455,11 +405,80 @@ describe("POST /clients/{clientId}/calendar", () => {
     const { entries } = await s.schedule();
     expect(entries.map((e) => [e.localDate, e.title])).toEqual([["2026-12-04", "Lower"]]);
     // Upper has nothing left ahead of it, so the calendar holds only Lower.
-    const detail = (await (await s.call("GET", `/plans/${planId}`, COACH_A)).json()) as {
-      days: { title: string; position: number }[];
+    const detail = (await (await s.call("GET", `/plans/${planId}`, coachA)).json()) as {
+      days: { title: string }[];
     };
-    // Numbered from 0 again, so the client reads "Day 1 of 1".
-    expect(detail.days.map((d) => [d.title, d.position])).toEqual([["Lower", 0]]);
+    expect(detail.days.map((d) => d.title)).toEqual(["Lower"]);
+  });
+
+  it("never writes to a library plan an old assignment still follows", async () => {
+    const plan = await s.createPlan("Split");
+    const old = await models.Assignment.select("id").create({
+      planId: plan.id,
+      clientId: client1,
+      coachId: coachA,
+      startedAt: new Date("2026-11-01T00:00:00Z"),
+    });
+    const res = await s.add([{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }]);
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { planId: string }).planId).not.toBe(plan.id);
+    const library = await s.call("GET", `/plans/${plan.id}`, coachA);
+    expect(((await library.json()) as { days: { id: string }[] }).days.map((d) => d.id)).toEqual(
+      plan.days.map((d) => d.id),
+    );
+    expect((await models.Assignment.first({ id: old.id }))?.endedAt).not.toBeNull();
+    expect((await s.schedule()).entries.map((e) => e.title)).toEqual(["Upper"]);
+  });
+
+  it("adds many dates of a long workout in one request", async () => {
+    const created = await s.call("POST", "/plans", coachA, { title: "Long" });
+    const { id } = (await created.json()) as { id: string };
+    const set = { setType: "working", repMin: 5, repMax: 5, targetLoadKg: null, targetRir: null };
+    const lift = {
+      exerciseId: press,
+      restSeconds: 60,
+      cues: [],
+      sets: Array.from({ length: 5 }, () => set),
+    };
+    const saved = await s.call("PUT", `/plans/${id}`, coachA, {
+      title: "Long",
+      description: null,
+      weeklyTarget: null,
+      days: [
+        { title: "Long", description: null, exercises: Array.from({ length: 30 }, () => lift) },
+      ],
+    });
+    const dayId = ((await saved.json()) as { days: { id: string }[] }).days[0]!.id;
+    // 15,000 sets: more values than Postgres takes in one statement.
+    const res = await s.add(
+      Array.from({ length: 100 }, (_, n) => ({ id: newId(), localDate: addDays(TODAY, n), dayId })),
+    );
+    expect(res.status).toBe(201);
+    const { planId } = (await res.json()) as { planId: string };
+    const { sets } = await models.PlanSet.where((row) =>
+      row.planExercise.some((planned) => planned.planDay.some({ planId })),
+    ).aggregate((rows) => ({ sets: rows.count() }));
+    expect(sets).toBe(15_000);
+  });
+
+  it("numbers its copies from 0 again long before their numbers run out", async () => {
+    const plan = await s.createPlan("Split");
+    const add = async (localDate: string, day = 0) => {
+      const res = await s.add([{ id: newId(), localDate, dayId: plan.days[day]!.id }]);
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { planId: string }).planId;
+    };
+    const planId = await add("2026-12-03");
+    await models.PlanDay.where({ planId }).updateAndCount({ position: 10_000 });
+    await add("2026-12-04", 1);
+    const days = await models.PlanDay.where({ planId })
+      .select("title", "position")
+      .orderBy((day) => day.position.asc())
+      .all();
+    expect(days).toEqual([
+      { title: "Upper", position: 0 },
+      { title: "Lower", position: 1 },
+    ]);
   });
 
   it("keeps a missed workout's day, so the client can still do it late", async () => {
@@ -479,7 +498,7 @@ describe("POST /clients/{clientId}/calendar", () => {
     const plan = await s.createPlan("Split");
     await s.add([{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }]);
     const [entry] = (await s.schedule()).entries;
-    const overview = await s.call("GET", `/clients/${CLIENT_1}/assignment?date=${TODAY}`, CLIENT_1);
+    const overview = await s.call("GET", `/clients/${client1}/assignment?date=${TODAY}`, client1);
     const { assignment } = (await overview.json()) as { assignment: { id: string } };
     // Planned for today, done tomorrow.
     const late = "2026-12-03";
@@ -497,11 +516,11 @@ describe("POST /clients/{clientId}/calendar", () => {
       updatedAt: at,
       deletedAt: null,
     };
-    await s.call("POST", "/sync", CLIENT_1, { records: [record] });
+    await s.call("POST", "/sync", client1, { records: [record] });
     const listed = await s.call(
       "GET",
-      `/clients/${CLIENT_1}/calendar/workouts?date=${late}`,
-      COACH_A,
+      `/clients/${client1}/calendar/workouts?date=${late}`,
+      coachA,
     );
     expect(await listed.json()).toMatchObject({
       lastDate: late,
@@ -532,11 +551,11 @@ describe("POST /clients/{clientId}/calendar", () => {
     const theirs = await s.add(
       [{ id: newId(), localDate: TODAY, dayId: other.days[0]!.id }],
       {},
-      COACH_A,
-      CLIENT_3,
+      coachA,
+      client3,
     );
     expect(theirs.status).toBe(201);
-    const [copy] = (await s.schedule(CLIENT_3, COACH_A)).entries;
+    const [copy] = (await s.schedule(client3, coachA)).entries;
     const reused = await s.add([{ id: newId(), localDate: TODAY, dayId: copy!.dayId }]);
     expect(reused.status).toBe(404);
   });
@@ -550,19 +569,19 @@ describe("POST /clients/{clientId}/calendar", () => {
     const [mobility, conditioning] = (await s.schedule()).entries;
     const titles = async () =>
       (
-        (await (await s.call("GET", `/plans/${planId}`, COACH_A)).json()) as {
+        (await (await s.call("GET", `/plans/${planId}`, coachA)).json()) as {
           days: { title: string }[];
         }
       ).days.map((d) => d.title);
 
     for (const entry of [mobility!, conditioning!]) {
       expect(
-        (await s.call("DELETE", `/clients/${CLIENT_1}/schedule/${entry.id}`, COACH_A)).status,
+        (await s.call("DELETE", `/clients/${client1}/schedule/${entry.id}`, coachA)).status,
       ).toBe(204);
     }
     expect(await titles()).toEqual(["Mobility", "Conditioning"]);
     // Undo puts Mobility back on its date, as it was.
-    const undone = await s.call("POST", `/clients/${CLIENT_1}/schedule`, COACH_A, {
+    const undone = await s.call("POST", `/clients/${client1}/schedule`, coachA, {
       entries: [{ id: mobility!.id, dayId: mobility!.dayId, localDate: mobility!.localDate }],
     });
     expect(undone.status).toBe(204);
@@ -577,11 +596,11 @@ describe("POST /clients/{clientId}/calendar", () => {
     const plan = await s.createPlan("Split");
     await s.add([{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }]);
     const [entry] = (await s.schedule()).entries;
-    const overview = await s.call("GET", `/clients/${CLIENT_1}/assignment?date=${TODAY}`, CLIENT_1);
+    const overview = await s.call("GET", `/clients/${client1}/assignment?date=${TODAY}`, client1);
     const { assignment } = (await overview.json()) as { assignment: { id: string } };
     const at = `${TODAY}T01:00:00.000Z`;
     // Started, not yet done, as an offline phone syncs it.
-    const started = await s.call("POST", "/sync", CLIENT_1, {
+    const started = await s.call("POST", "/sync", client1, {
       records: [
         {
           kind: "workoutSession",
@@ -599,10 +618,10 @@ describe("POST /clients/{clientId}/calendar", () => {
       ],
     });
     expect(started.status).toBeLessThan(300);
-    const path = `/clients/${CLIENT_1}/schedule/${entry!.id}/session`;
-    const opened = (await (await s.call("GET", path, COACH_A)).json()) as { locked: boolean };
+    const path = `/clients/${client1}/schedule/${entry!.id}/session`;
+    const opened = (await (await s.call("GET", path, coachA)).json()) as { locked: boolean };
     expect(opened.locked).toBe(true);
-    const saved = await s.call("PUT", path, COACH_A, {
+    const saved = await s.call("PUT", path, coachA, {
       title: "Changed",
       description: null,
       exercises: [],
@@ -614,18 +633,12 @@ describe("POST /clients/{clientId}/calendar", () => {
     const plan = await s.createPlan("Split");
     await s.add([{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }]);
     const [entry] = (await s.schedule()).entries;
-    const theirs = newId();
-    s.mem.exercises.set(theirs, { ...EXERCISES[0]!, id: theirs, ownerCoachId: COACH_B });
-    const saved = await s.call(
-      "PUT",
-      `/clients/${CLIENT_1}/schedule/${entry!.id}/session`,
-      COACH_A,
-      {
-        title: "Upper",
-        description: null,
-        exercises: [{ exerciseId: theirs, restSeconds: 60, cues: [], sets: [] }],
-      },
-    );
+    const theirs = await exercise("Secret Press", coachB);
+    const saved = await s.call("PUT", `/clients/${client1}/schedule/${entry!.id}/session`, coachA, {
+      title: "Upper",
+      description: null,
+      exercises: [{ exerciseId: theirs, restSeconds: 60, cues: [], sets: [] }],
+    });
     expect(saved.status).toBe(422);
   });
 
@@ -636,7 +649,7 @@ describe("POST /clients/{clientId}/calendar", () => {
       exercises: [],
     }));
     const plan = await s.createPlan("Long");
-    const library = await s.call("PUT", `/plans/${plan.id}`, COACH_A, {
+    const library = await s.call("PUT", `/plans/${plan.id}`, coachA, {
       title: "Long",
       description: null,
       weeklyTarget: null,
@@ -646,7 +659,7 @@ describe("POST /clients/{clientId}/calendar", () => {
 
     const res = await s.add([{ id: newId(), localDate: TODAY, title: "Mobility" }]);
     const { planId } = (await res.json()) as { planId: string };
-    const calendar = await s.call("PUT", `/plans/${planId}`, COACH_A, {
+    const calendar = await s.call("PUT", `/plans/${planId}`, coachA, {
       title: "Training",
       description: null,
       weeklyTarget: null,
@@ -657,16 +670,16 @@ describe("POST /clients/{clientId}/calendar", () => {
 
   it("tells the coach which clients train on one of their plans", async () => {
     await s.add([{ id: newId(), localDate: TODAY, title: "Mobility" }]);
-    const res = await s.call("GET", "/clients", COACH_A);
+    const res = await s.call("GET", "/clients", coachA);
     const { clients } = (await res.json()) as { clients: { id: string; hasPlan: boolean }[] };
     expect(Object.fromEntries(clients.map((c) => [c.id, c.hasPlan]))).toEqual({
-      [CLIENT_1]: true,
-      [CLIENT_3]: false,
+      [client1]: true,
+      [client3]: false,
     });
   });
 });
 
-const workouts = async (as = COACH_A, clientId = CLIENT_1, date = TODAY) =>
+const workouts = async (as = coachA, clientId = client1, date = TODAY) =>
   s.call("GET", `/clients/${clientId}/calendar/workouts?date=${date}`, as);
 
 describe("GET /clients/{clientId}/calendar/workouts", () => {
@@ -676,12 +689,12 @@ describe("GET /clients/{clientId}/calendar/workouts", () => {
       201,
     );
     expect(
-      (await s.call("GET", `/clients/${CLIENT_1}/calendar/workouts?date=${TODAY}`)).status,
+      (await s.call("GET", `/clients/${client1}/calendar/workouts?date=${TODAY}`)).status,
     ).toBe(401);
-    expect((await workouts(COACH_B)).status).toBe(403);
-    expect((await workouts(CLIENT_1)).status).toBe(403);
-    expect((await workouts(COACH_A, CLIENT_2)).status).toBe(403);
-    expect((await workouts(SOLO, SOLO)).status).toBe(200);
+    expect((await workouts(coachB)).status).toBe(403);
+    expect((await workouts(client1)).status).toBe(403);
+    expect((await workouts(coachA, client2)).status).toBe(403);
+    expect((await workouts(solo, solo)).status).toBe(200);
     expect((await workouts()).status).toBe(200);
   });
 
@@ -725,8 +738,8 @@ describe("GET /clients/{clientId}/calendar/workouts", () => {
     expect((await s.add([early, later], { localDate: "2026-11-20" })).status).toBe(201);
     const res = await s.call(
       "GET",
-      `/clients/${CLIENT_1}/schedule?from=2026-11-20&to=2026-11-30`,
-      CLIENT_1,
+      `/clients/${client1}/schedule?from=2026-11-20&to=2026-11-30`,
+      client1,
     );
     const { entries } = (await res.json()) as { entries: Entry[] };
     const latest = entries.find((e) => e.id === later.id)!;
@@ -737,7 +750,7 @@ describe("GET /clients/{clientId}/calendar/workouts", () => {
   });
 
   it("is empty without a calendar", async () => {
-    const res = await workouts(COACH_A, CLIENT_3);
+    const res = await workouts(coachA, client3);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ workouts: [], lastDate: null, lastWeeks: [] });
   });

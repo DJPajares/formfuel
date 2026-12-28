@@ -134,14 +134,9 @@ export function typicalSessionMinutes(
   return Math.max(5, Math.round(average / 5) * 5);
 }
 
-/**
- * A day's muscle tags (PRD §5, §8): the coach's override when set, otherwise the primary muscles
- * of its exercises in order, without repeats.
- */
+/** A day's muscle tags (PRD §5, §8): its exercises' primary muscles in order, without repeats. */
 export function dayMuscleTags(
-  override: readonly string[],
   exercises: readonly { primaryMuscles: readonly string[] }[],
 ): string[] {
-  if (override.length > 0) return [...override];
   return [...new Set(exercises.flatMap((e) => e.primaryMuscles))];
 }

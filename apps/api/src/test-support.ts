@@ -1,13 +1,11 @@
 // Test helpers: a local signing key standing in for Supabase's, and an in-memory store.
 import {
-  addDays,
   E1RM_MAX_REPS,
   incomingWins,
   type LoggedSetRecord,
   resolveTrainingWith,
   swapSuggestions,
   CLIENT_NOTE_SUBJECTS,
-  targetChangeDate,
   targetForWeek,
   uuidv7,
   type WeeklyTargetChangeRecord,
@@ -16,24 +14,19 @@ import {
 } from "@formfuel/shared";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { Services } from "./services";
+import {
+  type CalendarService,
+  type ScheduledWorkoutRecord,
+  toScheduledRecord,
+} from "./services/calendar";
+import type { DayInput, PlanDayRecord } from "./services/plan-days";
 import { createTokenVerifier } from "./auth/verify-token";
 import {
-  clientMove,
-  movedFrom,
   definedFields,
-  endedOnFor,
-  KEEP_DONE_DAYS,
-  MAX_CALENDAR_DAYS,
-  MAX_LIBRARY_PLAN_DAYS,
   type ExerciseRecord,
-  type PlanDetailRecord,
-  type ScheduledWorkoutInput,
-  type ScheduledWorkoutRecord,
   isAcknowledgedBy,
   removedAfterFinish,
-  sortAssignees,
   type Store,
-  summarizePlanDays,
   type UserRecord,
   type NoteReplyRecord,
   type SessionDetailRecord,
@@ -52,11 +45,11 @@ export const noServices = new Proxy({} as Services, {
     ),
 });
 
-/** As noServices, but the weekly digest can be read: nobody has logged food. */
-export const noFoodLogged = new Proxy(noServices, {
-  get: (services, area) =>
-    area === "nutrition" ? { countLoggedDays: async () => 0 } : Reflect.get(services, area),
-});
+/** As noServices, but with these ones, or only the parts of them a test reaches. */
+export const onlyServices = (some: { [Area in keyof Services]?: Partial<Services[Area]> }) =>
+  new Proxy(noServices, {
+    get: (services, area) => Reflect.get(area in some ? some : services, area),
+  });
 
 export const SUPABASE_URL = "https://project.supabase.test";
 const ISSUER = `${SUPABASE_URL}/auth/v1`;
@@ -101,11 +94,9 @@ export interface MemoryExercise extends Omit<ExerciseRecord, "category"> {
 
 interface StoredPlan {
   ownerId: string;
-  isTemplate?: boolean;
-  /** A client's copy (PRD §8.5): kept out of the library. */
-  forClientId?: string | null;
-  sourcePlanId?: string | null;
-  detail: PlanDetailRecord;
+  /** A client's calendar, kept out of the library. */
+  forClientId: string;
+  days: PlanDayRecord[];
 }
 
 export interface MemorySession {
@@ -181,32 +172,28 @@ export function memoryStore(
   const sessions: MemorySession[] = [...initialSessions];
   const assignments: MemoryAssignment[] = [];
   const scheduled: MemoryScheduled[] = [];
-  /** A scheduled workout as the Prisma store reads it: a deleted day reads as null (PRD §8.3). */
   const readScheduled = (row: MemoryScheduled): ScheduledWorkoutRecord => {
     const assignment = assignments.find((a) => a.id === row.assignmentId);
-    const day = plans
-      .get(assignment?.planId ?? "")
-      ?.detail.days.find((d) => d.id === row.planDayId);
-    const active = sessions
-      .filter((x) => x.scheduledWorkoutId === row.id && !x.deletedAt)
-      .toSorted((a, b) =>
-        (a.record?.startedAt ?? a.localDate).localeCompare(b.record?.startedAt ?? b.localDate),
-      );
-    const started = active[0];
-    const done = active
-      .filter((x) => x.completedAt)
-      .toSorted((a, b) => a.completedAt!.localeCompare(b.completedAt!))[0];
-    return {
+    const day = plans.get(assignment?.planId ?? "")?.days.find((d) => d.id === row.planDayId);
+    return toScheduledRecord({
       id: row.id,
       assignmentId: row.assignmentId,
-      planDayId: day ? day.id : null,
-      title: day?.title ?? row.dayTitle,
+      planDayId: day?.id ?? null,
+      dayTitle: row.dayTitle,
       localDate: row.localDate,
-      startedDate: started ? started.localDate : null,
-      doneDate: done ? done.localDate : null,
-      movedFrom: movedFrom(row.clientMovedFrom ?? null, row.localDate),
-      plannedOn: row.clientMovedFrom ?? row.originalLocalDate ?? row.localDate,
-    };
+      originalLocalDate: row.originalLocalDate ?? null,
+      clientMovedFrom: row.clientMovedFrom ?? null,
+      planDay: day ?? null,
+      sessions: sessions
+        .filter((x) => x.scheduledWorkoutId === row.id && !x.deletedAt)
+        .toSorted((a, b) =>
+          (a.record?.startedAt ?? a.localDate).localeCompare(b.record?.startedAt ?? b.localDate),
+        )
+        .map((x) => ({
+          localDate: x.localDate,
+          completedAt: x.completedAt ? new Date(x.completedAt) : null,
+        })),
+    });
   };
   const scheduledOf = (clientId: string, assignmentId: string | null) =>
     scheduled.filter((row) =>
@@ -217,24 +204,6 @@ export function memoryStore(
           (assignmentId === null || a.id === assignmentId),
       ),
     );
-  /** As clearFutureSchedule: removes the assignment's unstarted workouts dated on or after `from`. */
-  const clearFuture = (assignmentId: string, from: string): ScheduledWorkoutInput[] => {
-    const removed: ScheduledWorkoutInput[] = [];
-    for (let i = scheduled.length - 1; i >= 0; i--) {
-      const row = scheduled[i]!;
-      if (row.assignmentId !== assignmentId || row.localDate < from) continue;
-      const read = readScheduled(row);
-      if (read.startedDate !== null) continue;
-      for (const x of sessions) if (x.scheduledWorkoutId === row.id) x.scheduledWorkoutId = null;
-      scheduled.splice(i, 1);
-      if (read.planDayId !== null) {
-        removed.push({ id: row.id, planDayId: read.planDayId, localDate: row.localDate });
-      }
-    }
-    return removed.toSorted(
-      (a, b) => a.localDate.localeCompare(b.localDate) || a.id.localeCompare(b.id),
-    );
-  };
   const loggedSets = new Map<string, LoggedSetRecord>();
   /** Where a client can do an exercise, by `${clientId}:${exerciseId}`. */
   /** Coaches' replies to notes, one per coach on each note. */
@@ -281,42 +250,6 @@ export function memoryStore(
     category: rest.category ?? "strength",
   });
 
-  /** A deep copy with new ids throughout, like the Prisma store (PRD §5). */
-  function copyStored(
-    ownerId: string,
-    source: StoredPlan,
-    isTemplate: boolean,
-    forClientId: string | null = null,
-  ): PlanDetailRecord {
-    const detail = structuredClone(source.detail);
-    detail.id = uuidv7();
-    detail.isTemplate = isTemplate;
-    detail.updatedAt = new Date().toISOString();
-    for (const day of detail.days) {
-      day.id = uuidv7();
-      for (const pe of day.exercises) {
-        pe.id = uuidv7();
-        for (const set of pe.sets) set.id = uuidv7();
-      }
-    }
-    plans.set(detail.id, {
-      ownerId,
-      isTemplate,
-      detail,
-      ...(forClientId !== null && {
-        forClientId,
-        sourcePlanId: source.sourcePlanId ?? source.detail.id,
-      }),
-    });
-    return structuredClone(detail);
-  }
-  const active = (coachId: string | undefined, clientId: string) =>
-    links.find(
-      (l) =>
-        (coachId === undefined || l.coachId === coachId) &&
-        l.clientId === clientId &&
-        l.status === "active",
-    );
   /** Whose plan an assignment follows, as the database's Assignment.coachId. */
   const coachOf = (a: MemoryAssignment) => plans.get(a.planId)?.ownerId;
   /** The client's current assignment from `coachId`: one per coach (as the unique index). */
@@ -388,9 +321,7 @@ export function memoryStore(
     },
     async deleteUser(id, now) {
       const planUses = (planId: string, exerciseId: string) =>
-        plans
-          .get(planId)
-          ?.detail.days.some((d) => d.exercises.some((e) => e.exerciseId === exerciseId));
+        plans.get(planId)?.days.some((d) => d.exercises.some((e) => e.exerciseId === exerciseId));
       for (const [exerciseId, exercise] of exercises) {
         if (exercise.ownerCoachId !== id) continue;
         const keep =
@@ -452,491 +383,6 @@ export function memoryStore(
           .filter((l) => l.clientId === clientId && l.status === "active")
           .map((l) => l.coachId),
       });
-    },
-    async endRelationship(coachId, clientId, now) {
-      const link = active(coachId, clientId);
-      if (!link) return false;
-      link.status = "ended";
-      link.endedAt = now;
-      for (const a of assignments) {
-        if (a.clientId === clientId && isCurrent(a) && plans.get(a.planId)?.ownerId === coachId) {
-          const tomorrow = addDays(targetChangeDate(undefined, now), 1);
-          clearFuture(a.id, tomorrow);
-          a.endedAt = now;
-          a.endedOn = endedOnFor(a.startsOn ?? null, tomorrow);
-          recordTarget(clientId, coachId, null, targetChangeDate(undefined, now));
-        }
-      }
-      return true;
-    },
-    async listPlans(coachId) {
-      return [...plans.values()]
-        .filter((p) => p.ownerId === coachId && !p.forClientId)
-        .toSorted((a, b) => b.detail.updatedAt.localeCompare(a.detail.updatedAt))
-        .map(({ detail, isTemplate }) => ({
-          id: detail.id,
-          title: detail.title,
-          description: detail.description,
-          frequency: detail.frequency,
-          weeklyTarget: detail.weeklyTarget,
-          weeklyTargetMax: detail.weeklyTargetMax,
-          suggestedWeekdays: detail.suggestedWeekdays,
-          isTemplate: isTemplate ?? false,
-          ...summarizePlanDays(detail.days),
-          assignees: sortAssignees(
-            assignments
-              .filter(
-                (a) =>
-                  (a.planId === detail.id || plans.get(a.planId)?.sourcePlanId === detail.id) &&
-                  isCurrent(a) &&
-                  (a.clientId === coachId ||
-                    links.some(
-                      (l) =>
-                        l.coachId === coachId && l.clientId === a.clientId && l.status === "active",
-                    )),
-              )
-              .map((a) => ({
-                id: a.clientId,
-                displayName: users.get(a.clientId)?.displayName ?? "",
-                isSelf: a.clientId === coachId,
-              })),
-          ),
-          updatedAt: detail.updatedAt,
-        }));
-    },
-    async getPlan(coachId, planId) {
-      const entry = plans.get(planId);
-      if (!entry || entry.ownerId !== coachId) return null;
-      return structuredClone({ ...entry.detail, isTemplate: entry.isTemplate ?? false });
-    },
-    async createPlan(coachId, input) {
-      const detail: PlanDetailRecord = {
-        id: uuidv7(),
-        title: input.title.trim(),
-        description: input.description?.trim() || null,
-        frequency: "strict",
-        weeklyTarget: input.weeklyTarget ?? null,
-        weeklyTargetMax: null,
-        suggestedWeekdays: [],
-        isTemplate: false,
-        days: [],
-        updatedAt: new Date().toISOString(),
-      };
-      plans.set(detail.id, { ownerId: coachId, detail });
-      return structuredClone(detail);
-    },
-    async savePlan(coachId, planId, input, localDate) {
-      const entry = plans.get(planId);
-      if (!entry || entry.ownerId !== coachId) return { kind: "notFound" };
-      if (assignments.some((a) => a.planId === planId && isCurrent(a))) {
-        return { kind: "calendar" };
-      }
-      if ((entry.forClientId ?? null) === null && input.days.length > MAX_LIBRARY_PLAN_DAYS) {
-        return { kind: "tooManyDays" };
-      }
-
-      for (const day of input.days) {
-        for (const ex of day.exercises) {
-          const found = exercises.get(ex.exerciseId);
-          if (!found || (found.ownerCoachId !== null && found.ownerCoachId !== coachId)) {
-            return { kind: "invalidExercise" };
-          }
-        }
-      }
-
-      const existingDayIds = new Set(entry.detail.days.map((d) => d.id));
-      const usedDayIds = new Set<string>();
-      const detail: PlanDetailRecord = {
-        id: planId,
-        title: input.title.trim(),
-        description: input.description?.trim() || null,
-        frequency: input.frequency ?? entry.detail.frequency,
-        weeklyTarget: input.weeklyTarget,
-        weeklyTargetMax:
-          (input.frequency ?? entry.detail.frequency) === "flexible"
-            ? input.weeklyTargetMax !== undefined
-              ? input.weeklyTargetMax
-              : entry.detail.weeklyTargetMax
-            : null,
-        suggestedWeekdays: input.suggestedWeekdays ?? entry.detail.suggestedWeekdays,
-        isTemplate: entry.isTemplate ?? false,
-        updatedAt: new Date().toISOString(),
-        days: input.days.map((day, dayIndex) => {
-          const reuseId = day.id && existingDayIds.has(day.id) && !usedDayIds.has(day.id);
-          const id = reuseId && day.id ? day.id : uuidv7();
-          usedDayIds.add(id);
-          return {
-            id,
-            position: dayIndex,
-            title: day.title.trim(),
-            description: day.description?.trim() || null,
-            exercises: day.exercises.map((ex, exIndex) => ({
-              id: uuidv7(),
-              position: exIndex,
-              exerciseId: ex.exerciseId,
-              supersetGroup: ex.supersetGroup ?? null,
-              restSeconds: ex.restSeconds,
-              trackingMode: ex.trackingMode ?? null,
-              section: ex.section ?? null,
-              activeRest: ex.activeRest ?? false,
-              cues: ex.cues,
-              exercise: toPublicExercise(exercises.get(ex.exerciseId)!),
-              sets: ex.sets.map((s, setIndex) => ({
-                id: uuidv7(),
-                position: setIndex,
-                setType: s.setType,
-                repMin: s.repMin,
-                repMax: s.repMax,
-                targetLoadKg: s.targetLoadKg,
-                targetRir: s.targetRir,
-                targetDurationSeconds: s.targetDurationSeconds ?? null,
-              })),
-            })),
-          };
-        }),
-      };
-      // As the Prisma store: a deleted day's scheduled workouts from `localDate` on go, unless started.
-      const keptIds = new Set(detail.days.map((d) => d.id));
-      for (let i = scheduled.length - 1; i >= 0; i--) {
-        const row = scheduled[i]!;
-        if (!existingDayIds.has(row.planDayId) || keptIds.has(row.planDayId)) continue;
-        if (row.localDate < localDate || readScheduled(row).startedDate !== null) continue;
-        scheduled.splice(i, 1);
-      }
-      plans.set(planId, { ...entry, isTemplate: entry.isTemplate ?? false, detail });
-      return { kind: "saved", plan: structuredClone(detail) };
-    },
-    async copyPlan(coachId, planId, { asTemplate, title }) {
-      const source = plans.get(planId);
-      if (!source || source.ownerId !== coachId) return null;
-      const copy = copyStored(coachId, source, asTemplate);
-      if (title) {
-        copy.title = title;
-        const stored = plans.get(copy.id);
-        if (stored) stored.detail.title = title;
-      }
-      return copy;
-    },
-    async deletePlan(coachId, planId, now) {
-      const entry = plans.get(planId);
-      if (!entry || entry.ownerId !== coachId) return false;
-      plans.delete(planId);
-      for (const a of assignments) {
-        if (a.planId === planId && isCurrent(a)) {
-          recordTarget(a.clientId, coachId, null, targetChangeDate(undefined, now));
-        }
-      }
-      const gone = new Set(assignments.filter((a) => a.planId === planId).map((a) => a.id));
-      for (const session of sessions) {
-        if (!session.assignmentId || !gone.has(session.assignmentId)) continue;
-        Object.assign(session, { assignmentId: null, planDayId: null, scheduledWorkoutId: null });
-      }
-      removeWhere(scheduled, (row) => gone.has(row.assignmentId));
-      removeWhere(assignments, (a) => gone.has(a.id));
-      return true;
-    },
-    async listScheduled(clientId, from, to, assignmentId, coachId) {
-      if (coachId === null) return [];
-      return scheduledOf(clientId, assignmentId)
-        .filter(
-          (row) =>
-            coachId === undefined ||
-            coachOf(assignments.find((a) => a.id === row.assignmentId)!) === coachId,
-        )
-        .filter((row) => row.localDate >= from && row.localDate <= to)
-        .map(readScheduled)
-        .toSorted((a, b) => a.localDate.localeCompare(b.localDate) || a.id.localeCompare(b.id));
-    },
-    async nextScheduled(clientId, assignmentId, after) {
-      return (
-        scheduledOf(clientId, assignmentId)
-          .filter((row) => row.localDate > after)
-          .map(readScheduled)
-          .filter((row) => row.planDayId !== null && row.doneDate === null)
-          .toSorted(
-            (a, b) => a.localDate.localeCompare(b.localDate) || a.id.localeCompare(b.id),
-          )[0] ?? null
-      );
-    },
-    async addScheduled(clientId, assignmentId, entries, replaceFrom) {
-      const assignment = assignments.find((a) => a.id === assignmentId && a.clientId === clientId);
-      const days = plans.get(assignment?.planId ?? "")?.detail.days ?? [];
-      if (!entries.every((e) => days.some((d) => d.id === e.planDayId))) return "badDay";
-      if (replaceFrom !== null) clearFuture(assignmentId, replaceFrom);
-      for (const entry of entries) {
-        if (scheduled.some((row) => row.id === entry.id)) continue;
-        scheduled.push({
-          ...entry,
-          assignmentId,
-          dayTitle: days.find((d) => d.id === entry.planDayId)!.title,
-        });
-      }
-      return "added";
-    },
-    async moveScheduled(clientId, assignmentId, id, localDate) {
-      const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
-      if (!row) return "notFound";
-      if (readScheduled(row).startedDate !== null) return "locked";
-      row.localDate = localDate;
-      row.originalLocalDate = null;
-      row.clientMovedAt = null;
-      row.clientMovedFrom = null;
-      return "moved";
-    },
-    async moveScheduledByClient(clientId, assignmentId, id, localDate, from, now) {
-      const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
-      if (!row) return "notFound";
-      if (from !== null && row.localDate !== from) {
-        return row.localDate === localDate ? "moved" : "changed";
-      }
-      const move = clientMove(
-        { localDate: row.localDate, movedFrom: row.clientMovedFrom ?? null },
-        localDate,
-        now,
-      );
-      if (move === null) return "outOfRange";
-      if (readScheduled(row).startedDate !== null) return "locked";
-      row.localDate = localDate;
-      row.originalLocalDate = null;
-      row.clientMovedAt = move.movedFrom === null ? null : now;
-      row.clientMovedFrom = move.movedFrom;
-      return "moved";
-    },
-    async getScheduledSession(clientId, assignmentId, id) {
-      const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
-      const plan = plans.get(assignments.find((a) => a.id === assignmentId)?.planId ?? "");
-      const day = plan?.detail.days.find((d) => d.id === row?.planDayId);
-      if (!row || !day) return null;
-      return structuredClone({
-        id: row.id,
-        localDate: row.localDate,
-        locked: sessions.some((x) => x.scheduledWorkoutId === row.id && !x.deletedAt),
-        day,
-      });
-    },
-    async saveScheduledSession(coachId, clientId, assignmentId, id, input) {
-      const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
-      const plan = plans.get(assignments.find((a) => a.id === assignmentId)?.planId ?? "");
-      const owned = plan?.ownerId === coachId;
-      if (!row || !plan || !owned) return "notFound";
-      if (sessions.some((x) => x.scheduledWorkoutId === id && !x.deletedAt)) return "locked";
-      for (const ex of input.exercises) {
-        const found = exercises.get(ex.exerciseId);
-        if (!found || (found.ownerCoachId !== null && found.ownerCoachId !== coachId)) {
-          return "invalidExercise";
-        }
-      }
-      const days = plan.detail.days;
-      const fields = {
-        title: input.title.trim(),
-        description: input.description?.trim() || null,
-        exercises: input.exercises.map((ex, exIndex) => ({
-          id: uuidv7(),
-          position: exIndex,
-          exerciseId: ex.exerciseId,
-          supersetGroup: ex.supersetGroup ?? null,
-          restSeconds: ex.restSeconds,
-          trackingMode: ex.trackingMode ?? null,
-          section: ex.section ?? null,
-          activeRest: ex.activeRest ?? false,
-          cues: ex.cues,
-          exercise: toPublicExercise(exercises.get(ex.exerciseId)!),
-          sets: ex.sets.map((set, setIndex) => ({
-            id: uuidv7(),
-            position: setIndex,
-            ...set,
-            targetDurationSeconds: set.targetDurationSeconds ?? null,
-          })),
-        })),
-      };
-      // As the Prisma store: a workout shared with other dates is split off first.
-      const shared = scheduled.some((r) => r.id !== id && r.planDayId === row.planDayId);
-      const existing = days.find((d) => d.id === row.planDayId);
-      if (shared || !existing) {
-        const day = { id: uuidv7(), position: days.length, ...fields };
-        days.push(day);
-        row.planDayId = day.id;
-      } else {
-        Object.assign(existing, fields);
-      }
-      row.dayTitle = fields.title;
-      return {
-        kind: "saved",
-        session: (await this.getScheduledSession(clientId, assignmentId, id))!,
-      };
-    },
-    async removeScheduled(clientId, assignmentId, id) {
-      const row = scheduledOf(clientId, assignmentId).find((r) => r.id === id);
-      if (!row) return "notFound";
-      if (readScheduled(row).startedDate !== null) return "locked";
-      for (const x of sessions) if (x.scheduledWorkoutId === id) x.scheduledWorkoutId = null;
-      scheduled.splice(scheduled.indexOf(row), 1);
-      // As the Prisma store: the copy stays for Undo until the calendar next changes.
-      return "removed";
-    },
-    async addToCalendar(coachId, clientId, input, now, localDate) {
-      // Validate before writing anything, as the Prisma transaction does.
-      const current = currentOf(clientId, coachId);
-      const currentPlan = current && plans.get(current.planId);
-      const keep =
-        current !== undefined &&
-        currentPlan?.ownerId === coachId &&
-        currentPlan.forClientId === clientId;
-      const sourceIds = [
-        ...new Set(input.entries.flatMap((e) => (e.sourceDayId ? [e.sourceDayId] : []))),
-      ];
-      const sourceOf = new Map<string, { day: PlanDetailRecord["days"][number] }>();
-      for (const id of sourceIds) {
-        for (const [planId, plan] of plans) {
-          const day = plan.detail.days.find((d) => d.id === id);
-          if (!day || plan.ownerId !== coachId) continue;
-          const own = keep && planId === current.planId;
-          if ((plan.forClientId ?? null) === null || own) sourceOf.set(id, { day });
-        }
-      }
-      if (sourceOf.size !== sourceIds.length) return { kind: "notFound" };
-      const library = input.planId !== null ? plans.get(input.planId) : undefined;
-      if (
-        input.planId !== null &&
-        (library?.ownerId !== coachId || (library.forClientId ?? null) !== null)
-      ) {
-        return { kind: "notFound" };
-      }
-
-      let calendar: MemoryAssignment;
-      if (keep) {
-        calendar = current;
-      } else {
-        const planId = uuidv7();
-        plans.set(planId, {
-          ownerId: coachId,
-          forClientId: clientId,
-          detail: {
-            id: planId,
-            title: input.calendarTitle,
-            description: null,
-            isTemplate: false,
-            frequency: "strict",
-            weeklyTarget: null,
-            weeklyTargetMax: null,
-            suggestedWeekdays: [],
-            updatedAt: now.toISOString(),
-            days: [],
-          },
-        });
-        if (current) {
-          clearFuture(current.id, localDate);
-          current.endedAt = now;
-          current.endedOn = endedOnFor(current.startsOn ?? null, localDate);
-        }
-        calendar = {
-          id: uuidv7(),
-          planId,
-          clientId,
-          startedAt: now,
-          endedAt: null,
-          startsOn: localDate,
-        };
-        assignments.push(calendar);
-        recordTarget(clientId, coachId, null, targetChangeDate(localDate, now));
-      }
-      const stored = plans.get(calendar.planId)!;
-      if (input.planId !== null) stored.sourcePlanId = input.planId;
-      const before = structuredClone(stored.detail.days);
-      stored.detail.updatedAt = now.toISOString();
-      const days = stored.detail.days;
-      let position = Math.max(-1, ...days.map((d) => d.position)) + 1;
-      const addDay = (day: Omit<PlanDetailRecord["days"][number], "id" | "position">) => {
-        const copy = structuredClone({ ...day, id: uuidv7(), position: position++ });
-        for (const pe of copy.exercises) {
-          pe.id = uuidv7();
-          for (const set of pe.sets) set.id = uuidv7();
-        }
-        days.push(copy);
-        return copy;
-      };
-
-      if (input.replace) {
-        const { from, to } = input.replace;
-        for (let i = scheduled.length - 1; i >= 0; i--) {
-          const row = scheduled[i]!;
-          if (row.assignmentId !== calendar.id || row.localDate < from || row.localDate > to) {
-            continue;
-          }
-          // A workout the client started keeps its date.
-          if (sessions.some((x) => x.scheduledWorkoutId === row.id && !x.deletedAt)) continue;
-          scheduled.splice(i, 1);
-        }
-      }
-      // Every date gets its own copy; a retry makes none for a session already stored.
-      for (const entry of input.entries) {
-        if (scheduled.some((row) => row.id === entry.id)) continue;
-        const day =
-          entry.sourceDayId !== undefined
-            ? addDay(sourceOf.get(entry.sourceDayId)!.day)
-            : addDay({ title: entry.title!, description: null, exercises: [] });
-        scheduled.push({
-          id: entry.id,
-          assignmentId: calendar.id,
-          planDayId: day.id,
-          dayTitle: day.title,
-          localDate: entry.localDate,
-        });
-      }
-      // As the Prisma store: a day goes some weeks after every workout on it is done, or once no
-      // date uses it.
-      const rows = scheduled.filter((row) => row.assignmentId === calendar.id);
-      const isOpen = (row: (typeof rows)[number]) => readScheduled(row).doneDate === null;
-      const keepDay = (id: string) => {
-        const on = rows.filter((row) => row.planDayId === id);
-        // A copy no date uses goes, unless the client is training it.
-        if (on.length === 0) {
-          return sessions.some((x) => x.planDayId === id && !x.completedAt && !x.deletedAt);
-        }
-        return on.some(
-          (row) => isOpen(row) || row.localDate >= addDays(localDate, -KEEP_DONE_DAYS),
-        );
-      };
-      const left = days.filter((d) => keepDay(d.id));
-      const open = left.filter((d) => {
-        const on = rows.filter((row) => row.planDayId === d.id);
-        return on.length === 0 || on.some(isOpen);
-      });
-      if (open.length > MAX_CALENDAR_DAYS) {
-        // Nothing is written: put back what this call changed.
-        stored.detail.days = before;
-        return { kind: "full" };
-      }
-      stored.detail.days = left.map((d, index) => ({ ...d, position: index }));
-      return { kind: "added", planId: calendar.planId };
-    },
-    async findActiveAssignment(clientId, coachId) {
-      const assignment = currentOf(clientId, coachId);
-      const plan = assignment && plans.get(assignment.planId);
-      if (!assignment || !plan) return null;
-      return {
-        id: assignment.id,
-        planId: assignment.planId,
-        planTitle: plan.detail.title,
-        sourcePlanId: plan.sourcePlanId ?? null,
-        startedAt: assignment.startedAt,
-        days: plan.detail.days.map((day) => ({
-          id: day.id,
-          position: day.position,
-          title: day.title,
-          description: day.description,
-          muscleTagsOverride: [],
-          exercises: day.exercises.map((pe) => ({
-            restSeconds: pe.restSeconds,
-            supersetGroup: pe.supersetGroup,
-            primaryMuscles: pe.exercise.primaryMuscles,
-            sets: pe.sets.map((s) => ({
-              setType: s.setType,
-              targetDurationSeconds: s.targetDurationSeconds,
-            })),
-          })),
-        })),
-      };
     },
     async clientActivity(coachId, from, to) {
       return links
@@ -1158,10 +604,10 @@ export function memoryStore(
         (a) =>
           a.clientId === clientId &&
           isCurrent(a) &&
-          plans.get(a.planId)?.detail.days.some((d) => d.id === dayId),
+          plans.get(a.planId)?.days.some((d) => d.id === dayId),
       );
       const plan = assignment && plans.get(assignment.planId);
-      const day = plan?.detail.days.find((d) => d.id === dayId);
+      const day = plan?.days.find((d) => d.id === dayId);
       if (!assignment || !day) return null;
       const mine = new Set(
         sessions
@@ -1331,8 +777,7 @@ export function memoryStore(
         (a) => a.id === record.assignmentId && a.clientId === clientId,
       );
       const planDayOk =
-        assignment &&
-        plans.get(assignment.planId)?.detail.days.some((d) => d.id === record.planDayId);
+        assignment && plans.get(assignment.planId)?.days.some((d) => d.id === record.planDayId);
       const scheduledOk =
         assignment &&
         scheduled.some(
@@ -1408,7 +853,7 @@ export function memoryStore(
             a.clientId === clientId &&
             plans
               .get(a.planId)
-              ?.detail.days.some((d) => d.exercises.some((e) => e.exerciseId === exerciseId)),
+              ?.days.some((d) => d.exercises.some((e) => e.exerciseId === exerciseId)),
         );
       };
       const ok =
@@ -1528,16 +973,56 @@ export function memoryStore(
       });
     },
   };
-  /**
-   * Puts the client on their own copy of a plan, with nothing on its dates yet: a quick start for
-   * tests about what comes after. The plan's days keep their order in the copy.
-   */
-  const follow = (clientId: string, planId: string, startedAt = new Date()) => {
-    const source = plans.get(planId)!;
-    const copy = copyStored(source.ownerId, source, false, clientId);
+  /** Starts the client's calendar from this coach with these days on it, on no dates yet. */
+  const follow = (clientId: string, coachId: string, days: DayInput[], startedAt = new Date()) => {
+    const planId = uuidv7();
+    const stored = days.map((day, position) => ({
+      ...day,
+      id: uuidv7(),
+      position,
+      exercises: day.exercises.map((ex, exPosition) => ({
+        id: uuidv7(),
+        position: exPosition,
+        exerciseId: ex.exerciseId,
+        supersetGroup: ex.supersetGroup ?? null,
+        restSeconds: ex.restSeconds,
+        trackingMode: ex.trackingMode ?? null,
+        section: ex.section ?? null,
+        activeRest: ex.activeRest ?? false,
+        cues: ex.cues,
+        exercise: toPublicExercise(exercises.get(ex.exerciseId)!),
+        sets: ex.sets.map((set, setPosition) => ({
+          ...set,
+          id: uuidv7(),
+          position: setPosition,
+          targetDurationSeconds: set.targetDurationSeconds ?? null,
+        })),
+      })),
+    }));
+    plans.set(planId, { ownerId: coachId, forClientId: clientId, days: stored });
     const id = uuidv7();
-    assignments.push({ id, planId: copy.id, clientId, startedAt, endedAt: null });
-    return { id, plan: copy };
+    assignments.push({ id, planId, clientId, startedAt, endedAt: null });
+    return { id, days: stored };
+  };
+  /** The calendar service's reads that handlers of areas not moved yet need. */
+  const inRange = (rows: MemoryScheduled[], from: string, to: string) =>
+    rows.filter((row) => row.localDate >= from && row.localDate <= to).map(readScheduled);
+  const calendar: Pick<CalendarService, "idOf" | "list" | "listPast"> = {
+    idOf: async (clientId, plannerId) => currentOf(clientId, plannerId)?.id ?? null,
+    list: async (calendarId, { from, to } = { from: "", to: "~" }) =>
+      inRange(
+        scheduled.filter((row) => row.assignmentId === calendarId),
+        from,
+        to,
+      ),
+    listPast: async (clientId, plannerId, from, to) =>
+      inRange(
+        scheduledOf(clientId, null).filter(
+          (row) => coachOf(assignments.find((a) => a.id === row.assignmentId)!) === plannerId,
+        ),
+        from,
+        to,
+      ),
   };
   return {
     store,
@@ -1546,6 +1031,7 @@ export function memoryStore(
     /** Whose plan each client chose to train with. */
     trainingWithIds,
     follow,
+    calendar,
     /** Adds to the weekly target history that plans kept before the calendar. */
     recordTarget,
     exercises,

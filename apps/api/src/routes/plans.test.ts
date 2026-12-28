@@ -1,527 +1,378 @@
-import { beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../create-app";
-import {
-  CLIENT_1,
-  COACH_A,
-  COACH_B,
-  type MemoryExercise,
-  memoryStore,
-  testKeys,
-  noServices,
-} from "../test-support";
+import { uuidv7 } from "@formfuel/shared";
+import { describe, expect, it } from "vitest";
+import { useTestApp } from "../test-database";
 
-const EX_SQUAT = "0193a8f0-0000-7000-8000-000000000101";
-const EX_BENCH = "0193a8f0-0000-7000-8000-000000000102";
-const EX_COACH_B_CUSTOM = "0193a8f0-0000-7000-8000-000000000103";
+// The coach's library: plans and templates (PRD §6).
 
-const SAMPLE_EXERCISES: MemoryExercise[] = [
-  {
-    id: EX_SQUAT,
-    name: "Back Squat",
-    primaryMuscles: ["Quads", "Glutes"],
-    secondaryMuscles: ["Lower Back"],
-    equipment: "Barbell",
-    imagePath: "back-squat.svg",
-    videoUrl: null,
-    animationClip: null,
-    defaultCues: ["Brace core", "Knees track toes"],
-    ownerCoachId: null,
-  },
-  {
-    id: EX_BENCH,
-    name: "Barbell Bench Press",
-    primaryMuscles: ["Chest"],
-    secondaryMuscles: ["Triceps", "Front Delts"],
-    equipment: "Barbell",
-    imagePath: "barbell-bench-press.svg",
-    videoUrl: null,
-    animationClip: null,
-    defaultCues: ["Retract shoulder blades"],
-    ownerCoachId: null,
-  },
-  {
-    id: EX_COACH_B_CUSTOM,
-    name: "Coach B Secret Press",
-    primaryMuscles: ["Front Delts"],
-    secondaryMuscles: [],
-    equipment: "Dumbbell",
-    imagePath: null,
-    videoUrl: null,
-    animationClip: null,
-    defaultCues: ["Stay tight"],
-    ownerCoachId: COACH_B,
-  },
-];
+const { calendar, exercise, link, models, person, signedOut } = useTestApp();
 
-describe("plans and exercises API", () => {
-  let keys: Awaited<ReturnType<typeof testKeys>>;
-
-  beforeAll(async () => {
-    keys = await testKeys();
-  });
-
-  async function setup() {
-    const { store, users } = memoryStore([], SAMPLE_EXERCISES);
-    users.set(COACH_A, {
-      id: COACH_A,
-      displayName: "Coach A",
-      unitPreference: "kg",
-      isCoach: true,
-    });
-    users.set(COACH_B, {
-      id: COACH_B,
-      displayName: "Coach B",
-      unitPreference: "kg",
-      isCoach: true,
-    });
-    users.set(CLIENT_1, {
-      id: CLIENT_1,
-      displayName: "Client 1",
-      unitPreference: "kg",
-      isCoach: false,
-    });
-    const app = createApp({
-      services: noServices,
-      webOrigins: [],
-      auth: { verifyToken: keys.verifyToken, store },
-    });
-    const tokenA = await keys.sign(COACH_A);
-    const tokenB = await keys.sign(COACH_B);
-    const tokenClient = await keys.sign(CLIENT_1);
-    return { app, tokenA, tokenB, tokenClient };
-  }
-
-  it("requires authentication and coach capability for plan endpoints", async () => {
-    const { app, tokenClient } = await setup();
-
-    expect((await app.request("/plans")).status).toBe(401);
-
-    const clientList = await app.request("/plans", {
-      headers: { Authorization: `Bearer ${tokenClient}` },
-    });
-    expect(clientList.status).toBe(403);
-
-    const clientCreate = await app.request("/plans", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${tokenClient}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ title: "Should fail" }),
-    });
-    expect(clientCreate.status).toBe(403);
-
-    const someId = "0193a8f0-0000-7000-8000-000000000999";
-    expect(
-      (
-        await app.request(`/plans/${someId}`, {
-          headers: { Authorization: `Bearer ${tokenClient}` },
-        })
-      ).status,
-    ).toBe(403);
-    expect(
-      (
-        await app.request(`/plans/${someId}`, {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${tokenClient}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ title: "Nope", description: null, weeklyTarget: null, days: [] }),
-        })
-      ).status,
-    ).toBe(403);
-    expect(
-      (
-        await app.request(`/plans/${someId}`, {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${tokenClient}` },
-        })
-      ).status,
-    ).toBe(403);
-  });
-
-  it("creates, saves with days/exercises/sets, reorders, and deletes a plan while denying other coaches", async () => {
-    const { app, tokenA, tokenB } = await setup();
-    const authA = { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json" };
-    const authB = { Authorization: `Bearer ${tokenB}`, "Content-Type": "application/json" };
-
-    // Create plan
-    const createdRes = await app.request("/plans", {
-      method: "POST",
-      headers: authA,
-      body: JSON.stringify({ title: "Upper / Lower", weeklyTarget: 4 }),
-    });
-    expect(createdRes.status).toBe(201);
-    const created = (await createdRes.json()) as { id: string; title: string; days: unknown[] };
-    expect(created.title).toBe("Upper / Lower");
-    expect(created.days).toEqual([]);
-
-    // Coach B cannot read, list, save, or delete Coach A's plan
-    const listB = (await (await app.request("/plans", { headers: authB })).json()) as {
-      plans: unknown[];
-    };
-    expect(listB.plans).toEqual([]);
-    expect((await app.request(`/plans/${created.id}`, { headers: authB })).status).toBe(404);
-    expect(
-      (
-        await app.request(`/plans/${created.id}`, {
-          method: "PUT",
-          headers: authB,
-          body: JSON.stringify({
-            title: "Hijack",
-            description: null,
-            weeklyTarget: 3,
-            days: [],
-          }),
-        })
-      ).status,
-    ).toBe(404);
-    expect(
-      (await app.request(`/plans/${created.id}`, { method: "DELETE", headers: authB })).status,
-    ).toBe(404);
-
-    // Save two days with mixed set types
-    const savedRes = await app.request(`/plans/${created.id}`, {
-      method: "PUT",
-      headers: authA,
-      body: JSON.stringify({
-        title: "Upper / Lower v2",
-        description: "4-day hypertrophy split",
-        weeklyTarget: 4,
-        days: [
-          {
-            title: "Lower A",
-            description: "Quads focus",
-            exercises: [
-              {
-                exerciseId: EX_SQUAT,
-                restSeconds: 120,
-                cues: ["Brace core", "Controlled eccentric"],
-                sets: [
-                  { setType: "warmup", repMin: 8, repMax: 8, targetLoadKg: 40, targetRir: null },
-                  { setType: "working", repMin: 6, repMax: 8, targetLoadKg: 100, targetRir: 2 },
-                  { setType: "drop", repMin: 10, repMax: 12, targetLoadKg: 70, targetRir: 0 },
-                ],
-              },
-            ],
-          },
-          {
-            title: "Upper A",
-            description: null,
-            exercises: [
-              {
-                exerciseId: EX_BENCH,
-                restSeconds: 90,
-                cues: ["Retract shoulder blades"],
-                sets: [
-                  { setType: "working", repMin: 8, repMax: 10, targetLoadKg: 80, targetRir: 1 },
-                ],
-              },
-            ],
-          },
-        ],
-      }),
-    });
-    expect(savedRes.status).toBe(200);
-    const saved = (await savedRes.json()) as {
-      days: { id: string; title: string; position: number; exercises: { sets: unknown[] }[] }[];
-    };
-    expect(saved.days).toHaveLength(2);
-    expect(saved.days[0]?.title).toBe("Lower A");
-    expect(saved.days[0]?.exercises[0]?.sets).toHaveLength(3);
-
-    // Reorder days while preserving existing day IDs
-    const [day0, day1] = saved.days;
-    const reorderedRes = await app.request(`/plans/${created.id}`, {
-      method: "PUT",
-      headers: authA,
-      body: JSON.stringify({
-        title: "Upper / Lower v2",
-        description: "4-day hypertrophy split",
-        weeklyTarget: 4,
-        days: [
-          { id: day1!.id, title: "Upper A", description: null, exercises: [] },
-          { id: day0!.id, title: "Lower A", description: "Quads focus", exercises: [] },
-        ],
-      }),
-    });
-    expect(reorderedRes.status).toBe(200);
-    const reordered = (await reorderedRes.json()) as {
-      days: { id: string; title: string; position: number }[];
-    };
-    expect(reordered.days.map((d) => ({ id: d.id, title: d.title, position: d.position }))).toEqual(
-      [
-        { id: day1!.id, title: "Upper A", position: 0 },
-        { id: day0!.id, title: "Lower A", position: 1 },
-      ],
-    );
-
-    // List plans reflects dayCount
-    const listRes = await app.request("/plans", { headers: authA });
-    expect(listRes.status).toBe(200);
-    const list = (await listRes.json()) as { plans: { id: string; dayCount: number }[] };
-    expect(list.plans).toHaveLength(1);
-    expect(list.plans[0]).toMatchObject({ id: created.id, dayCount: 2 });
-
-    // Delete plan
-    const delRes = await app.request(`/plans/${created.id}`, { method: "DELETE", headers: authA });
-    expect(delRes.status).toBe(204);
-    expect((await app.request(`/plans/${created.id}`, { headers: authA })).status).toBe(404);
-  });
-
-  it("rejects invalid rep ranges, weeklyTarget, and inaccessible exerciseIds with 422", async () => {
-    const { app, tokenA } = await setup();
-    const authA = { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json" };
-
-    const createdRes = await app.request("/plans", {
-      method: "POST",
-      headers: authA,
-      body: JSON.stringify({ title: "Validation Plan" }),
-    });
-    const { id } = (await createdRes.json()) as { id: string };
-
-    // repMax < repMin
-    const badReps = await app.request(`/plans/${id}`, {
-      method: "PUT",
-      headers: authA,
-      body: JSON.stringify({
-        title: "Validation Plan",
-        description: null,
-        weeklyTarget: 4,
-        days: [
-          {
-            title: "Day 1",
-            description: null,
-            exercises: [
-              {
-                exerciseId: EX_SQUAT,
-                restSeconds: 90,
-                cues: [],
-                sets: [
-                  {
-                    setType: "working",
-                    repMin: 12,
-                    repMax: 8,
-                    targetLoadKg: null,
-                    targetRir: null,
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      }),
-    });
-    expect(badReps.status).toBe(422);
-
-    // Another coach's private exercise
-    const badExercise = await app.request(`/plans/${id}`, {
-      method: "PUT",
-      headers: authA,
-      body: JSON.stringify({
-        title: "Validation Plan",
-        description: null,
-        weeklyTarget: 4,
-        days: [
-          {
-            title: "Day 1",
-            description: null,
-            exercises: [
-              {
-                exerciseId: EX_COACH_B_CUSTOM,
-                restSeconds: 90,
-                cues: [],
-                sets: [],
-              },
-            ],
-          },
-        ],
-      }),
-    });
-    expect(badExercise.status).toBe(422);
-  });
-  it("saves supersets as adjacent runs and renumbers stray groups", async () => {
-    const { app, tokenA } = await setup();
-    const authA = { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json" };
-    const plan = (await (
-      await app.request("/plans", {
-        method: "POST",
-        headers: authA,
-        body: JSON.stringify({ title: "Supersets" }),
-      })
-    ).json()) as { id: string };
-    const set = { setType: "working", repMin: 8, repMax: 12, targetLoadKg: null, targetRir: null };
-    const ex = (exerciseId: string, supersetGroup: number | null) => ({
-      exerciseId,
-      supersetGroup,
-      restSeconds: 90,
-      cues: [],
-      sets: [set],
-    });
-    const res = await app.request(`/plans/${plan.id}`, {
-      method: "PUT",
-      headers: authA,
-      body: JSON.stringify({
-        title: "Supersets",
-        description: null,
-        weeklyTarget: null,
-        days: [
-          {
-            title: "Day 1",
-            description: null,
-            // 7,7 is a superset; the lone 7 after a gap and the lone 3 are not.
-            exercises: [
-              ex(EX_SQUAT, 7),
-              ex(EX_BENCH, 7),
-              ex(EX_SQUAT, null),
-              ex(EX_BENCH, 7),
-              ex(EX_SQUAT, 3),
-            ],
-          },
-        ],
-      }),
-    });
-    expect(res.status).toBe(200);
-    const saved = (await res.json()) as {
-      days: { exercises: { supersetGroup: number | null }[] }[];
-    };
-    expect(saved.days[0]!.exercises.map((e) => e.supersetGroup)).toEqual([1, 1, null, null, null]);
-  });
-
-  it("saves a plan as a template and creates plans from it, each copy independent", async () => {
-    const { app, tokenA, tokenB, tokenClient } = await setup();
-    const authA = { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json" };
-    const authB = { Authorization: `Bearer ${tokenB}`, "Content-Type": "application/json" };
-    const authClient = {
-      Authorization: `Bearer ${tokenClient}`,
-      "Content-Type": "application/json",
-    };
-    const set = { setType: "working", repMin: 5, repMax: 5, targetLoadKg: 100, targetRir: 2 };
-    const day = (title: string, restSeconds: number) => ({
-      title,
-      description: null,
-      exercises: [
-        { exerciseId: EX_SQUAT, supersetGroup: 1, restSeconds, cues: ["Brace"], sets: [set] },
-        { exerciseId: EX_BENCH, supersetGroup: 1, restSeconds, cues: [], sets: [set, set] },
-      ],
-    });
-    const body = (title: string, restSeconds: number) =>
-      JSON.stringify({ title, description: null, weeklyTarget: 3, days: [day("A", restSeconds)] });
-
-    type Detail = {
+interface PlanDetail {
+  id: string;
+  title: string;
+  isTemplate: boolean;
+  days: {
+    id: string;
+    title: string;
+    position: number;
+    exercises: {
       id: string;
-      title: string;
-      isTemplate: boolean;
-      days: {
-        id: string;
-        exercises: { id: string; restSeconds: number; supersetGroup: number | null }[];
+      restSeconds: number;
+      supersetGroup: number | null;
+      activeRest: boolean;
+      sets: {
+        setType: string;
+        targetLoadKg: number | null;
+        targetDurationSeconds: number | null;
       }[];
-    };
-    const source = (await (
-      await app.request("/plans", { method: "POST", headers: authA, body: '{"title":"Source"}' })
-    ).json()) as Detail;
-    await app.request(`/plans/${source.id}`, {
-      method: "PUT",
-      headers: authA,
-      body: body("Source", 90),
-    });
+    }[];
+  }[];
+}
 
-    const copy = (id: string, asTemplate: boolean, headers = authA) =>
-      app.request(`/plans/${id}/copy`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ asTemplate }),
-      });
+const SET = { setType: "working", repMin: 5, repMax: 5, targetLoadKg: 100, targetRir: 2 };
 
-    // Save as template: a new template with the same content and new ids.
-    const templateRes = await copy(source.id, true);
-    expect(templateRes.status).toBe(201);
-    const template = (await templateRes.json()) as Detail;
-    expect(template).toMatchObject({ title: "Source", isTemplate: true });
-    expect(template.id).not.toBe(source.id);
-    expect(template.days[0]!.exercises.map((e) => e.supersetGroup)).toEqual([1, 1]);
+const day = (title: string, exercises: unknown[] = [], id?: string) => ({
+  ...(id && { id }),
+  title,
+  description: null,
+  exercises,
+});
 
-    // Two plans from the template.
-    const p1 = (await (await copy(template.id, false)).json()) as Detail;
-    const p2 = (await (await copy(template.id, false)).json()) as Detail;
-    expect(p1.isTemplate).toBe(false);
+const lift = (exerciseId: string, more: object = {}) => ({
+  exerciseId,
+  restSeconds: 90,
+  cues: [],
+  sets: [SET],
+  ...more,
+});
 
-    // Duplicate: a plan copy under a new title; the source keeps its own.
-    const dupRes = await app.request(`/plans/${source.id}/copy`, {
-      method: "POST",
-      headers: authA,
-      body: JSON.stringify({ asTemplate: false, title: "Source (Copy)" }),
-    });
-    expect(dupRes.status).toBe(201);
-    const dup = (await dupRes.json()) as Detail;
-    expect(dup).toMatchObject({ title: "Source (Copy)", isTemplate: false });
-    const reread = (await (
-      await app.request(`/plans/${dup.id}`, { headers: authA })
-    ).json()) as Detail;
-    expect(reread.title).toBe("Source (Copy)");
-    await app.request(`/plans/${dup.id}`, { method: "DELETE", headers: authA });
-    for (const title of ["", "   ", "x".repeat(121)]) {
-      const bad = await app.request(`/plans/${source.id}/copy`, {
-        method: "POST",
-        headers: authA,
-        body: JSON.stringify({ asTemplate: false, title }),
-      });
-      expect(bad.status).toBe(422);
+const body = (title: string, days: unknown[]) => ({
+  title,
+  description: null,
+  weeklyTarget: 3,
+  days,
+});
+
+async function setup() {
+  const [coach, other, client] = [
+    await person({ isCoach: true }),
+    await person({ isCoach: true }),
+    await person(),
+  ];
+  const [squat, bench] = [await exercise("Back Squat"), await exercise("Bench Press")];
+  /** Creates a plan of the coach's and saves these days to it. */
+  const create = async (title: string, days: unknown[] = []) => {
+    const created = await coach.call("POST", "/plans", { title });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as PlanDetail;
+    const saved = await coach.call("PUT", `/plans/${id}`, body(title, days));
+    expect(saved.status).toBe(200);
+    return (await saved.json()) as PlanDetail;
+  };
+  const read = async (id: string) =>
+    (await (await coach.call("GET", `/plans/${id}`)).json()) as PlanDetail;
+  return { coach, other, client, squat, bench, create, read };
+}
+
+describe("the plan library", () => {
+  it("is for signed-in coaches, each with their own plans", async () => {
+    const { coach, other, client, create } = await setup();
+    const { id } = await create("Mine", [day("A")]);
+    const requests = [
+      ["GET", "/plans"],
+      ["POST", "/plans", { title: "Nope" }],
+      ["GET", `/plans/${id}`],
+      ["PUT", `/plans/${id}`, body("Nope", [])],
+      ["DELETE", `/plans/${id}`],
+      ["POST", `/plans/${id}/copy`, { asTemplate: true }],
+    ] as const;
+    for (const [method, path, input] of requests) {
+      expect((await signedOut(method, path, input)).status).toBe(401);
+      expect((await client.call(method, path, input)).status).toBe(403);
     }
+    const onPlan = requests.filter(([, path]) => path !== "/plans");
+    for (const [method, path, input] of onPlan) {
+      expect((await other.call(method, path, input)).status).toBe(404);
+    }
+    expect(await (await other.call("GET", "/plans")).json()).toEqual({ plans: [] });
+    expect(await (await coach.call("GET", `/plans/${id}`)).json()).toMatchObject({ title: "Mine" });
+  });
+
+  it("creates, saves, reorders and deletes a plan", async () => {
+    const { coach, squat, bench, create, read } = await setup();
+    const saved = await create("Upper / Lower", [
+      day("Lower A", [
+        lift(squat, {
+          activeRest: true,
+          sets: [
+            { ...SET, setType: "warmup", targetLoadKg: 42.5, targetRir: null },
+            SET,
+            { ...SET, setType: "drop" },
+          ],
+        }),
+      ]),
+      day("Upper A", [
+        lift(bench, {
+          sets: [{ ...SET, repMin: 0, repMax: 0, targetLoadKg: null, targetDurationSeconds: 45 }],
+        }),
+      ]),
+    ]);
+    expect(saved.days.map((d) => [d.title, d.position])).toEqual([
+      ["Lower A", 0],
+      ["Upper A", 1],
+    ]);
+    const [lower, upper] = saved.days;
+    expect(lower!.exercises[0]).toMatchObject({ exerciseId: squat, activeRest: true });
+    expect(lower!.exercises[0]!.sets.map((s) => [s.setType, s.targetLoadKg])).toEqual([
+      ["warmup", 42.5],
+      ["working", 100],
+      ["drop", 100],
+    ]);
+    expect(upper!.exercises[0]!.sets[0]!.targetDurationSeconds).toBe(45);
+
+    // Kept days keep their id in any order, a new one goes between them, and one left out goes.
+    const reorder = async (days: unknown[]) => {
+      const res = await coach.call("PUT", `/plans/${saved.id}`, body("Upper / Lower", days));
+      expect(res.status).toBe(200);
+      return ((await res.json()) as PlanDetail).days.map((d) => [d.title, d.position]);
+    };
+    expect(
+      await reorder([day("Upper B", [], upper!.id), day("New"), day("Lower B", [], lower!.id)]),
+    ).toEqual([
+      ["Upper B", 0],
+      ["New", 1],
+      ["Lower B", 2],
+    ]);
+    const after = await read(saved.id);
+    expect([after.days[0]!.id, after.days[2]!.id]).toEqual([upper!.id, lower!.id]);
+    expect(await reorder([day("Lower", [], lower!.id)])).toEqual([["Lower", 0]]);
+
+    expect(await (await coach.call("GET", "/plans")).json()).toMatchObject({
+      plans: [{ id: saved.id, dayCount: 1 }],
+    });
+    expect((await coach.call("DELETE", `/plans/${saved.id}`)).status).toBe(204);
+    expect((await coach.call("GET", `/plans/${saved.id}`)).status).toBe(404);
+  });
+
+  it("keeps the plan whole when two saves overlap", async () => {
+    const { coach, squat, create, read } = await setup();
+    const { id } = await create("Plan");
+    const save = async (days: unknown[]) =>
+      (await coach.call("PUT", `/plans/${id}`, body("Plan", days))).status;
+    const days = [day("A", [lift(squat)]), day("B")];
+    expect(await Promise.all([save(days), save(days), save(days)])).toEqual([200, 200, 200]);
+    const { days: stored } = await read(id);
+    expect(stored.map((d) => [d.title, d.position])).toEqual([
+      ["A", 0],
+      ["B", 1],
+    ]);
+    expect(await save(stored.map((d) => day(d.title, [], d.id)))).toBe(200);
+  });
+
+  it("keeps every detail through a copy and onto a client's calendar", async () => {
+    const { coach, client, squat, create, read } = await setup();
+    await link(coach, client, "active");
+    const detail = {
+      exerciseId: squat,
+      supersetGroup: null,
+      restSeconds: 75,
+      trackingMode: "duration",
+      section: "cooldown",
+      activeRest: true,
+      cues: ["Brace", "Slow down"],
+    };
+    const set = { ...SET, repMin: 0, targetLoadKg: 42.5, targetDurationSeconds: 45 };
+    const source = await create("Source", [day("A", [{ ...detail, sets: [set] }])]);
+    const expected = [{ title: "A", exercises: [{ ...detail, sets: [set] }] }];
+    expect(source.days).toMatchObject(expected);
+
+    const copied = await coach.call("POST", `/plans/${source.id}/copy`, { asTemplate: false });
+    expect(((await copied.json()) as PlanDetail).days).toMatchObject(expected);
+
+    const added = await coach.call("POST", `/clients/${client.id}/calendar`, {
+      entries: [{ id: uuidv7(), localDate: "2026-12-01", dayId: source.days[0]!.id }],
+      calendarTitle: "Training",
+      localDate: "2026-12-01",
+    });
+    const { planId } = (await added.json()) as { planId: string };
+    expect((await read(planId)).days).toMatchObject(expected);
+  });
+
+  it("keeps the weekly frequency when a save leaves it out, and lists the last saved first", async () => {
+    const { coach, create } = await setup();
+    const first = await create("First");
+    const second = await create("Second");
+    const save = async (input: object) =>
+      (await coach.call("PUT", `/plans/${first.id}`, { ...body("First", []), ...input })).json();
+    const flexible = { frequency: "flexible", weeklyTargetMax: 5, suggestedWeekdays: [2, 4, 6] };
+    expect(await save(flexible)).toMatchObject(flexible);
+    expect(await save({})).toMatchObject(flexible);
+    expect(await save({ frequency: "strict" })).toMatchObject({ weeklyTargetMax: null });
+    const { plans } = (await (await coach.call("GET", "/plans")).json()) as { plans: PlanDetail[] };
+    expect(plans.map((plan) => plan.id)).toEqual([first.id, second.id]);
+  });
+
+  it("gives a day id of another plan a new one, leaving that plan alone", async () => {
+    const { create, read } = await setup();
+    const first = await create("First", [day("A")]);
+    const second = await create("Second", [day("B", [], first.days[0]!.id)]);
+    expect(second.days[0]!.id).not.toBe(first.days[0]!.id);
+    expect((await read(first.id)).days.map((d) => d.title)).toEqual(["A"]);
+  });
+
+  it("refuses bad rep ranges, too many days and exercises the coach can't use", async () => {
+    const { coach, other, squat, create, read } = await setup();
+    const { id } = await create("Plan", [day("Kept")]);
+    const secret = await exercise("Secret Press", other.id);
+    const status = async (days: unknown[]) =>
+      (await coach.call("PUT", `/plans/${id}`, body("Changed", days))).status;
+    expect(await status([day("A", [lift(squat, { sets: [{ ...SET, repMin: 12 }] })])])).toBe(422);
+    expect(await status([day("A", [lift(secret)])])).toBe(422);
+    expect(await status(Array.from({ length: 15 }, () => day("A")))).toBe(422);
+    expect(await read(id)).toMatchObject({ title: "Plan", days: [{ title: "Kept" }] });
+  });
+
+  it("saves supersets as adjacent runs and renumbers stray groups", async () => {
+    const { squat, bench, create } = await setup();
+    // 7,7 is a superset; the lone 7 after a gap and the lone 3 are not.
+    const { days } = await create("Supersets", [
+      day("A", [
+        lift(squat, { supersetGroup: 7 }),
+        lift(bench, { supersetGroup: 7 }),
+        lift(squat),
+        lift(bench, { supersetGroup: 7 }),
+        lift(squat, { supersetGroup: 3 }),
+      ]),
+    ]);
+    expect(days[0]!.exercises.map((e) => e.supersetGroup)).toEqual([1, 1, null, null, null]);
+  });
+
+  it("copies plans and templates, each copy independent", async () => {
+    const { coach, squat, bench, create, read } = await setup();
+    const days = (restSeconds: number) => [
+      day("A", [
+        lift(squat, { supersetGroup: 1, restSeconds }),
+        lift(bench, { supersetGroup: 1, restSeconds }),
+      ]),
+    ];
+    const source = await create("Source", days(90));
+    const copy = async (id: string, input: object) => {
+      const res = await coach.call("POST", `/plans/${id}/copy`, input);
+      expect(res.status).toBe(201);
+      return (await res.json()) as PlanDetail;
+    };
+    const template = await copy(source.id, { asTemplate: true });
+    expect(template).toMatchObject({ title: "Source", isTemplate: true });
+    expect(template.days[0]!.exercises.map((e) => e.supersetGroup)).toEqual([1, 1]);
+    const p1 = await copy(template.id, { asTemplate: false });
+    const p2 = await copy(template.id, { asTemplate: false, title: "Source (Copy)" });
+
     const ids = [source, template, p1, p2].flatMap((p) => [
       p.id,
       ...p.days.flatMap((d) => [d.id, ...d.exercises.map((e) => e.id)]),
     ]);
     expect(new Set(ids).size).toBe(ids.length);
 
-    // Editing one copy changes nothing else; editing the template changes no copy.
-    await app.request(`/plans/${p1.id}`, { method: "PUT", headers: authA, body: body("P1", 30) });
-    await app.request(`/plans/${template.id}`, {
-      method: "PUT",
-      headers: authA,
-      body: body("Template v2", 150),
-    });
-    const read = async (id: string) =>
-      (await (await app.request(`/plans/${id}`, { headers: authA })).json()) as Detail;
-    const rest = (p: Detail) => p.days[0]!.exercises[0]!.restSeconds;
-    expect(
-      [await read(source.id), await read(template.id), await read(p1.id), await read(p2.id)].map(
-        (p) => [p.title, rest(p), p.isTemplate],
-      ),
-    ).toEqual([
+    // Editing one changes no other.
+    await coach.call("PUT", `/plans/${p1.id}`, body("P1", days(30)));
+    await coach.call("PUT", `/plans/${template.id}`, body("Template v2", days(150)));
+    const all = await Promise.all([source, template, p1, p2].map((p) => read(p.id)));
+    expect(all.map((p) => [p.title, p.days[0]!.exercises[0]!.restSeconds, p.isTemplate])).toEqual([
       ["Source", 90, false],
       ["Template v2", 150, true],
       ["P1", 30, false],
-      ["Source", 90, false],
+      ["Source (Copy)", 90, false],
     ]);
 
-    // The list carries both kinds.
-    const listed = (await (await app.request("/plans", { headers: authA })).json()) as {
-      plans: { id: string; isTemplate: boolean }[];
-    };
-    expect(listed.plans.find((p) => p.id === template.id)?.isTemplate).toBe(true);
-    expect(listed.plans.filter((p) => !p.isTemplate)).toHaveLength(3);
-
-    // Another coach can't read, edit, copy or delete the template.
-    expect((await app.request(`/plans/${template.id}`, { headers: authB })).status).toBe(404);
-    expect((await copy(template.id, false, authB)).status).toBe(404);
-    expect(
-      (await app.request(`/plans/${template.id}`, { method: "DELETE", headers: authB })).status,
-    ).toBe(404);
-
     // Deleting the template leaves its plans.
-    expect(
-      (await app.request(`/plans/${template.id}`, { method: "DELETE", headers: authA })).status,
-    ).toBe(204);
-    expect((await read(p2.id)).title).toBe("Source");
+    expect((await coach.call("DELETE", `/plans/${template.id}`)).status).toBe(204);
+    expect((await read(p2.id)).days).toHaveLength(1);
 
-    // Only the owner can copy; clients without coach capability can't at all.
-    expect((await copy(source.id, true, authB)).status).toBe(404);
-    expect((await copy(source.id, true, authClient)).status).toBe(403);
-    expect(
-      (await app.request(`/plans/${source.id}/copy`, { method: "POST", body: "{}" })).status,
-    ).toBe(401);
-    expect((await copy("not-a-uuid", true)).status).toBe(422);
+    for (const title of ["", "   ", "x".repeat(121)]) {
+      const bad = await coach.call("POST", `/plans/${source.id}/copy`, {
+        asTemplate: false,
+        title,
+      });
+      expect(bad.status).toBe(422);
+    }
+    expect((await coach.call("POST", "/plans/nope/copy", { asTemplate: true })).status).toBe(422);
+  });
+
+  it("lists who trains on each plan: only active clients of this coach", async () => {
+    const { coach, other, squat, create } = await setup();
+    const plan = await create("Upper Lower", [day("Day 1", [lift(squat, { sets: [SET, SET] })])]);
+    const theirs = async (displayName: string, status: "active" | "ended", coachId = coach.id) => {
+      const client = await person({ displayName });
+      await link({ id: coachId }, client, status);
+      const { plan: copy } = await calendar(client.id, coachId, ["Day 1"], squat);
+      await models.Plan.where({ id: copy.id }).updateFirst({ sourcePlanId: plan.id });
+      return client;
+    };
+    const zoe = await theirs("Zoe", "active");
+    const abe = await theirs("Abe", "active");
+    // Calendars left over for a client who left, and another coach's.
+    await theirs("Gone", "ended");
+    await theirs("Elsewhere", "active", other.id);
+
+    const { plans } = (await (await coach.call("GET", "/plans")).json()) as { plans: unknown[] };
+    // The clients' calendars are plans too, but not in the library.
+    expect(plans).toHaveLength(1);
+    expect(plans[0]).toMatchObject({
+      id: plan.id,
+      dayCount: 1,
+      supersetCount: 0,
+      // 60 s setup + 2 × 40 s of sets + 90 s rest = 230 s.
+      days: [{ title: "Day 1", exerciseCount: 1, estimatedMinutes: 5 }],
+      assignees: [
+        { id: abe.id, displayName: "Abe", isSelf: false },
+        { id: zoe.id, displayName: "Zoe", isSelf: false },
+      ],
+    });
+  });
+});
+
+describe("a client's calendar as a plan", () => {
+  it("can be read but not saved as one", async () => {
+    const { coach, client, squat, read } = await setup();
+    await link(coach, client, "active");
+    const { plan } = await calendar(client.id, coach.id, ["A", "B"], squat);
+    expect((await coach.call("PUT", `/plans/${plan.id}`, body("Changed", []))).status).toBe(409);
+    expect(await read(plan.id)).toMatchObject({ title: "Training", days: [{}, {}] });
+  });
+
+  it("goes when the coach deletes it, and the client's logged history stays (PRD §5)", async () => {
+    const { coach, client, squat } = await setup();
+    await link(coach, client, "active");
+    const { assignmentId, plan } = await calendar(client.id, coach.id, ["A"], squat);
+    const [scheduledId, sessionId] = [uuidv7(), uuidv7()];
+    const localDate = "2026-12-01";
+    await models.ScheduledWorkout.create({
+      id: scheduledId,
+      assignmentId,
+      planDayId: plan.days[0]!.id,
+      dayTitle: "A",
+      localDate,
+    });
+    const at = new Date(`${localDate}T09:00:00Z`);
+    await models.WorkoutSession.create({
+      id: sessionId,
+      clientId: client.id,
+      assignmentId,
+      planDayId: plan.days[0]!.id,
+      planDayTitle: "A",
+      scheduledWorkoutId: scheduledId,
+      localDate,
+      startedAt: at,
+      completedAt: at,
+      updatedAt: at,
+    });
+    expect((await coach.call("DELETE", `/plans/${plan.id}`)).status).toBe(204);
+    expect(await models.Assignment.first({ id: assignmentId })).toBeNull();
+    expect(await models.WorkoutSession.first({ id: sessionId })).toMatchObject({
+      planDayTitle: "A",
+      completedAt: at,
+      assignmentId: null,
+      planDayId: null,
+      scheduledWorkoutId: null,
+    });
   });
 });

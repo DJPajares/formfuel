@@ -189,12 +189,9 @@ async function seedDemo(): Promise<void> {
         }
       }
 
-      const assignmentId = fixedId(DEMO_GROUP, 0x20);
-      await tx.assignment.upsert({
-        where: { id: assignmentId },
-        create: { id: assignmentId, planId, clientId, coachId },
-        update: { planId, clientId, coachId, endedAt: null },
-      });
+      // Earlier seeds had the client follow the library plan itself. A client follows their own
+      // calendar, which starts when their coach adds the plan to it.
+      await tx.assignment.deleteMany({ where: { id: fixedId(DEMO_GROUP, 0x20) } });
     },
     { timeout: 30_000 },
   );

@@ -134,13 +134,12 @@ describe("estimateDaySeconds and estimateDayMinutes (PRD §8 formula)", () => {
 });
 
 describe("dayMuscleTags", () => {
-  it("derives unique primary muscles in exercise order unless overridden", () => {
+  it("derives unique primary muscles in exercise order", () => {
     const exercises = [
       { primaryMuscles: ["sideDelts", "frontDelts"] },
       { primaryMuscles: ["rearDelts", "sideDelts"] },
     ];
-    expect(dayMuscleTags([], exercises)).toEqual(["sideDelts", "frontDelts", "rearDelts"]);
-    expect(dayMuscleTags(["traps"], exercises)).toEqual(["traps"]);
+    expect(dayMuscleTags(exercises)).toEqual(["sideDelts", "frontDelts", "rearDelts"]);
   });
 });
 

@@ -9,7 +9,6 @@ import packageJson from "../package.json" with { type: "json" };
 import {
   requireActiveCoachOf,
   requireClientAccess,
-  plansOwnTraining,
   planOwner,
   requirePlanAuthority,
   requireCoach,
@@ -18,21 +17,17 @@ import {
 import { type AuthDeps, type AuthEnv, requireAuth } from "./auth/middleware";
 import { type ApiErrorCode, errorBody } from "./errors";
 import type { Services } from "./services";
+import { scheduledRef } from "./services/calendar";
 import type { NoteReplyRecord, SessionDetailRecord, SyncStatus } from "./store";
 import {
   addDays,
   isScheduledLive,
-  SCHEDULE_RANGE_MAX_DAYS,
   scheduledStatus,
-  repeatRange,
   scheduledWeek,
-  sortScheduled,
-  normalizeSupersetGroups,
   type PersonalRecord,
   personalRecordsBySession,
   readinessAverages,
   sessionVolumeKg,
-  targetChangeDate,
   weeklyProgress,
   weekOf,
   consistencyWeeks,
@@ -43,18 +38,8 @@ import {
 } from "@formfuel/shared";
 
 import { createRouter } from "./router";
-import { assignmentOverview, scheduledRef, toScheduledDto } from "./assignment-overview";
-import { getAssignmentRoute } from "./routes/assignments";
-import {
-  addScheduledRoute,
-  getScheduleRoute,
-  moveScheduledRoute,
-  removeScheduledRoute,
-  addToCalendarRoute,
-  getCalendarWorkoutsRoute,
-  getSessionRoute,
-  saveSessionRoute,
-} from "./routes/schedule";
+import { assignmentRoutes } from "./routes/assignments";
+import { scheduleRoutes } from "./routes/schedule";
 import { exerciseRoutes } from "./routes/exercises";
 import { foodRoutes, syncRoute } from "./routes/food";
 import { availabilityRoutes } from "./routes/availability";
@@ -82,14 +67,7 @@ import {
 } from "./routes/workout";
 import { listClientActivityRoute, relationshipRoutes } from "./routes/relationships";
 import { listClientsRoute, nutritionRoutes } from "./routes/nutrition";
-import {
-  copyPlanRoute,
-  createPlanRoute,
-  deletePlanRoute,
-  getPlanRoute,
-  listPlansRoute,
-  savePlanRoute,
-} from "./routes/plans";
+import { planRoutes } from "./routes/plans";
 
 export interface AppOptions {
   /** Browser origins allowed to call the API (CORS). Anything else gets no CORS headers. */
@@ -248,18 +226,6 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
   app.use("/clients/*", signedIn);
   app.use("/sync", signedIn);
   const { store } = auth;
-  /** The client's active assignment from `ownerId`: their calendar (PRD §8.3). */
-  const calendarAssignment = async (clientId: string, ownerId: string | null) => {
-    const assignment = await store.findActiveAssignment(clientId, ownerId);
-    if (!assignment) {
-      return {
-        kind: "error" as const,
-        status: 404 as const,
-        body: errorBody("not_found", "There's no active plan."),
-      };
-    }
-    return { kind: "ok" as const, id: assignment.id };
-  };
   const meBody = async (user: AuthEnv["Variables"]["user"]) => {
     const [hasActiveCoach, trainingWith] = await Promise.all([
       auth.store.hasActiveCoach(user.id),
@@ -294,12 +260,12 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       const { start, end } = weekOf(today);
       const clientStats = async () => {
         const owner = await store.trainingWith(user.id);
-        const [workouts, thisMonth, weekSessions, assignment, allDates, targetChanges] =
+        const [workouts, thisMonth, weekSessions, calendarId, allDates, targetChanges] =
           await Promise.all([
             store.countFinishedSessions(user.id),
             store.countFinishedSessions(user.id, `${today.slice(0, 8)}01`),
             store.listSessionsBetween(user.id, start, end),
-            store.findActiveAssignment(user.id, owner),
+            services.calendar.idOf(user.id, owner),
             store.listFinishedSessionDates(user.id),
             store.listWeeklyTargetChanges(user.id, owner),
           ]);
@@ -309,8 +275,8 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
           targetChanges,
         });
         // With a plan, the week counts the scheduled workouts, as on Today (PRD §8.3).
-        if (assignment) {
-          const scheduled = await store.listScheduled(user.id, start, end, assignment.id);
+        if (calendarId) {
+          const scheduled = await services.calendar.list(calendarId, { from: start, to: end });
           const week = scheduledWeek({ today, entries: scheduled.map(scheduledRef) });
           return {
             workouts,
@@ -377,82 +343,6 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
         }),
         200,
       );
-    })
-    .openapi(listPlansRoute, async (c) => {
-      const user = c.get("user");
-      requireCoach(user);
-      const plans = await auth.store.listPlans(user.id);
-      return c.json({ plans }, 200);
-    })
-    .openapi(createPlanRoute, async (c) => {
-      const user = c.get("user");
-      requireCoach(user);
-      const plan = await auth.store.createPlan(user.id, c.req.valid("json"));
-      return c.json(plan, 201);
-    })
-    .openapi(getPlanRoute, async (c) => {
-      const user = c.get("user");
-      requireCoach(user);
-      const { id } = c.req.valid("param");
-      const plan = await auth.store.getPlan(user.id, id);
-      if (!plan) return c.json(errorBody("not_found", "Plan not found."), 404);
-      return c.json(plan, 200);
-    })
-    .openapi(savePlanRoute, async (c) => {
-      const user = c.get("user");
-      requireCoach(user);
-      const { id } = c.req.valid("param");
-      const { localDate, ...input } = c.req.valid("json");
-      // Supersets are runs of adjacent exercises; renumber so stray numbers can't join far ones.
-      const days = input.days.map((day) => ({
-        ...day,
-        exercises: normalizeSupersetGroups(
-          day.exercises.map((ex) => ({ ...ex, supersetGroup: ex.supersetGroup ?? null })),
-        ),
-      }));
-      // A flexible range never runs below its lowest day count; strict plans have no top.
-      const weeklyTargetMax =
-        input.frequency === "strict"
-          ? null
-          : input.weeklyTargetMax != null && input.weeklyTarget !== null
-            ? Math.max(input.weeklyTarget, input.weeklyTargetMax)
-            : input.weeklyTargetMax;
-      const result = await auth.store.savePlan(
-        user.id,
-        id,
-        { ...input, weeklyTargetMax, days },
-        targetChangeDate(localDate, now()),
-      );
-      if (result.kind === "notFound") return c.json(errorBody("not_found", "Plan not found."), 404);
-      if (result.kind === "invalidExercise") {
-        return c.json(errorBody("validation_error", "One or more exercises are not valid."), 422);
-      }
-      if (result.kind === "tooManyDays") {
-        return c.json(errorBody("validation_error", "A plan has up to 14 days."), 422);
-      }
-      if (result.kind === "calendar") {
-        return c.json(
-          errorBody("calendar_plan", "A client's calendar is edited one session at a time."),
-          409,
-        );
-      }
-      return c.json(result.plan, 200);
-    })
-    .openapi(deletePlanRoute, async (c) => {
-      const user = c.get("user");
-      requireCoach(user);
-      const { id } = c.req.valid("param");
-      const deleted = await auth.store.deletePlan(user.id, id, now());
-      if (!deleted) return c.json(errorBody("not_found", "Plan not found."), 404);
-      return c.body(null, 204);
-    })
-    .openapi(copyPlanRoute, async (c) => {
-      const user = c.get("user");
-      requireCoach(user);
-      const { id } = c.req.valid("param");
-      const copy = await auth.store.copyPlan(user.id, id, c.req.valid("json"));
-      if (!copy) return c.json(errorBody("not_found", "Plan not found."), 404);
-      return c.json(copy, 201);
     })
     .openapi(listClientsRoute, async (c) => {
       const user = c.get("user");
@@ -638,17 +528,17 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       // Only the viewer's own calendar and target (a coach's), or the plan the client trains with:
       // another coach's plan never shows.
       const owner = await planOwner(store, c.get("user"), clientId);
-      const [weeklyTarget, all, foodLogDays, scheduledRows, active] = await Promise.all([
+      const [weeklyTarget, all, foodLogDays, scheduledRows, calendarId] = await Promise.all([
         store.weeklyTargetFor(clientId, owner, end),
         store.listDigestSessions(clientId, previousStart, end),
         services.nutrition.countLoggedDays(clientId, start, end),
-        store.listScheduled(clientId, start, end, null, owner),
-        thisWeek ? store.findActiveAssignment(clientId, owner) : null,
+        owner ? services.calendar.listPast(clientId, owner, start, end) : [],
+        thisWeek ? services.calendar.idOf(clientId, owner) : null,
       ]);
       const scheduled = scheduledRows.filter(
         (row) =>
           isScheduledLive(scheduledRef(row), today) &&
-          (!thisWeek || row.assignmentId === active?.id),
+          (!thisWeek || row.assignmentId === calendarId),
       );
       const calendarWeek =
         scheduled.length > 0
@@ -850,254 +740,9 @@ export function createApp({ webOrigins, auth, services, now = () => new Date() }
       if (!seen) return c.json(errorBody("not_found", "Reply not found."), 404);
       return c.body(null, 204);
     })
-    .openapi(getAssignmentRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      await requireClientAccess(store, c.get("user"), clientId);
-      const assignment = await assignmentOverview(
-        store,
-        clientId,
-        await planOwner(store, c.get("user"), clientId),
-        c.req.valid("query").date,
-      );
-      return c.json({ assignment }, 200);
-    })
-    .openapi(getScheduleRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      await requireClientAccess(store, c.get("user"), clientId);
-      const { from, to } = c.req.valid("query");
-      if (to < from || to > addDays(from, SCHEDULE_RANGE_MAX_DAYS)) {
-        return c.json(
-          errorBody("validation_error", `Pick at most ${SCHEDULE_RANGE_MAX_DAYS} days.`),
-          422,
-        );
-      }
-      const assignment = await store.findActiveAssignment(
-        clientId,
-        await planOwner(store, c.get("user"), clientId),
-      );
-      const entries = assignment
-        ? await store.listScheduled(clientId, from, to, assignment.id)
-        : [];
-      return c.json(
-        { scheduleMode: assignment && ("calendar" as const), entries: entries.map(toScheduledDto) },
-        200,
-      );
-    })
-    .openapi(getCalendarWorkoutsRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      // The calendar's planner: the client's coach, or the user themselves in solo mode.
-      await requirePlanAuthority(store, c.get("user"), clientId);
-      const { date } = c.req.valid("query");
-      const assignment = await store.findActiveAssignment(clientId, c.get("user").id);
-      if (!assignment) return c.json({ workouts: [], lastDate: null, lastWeeks: [] }, 200);
-      // Every date, not only the weeks Today shows: each date is its own copy of a workout.
-      const entries = await store.listScheduled(
-        clientId,
-        "1970-01-01",
-        "9999-12-31",
-        assignment.id,
-      );
-      const byTitle = new Map<string, { dayId: string; title: string; next: string | null }>();
-      for (const entry of entries) {
-        if (entry.planDayId === null) continue;
-        const upcoming = entry.localDate >= date && entry.doneDate === null;
-        const known = byTitle.get(entry.title);
-        if (!known) {
-          byTitle.set(entry.title, {
-            dayId: entry.planDayId,
-            title: entry.title,
-            next: upcoming ? entry.localDate : null,
-          });
-        } else if (known.next === null) {
-          // Entries come by date: keep the latest copy (its newest edits) until one is upcoming,
-          // then the first upcoming copy, the soonest.
-          known.dayId = entry.planDayId;
-          if (upcoming) known.next = entry.localDate;
-        }
-      }
-      const workouts = [...byTitle.values()].toSorted(
-        (a, b) => (a.next ?? "~").localeCompare(b.next ?? "~") || a.title.localeCompare(b.title),
-      );
-      const planned = sortScheduled(
-        entries.map(({ id, plannedOn, planDayId, title }) => ({
-          id,
-          localDate: plannedOn,
-          dayId: planDayId,
-          title,
-        })),
-      );
-      const lastPlanned = planned.at(-1)?.localDate;
-      const from = lastPlanned && repeatRange(lastPlanned).from;
-      return c.json(
-        {
-          workouts,
-          lastDate: entries.at(-1)?.localDate ?? null,
-          lastWeeks: from ? planned.filter(({ localDate }) => localDate >= from) : [],
-        },
-        200,
-      );
-    })
-    .openapi(addScheduledRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      await requirePlanAuthority(store, c.get("user"), clientId);
-      const calendar = await calendarAssignment(clientId, c.get("user").id);
-      if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
-      const { entries, replaceFrom } = c.req.valid("json");
-      const result = await store.addScheduled(
-        clientId,
-        calendar.id,
-        entries.map(({ id, dayId, localDate }) => ({ id, planDayId: dayId, localDate })),
-        replaceFrom ?? null,
-      );
-      if (result === "badDay") {
-        return c.json(errorBody("not_found", "That day isn't in this plan."), 404);
-      }
-      return c.body(null, 204);
-    })
-    .openapi(moveScheduledRoute, async (c) => {
-      const { clientId, scheduledId } = c.req.valid("param");
-      const user = c.get("user");
-      // A client moves their own workouts too, within limits; whoever plans moves any of them.
-      const byClient = user.id === clientId && !(await plansOwnTraining(store, user));
-      if (!byClient) await requirePlanAuthority(store, user, clientId);
-      const calendar = await calendarAssignment(clientId, await planOwner(store, user, clientId));
-      if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
-      const { localDate, from = null } = c.req.valid("json");
-      const result = byClient
-        ? await store.moveScheduledByClient(
-            clientId,
-            calendar.id,
-            scheduledId,
-            localDate,
-            from,
-            now(),
-          )
-        : await store.moveScheduled(clientId, calendar.id, scheduledId, localDate);
-      if (result === "changed") {
-        return c.json(errorBody("schedule_changed", "The calendar changed meanwhile."), 409);
-      }
-      if (result === "outOfRange") {
-        return c.json(
-          errorBody("validation_error", "Pick a day from today to the end of next week."),
-          422,
-        );
-      }
-      if (result === "notFound") {
-        return c.json(errorBody("not_found", "Scheduled workout not found."), 404);
-      }
-      if (result === "locked") {
-        return c.json(
-          errorBody(
-            "session_locked",
-            "The client has started this session, so it stays on its date.",
-          ),
-          409,
-        );
-      }
-      return c.body(null, 204);
-    })
-    .openapi(removeScheduledRoute, async (c) => {
-      const { clientId, scheduledId } = c.req.valid("param");
-      await requirePlanAuthority(store, c.get("user"), clientId);
-      const calendar = await calendarAssignment(clientId, c.get("user").id);
-      if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
-      const result = await store.removeScheduled(clientId, calendar.id, scheduledId);
-      if (result === "notFound") {
-        return c.json(errorBody("not_found", "Scheduled workout not found."), 404);
-      }
-      if (result === "locked") {
-        return c.json(
-          errorBody(
-            "session_locked",
-            "The client has started this session, so it can't be removed.",
-          ),
-          409,
-        );
-      }
-      return c.body(null, 204);
-    })
-    .openapi(getSessionRoute, async (c) => {
-      const { clientId, scheduledId } = c.req.valid("param");
-      await requirePlanAuthority(store, c.get("user"), clientId);
-      const calendar = await calendarAssignment(clientId, c.get("user").id);
-      if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
-      const session = await store.getScheduledSession(clientId, calendar.id, scheduledId);
-      if (!session) return c.json(errorBody("not_found", "Session not found."), 404);
-      return c.json(session, 200);
-    })
-    .openapi(saveSessionRoute, async (c) => {
-      const { clientId, scheduledId } = c.req.valid("param");
-      const user = c.get("user");
-      await requirePlanAuthority(store, user, clientId);
-      const calendar = await calendarAssignment(clientId, c.get("user").id);
-      if (calendar.kind !== "ok") return c.json(calendar.body, calendar.status);
-      const input = c.req.valid("json");
-      // Supersets are runs of adjacent exercises; renumber so stray numbers can't join far ones.
-      const exercises = normalizeSupersetGroups(
-        input.exercises.map((ex) => ({ ...ex, supersetGroup: ex.supersetGroup ?? null })),
-      );
-      const result = await store.saveScheduledSession(user.id, clientId, calendar.id, scheduledId, {
-        ...input,
-        exercises,
-      });
-      if (result === "notFound") {
-        return c.json(errorBody("not_found", "Session not found."), 404);
-      }
-      if (result === "locked") {
-        return c.json(
-          errorBody("session_locked", "The client has started this session, so it can't change."),
-          409,
-        );
-      }
-      if (result === "invalidExercise") {
-        return c.json(errorBody("validation_error", "One or more exercises are not valid."), 422);
-      }
-      return c.json(result.session, 200);
-    })
-    .openapi(addToCalendarRoute, async (c) => {
-      const { clientId } = c.req.valid("param");
-      // The client's coach, or the user themselves in solo mode: the calendar's owner.
-      const user = c.get("user");
-      await requirePlanAuthority(store, user, clientId);
-      const { entries, replace, calendarTitle, localDate, planId } = c.req.valid("json");
-      // Workouts go on today or later: a past date would be missed from the start.
-      if (entries.some((e) => e.localDate < localDate) || (replace && replace.from < localDate)) {
-        return c.json(errorBody("validation_error", "Workouts go on today or later."), 422);
-      }
-      const result = await store.addToCalendar(
-        user.id,
-        clientId,
-        {
-          entries: entries.map(({ id, localDate: date, dayId, title }) => ({
-            id,
-            localDate: date,
-            ...(dayId !== undefined && { sourceDayId: dayId }),
-            ...(title !== undefined && { title }),
-          })),
-          replace: replace ?? null,
-          calendarTitle,
-          planId: planId ?? null,
-        },
-        now(),
-        localDate,
-      );
-      if (result.kind === "notFound") {
-        return c.json(errorBody("not_found", "That workout isn't in your plans."), 404);
-      }
-      if (result.kind === "full") {
-        return c.json(
-          errorBody("calendar_full", "The calendar is full. Remove some workouts first."),
-          422,
-        );
-      }
-      if (result.kind === "conflict") {
-        return c.json(
-          errorBody("assignment_conflict", "The plan changed at the same time. Try again."),
-          409,
-        );
-      }
-      return c.json({ planId: result.planId }, 201);
-    })
+    .route("/", assignmentRoutes(store, services.calendar))
+    .route("/", scheduleRoutes(store, services.calendar, now))
+    .route("/", planRoutes(services.plans, now))
     .route("/", availabilityRoutes(store, services.gyms))
     .route("/", exerciseRoutes(store, services.exercises))
     .route("/", nutritionRoutes(store, services.nutrition))

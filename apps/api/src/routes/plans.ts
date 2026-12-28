@@ -3,12 +3,17 @@ import {
   DESCRIPTION_MAX,
   MAX_WEEKLY_TARGET,
   MIN_WEEKLY_TARGET,
+  normalizeSupersetGroups,
   PLAN_FREQUENCIES,
   SET_LIMITS,
   SET_TYPES,
   TRACKING_MODES,
   WORKOUT_SECTIONS,
 } from "@formfuel/shared";
+import { requireCoach } from "../auth/access";
+import { errorBody } from "../errors";
+import { createRouter } from "../router";
+import type { PlanService } from "../services/plans";
 import { ExerciseSummarySchema } from "./exercises";
 
 const SetTypeSchema = z.enum(SET_TYPES);
@@ -182,7 +187,7 @@ export const PlanSaveSchema = z
     // A client's calendar holds every workout scheduled ahead (PRD §8.3); the save handler keeps
     // a library plan to 14 days.
     days: z.array(PlanDayInputSchema).max(100),
-    /** The coach's today: a new weekly target counts from this week on (PRD §18). */
+    /** The coach's today. Not used any more: a client's calendar has no weekly target. */
     localDate: z.iso.date().optional(),
   })
   .strict()
@@ -329,3 +334,74 @@ export const copyPlanRoute = createRoute({
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });
+
+/** Mounted by createApp, which signs the caller in first. Only ever the caller's own plans. */
+export function planRoutes(plans: PlanService, now: () => Date) {
+  const notFound = errorBody("not_found", "Plan not found.");
+  return createRouter()
+    .openapi(listPlansRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      return c.json({ plans: await plans.list(user.id) }, 200);
+    })
+    .openapi(createPlanRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      return c.json(await plans.create(user.id, c.req.valid("json")), 201);
+    })
+    .openapi(getPlanRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const plan = await plans.get(user.id, c.req.valid("param").id);
+      return plan ? c.json(plan, 200) : c.json(notFound, 404);
+    })
+    .openapi(savePlanRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const input = c.req.valid("json");
+      // A flexible range never runs below its lowest day count; strict plans have no top.
+      const weeklyTargetMax =
+        input.frequency === "strict"
+          ? null
+          : input.weeklyTargetMax != null && input.weeklyTarget !== null
+            ? Math.max(input.weeklyTarget, input.weeklyTargetMax)
+            : input.weeklyTargetMax;
+      const result = await plans.save(user.id, c.req.valid("param").id, {
+        ...input,
+        weeklyTargetMax,
+        days: input.days.map((day) => ({ ...day, exercises: withSupersets(day.exercises) })),
+      });
+      if (result === "notFound") return c.json(notFound, 404);
+      if (result === "invalidExercise") {
+        return c.json(errorBody("validation_error", "One or more exercises are not valid."), 422);
+      }
+      if (result === "tooManyDays") {
+        return c.json(errorBody("validation_error", "A plan has up to 14 days."), 422);
+      }
+      if (result === "calendar") {
+        return c.json(
+          errorBody("calendar_plan", "A client's calendar is edited one session at a time."),
+          409,
+        );
+      }
+      return c.json(result, 200);
+    })
+    .openapi(deletePlanRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const removed = await plans.remove(user.id, c.req.valid("param").id, now());
+      return removed ? c.body(null, 204) : c.json(notFound, 404);
+    })
+    .openapi(copyPlanRoute, async (c) => {
+      const user = c.get("user");
+      requireCoach(user);
+      const copy = await plans.copy(user.id, c.req.valid("param").id, c.req.valid("json"));
+      return copy ? c.json(copy, 201) : c.json(notFound, 404);
+    });
+}
+
+/** Supersets are runs of adjacent exercises: renumbers, so stray numbers can't join far ones. */
+export const withSupersets = (exercises: z.infer<typeof PlanDayInputSchema>["exercises"]) =>
+  normalizeSupersetGroups(
+    exercises.map((exercise) => ({ ...exercise, supersetGroup: exercise.supersetGroup ?? null })),
+  );
