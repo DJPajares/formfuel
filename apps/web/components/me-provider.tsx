@@ -43,7 +43,7 @@ export type MeState =
 
 interface MeContextValue {
   state: MeState;
-  /** Loads the account again, for example after first run changes the user's roles. */
+  /** Loads the account again, for example after an invite is accepted. */
   reload: () => Promise<void>;
   /** Shows an account the API just returned (from `PATCH /me`), without loading it again. */
   setMe: (me: Me) => void;

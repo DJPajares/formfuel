@@ -102,6 +102,15 @@ describe("GET /clients/:clientId/progress", () => {
     expect((await get(s.coachA, s.client2)).status).toBe(403);
   });
 
+  it("stays open to the client after their coaching ended", async () => {
+    await callAs("DELETE", `/me/coaches/${s.coachA}`, s.client1);
+    const res = await get(s.client1, s.client1);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ totalWorkouts: 2 });
+    const past = await callAs("GET", `/clients/${s.client1}/sessions`, s.client1);
+    expect(past.status).toBe(200);
+  });
+
   it("returns streaks, 12-week rhythm, muscle focus, recent PR, and exercise trends for client and active coach", async () => {
     const clientRes = await get(s.client1, s.client1);
     expect(clientRes.status).toBe(200);

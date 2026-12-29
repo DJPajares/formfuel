@@ -117,14 +117,14 @@ async function seedDemo(): Promise<void> {
 
   await db.transaction(async (tx) => {
     const { Assignment, CoachClient, Plan, PlanDay, PlanExercise, PlanSet, User } = tx.orm.formfuel;
-    for (const [id, name, isCoach] of [
-      [coachId, DEMO_COACH.name, true],
-      [clientId, DEMO_CLIENT.name, false],
+    for (const [id, name, isCoach, coachPlan] of [
+      [coachId, DEMO_COACH.name, true, "pro"],
+      [clientId, DEMO_CLIENT.name, false, "free"],
     ] as const) {
       await User.select("id").upsert({
         conflictOn: ["id"],
-        create: { id, displayName: name, isCoach },
-        update: { displayName: name, isCoach },
+        create: { id, displayName: name, isCoach, coachPlan },
+        update: { displayName: name, isCoach, coachPlan },
       });
     }
 

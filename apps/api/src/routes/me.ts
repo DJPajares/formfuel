@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { PROFILE_LIMITS, scheduledWeek, weeklyStreak, weekOf } from "@formfuel/shared";
+import { requireCoach } from "../auth/access";
 import { createRouter } from "../router";
 import type { Services } from "../services";
 import { scheduledRef } from "../services/calendar";
@@ -34,9 +35,8 @@ export const MeUpdateSchema = z
       .regex(/^[^\p{Cc}\p{Cf}]+$/u)
       .optional(),
     unitPreference: z.enum(["kg", "lb"]).optional(),
-    // First-run "I'm a coach". Coach capability is only ever added here, never removed.
-    isCoach: z.literal(true).optional(),
-    // Solo mode on or off. Turning it on also adds the coach capability, to build plans.
+    // Solo mode on or off. Only a coach can turn it on: it plans with the coach tools (PRD §19).
+    // Nobody can make themselves a coach (PRD §14.3).
     selfCoached: z.boolean().optional(),
   })
   .strict()
@@ -71,7 +71,7 @@ export const updateMeRoute = createRoute({
   method: "patch",
   path: "/me",
   tags: ["Account"],
-  summary: "Update name or units, become a coach, or turn solo mode on or off",
+  summary: "Update name or units, or turn solo mode on or off",
   security: [{ bearerAuth: [] }],
   request: {
     body: { required: true, content: { "application/json": { schema: MeUpdateSchema } } },
@@ -79,6 +79,7 @@ export const updateMeRoute = createRoute({
   responses: {
     200: { description: "The updated user", content: { "application/json": { schema: MeSchema } } },
     401: errorResponse,
+    403: { ...errorResponse, description: "Turning solo mode on, when the caller isn't a coach" },
     422: { ...errorResponse, description: "The request is not valid" },
   },
 });
@@ -170,11 +171,9 @@ export function meRoutes(
     .openapi(getMeRoute, async (c) => c.json(await meBody(c.get("user")), 200))
     .openapi(updateMeRoute, async (c) => {
       const input = c.req.valid("json");
-      // Solo mode builds plans with the coach tools, so it brings the coach capability.
-      const user = await users.update(c.get("user").id, {
-        ...input,
-        ...(input.selfCoached && { isCoach: true as const }),
-      });
+      const caller = c.get("user");
+      if (input.selfCoached) requireCoach(caller);
+      const user = await users.update(caller.id, input);
       return c.json(await meBody(user), 200);
     })
     .openapi(deleteMeRoute, async (c) => {

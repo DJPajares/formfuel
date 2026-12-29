@@ -60,12 +60,15 @@ export function CoachPlanUse({
   return (
     <View className="gap-3.5">
       <Text className="text-2xl font-bold text-card-foreground">{t(`plan_${plan}`)}</Text>
-      <MeterBar
-        label={t("clients")}
-        note={t("count", { clients, limit })}
-        value={clients / limit}
-        tone={full ? "warning" : "primary"}
-      />
+      {/* A coach moved back to Free keeps their clients, but has no limit to show them against. */}
+      {limit > 0 && (
+        <MeterBar
+          label={t("clients")}
+          note={t("count", { clients, limit })}
+          value={clients / limit}
+          tone={full ? "warning" : "primary"}
+        />
+      )}
       {!brief && (
         <Text className="text-base text-muted-foreground md:text-sm">
           {t(full ? "full" : "hint")}

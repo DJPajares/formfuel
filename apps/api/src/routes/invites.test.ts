@@ -92,30 +92,40 @@ describe("POST /invites", () => {
 });
 
 describe("coach plans (PRD §14.3)", () => {
-  it("starts on free and counts only the coach's own connected clients", async () => {
+  it("starts a new account as a client on free, who can't invite", async () => {
+    const res = await client.call("POST", "/invites", {});
+    expect(res.status).toBe(403);
+    const { coachPlan } = await models.User.select("coachPlan").firstOrThrow({ id: client.id });
+    expect(coachPlan).toBe("free");
+  });
+
+  it("counts only the coach's own connected clients", async () => {
     await connect(2, ana);
     await connect(1, ben);
     await link(ana, client, "ended");
     await link(ana, other, "invited");
-    expect(await planOf(ana)).toEqual({ plan: "free", clients: 2 });
+    expect(await planOf(ana)).toEqual({ plan: "pro", clients: 2 });
   });
 
   it("stops new invites at the limit, and allows them again on a bigger plan", async () => {
-    await connect(3, ana);
+    await connect(15, ana);
     const full = await ana.call("POST", "/invites", {});
     expect(full.status).toBe(409);
     expect(await codeOf(full)).toBe("client_limit");
     expect(await invitesOf(ana)).toEqual([]);
 
-    await models.User.where({ id: ana.id }).updateAndCount({ coachPlan: "pro" });
-    expect(await planOf(ana)).toEqual({ plan: "pro", clients: 3 });
+    await models.User.where({ id: ana.id }).updateAndCount({ coachPlan: "plus" });
+    expect(await planOf(ana)).toEqual({ plan: "plus", clients: 15 });
     expect((await invite(ana)).res.status).toBe(201);
   });
 
-  it("keeps every client over the limit, and honors invites already sent", async () => {
+  it("keeps the clients of a coach moved back to free, and honors invites already sent", async () => {
     const token = await tokenFrom(ana);
     await connect(4, ana);
+    await models.User.where({ id: ana.id }).updateAndCount({ coachPlan: "free" });
+    expect((await ana.call("POST", "/invites", {})).status).toBe(409);
     expect((await accept(client, token)).status).toBe(200);
+    expect(((await (await ana.call("GET", "/coach/clients")).json()) as unknown[]).length).toBe(5);
     expect(await planOf(ana)).toEqual({ plan: "free", clients: 5 });
   });
 
@@ -124,7 +134,7 @@ describe("coach plans (PRD §14.3)", () => {
     expect((await client.call("GET", "/me/coach-plan")).status).toBe(403);
     expect((await ana.call("PUT", "/me/coach-plan", { plan: "plus" })).status).toBe(404);
     expect((await ana.call("PATCH", "/me", { coachPlan: "plus" })).status).toBe(422);
-    expect(await planOf(ana)).toEqual({ plan: "free", clients: 0 });
+    expect(await planOf(ana)).toEqual({ plan: "pro", clients: 0 });
   });
 });
 
@@ -235,7 +245,7 @@ describe("POST /invites/accept", () => {
   });
 
   it("keeps a solo client solo when they start with a new coach later", async () => {
-    await client.call("PATCH", "/me", { selfCoached: true });
+    await models.User.where({ id: client.id }).updateAndCount({ isCoach: true, selfCoached: true });
     expect(await trainingWith(client)).toBe(client.id);
     expect((await accept(client, await tokenFrom(ana), false)).status).toBe(200);
     expect(await trainingWith(client)).toBe(client.id);

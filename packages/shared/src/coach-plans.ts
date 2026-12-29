@@ -1,9 +1,12 @@
-/** The coach plans, smallest first. Every plan has every feature; only the client limit differs (PRD §14.3). */
+/**
+ * The account plans, smallest first (PRD §14.3). Free is a client account; Pro and Plus can coach,
+ * with every feature, and differ only in the client limit.
+ */
 export const COACH_PLANS = ["free", "pro", "plus"] as const;
 export type CoachPlan = (typeof COACH_PLANS)[number];
 
 /** The most connected clients each plan can invite up to. */
-export const CLIENT_LIMITS: Record<CoachPlan, number> = { free: 3, pro: 15, plus: 50 };
+export const CLIENT_LIMITS: Record<CoachPlan, number> = { free: 0, pro: 15, plus: 50 };
 
 /**
  * Whether a coach can make another invite. It counts connected clients, also those training with

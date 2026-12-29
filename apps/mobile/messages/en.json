@@ -860,7 +860,8 @@
     "loadFailedTitleClient": "Couldn't load their progress",
     "showAll": "Show all {count}",
     "showFewer": "Show fewer",
-    "weekLegendUnder": "Under target"
+    "weekLegendUnder": "Under target",
+    "backToStart": "Back"
   },
   "ClientSessions": {
     "heading": "Workouts",
@@ -1730,9 +1731,9 @@
     "plan_plus": "Plus",
     "clients": "Clients",
     "count": "{clients} of {limit}",
-    "hint": "Every plan has every feature. Only the number of clients differs.",
+    "hint": "Pro and Plus have every feature. Only the number of clients differs.",
     "full": "Your clients keep training as usual. You can't invite anyone new on this plan, and changing plans isn't available yet.",
-    "fullTitle": "Your plan is full",
+    "fullTitle": "You've reached your client limit",
     "loadFailed": "We couldn't load your plan. Check your connection and try again."
   },
   "CoachNutrition": {
@@ -2096,15 +2097,13 @@
     "samePassword": "Choose a password you haven't used before."
   },
   "Welcome": {
-    "title": "How will you use FormFuel?",
-    "intro": "You can change this later.",
-    "coach": "I'm a coach",
-    "coachHint": "Build plans and follow your clients' training.",
-    "solo": "I'll coach myself",
-    "soloHint": "Build your own plan and targets, and log your training. You can add a coach later.",
-    "invited": "I was invited by a coach",
-    "invitedHint": "Follow the plan your coach assigns you. You'll need the code or link they sent you.",
-    "saveFailed": "We couldn't save that. Check your connection and try again.",
+    "title": "Connect with your coach",
+    "intro": "Your workouts, plan and nutrition targets open here once you're connected.",
+    "enterCode": "Enter your coach's code",
+    "enterCodeHint": "Use the code or link they sent you.",
+    "history": "Your past workouts",
+    "historyHint": "Your history and personal bests are still here.",
+    "coachNote": "Are you a coach? Coach accounts aren't open for sign-up yet.",
     "useAnother": "Use a different account"
   },
   "AcceptInvite": {
