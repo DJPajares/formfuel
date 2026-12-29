@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 // Google OAuth returns here with a one-time `code` (PKCE). Exchange it for a session cookie,
-// then go home, where the first-run check happens. The code never stays in the URL.
+// then go home, which opens their view or Welcome. The code never stays in the URL.
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
   const redirect = request.nextUrl.clone();

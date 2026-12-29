@@ -40,6 +40,7 @@ export function Welcome() {
         <View className="gap-2.5">
           <View className="flex-row">
             <Button
+              link
               fit={beside}
               label={t("enterCode")}
               onPress={() => router.navigate("/invite")}
@@ -49,7 +50,7 @@ export function Welcome() {
         </View>
         {(progress.data?.totalWorkouts ?? 0) > 0 && (
           <Press
-            accessibilityRole="button"
+            accessibilityRole="link"
             onPress={() => router.navigate("/progress")}
             className="min-h-16 flex-row items-center gap-3 rounded-4xl bg-card p-4 active:opacity-80"
           >

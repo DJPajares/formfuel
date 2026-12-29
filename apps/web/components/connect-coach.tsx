@@ -7,8 +7,9 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { fetchClientProgress } from "@/components/client-progress-data";
 import { DeleteAccount } from "@/components/delete-account";
-import { useMe } from "@/components/me-provider";
+import { useMe, viewsFor } from "@/components/me-provider";
 import { SignOutButton } from "@/components/sign-out-button";
+import { ErrorState } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
 import { toLocalDateString } from "@formfuel/shared";
 
@@ -18,31 +19,56 @@ import { toLocalDateString } from "@formfuel/shared";
  */
 export function ConnectCoach() {
   const t = useTranslations("Welcome");
+  const tStates = useTranslations("States");
   const router = useRouter();
-  const { state } = useMe();
+  const { state, reload } = useMe();
   const userId = state.kind === "ready" ? state.me.id : null;
   const [hasHistory, setHasHistory] = useState(false);
 
+  // Connected with a coach, or made one, since this page opened: `/` knows where they go now.
+  const leaveTo =
+    state.kind === "signedOut"
+      ? "/sign-in"
+      : state.kind === "ready" && viewsFor(state.me).length > 0
+        ? "/"
+        : null;
   useEffect(() => {
-    if (state.kind === "signedOut") router.replace("/sign-in");
-  }, [router, state.kind]);
+    if (leaveTo) router.replace(leaveTo);
+  }, [leaveTo, router]);
 
   useEffect(() => {
     if (!userId) return;
     let active = true;
     void fetchClientProgress(userId, toLocalDateString()).then((progress) => {
-      if (active) setHasHistory((progress?.totalWorkouts ?? 0) > 0);
+      // Not known: the page itself says so, and can try again.
+      if (active) setHasHistory(progress === null || progress.totalWorkouts > 0);
     });
     return () => {
       active = false;
     };
   }, [userId]);
 
-  if (state.kind === "loading" || state.kind === "signedOut") {
+  if (state.kind === "loading" || leaveTo) {
     return (
       <p className="text-muted-foreground text-base md:text-sm" aria-live="polite">
         {t("checking")}
       </p>
+    );
+  }
+
+  const signOut = (
+    <SignOutButton label={t("useAnother")} onSignedOut={() => router.replace("/sign-in")} />
+  );
+  if (state.kind === "failed") {
+    return (
+      <div className="flex flex-col gap-4">
+        <ErrorState
+          title={tStates("accountFailedTitle")}
+          description={tStates("accountFailed")}
+          onRetry={() => void reload()}
+        />
+        {signOut}
+      </div>
     );
   }
 
@@ -75,7 +101,7 @@ export function ConnectCoach() {
       )}
       <p className="text-muted-foreground text-base md:text-sm">{t("coachNote")}</p>
       <div className="flex flex-col gap-1 md:flex-row md:items-start md:gap-3">
-        <SignOutButton label={t("useAnother")} onSignedOut={() => router.replace("/sign-in")} />
+        {signOut}
         <DeleteAccount />
       </div>
     </div>

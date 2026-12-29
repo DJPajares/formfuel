@@ -128,7 +128,7 @@ export function ProgressView({
           />
         ) : (
           <EmptyState icon={Dumbbell} title={t("emptyTitle")} body={t("emptyBody")}>
-            {!fromClients && (
+            {!fromClients && !newHere && (
               <View className="flex-row">
                 <Button fit label={t("startTraining")} onPress={() => router.dismissTo("/")} />
               </View>

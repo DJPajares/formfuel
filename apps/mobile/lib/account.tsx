@@ -44,7 +44,7 @@ type SignedIn = {
   canSwitch: boolean;
   /** A client without a coach, new or after coaching ended, so there is no view to show. */
   newHere: boolean;
-  openView: (view: View, at?: "/plans") => void;
+  openView: (view: View) => void;
   /** Switches from a tab to the other view, at the tab they left there. */
   switchView: (view: View, from: string) => void;
   inbox: Inbox;
@@ -84,8 +84,8 @@ export function AccountProvider({ account, children }: { account: Account; child
     setChosen(next);
     setAsked({ path });
   }
-  function openView(next: View, at?: "/plans") {
-    open(next, next === "coach" && at ? at : TABS[next][0]);
+  function openView(next: View) {
+    open(next, TABS[next][0]);
   }
   function switchView(next: View, from: string) {
     const tab = TABS[view].find((path) => path === from);
@@ -126,7 +126,7 @@ export function useAccount(): SignedIn {
   return signedIn;
 }
 
-/** Opens a view's first tab, or its plans, switching to that view when the person has it. */
+/** Opens a view's first tab, switching to that view when the person has it. */
 export const useOpenView = () => useAccount().openView;
 
 /** The person plans their own training (solo mode, PRD §19). */

@@ -107,14 +107,16 @@ export function ClientProgressView() {
           title={t("emptyTitle")}
           description={t("emptyBody")}
           action={
-            <Link
-              href="/today"
-              className={buttonVariants({
-                className: "h-12 w-full rounded-full md:w-auto md:px-6",
-              })}
-            >
-              {t("startTraining")}
-            </Link>
+            coached && (
+              <Link
+                href="/today"
+                className={buttonVariants({
+                  className: "h-12 w-full rounded-full md:w-auto md:px-6",
+                })}
+              >
+                {t("startTraining")}
+              </Link>
+            )
           }
         />
       ) : (
