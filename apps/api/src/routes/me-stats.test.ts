@@ -88,10 +88,18 @@ describe("GET /me/stats", () => {
     expect(other.coach).toEqual({ activeClients: 1, plans: 0, clientWorkoutsThisWeek: 2 });
   });
 
-  it("shows no client counts to a user with no coach and solo mode off", async () => {
+  it("shows client counts to a client without a coach yet", async () => {
     const { call } = await person();
     const body = await (await call("GET", `/me/stats?date=${TODAY}`)).json();
-    expect(body).toEqual({ client: null, coach: null });
+    expect(body).toEqual({
+      client: {
+        workouts: 0,
+        thisMonth: 0,
+        week: { completed: 0, target: null },
+        streak: { current: 0, best: 0 },
+      },
+      coach: null,
+    });
   });
 
   it("counts the coach's plans, and the client's week by what is scheduled", async () => {

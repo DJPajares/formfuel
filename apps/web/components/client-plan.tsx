@@ -11,12 +11,14 @@ import {
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Dumbbell, ListChecks } from "lucide-react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { useMe } from "@/components/me-provider";
+import { isSolo, useMe } from "@/components/me-provider";
 import { SoloSetupLink, useIsSolo } from "@/components/solo-setup-link";
 import { ErrorState, LoadingState } from "@/components/states";
+import { buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { db } from "@/lib/offline/db";
 import { activeSession } from "@/lib/offline/workout";
@@ -224,8 +226,10 @@ export function OverviewStates({
 }) {
   const t = useTranslations("Today");
   const tPage = useTranslations(namespace);
+  const { state } = useMe();
   // A solo user's plan comes from themselves, not a coach (PRD §19).
   const solo = useIsSolo();
+  const noCoach = state.kind === "ready" && !state.me.hasActiveCoach && !isSolo(state.me);
   if (load.kind === "loading") return <LoadingState rows={2} />;
   if (load.kind === "failed") {
     return (
@@ -233,6 +237,25 @@ export function OverviewStates({
     );
   }
   if (!load.assignment) {
+    if (noCoach) {
+      return (
+        <EmptyState
+          icon={namespace === "Today" ? Dumbbell : ListChecks}
+          title={tPage("noCoachTitle")}
+          description={tPage("noCoachBody")}
+          action={
+            <Link
+              href="/invite"
+              className={buttonVariants({
+                className: "h-12 w-full rounded-full md:w-auto md:px-6",
+              })}
+            >
+              {t("enterCoachCode")}
+            </Link>
+          }
+        />
+      );
+    }
     return (
       <EmptyState
         icon={namespace === "Today" ? Dumbbell : ListChecks}

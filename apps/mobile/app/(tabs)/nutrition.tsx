@@ -123,8 +123,10 @@ export default function NutritionScreen() {
         color={colors.primary}
       />
     );
+  const solo = me.data !== undefined && isSolo(me.data);
+  const noCoach = me.data !== undefined && !me.data.hasActiveCoach && !solo;
   const missing = day.loaded && !day.target && (
-    <MissingTarget day={day} solo={me.data !== undefined && isSolo(me.data)} />
+    <MissingTarget day={day} solo={solo} noCoach={noCoach} />
   );
   const logMeal = () => setOpen({ kind: "log" });
   const list = (

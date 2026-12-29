@@ -13,7 +13,7 @@ import {
 import { ClientSessions } from "@/components/client-sessions";
 import { SubPageHeader } from "@/components/client-workspace";
 import { EmptyState } from "@/components/empty-state";
-import { useMe, viewsFor } from "@/components/me-provider";
+import { isSolo, useMe } from "@/components/me-provider";
 import { MuscleDiagram } from "@/components/muscle-indicator";
 import { ErrorState, LoadingState } from "@/components/states";
 import { CardHeading, MeterBar, TrendLine, WeekColumns } from "@/components/summary";
@@ -61,9 +61,7 @@ export function ClientProgressView() {
   const clientId = state.kind === "ready" ? state.me.id : null;
   const displayName = state.kind === "ready" ? state.me.displayName : "";
   const unit: LoadUnit = state.kind === "ready" ? state.me.unitPreference : "kg";
-
-  // Someone whose coaching ended comes here from Welcome.
-  const coached = state.kind !== "ready" || viewsFor(state.me).length > 0;
+  const noCoach = state.kind === "ready" && !state.me.hasActiveCoach && !isSolo(state.me);
 
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [selectedExercise, setSelectedExercise] = useState<ClientProgressExercise | null>(null);
@@ -87,11 +85,7 @@ export function ClientProgressView() {
 
   return (
     <div className="flex w-full flex-col gap-4 md:gap-6">
-      <SubPageHeader
-        title={t("pageTitle")}
-        backHref={coached ? "/profile" : "/welcome"}
-        backLabel={t(coached ? "backToProfile" : "backToStart")}
-      />
+      <SubPageHeader title={t("pageTitle")} backHref="/profile" backLabel={t("backToProfile")} />
 
       {!clientId || load.kind === "loading" ? (
         <LoadingState rows={4} />
@@ -105,18 +99,16 @@ export function ClientProgressView() {
         <EmptyState
           icon={Dumbbell}
           title={t("emptyTitle")}
-          description={t("emptyBody")}
+          description={t(noCoach ? "emptyBodyNoCoach" : "emptyBody")}
           action={
-            coached && (
-              <Link
-                href="/today"
-                className={buttonVariants({
-                  className: "h-12 w-full rounded-full md:w-auto md:px-6",
-                })}
-              >
-                {t("startTraining")}
-              </Link>
-            )
+            <Link
+              href={noCoach ? "/invite" : "/today"}
+              className={buttonVariants({
+                className: "h-12 w-full rounded-full md:w-auto md:px-6",
+              })}
+            >
+              {t(noCoach ? "enterCoachCode" : "startTraining")}
+            </Link>
           }
         />
       ) : (

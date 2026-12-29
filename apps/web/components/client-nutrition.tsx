@@ -11,6 +11,7 @@ import {
   toLocalDateString,
 } from "@formfuel/shared";
 import { Apple, ArrowLeftRight, Dumbbell, Moon, RotateCcw } from "lucide-react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
@@ -18,7 +19,7 @@ import { EmptyState } from "@/components/empty-state";
 import { FoodLog, RemainingSummary } from "@/components/food-log";
 import { NutritionCheckIn } from "@/components/nutrition-check-in";
 import { cachedScheduledOn } from "@/components/client-plan";
-import { useMe } from "@/components/me-provider";
+import { isSolo, useMe } from "@/components/me-provider";
 import { SoloSetupLink, useIsSolo } from "@/components/solo-setup-link";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -253,6 +254,7 @@ export function ClientNutrition() {
   }
 
   const hasAnyTarget = data.training !== null || data.rest !== null;
+  const noCoach = meState.kind === "ready" && !meState.me.hasActiveCoach && !isSolo(meState.me);
 
   return layout(
     <>
@@ -269,8 +271,23 @@ export function ClientNutrition() {
         <EmptyState
           icon={Apple}
           title={t("noTargetsTitle")}
-          description={t(solo ? "noTargetsBodySolo" : "noTargetsBody")}
-          action={<SoloSetupLink to="nutrition" />}
+          description={t(
+            solo ? "noTargetsBodySolo" : noCoach ? "noTargetsBodyNoCoach" : "noTargetsBody",
+          )}
+          action={
+            noCoach ? (
+              <Link
+                href="/invite"
+                className={buttonVariants({
+                  className: "h-12 w-full rounded-full md:w-auto md:px-6",
+                })}
+              >
+                {t("enterCoachCode")}
+              </Link>
+            ) : (
+              <SoloSetupLink to="nutrition" />
+            )
+          }
         />
       ) : (
         <EmptyState

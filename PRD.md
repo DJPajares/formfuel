@@ -44,8 +44,9 @@ back trustworthy adherence data.
   (for example on the gym floor between sessions).
 - **Primary daily user: the client.** Trains in a commercial or home gym with a phone in one hand,
   60 to 120 seconds between sets, often on weak or no signal.
-- **Not a solo tracker.** A client needs a coach to train with FormFuel. A coach can also plan their own
-  training (§19).
+- **Not a solo tracker.** A client needs a coach to get a training plan and nutrition targets in
+  FormFuel, though they can open and explore the app before connecting. A coach can also plan their
+  own training (§19).
 - **Not served in this version:** gyms and studios with many coaches, group classes, team sports,
   medical or rehabilitation programs.
 
@@ -163,9 +164,11 @@ docs/         development, environment, decisions (ADRs), brand
 - A user has one account and can hold two capabilities: **coach** (owns plans and clients) and
   **client** (can have several coaches and trains with one coach's plan at a time, or with their
   own in solo mode; they switch whenever they like, nothing is deleted and no coach is told).
-- Every new account is a client. Without a coach it can only connect with one, by invite link or code
-  (§14.1), and look back at workouts it already logged. When coaching ends, the client is back there:
-  their history and personal bests stay readable, and logging opens again with the next coach.
+- Every new account is a client and opens the client app directly (Today, Plan, Nutrition, Profile,
+  Settings), even without a coach. Without a coach, screens that depend on a coach's plan or targets
+  show an empty state with a way to connect by invite link or code (§14.1), and any past workouts
+  and personal bests remain readable. When coaching ends, the client stays in the client app with
+  their history readable and can connect with their next coach at any time.
 - Nobody can make themselves a coach. The owner does it by hand for now, with a Pro or Plus plan (§14.3).
 - Authorization is enforced in the API: a coach reads and writes only data of their own active
   clients; a client reads and writes only their own logs and reads only plans assigned to them.
@@ -795,6 +798,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-27 | Coach plans with client limits (Free 3, superseded 2026-12-29; Pro 15, Plus 50), nothing charged; no payment tracking or checkout for now | approved              | User choice: plans without a way to pay, changed by hand for testing (the limits may still change); a connected client is one who has paid their coach              | 2.2, 4.4, 5, 14.3, 17                          |
 | 2026-12-28 | Remove program blocks and rotation plans from the API; the database columns stay                                                          | approved              | User choice: no screen used them, and moving the backend to Prisma 8 is simpler without them                                                                        | 1.1, 1.3, 8, 13.1                              |
 | 2026-12-29 | Coach-first: every new account is a client who needs a coach; only Pro and Plus coach, set by hand for now                                | approved              | User choice: FormFuel's strength is the coach and client link, not solo logging. Free no longer includes 3 clients; an AI coach may serve clients without one later | 1.2, 3.6, 14.3, 17, 19                         |
+| 2026-12-29 | Clients without a coach open and explore the client app directly instead of being gated on Welcome                                        | approved              | User choice: newly signed-up clients should be able to explore the app before receiving a coach invite; empty states offer to enter an invite code                  | 1.2, 3.6                                       |
 
 # 23. Delivery Phases and Dependency Guidance
 

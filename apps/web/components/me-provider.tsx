@@ -204,12 +204,12 @@ export function isSolo(me: Me): boolean {
   return me.trainingWith === undefined ? !me.hasActiveCoach : me.trainingWith === me.id;
 }
 
-/** Which views the user can open: coach with coach capability, client with an active coach or
- * in solo mode. */
+/** Which views the user can open: coach with coach capability, client for every non-coach or a
+ * coach with an active coach or in solo mode (PRD §3.6). */
 export function viewsFor(me: Me): View[] {
   return [
     ...(me.isCoach ? (["coach"] as const) : []),
-    ...(me.hasActiveCoach || isSolo(me) ? (["client"] as const) : []),
+    ...(!me.isCoach || me.hasActiveCoach || isSolo(me) ? (["client"] as const) : []),
   ];
 }
 
@@ -217,7 +217,7 @@ export function viewsFor(me: Me): View[] {
 export const soloSetupHref = (me: Me) => `/coach/clients?client=${me.id}`;
 
 /** The view to open from `/`: the last one used on this device if still allowed, else the first. */
-export function homeViewFor(me: Me): View | undefined {
+export function homeViewFor(me: Me): View {
   const views = viewsFor(me);
   let last: string | null = null;
   try {
@@ -225,7 +225,7 @@ export function homeViewFor(me: Me): View | undefined {
   } catch {
     // Storage can be blocked; fall back to the first view.
   }
-  return views.find((view) => view === last) ?? views[0];
+  return views.find((view) => view === last) ?? views[0]!;
 }
 
 export function rememberView(view: View): void {

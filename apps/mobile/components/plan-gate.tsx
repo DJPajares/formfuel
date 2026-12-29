@@ -1,11 +1,12 @@
 import type { PlanOverview } from "@formfuel/shared";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { type ReactNode, useCallback } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { Text } from "./text";
 import { useTranslations } from "use-intl";
 import { isSolo, useAccount } from "../lib/account";
 import { useOpenWorkout } from "../lib/live";
+import { useBeside } from "./breakpoints";
 import { Button } from "./button";
 import { useColors } from "./colors";
 import { ResumeCard } from "./resume-card";
@@ -25,9 +26,11 @@ export function PlanGate({
   const t = useTranslations("Today");
   const tStates = useTranslations("States");
   const colors = useColors();
+  const beside = useBeside();
   const { account, me, overview: answer } = useAccount();
   const { data: overview, failed } = answer;
   const solo = me.data !== undefined && isSolo(me.data);
+  const noCoach = me.data !== undefined && !me.data.hasActiveCoach && !solo;
   const { refresh } = answer;
   // Someone who plans their own training may come back from changing it.
   useFocusEffect(
@@ -71,9 +74,22 @@ export function PlanGate({
       <>
         {stale}
         {resume}
-        <Section title={t("emptyTitle")} body={t(solo ? "emptyBodySolo" : "emptyBody")}>
-          {solo && <SoloSetUp />}
-        </Section>
+        {noCoach ? (
+          <Section title={t("noCoachTitle")} body={t("noCoachBody")}>
+            <View className="flex-row">
+              <Button
+                link
+                fit={beside}
+                label={t("enterCoachCode")}
+                onPress={() => router.navigate("/invite")}
+              />
+            </View>
+          </Section>
+        ) : (
+          <Section title={t("emptyTitle")} body={t(solo ? "emptyBodySolo" : "emptyBody")}>
+            {solo && <SoloSetUp />}
+          </Section>
+        )}
       </>
     );
   }

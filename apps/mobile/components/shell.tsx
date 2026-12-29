@@ -57,10 +57,9 @@ const isIn = ({ href, pages = [] }: Tab, path: string) =>
 export function Shell({ children }: { children: ReactNode }) {
   const phone = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { newHere } = useAccount();
   const typing = useKeyboardOpen();
   // Live workout mode takes the whole screen (PRD §9.1).
-  const bare = usePathname().startsWith("/workout/") || newHere;
+  const bare = usePathname().startsWith("/workout/");
   const beside = width >= RAIL_WIDTH;
   const offline = useOffline();
   return (
