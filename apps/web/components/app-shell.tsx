@@ -55,10 +55,16 @@ const NAV: Record<View, { key: NavKey; href: string; icon: LucideIcon }[]> = {
 /** The phone's account button, which each main page's title carries (the sidebar has its own). */
 const PageAccount = createContext<ReactNode>(null);
 
+/** What a client without a coach can still open: the workouts they logged (PRD §3.6). */
+const isHistory = (view: View, pathname: string) =>
+  view === "client" && /^\/profile\/progress(\/|$)/.test(pathname);
+
 /** Where the user may be: `ok`, or where to send them instead. */
-function access(view: View, me: Me): { ok: true } | { ok: false; to: string } {
+function access(view: View, me: Me, pathname: string): { ok: true } | { ok: false; to: string } {
   const views = viewsFor(me);
-  if (views.length === 0) return { ok: false, to: "/welcome" };
+  if (views.length === 0) {
+    return isHistory(view, pathname) ? { ok: true } : { ok: false, to: "/welcome" };
+  }
   if (!views.includes(view)) return { ok: false, to: VIEW_HOME[views[0]!] };
   return { ok: true };
 }
@@ -80,7 +86,7 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
   const { state, reload } = useMe();
   const online = useOnline();
 
-  const verdict = state.kind === "ready" ? access(view, state.me) : undefined;
+  const verdict = state.kind === "ready" ? access(view, state.me, pathname) : undefined;
   const redirectTo =
     state.kind === "signedOut" ? "/sign-in" : verdict && !verdict.ok ? verdict.to : undefined;
 
@@ -94,6 +100,8 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
   const inbox = useInbox();
   // Live workout mode takes the whole screen (PRD §9.1): no navigation, its own header and main.
   const fullscreen = view === "client" && pathname.startsWith("/workout/");
+  // Without a coach the destinations are closed, so past workouts show without the navigation.
+  const noNav = me !== undefined && viewsFor(me).length === 0;
 
   let content: ReactNode = children;
   if (state.kind === "failed") {
@@ -126,6 +134,18 @@ export function AppShell({ view, children }: { view: View; children: ReactNode }
         </a>
         {content}
       </div>
+    );
+  }
+
+  if (noNav) {
+    return (
+      <main
+        id="main"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-[1200px] px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] outline-none md:px-6 lg:px-10"
+      >
+        {content}
+      </main>
     );
   }
 

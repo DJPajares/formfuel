@@ -11,6 +11,10 @@ describe("canInvite", () => {
     }
   });
 
+  it("never lets a client account invite", () => {
+    expect(canInvite("free", 0)).toBe(false);
+  });
+
   it("gives each bigger plan more room", () => {
     const limits = COACH_PLANS.map((plan) => CLIENT_LIMITS[plan]);
     expect(limits).toEqual(limits.toSorted((a, b) => a - b));

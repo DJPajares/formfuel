@@ -74,7 +74,7 @@ export function InviteAccept() {
       const res = await api.invites.accept.$post({ json: { token, trainNow } });
       if (res.status === 200) {
         clearPendingInvite();
-        // Load the new client role first, so the client view opens instead of first run.
+        // Load the new client role first, so the client view opens instead of Welcome.
         await reload();
         return router.replace("/today");
       }

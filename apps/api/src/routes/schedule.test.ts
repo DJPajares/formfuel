@@ -405,6 +405,7 @@ describe("calendar schedule (PRD §8.3)", () => {
   });
 
   it("lets a solo user schedule their own plan", async () => {
+    await models.User.where({ id: client2 }).updateAndCount({ isCoach: true });
     await s.call("PATCH", "/me", client2, { selfCoached: true });
     const { plan: copy } = await s.calendarPlan(client2, client2);
     expect((await s.add(client2, [entry(copy.days[0]!.id, FRI)], {}, client2)).status).toBe(204);

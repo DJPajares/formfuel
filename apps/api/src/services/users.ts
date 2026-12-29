@@ -21,7 +21,6 @@ const COLUMNS = [
 export interface UserUpdate {
   displayName?: string | undefined;
   unitPreference?: "kg" | "lb" | undefined;
-  isCoach?: true | undefined;
   selfCoached?: boolean | undefined;
 }
 
@@ -50,11 +49,10 @@ export function userService(getOrm: () => Orm) {
     },
 
     /** Sets the fields that were given. */
-    async update(id: string, { displayName, unitPreference, isCoach, selfCoached }: UserUpdate) {
+    async update(id: string, { displayName, unitPreference, selfCoached }: UserUpdate) {
       const changes = {
         ...(displayName !== undefined && { displayName }),
         ...(unitPreference !== undefined && { unitPreference }),
-        ...(isCoach !== undefined && { isCoach }),
         ...(selfCoached !== undefined && { selfCoached }),
       };
       if (Object.keys(changes).length > 0) {

@@ -147,13 +147,10 @@ describe("GET /me", () => {
 });
 
 describe("PATCH /me", () => {
-  it("sets units and coach capability", async () => {
-    const res = await patch({ unitPreference: "lb", isCoach: true });
+  it("sets units", async () => {
+    const res = await patch({ unitPreference: "lb" });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({
-      unitPreference: "lb",
-      isCoach: true,
-    });
+    expect(await res.json()).toMatchObject({ unitPreference: "lb", isCoach: false });
   });
 
   it("changes only what it is given", async () => {
@@ -174,7 +171,9 @@ describe("PATCH /me", () => {
 
   it.each([
     ["a time zone (FormFuel stores none)", { timezone: "Asia/Manila" }],
+    ["becoming a coach", { isCoach: true }],
     ["removing coach capability", { isCoach: false }],
+    ["choosing a plan", { coachPlan: "pro" }],
     ["a blank name", { displayName: "   " }],
     ["a name over 80 characters", { displayName: "x".repeat(81) }],
     ["a name with a line break", { displayName: "Ana\nReyes" }],
@@ -226,7 +225,7 @@ describe("access helpers", () => {
   it("gives plan authority to the active coach, or to yourself while you train solo", async () => {
     const solo = coachB;
     for (const id of [solo, client1]) {
-      await users.update(id, { isCoach: true, selfCoached: true });
+      await models.User.where({ id }).updateAndCount({ isCoach: true, selfCoached: true });
     }
     expect(await status(requirePlanAuthority(users, user(coachA), client1))).toBe(200);
     expect(await status(requirePlanAuthority(users, user(coachA), client2))).toBe(403);

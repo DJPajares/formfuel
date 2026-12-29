@@ -37,7 +37,7 @@ export function ProgressView({
   const tStates = useTranslations("States");
   const colors = useColors();
   const today = useToday();
-  const { account, me } = useAccount();
+  const { account, me, newHere } = useAccount();
   const unit = me.data?.unitPreference ?? "kg";
   const whose = { accountId: account.id, clientId: client?.clientId ?? account.id };
   const progress = useProgress(whose);
@@ -77,7 +77,12 @@ export function ProgressView({
           title={t("pageTitle")}
         />
       ) : (
-        <SubPageTitle title={t("pageTitle")} backLabel={t("backToProfile")} to="/profile" />
+        <SubPageTitle
+          title={t("pageTitle")}
+          // Someone whose coaching ended comes here from Welcome.
+          backLabel={t(newHere ? "backToStart" : "backToProfile")}
+          to={newHere ? "/" : "/profile"}
+        />
       )}
       {!gone && ((data && failed) || (history.workouts && history.failed)) && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">

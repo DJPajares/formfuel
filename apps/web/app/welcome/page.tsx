@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { FirstRun } from "@/components/first-run";
+import { ConnectCoach } from "@/components/connect-coach";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Welcome");
@@ -15,7 +15,7 @@ export default async function WelcomePage() {
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{t("title")}</h1>
         <p className="text-muted-foreground">{t("intro")}</p>
       </div>
-      <FirstRun />
+      <ConnectCoach />
     </main>
   );
 }

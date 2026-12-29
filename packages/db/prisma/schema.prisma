@@ -121,7 +121,8 @@ enum CoachingFormat {
   @@schema("formfuel")
 }
 
-/// A coach's plan (PRD §14.3). Only the client limit differs. Changed by hand until plans can be bought.
+/// An account's plan (PRD §14.3). Free is a client; Pro and Plus coach, up to their client limit.
+/// Changed by hand, with `isCoach`, until plans can be bought.
 enum CoachPlan {
   free
   pro
@@ -142,7 +143,7 @@ model User {
   /// Solo mode (PRD §19): plans and nutrition targets for themselves. In effect while they train
   /// with themselves (`trainingWithId` is their own id, or no coach is connected).
   selfCoached         Boolean        @default(false)
-  /// Which plan they coach on. Only used for coaches.
+  /// Which plan they are on. A coach moved back to Free keeps their clients and can't invite.
   coachPlan           CoachPlan      @default(free)
   /// Whose plan the client trains with: one of their active coaches, or themselves in solo mode.
   /// Only the client sees or sets it; coaches are never told. Null or stale: their oldest active

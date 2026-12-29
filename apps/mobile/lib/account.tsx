@@ -42,9 +42,9 @@ type SignedIn = {
   view: View;
   /** They have both views and can switch. */
   canSwitch: boolean;
-  /** They neither coach nor train with a plan yet, so there is no view to show. */
+  /** A client without a coach, new or after coaching ended, so there is no view to show. */
   newHere: boolean;
-  openView: (view: View, at?: "/plans" | "own") => void;
+  openView: (view: View, at?: "/plans") => void;
   /** Switches from a tab to the other view, at the tab they left there. */
   switchView: (view: View, from: string) => void;
   inbox: Inbox;
@@ -73,22 +73,19 @@ export function AccountProvider({ account, children }: { account: Account; child
   const view = isCoach && (chosen === "coach" || !trains) ? "coach" : "client";
   // The other view's tabs exist only once the switch has rendered. Kept here, because the screen
   // that asked may be gone by then.
-  const [asked, setAsked] = useState<{ path: Tab; own: boolean } | null>(null);
+  const [asked, setAsked] = useState<{ path: Tab } | null>(null);
   const [left, setLeft] = useState<{ [V in View]?: Tab }>({});
   useEffect(() => {
     if (!asked) return;
     router.dismissTo(asked.path);
-    if (asked.own) {
-      router.push({ pathname: "/clients/[clientId]", params: { clientId: account.id } });
-    }
-  }, [asked, account.id]);
-  function open(next: View, path: Tab, own = false) {
+  }, [asked]);
+  function open(next: View, path: Tab) {
     writeSaved("view", account.id, next);
     setChosen(next);
-    setAsked({ path, own });
+    setAsked({ path });
   }
-  function openView(next: View, at?: "/plans" | "own") {
-    open(next, next === "coach" && at === "/plans" ? at : TABS[next][0], at === "own");
+  function openView(next: View, at?: "/plans") {
+    open(next, next === "coach" && at ? at : TABS[next][0]);
   }
   function switchView(next: View, from: string) {
     const tab = TABS[view].find((path) => path === from);
@@ -129,7 +126,7 @@ export function useAccount(): SignedIn {
   return signedIn;
 }
 
-/** Opens a view's first tab, its plans, or their own page among the clients, switching to that view when the person has it. */
+/** Opens a view's first tab, or its plans, switching to that view when the person has it. */
 export const useOpenView = () => useAccount().openView;
 
 /** The person plans their own training (solo mode, PRD §19). */

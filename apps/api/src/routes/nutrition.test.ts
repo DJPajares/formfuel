@@ -272,7 +272,7 @@ describe("tracking level", () => {
       expect((await day(coach, client)).level).toBe(level);
     }
 
-    const solo = await person();
+    const solo = await person({ isCoach: true });
     expect((await solo.call("PATCH", "/me", { selfCoached: true })).status).toBe(200);
     const own = await solo.call("PUT", nutrition(solo, "level"), { level: "full" });
     expect(own.status).toBe(200);

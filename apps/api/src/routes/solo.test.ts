@@ -12,13 +12,13 @@ const TARGETS = {
   rest: { kcal: 2200, proteinG: 180, carbsG: 200, fatG: 70 },
 };
 
-const { link, models, person } = useTestApp();
+const { link, person } = useTestApp();
 type Person = Awaited<ReturnType<typeof person>>;
 
 let solo: Person;
 let coach: Person;
 beforeEach(async () => {
-  solo = await person({ displayName: "Sam" });
+  solo = await person({ displayName: "Sam", isCoach: true });
   coach = await person({ displayName: "Coach Ana", isCoach: true });
 });
 
@@ -55,7 +55,19 @@ describe("solo mode", () => {
     expect(await res.json()).toEqual({ last: null });
   });
 
-  it("turning it on adds the coach capability, and it can be turned off", async () => {
+  it("is only for coaches: a client can't plan their own training", async () => {
+    const client = await person();
+    const res = await client.call("PATCH", "/me", { selfCoached: true });
+    expect(res.status).toBe(403);
+    expect(await (await client.call("GET", "/me")).json()).toMatchObject({
+      isCoach: false,
+      selfCoached: false,
+    });
+    expect((await plan(client, client.id, "Mine")).status).toBe(403);
+    expect((await client.call("POST", "/plans", { title: "Mine" })).status).toBe(403);
+  });
+
+  it("can be turned on and off by a coach", async () => {
     expect(await goSolo()).toMatchObject({
       isCoach: true,
       selfCoached: true,
@@ -83,8 +95,6 @@ describe("solo mode", () => {
   });
 
   it("refuses planning for yourself and own targets when solo mode is off", async () => {
-    // A coach without solo mode can't assign to themselves either.
-    await models.User.where({ id: solo.id }).updateFirst({ isCoach: true });
     const planId = await ownPlan();
     expect((await planOwn(planId)).status).toBe(403);
     expect((await setTargets()).status).toBe(403);

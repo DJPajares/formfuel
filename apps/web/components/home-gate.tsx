@@ -27,7 +27,7 @@ export function HomeGate() {
     state.kind === "ready"
       ? (() => {
           const view = homeViewFor(state.me);
-          // First run: no role yet, so ask which one (PRD §3.6).
+          // A client without a coach connects with one first (PRD §3.6).
           return view ? VIEW_HOME[view] : "/welcome";
         })()
       : undefined;

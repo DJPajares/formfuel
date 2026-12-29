@@ -58,7 +58,12 @@ export function useTestApp({ now }: { now?: () => Date } = {}) {
     /** A new user, and a function that calls the API as them. */
     async person(user: { displayName?: string; isCoach?: boolean } = {}) {
       const id = uuidv7();
-      await orm.orm.formfuel.User.create({ id, displayName: "Test", ...user });
+      await orm.orm.formfuel.User.create({
+        id,
+        displayName: "Test",
+        ...(user.isCoach && { coachPlan: "pro" as const }),
+        ...user,
+      });
       const token = await keys.sign(id);
       const call: Call = async (method, path, body) =>
         app.request(path, {
