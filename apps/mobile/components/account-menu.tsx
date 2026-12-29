@@ -34,6 +34,7 @@ import { FieldError } from "./field";
 import { InboxPanel } from "./inbox-panel";
 import { Enter } from "./motion";
 import { Press } from "./press";
+import { ScrollShadow, useScrollShadow } from "./scroll-shadow";
 
 const VIEWS: AccountView[] = ["coach", "client"];
 const WIDTH = 288;
@@ -183,19 +184,31 @@ export function AccountMenu({ place }: { place: Place }) {
               y={place === "header" ? -6 : 6}
               className="rounded-3xl border border-border bg-card shadow-xl"
             >
-              <ScrollView
-                alwaysBounceVertical={false}
-                showsVerticalScrollIndicator={false}
-                style={{ maxHeight: open.room }}
-                contentContainerClassName="gap-2.5 p-2"
-              >
+              <MenuScroll maxHeight={open.room}>
                 <Menu name={name} onClose={close} />
-              </ScrollView>
+              </MenuScroll>
             </Enter>
           </View>
         </Modal>
       )}
     </>
+  );
+}
+
+function MenuScroll({ maxHeight, children }: { maxHeight: number; children: ReactNode }) {
+  const shadow = useScrollShadow();
+  return (
+    <ScrollShadow shadow={shadow} size={24} color="card" className="overflow-hidden rounded-3xl">
+      <ScrollView
+        {...shadow.scrollProps}
+        alwaysBounceVertical={false}
+        showsVerticalScrollIndicator={false}
+        style={{ maxHeight }}
+        contentContainerClassName="gap-2.5 p-2"
+      >
+        {children}
+      </ScrollView>
+    </ScrollShadow>
   );
 }
 

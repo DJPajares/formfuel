@@ -5,6 +5,7 @@ import { Text } from "../text";
 import { useFormatter, useTranslations } from "use-intl";
 import { useColors } from "../colors";
 import { Press } from "../press";
+import { ScrollShadow, useScrollShadow } from "../scroll-shadow";
 
 type Props = {
   days: readonly PlanDayDraft[];
@@ -83,41 +84,44 @@ export function WorkoutTabs({ days, activeId, canAdd, onSelect, onAdd }: Props) 
   const t = useTranslations("Plan");
   const format = useFormatter();
   const colors = useColors();
+  const shadow = useScrollShadow("horizontal");
   return (
     <View className="flex-row items-center gap-2">
-      <ScrollView
-        horizontal
-        accessibilityRole="tablist"
-        showsHorizontalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        className="flex-1"
-        contentContainerClassName="gap-1.5"
-      >
-        {days.map((day, index) => {
-          const on = day.clientId === activeId;
-          return (
-            <Press
-              key={day.clientId}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              onPress={() => onSelect(day.clientId)}
-              className={`h-12 max-w-48 flex-row items-center gap-2 rounded-xl border px-3.5 active:opacity-80 ${
-                on ? "border-primary bg-primary/10" : "border-border bg-card"
-              }`}
-            >
-              <Text className="text-xs font-semibold text-muted-foreground">
-                {format.number(index + 1)}
-              </Text>
-              <Text
-                numberOfLines={1}
-                className={`shrink text-sm font-semibold ${on ? "text-foreground" : "text-muted-foreground"}`}
+      <ScrollShadow shadow={shadow} orientation="horizontal" size={24} className="flex-1">
+        <ScrollView
+          horizontal
+          {...shadow.scrollProps}
+          accessibilityRole="tablist"
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerClassName="gap-1.5"
+        >
+          {days.map((day, index) => {
+            const on = day.clientId === activeId;
+            return (
+              <Press
+                key={day.clientId}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                onPress={() => onSelect(day.clientId)}
+                className={`h-12 max-w-48 flex-row items-center gap-2 rounded-xl border px-3.5 active:opacity-80 ${
+                  on ? "border-primary bg-primary/10" : "border-border bg-card"
+                }`}
               >
-                {day.title || t("untitledDay")}
-              </Text>
-            </Press>
-          );
-        })}
-      </ScrollView>
+                <Text className="text-xs font-semibold text-muted-foreground">
+                  {format.number(index + 1)}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  className={`shrink text-sm font-semibold ${on ? "text-foreground" : "text-muted-foreground"}`}
+                >
+                  {day.title || t("untitledDay")}
+                </Text>
+              </Press>
+            );
+          })}
+        </ScrollView>
+      </ScrollShadow>
       {canAdd && (
         <Press
           accessibilityRole="button"

@@ -22,6 +22,7 @@ import { useScrollbar } from "../lib/use-scrollbar";
 import { RAIL_WIDTH } from "./breakpoints";
 import { IconButton } from "./button";
 import { BackRow } from "./page-title";
+import { ScrollShadow, useScrollShadow } from "./scroll-shadow";
 
 /** Pulled down by this share of its height, or flicked, a sheet closes. */
 const CLOSE_SHARE = 0.25;
@@ -256,16 +257,25 @@ export function Sheet({
 
 /** The part of a sheet that scrolls when it is too tall. While it isn't, it can be pulled down too. */
 export function SheetBody({ fill = false, children }: { fill?: boolean; children: ReactNode }) {
+  const sheetScroll = use(SheetScroll);
+  const shadow = useScrollShadow();
   return (
-    <ScrollView
-      {...useScrollbar()}
-      {...use(SheetScroll)}
+    <ScrollShadow
+      shadow={shadow}
+      color="surface-raised"
       className={fill ? "flex-1" : "shrink grow-0"}
-      contentContainerClassName="gap-3"
-      keyboardShouldPersistTaps="handled"
     >
-      {children}
-    </ScrollView>
+      <ScrollView
+        {...useScrollbar()}
+        {...sheetScroll}
+        {...shadow.merge(sheetScroll)}
+        className={fill ? "flex-1" : "shrink grow-0"}
+        contentContainerClassName="gap-3"
+        keyboardShouldPersistTaps="handled"
+      >
+        {children}
+      </ScrollView>
+    </ScrollShadow>
   );
 }
 
@@ -276,13 +286,18 @@ export function SheetFooter({ children }: { children: ReactNode }) {
 
 /** The same for a long list, in a tall sheet. */
 export function SheetList<T>(props: FlatListProps<T>) {
+  const sheetScroll = use(SheetScroll);
+  const shadow = useScrollShadow();
   return (
-    <FlatList
-      {...props}
-      {...useScrollbar()}
-      {...use(SheetScroll)}
-      className="flex-1"
-      keyboardShouldPersistTaps="handled"
-    />
+    <ScrollShadow shadow={shadow} color="surface-raised" className="flex-1">
+      <FlatList
+        {...props}
+        {...useScrollbar()}
+        {...sheetScroll}
+        {...shadow.merge(sheetScroll, props)}
+        className="flex-1"
+        keyboardShouldPersistTaps="handled"
+      />
+    </ScrollShadow>
   );
 }
