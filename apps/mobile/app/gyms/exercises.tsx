@@ -13,6 +13,7 @@ import { useColors } from "../../components/colors";
 import { useExerciseWords } from "../../components/editor/words";
 import { BackLink, PageTitle } from "../../components/page-title";
 import { Frame } from "../../components/screen";
+import { ScrollShadow, useScrollShadow } from "../../components/scroll-shadow";
 import { Press } from "../../components/press";
 import { SearchField } from "../../components/search-field";
 import { Section } from "../../components/section";
@@ -25,6 +26,7 @@ export default function GymExercisesScreen() {
   const t = useTranslations("AvailableAt");
   const insets = useSafeAreaInsets();
   const bar = useScrollbar();
+  const shadow = useScrollShadow();
   const beside = useBeside();
   const answer = useAvailabilityAnswer();
   const { data } = answer;
@@ -83,32 +85,39 @@ export default function GymExercisesScreen() {
 
   return (
     <Frame>
-      <FlatList
-        {...bar}
-        className="flex-1"
-        contentContainerClassName="w-full max-w-3xl self-center px-4 pt-4 md:px-8"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
-        data={ready ? shown : []}
-        keyExtractor={(exercise) => exercise.exerciseId}
-        initialNumToRender={8}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        ListHeaderComponent={
-          <>
-            {top}
-            {beside && ready && shown.length > 0 && <GymColumns gyms={data.gyms} />}
-          </>
-        }
-        renderItem={({ item, index }) =>
-          beside ? (
-            <ExerciseLine availability={data!} exercise={item} last={index === shown.length - 1} />
-          ) : (
-            <View className="pb-2">
-              <ExerciseCard availability={data!} exercise={item} />
-            </View>
-          )
-        }
-      />
+      <ScrollShadow shadow={shadow} size={48} className="flex-1">
+        <FlatList
+          {...bar}
+          {...shadow.scrollProps}
+          className="flex-1"
+          contentContainerClassName="w-full max-w-3xl self-center px-4 pt-4 md:px-8"
+          contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+          data={ready ? shown : []}
+          keyExtractor={(exercise) => exercise.exerciseId}
+          initialNumToRender={8}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          ListHeaderComponent={
+            <>
+              {top}
+              {beside && ready && shown.length > 0 && <GymColumns gyms={data.gyms} />}
+            </>
+          }
+          renderItem={({ item, index }) =>
+            beside ? (
+              <ExerciseLine
+                availability={data!}
+                exercise={item}
+                last={index === shown.length - 1}
+              />
+            ) : (
+              <View className="pb-2">
+                <ExerciseCard availability={data!} exercise={item} />
+              </View>
+            )
+          }
+        />
+      </ScrollShadow>
     </Frame>
   );
 }

@@ -11,6 +11,7 @@ import { usePageInsets } from "../lib/page-insets";
 import { useScrollbar } from "../lib/use-scrollbar";
 import { useColors } from "./colors";
 import { FLOATING, FloatingLayer, useFloatingAction } from "./main-action";
+import { ScrollShadow, useScrollShadow } from "./scroll-shadow";
 
 /** Knows where a screen is scrolled to, and scrolls it from its content. */
 function createScroller() {
@@ -87,40 +88,45 @@ export function Screen({
   const colors = useColors();
   const bar = useScrollbar();
   const main = useFloatingAction();
+  const shadow = useScrollShadow();
   const { watch } = main.slot;
+  const scroll = scroller ? scroller.props : watch.scroll;
   const bottom = footer ? 0 : insets.bottom;
   return (
     <Frame>
       <FloatingLayer floating={main} bottom={bottom}>
-        <ScrollView
-          {...bar}
-          {...(scroller ? scroller.props : watch.scroll)}
-          className="flex-1"
-          keyboardShouldPersistTaps="handled"
-          // Android makes room for the keyboard by itself here; these are for iOS.
-          automaticallyAdjustKeyboardInsets
-          keyboardDismissMode="interactive"
-          refreshControl={
-            onRefresh && (
-              <RefreshControl
-                refreshing={refreshing ?? false}
-                onRefresh={onRefresh}
-                tintColor={colors.primary}
-                colors={[colors.primary]}
-                progressBackgroundColor={colors["surface-raised"]}
-              />
-            )
-          }
-        >
-          <View
-            ref={watch.origin}
-            collapsable={false}
-            className={`${PAGE} gap-4 md:gap-6`}
-            style={{ paddingBottom: bottom + 32 + (floating || main.action ? FLOATING : 0) }}
+        <ScrollShadow shadow={shadow} size={48} className="flex-1">
+          <ScrollView
+            {...bar}
+            {...scroll}
+            {...shadow.merge(scroll)}
+            className="flex-1"
+            keyboardShouldPersistTaps="handled"
+            // Android makes room for the keyboard by itself here; these are for iOS.
+            automaticallyAdjustKeyboardInsets
+            keyboardDismissMode="interactive"
+            refreshControl={
+              onRefresh && (
+                <RefreshControl
+                  refreshing={refreshing ?? false}
+                  onRefresh={onRefresh}
+                  tintColor={colors.primary}
+                  colors={[colors.primary]}
+                  progressBackgroundColor={colors["surface-raised"]}
+                />
+              )
+            }
           >
-            {children}
-          </View>
-        </ScrollView>
+            <View
+              ref={watch.origin}
+              collapsable={false}
+              className={`${PAGE} gap-4 md:gap-6`}
+              style={{ paddingBottom: bottom + 32 + (floating || main.action ? FLOATING : 0) }}
+            >
+              {children}
+            </View>
+          </ScrollView>
+        </ScrollShadow>
         {floating && (
           <View
             pointerEvents="box-none"

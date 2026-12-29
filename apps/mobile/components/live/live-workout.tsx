@@ -47,6 +47,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { Enter, Fill } from "../motion";
 import { Press } from "../press";
+import { ScrollShadow, useScrollShadow } from "../scroll-shadow";
 import { type Availability, saveGymSets, useAvailability } from "../../lib/availability";
 import { workouts } from "../../lib/db";
 import {
@@ -130,6 +131,7 @@ export function LiveWorkout({
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const bar = useScrollbar();
+  const shadow = useScrollShadow();
   const beside = useBeside();
   const alerts = useAlertState();
   // Also after a start with nothing logged yet, so the questions before the start are at hand.
@@ -415,176 +417,177 @@ export function LiveWorkout({
       />
 
       <View ref={scroller.frame} collapsable={false} className="flex-1">
-        <ScrollView
-          {...bar}
-          ref={scroller.view}
-          onScroll={scroller.onScroll}
-          scrollEventThrottle={32}
-          contentContainerClassName="w-full max-w-[1200px] gap-4 self-center px-4 pt-2 pb-6 md:px-6"
-        >
-          {listOpen ? (
-            <SessionOverview
-              title={day.title}
-              description={day.description}
-              exercises={exercises}
-              previousSets={previousSets}
-              started={workout !== null}
-              focus={focus}
-              selected={selected}
-              availability={availability}
-              gym={gym}
-              beforeStart={
-                <BeforeStart
-                  gyms={availability?.gyms ?? []}
-                  gym={gym}
-                  needsPick={needsPick}
-                  missing={missing}
-                  onGym={pickGym}
-                  asksReadiness={logged === 0}
-                  energy={readinessEnergy}
-                  soreness={readinessSoreness}
-                  onReadiness={(field, value) =>
-                    sessionId
-                      ? setReadiness(clientId, sessionId, field, value)
-                      : setAnswers((all) => ({ ...all, [field]: value }))
-                  }
-                />
-              }
-              onSelect={setSelected}
-              onTop={scroller.toTop}
-              onGo={openExercise}
-            />
-          ) : (
-            <>
-              {/* Where we are: a tap lists every exercise; next to it, the whole workout. */}
-              <View className="-mb-3 flex-row items-center justify-between gap-2">
-                <View className="shrink">
-                  <ExerciseJump
-                    key={restsOver}
-                    exercises={exercises}
-                    focus={focus}
-                    onJump={openExercise}
-                  />
-                </View>
-                <View className="-mr-3">
-                  {beside ? (
-                    <Button
-                      fit
-                      variant="muted"
-                      icon={LayoutList}
-                      label={t("overview")}
-                      accessibilityLabel={t("overviewOpen")}
-                      onPress={() => setListOpen(true)}
-                    />
-                  ) : (
-                    <IconButton
-                      variant="muted"
-                      icon={LayoutList}
-                      label={t("overviewOpen")}
-                      onPress={() => setListOpen(true)}
-                    />
-                  )}
-                </View>
-              </View>
-              {sectionStart && exercise.doneCount === 0 && focus > 0 && (
-                <EnteringSection
-                  section={sectionStart.section}
-                  count={sectionStart.items.length}
-                  minutes={minutesOf(sectionStart.items)}
-                />
-              )}
-              <SupersetCard
+        <ScrollShadow shadow={shadow} size={32} className="flex-1">
+          <ScrollView
+            {...bar}
+            ref={scroller.view}
+            {...shadow.merge({ onScroll: scroller.onScroll })}
+            contentContainerClassName="w-full max-w-[1200px] gap-4 self-center px-4 pt-2 pb-6 md:px-6"
+          >
+            {listOpen ? (
+              <SessionOverview
+                title={day.title}
+                description={day.description}
                 exercises={exercises}
+                previousSets={previousSets}
+                started={workout !== null}
                 focus={focus}
-                unit={unit}
-                onOpen={(index) => {
-                  if (index === focus) return;
-                  arriveAt("stay");
-                  openExercise(index);
-                }}
+                selected={selected}
+                availability={availability}
+                gym={gym}
+                beforeStart={
+                  <BeforeStart
+                    gyms={availability?.gyms ?? []}
+                    gym={gym}
+                    needsPick={needsPick}
+                    missing={missing}
+                    onGym={pickGym}
+                    asksReadiness={logged === 0}
+                    energy={readinessEnergy}
+                    soreness={readinessSoreness}
+                    onReadiness={(field, value) =>
+                      sessionId
+                        ? setReadiness(clientId, sessionId, field, value)
+                        : setAnswers((all) => ({ ...all, [field]: value }))
+                    }
+                  />
+                }
+                onSelect={setSelected}
+                onTop={scroller.toTop}
+                onGo={openExercise}
               />
-              <Enter key={focus} x={turn * 24} y={0}>
-                <View className="gap-4 md:flex-row md:gap-6">
-                  <View className="gap-3 pt-1 md:w-2/5 md:shrink">
-                    <ExerciseCard exercise={exercise}>
-                      {/* Known to be here, or no gym picked: nothing to say. */}
-                      {gym &&
-                        asksGym(availability?.of(exercise.id), gym.id, exercise.equipment) && (
-                          <GymQuestion
-                            key={exercise.id}
-                            name={exercise.name}
-                            gym={gym.name}
-                            onAnswer={(here) => noteGym(here ? "yes" : "no")}
+            ) : (
+              <>
+                {/* Where we are: a tap lists every exercise; next to it, the whole workout. */}
+                <View className="-mb-3 flex-row items-center justify-between gap-2">
+                  <View className="shrink">
+                    <ExerciseJump
+                      key={restsOver}
+                      exercises={exercises}
+                      focus={focus}
+                      onJump={openExercise}
+                    />
+                  </View>
+                  <View className="-mr-3">
+                    {beside ? (
+                      <Button
+                        fit
+                        variant="muted"
+                        icon={LayoutList}
+                        label={t("overview")}
+                        accessibilityLabel={t("overviewOpen")}
+                        onPress={() => setListOpen(true)}
+                      />
+                    ) : (
+                      <IconButton
+                        variant="muted"
+                        icon={LayoutList}
+                        label={t("overviewOpen")}
+                        onPress={() => setListOpen(true)}
+                      />
+                    )}
+                  </View>
+                </View>
+                {sectionStart && exercise.doneCount === 0 && focus > 0 && (
+                  <EnteringSection
+                    section={sectionStart.section}
+                    count={sectionStart.items.length}
+                    minutes={minutesOf(sectionStart.items)}
+                  />
+                )}
+                <SupersetCard
+                  exercises={exercises}
+                  focus={focus}
+                  unit={unit}
+                  onOpen={(index) => {
+                    if (index === focus) return;
+                    arriveAt("stay");
+                    openExercise(index);
+                  }}
+                />
+                <Enter key={focus} x={turn * 24} y={0}>
+                  <View className="gap-4 md:flex-row md:gap-6">
+                    <View className="gap-3 pt-1 md:w-2/5 md:shrink">
+                      <ExerciseCard exercise={exercise}>
+                        {/* Known to be here, or no gym picked: nothing to say. */}
+                        {gym &&
+                          asksGym(availability?.of(exercise.id), gym.id, exercise.equipment) && (
+                            <GymQuestion
+                              key={exercise.id}
+                              name={exercise.name}
+                              gym={gym.name}
+                              onAnswer={(here) => noteGym(here ? "yes" : "no")}
+                            />
+                          )}
+                        {gym && availability && (
+                          <NotHere
+                            availability={availability}
+                            exerciseId={exercise.id}
+                            gym={gym}
+                            onSwap={() => setSwapOpen(true)}
                           />
                         )}
-                      {gym && availability && (
-                        <NotHere
-                          availability={availability}
-                          exerciseId={exercise.id}
-                          gym={gym}
-                          onSwap={() => setSwapOpen(true)}
-                        />
+                      </ExerciseCard>
+                    </View>
+                    {/* The sets, the shown one's values, then swap and notes in thumb reach. */}
+                    <View className="gap-6 md:w-3/5 md:shrink md:pt-1">
+                      <SetStrip
+                        key={exercise.id}
+                        exercise={exercise}
+                        unit={unit}
+                        activeKey={activeSet?.key}
+                        noteOf={noteOf}
+                        onSelect={(set) => {
+                          setPicked(set.key);
+                          showPanel();
+                        }}
+                      />
+                      {activeSet && (
+                        <View ref={scroller.panel} collapsable={false}>
+                          <SetPanel
+                            // Another set starts its own timer.
+                            key={activeSet.key}
+                            exercise={exercise}
+                            set={activeSet}
+                            loadBasis={basisOf(activeSet)}
+                            unit={unit}
+                            note={noteOf(activeSet)}
+                            onChange={(values) => change(activeSet, values)}
+                            onUndo={() => activeSet.done && undoSet(clientId, activeSet.done)}
+                            onTimerStart={() => rest && sessionId && clearRest(sessionId)}
+                            onLog={() => complete(activeSet)}
+                          />
+                        </View>
                       )}
-                    </ExerciseCard>
-                  </View>
-                  {/* The sets, the shown one's values, then swap and notes in thumb reach. */}
-                  <View className="gap-6 md:w-3/5 md:shrink md:pt-1">
-                    <SetStrip
-                      key={exercise.id}
-                      exercise={exercise}
-                      unit={unit}
-                      activeKey={activeSet?.key}
-                      noteOf={noteOf}
-                      onSelect={(set) => {
-                        setPicked(set.key);
-                        showPanel();
-                      }}
-                    />
-                    {activeSet && (
-                      <View ref={scroller.panel} collapsable={false}>
-                        <SetPanel
-                          // Another set starts its own timer.
-                          key={activeSet.key}
-                          exercise={exercise}
-                          set={activeSet}
-                          loadBasis={basisOf(activeSet)}
-                          unit={unit}
-                          note={noteOf(activeSet)}
-                          onChange={(values) => change(activeSet, values)}
-                          onUndo={() => activeSet.done && undoSet(clientId, activeSet.done)}
-                          onTimerStart={() => rest && sessionId && clearRest(sessionId)}
-                          onLog={() => complete(activeSet)}
+                      <View className="flex-row flex-wrap justify-center gap-2">
+                        <Button
+                          fit
+                          variant="muted"
+                          icon={ArrowLeftRight}
+                          label={t(exercise.swap ? "swapAgain" : "swap")}
+                          accessibilityLabel={t("swapButtonLabel", { name: exercise.name })}
+                          onPress={() => setSwapOpen(true)}
+                        />
+                        <Button
+                          fit
+                          variant="muted"
+                          icon={pain ? TriangleAlert : MessageSquarePlus}
+                          iconColor={pain ? "danger" : undefined}
+                          label={t("noteButton", { count: notes.length })}
+                          accessibilityLabel={[
+                            t("noteButtonLabel", { name: exercise.name, count: notes.length }),
+                            ...(pain ? [t("painFlag")] : []),
+                          ].join(", ")}
+                          onPress={() => setNoteOpen(noteKey)}
                         />
                       </View>
-                    )}
-                    <View className="flex-row flex-wrap justify-center gap-2">
-                      <Button
-                        fit
-                        variant="muted"
-                        icon={ArrowLeftRight}
-                        label={t(exercise.swap ? "swapAgain" : "swap")}
-                        accessibilityLabel={t("swapButtonLabel", { name: exercise.name })}
-                        onPress={() => setSwapOpen(true)}
-                      />
-                      <Button
-                        fit
-                        variant="muted"
-                        icon={pain ? TriangleAlert : MessageSquarePlus}
-                        iconColor={pain ? "danger" : undefined}
-                        label={t("noteButton", { count: notes.length })}
-                        accessibilityLabel={[
-                          t("noteButtonLabel", { name: exercise.name, count: notes.length }),
-                          ...(pain ? [t("painFlag")] : []),
-                        ].join(", ")}
-                        onPress={() => setNoteOpen(noteKey)}
-                      />
                     </View>
                   </View>
-                </View>
-              </Enter>
-            </>
-          )}
-        </ScrollView>
+                </Enter>
+              </>
+            )}
+          </ScrollView>
+        </ScrollShadow>
       </View>
 
       <Dock narrow bottom={insets.bottom}>

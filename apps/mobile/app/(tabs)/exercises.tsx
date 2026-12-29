@@ -43,6 +43,7 @@ import {
 import { MuscleFigure } from "../../components/muscle-figure";
 import { NoticeBar } from "../../components/notice-bar";
 import { Dock, Frame, PAGE } from "../../components/screen";
+import { ScrollShadow, useScrollShadow } from "../../components/scroll-shadow";
 import { SpokenText } from "../../components/spoken-text";
 import { useLibrary } from "../../lib/exercises";
 import { usePageInsets } from "../../lib/page-insets";
@@ -74,6 +75,7 @@ export default function ExercisesScreen() {
     main.slot.watch.restart();
   }, [columns, main.slot]);
   const library = useLibrary();
+  const shadow = useScrollShadow();
   const { data, refresh, renew } = library;
   const exercises = data?.exercises;
   const [query, setQuery] = useState("");
@@ -240,37 +242,40 @@ export default function ExercisesScreen() {
     <>
       <Frame>
         <FloatingLayer floating={main} bottom={bottom}>
-          <FlatList
-            {...bar}
-            {...main.slot.watch.scroll}
-            // The number of columns can't change in a list that is already shown.
-            key={columns}
-            className="flex-1"
-            contentContainerClassName={PAGE}
-            contentContainerStyle={{ paddingBottom: bottom + 32 + (main.action ? FLOATING : 0) }}
-            data={shown}
-            keyExtractor={(exercise) => exercise.id}
-            numColumns={columns}
-            // In line with what is above, around the gap between two cards.
-            columnWrapperStyle={columns > 1 && { marginHorizontal: -6 }}
-            initialNumToRender={8}
-            windowSize={7}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            refreshing={refreshing}
-            onRefresh={() => void pull()}
-            ListHeaderComponent={top}
-            renderItem={({ item }) => (
-              <ExerciseCard
-                exercise={item}
-                columns={columns}
-                onPress={() => {
-                  setNotice(null);
-                  setOpen({ sheet: "details", exercise: item });
-                }}
-              />
-            )}
-          />
+          <ScrollShadow shadow={shadow} size={48} className="flex-1">
+            <FlatList
+              {...bar}
+              {...main.slot.watch.scroll}
+              {...shadow.merge(main.slot.watch.scroll)}
+              // The number of columns can't change in a list that is already shown.
+              key={columns}
+              className="flex-1"
+              contentContainerClassName={PAGE}
+              contentContainerStyle={{ paddingBottom: bottom + 32 + (main.action ? FLOATING : 0) }}
+              data={shown}
+              keyExtractor={(exercise) => exercise.id}
+              numColumns={columns}
+              // In line with what is above, around the gap between two cards.
+              columnWrapperStyle={columns > 1 && { marginHorizontal: -6 }}
+              initialNumToRender={8}
+              windowSize={7}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              refreshing={refreshing}
+              onRefresh={() => void pull()}
+              ListHeaderComponent={top}
+              renderItem={({ item }) => (
+                <ExerciseCard
+                  exercise={item}
+                  columns={columns}
+                  onPress={() => {
+                    setNotice(null);
+                    setOpen({ sheet: "details", exercise: item });
+                  }}
+                />
+              )}
+            />
+          </ScrollShadow>
         </FloatingLayer>
         {notice && (
           <Dock bottom={insets.bottom}>

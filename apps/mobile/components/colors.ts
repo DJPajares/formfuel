@@ -4,6 +4,7 @@ const NAMES = [
   "background",
   "surface",
   "surface-raised",
+  "card",
   "border",
   "foreground",
   "muted-foreground",

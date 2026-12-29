@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-n
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { Enter } from "./motion";
+import { ScrollShadow, useScrollShadow } from "./scroll-shadow";
 
 const GAP = 6;
 const EDGE = 8;
@@ -85,20 +86,30 @@ export function Popover({
           >
             <Enter
               y={spot.top === undefined ? 6 : -6}
-              className="rounded-2xl border border-border bg-card shadow-xl"
+              className="overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
             >
-              <ScrollView
-                alwaysBounceVertical={false}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                style={{ maxHeight: spot.room }}
-              >
-                {children(close)}
-              </ScrollView>
+              <PopoverScroll maxHeight={spot.room}>{children(close)}</PopoverScroll>
             </Enter>
           </View>
         </Modal>
       )}
     </>
+  );
+}
+
+function PopoverScroll({ maxHeight, children }: { maxHeight: number; children: ReactNode }) {
+  const shadow = useScrollShadow();
+  return (
+    <ScrollShadow shadow={shadow} size={24} color="card">
+      <ScrollView
+        {...shadow.scrollProps}
+        alwaysBounceVertical={false}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        style={{ maxHeight }}
+      >
+        {children}
+      </ScrollView>
+    </ScrollShadow>
   );
 }

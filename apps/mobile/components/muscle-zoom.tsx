@@ -10,7 +10,15 @@ import {
 } from "@formfuel/shared";
 import Maximize2 from "lucide-react-native/icons/maximize-2";
 import X from "lucide-react-native/icons/x";
-import { type ComponentRef, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  type ComponentRef,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Animated,
   Easing,
@@ -29,9 +37,10 @@ import { useScrollbar } from "../lib/use-scrollbar";
 import { useBeside } from "./breakpoints";
 import { IconButton } from "./button";
 import { Segments } from "./choices";
-import { useColors } from "./colors";
+import { type Color, useColors } from "./colors";
 import { CLOSE_VIEWBOX, MuscleFigure, MuscleTag } from "./muscle-figure";
 import { Press } from "./press";
+import { ScrollShadow, useScrollShadow } from "./scroll-shadow";
 import { Text } from "./text";
 
 const SIDES = ["front", "back"] as const;
@@ -408,16 +417,14 @@ function ZoomView({
                 style={{ opacity: words, width: short ? 288 : undefined }}
                 className="shrink gap-4"
               >
-                <ScrollView
-                  {...bar}
-                  {...pull.names}
-                  alwaysBounceVertical={false}
-                  className="grow-0"
-                  style={{ maxHeight: window.height * (short ? 0.5 : 0.28) }}
-                  contentContainerClassName="gap-2.5"
+                <MuscleListScroll
+                  bar={bar}
+                  names={pull.names}
+                  maxHeight={window.height * (short ? 0.5 : 0.28)}
+                  color={beside ? "surface" : "background"}
                 >
                   <MuscleLists center={!short} primary={primary} secondary={secondary} />
-                </ScrollView>
+                </MuscleListScroll>
                 {!beside && (
                   <View className="flex-row items-center gap-3">
                     <View className="flex-1">
@@ -645,5 +652,36 @@ function MuscleList({
         <MuscleTag key={name} name={name} secondary={secondary} />
       ))}
     </View>
+  );
+}
+
+function MuscleListScroll({
+  bar,
+  names,
+  maxHeight,
+  color,
+  children,
+}: {
+  bar: ReturnType<typeof useScrollbar>;
+  names: ReturnType<typeof createPull>["names"];
+  maxHeight: number;
+  color: Color;
+  children: ReactNode;
+}) {
+  const shadow = useScrollShadow();
+  return (
+    <ScrollShadow shadow={shadow} size={24} color={color} className="grow-0">
+      <ScrollView
+        {...bar}
+        {...names}
+        {...shadow.merge(names)}
+        alwaysBounceVertical={false}
+        className="grow-0"
+        style={{ maxHeight }}
+        contentContainerClassName="gap-2.5"
+      >
+        {children}
+      </ScrollView>
+    </ScrollShadow>
   );
 }

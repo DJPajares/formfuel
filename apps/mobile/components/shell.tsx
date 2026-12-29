@@ -23,6 +23,7 @@ import { RAIL_WIDTH, SIDEBAR_WIDTH } from "./breakpoints";
 import { useColors } from "./colors";
 import { NavBar } from "./nav-bar";
 import { Press } from "./press";
+import { ScrollShadow, useScrollShadow } from "./scroll-shadow";
 
 type Tab = {
   key: "today" | "plan" | "nutrition" | "profile" | "clients" | "plans" | "exercises";
@@ -145,35 +146,39 @@ function SideBar({ wide }: { wide: boolean }) {
   const insets = useSafeAreaInsets();
   const coach = useAccount().view === "coach";
   const offline = useOffline();
+  const shadow = useScrollShadow();
   return (
     <View style={{ width: (wide ? 256 : 96) + insets.left, paddingLeft: insets.left }}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        alwaysBounceVertical={false}
-        contentContainerStyle={{
-          flexGrow: 1,
-          paddingTop: insets.top + 16,
-          paddingBottom: insets.bottom + 16,
-        }}
-        contentContainerClassName={`gap-4 ${wide ? "px-3" : "px-2"}`}
-      >
-        <View
-          className={
-            wide ? "flex-row flex-wrap items-center gap-2 px-3 py-1" : "items-center gap-1.5"
-          }
+      <ScrollShadow shadow={shadow} size={24} className="flex-1">
+        <ScrollView
+          {...shadow.scrollProps}
+          showsVerticalScrollIndicator={false}
+          alwaysBounceVertical={false}
+          contentContainerStyle={{
+            flexGrow: 1,
+            paddingTop: insets.top + 16,
+            paddingBottom: insets.bottom + 16,
+          }}
+          contentContainerClassName={`gap-4 ${wide ? "px-3" : "px-2"}`}
         >
-          <BrandMark height={wide ? 24 : 28} />
-          {wide && <Text className="text-lg font-semibold text-foreground">{t("appName")}</Text>}
-          {coach && <CoachBadge />}
-          {offline && <OfflineStatus short={!wide} />}
-        </View>
-        <View className="gap-1">
-          <NavItems beside={wide} />
-        </View>
-        <View className="mt-auto">
-          <AccountMenu place={wide ? "sidebar" : "rail"} />
-        </View>
-      </ScrollView>
+          <View
+            className={
+              wide ? "flex-row flex-wrap items-center gap-2 px-3 py-1" : "items-center gap-1.5"
+            }
+          >
+            <BrandMark height={wide ? 24 : 28} />
+            {wide && <Text className="text-lg font-semibold text-foreground">{t("appName")}</Text>}
+            {coach && <CoachBadge />}
+            {offline && <OfflineStatus short={!wide} />}
+          </View>
+          <View className="gap-1">
+            <NavItems beside={wide} />
+          </View>
+          <View className="mt-auto">
+            <AccountMenu place={wide ? "sidebar" : "rail"} />
+          </View>
+        </ScrollView>
+      </ScrollShadow>
     </View>
   );
 }
