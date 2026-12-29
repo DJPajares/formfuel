@@ -1062,7 +1062,7 @@
     "today": "Today",
     "todayHeading": "Today, {date}",
     "intro": "Add a plan to spread its workouts over the weeks, or tap a day to add one session. Changes here are only for this client.",
-    "calendarTitle": "{name}'s training",
+    "calendarTitleDefault": "Training",
     "calendarTitleSelf": "My training",
     "loadFailed": "Couldn't load the calendar. Check your connection and try again.",
     "previousMonth": "Previous month",

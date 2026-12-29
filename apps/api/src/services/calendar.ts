@@ -196,6 +196,30 @@ export async function endCalendar(
   await clearWeeklyTarget(models, clientId, coachId, lastDay);
 }
 
+/**
+ * A client calendar's display title, derived from the client's current `displayName` so renaming
+ * them updates every screen (including existing rows that baked an older name into `Plan.title`).
+ */
+function calendarPlanTitle({
+  stored,
+  forClientId,
+  self,
+  clientName,
+}: {
+  stored: string;
+  forClientId: string | null;
+  self: boolean;
+  clientName: string;
+}): string {
+  const generated =
+    forClientId !== null &&
+    (stored === "Training" || stored === "My training" || /['’]s training$/i.test(stored));
+  if (!generated) return stored;
+  if (self) return "My training";
+  const name = clientName.trim();
+  return name ? `${name}'s training` : "Training";
+}
+
 /** The client's calendar from this coach; a new, empty one starting today when they have none. */
 async function ensureCalendar(
   models: Models,
@@ -354,7 +378,8 @@ export function calendarService(getOrm: () => Orm) {
       const { PlanDay, ScheduledWorkout } = models();
       const calendar = await calendarOf(models(), clientId, plannerId)
         .select("id", "planId", "startedAt")
-        .include("plan", (plan) => plan.select("title", "sourcePlanId"))
+        .include("plan", (plan) => plan.select("title", "sourcePlanId", "forClientId"))
+        .include("client", (client) => client.select("displayName"))
         .first();
       if (!calendar) return null;
 
@@ -399,11 +424,17 @@ export function calendarService(getOrm: () => Orm) {
       // Today's first scheduled workout that isn't done yet; none on a rest day.
       const todays = live.find((entry) => entry.localDate === today && entry.doneDate === null);
       const week = scheduledWeek({ today, entries: live.map(scheduledRef) });
+      const planTitle = calendarPlanTitle({
+        stored: calendar.plan!.title,
+        forClientId: calendar.plan!.forClientId,
+        self: clientId === plannerId,
+        clientName: calendar.client!.displayName,
+      });
       return {
         id: calendar.id,
         planId: calendar.planId,
         sourcePlanId: calendar.plan!.sourcePlanId,
-        planTitle: calendar.plan!.title,
+        planTitle,
         scheduleMode: "calendar" as const,
         startedAt: calendar.startedAt.toISOString(),
         dayCount: days.length,
