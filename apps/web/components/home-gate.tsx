@@ -23,14 +23,7 @@ export function HomeGate() {
   const { state, reload } = useMe();
   const online = useOnline();
 
-  const target =
-    state.kind === "ready"
-      ? (() => {
-          const view = homeViewFor(state.me);
-          // A client without a coach connects with one first (PRD §3.6).
-          return view ? VIEW_HOME[view] : "/welcome";
-        })()
-      : undefined;
+  const target = state.kind === "ready" ? VIEW_HOME[homeViewFor(state.me)] : undefined;
 
   // Leave once per visit: a later account reload (or a dev double effect) must not redirect again.
   // The page stays mounted (hidden) after leaving, so the guard is keyed to this navigation: coming

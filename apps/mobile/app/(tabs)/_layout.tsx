@@ -1,13 +1,11 @@
 import { Tabs } from "expo-router/js-tabs";
 import { useColors } from "../../components/colors";
-import { Welcome } from "../../components/welcome";
 import { useAccount } from "../../lib/account";
 
 /** The first page of each tab. The bars that open them belong to the frame around every page. */
 export default function TabsLayout() {
   const colors = useColors();
-  const { view, newHere } = useAccount();
-  if (newHere) return <Welcome />;
+  const { view } = useAccount();
   return (
     <Tabs
       tabBar={noBar}

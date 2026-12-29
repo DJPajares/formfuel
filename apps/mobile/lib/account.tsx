@@ -42,8 +42,6 @@ type SignedIn = {
   view: View;
   /** They have both views and can switch. */
   canSwitch: boolean;
-  /** A client without a coach, new or after coaching ended, so there is no view to show. */
-  newHere: boolean;
   openView: (view: View) => void;
   /** Switches from a tab to the other view, at the tab they left there. */
   switchView: (view: View, from: string) => void;
@@ -109,7 +107,6 @@ export function AccountProvider({ account, children }: { account: Account; child
         overview,
         view,
         canSwitch: isCoach && trains,
-        newHere: !isCoach && !trains,
         openView,
         switchView,
         inbox,

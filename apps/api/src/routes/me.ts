@@ -104,7 +104,7 @@ const CountSchema = z.int().min(0);
 
 export const MeStatsSchema = z
   .object({
-    /** Set while the client view is open: with an active coach, or in solo mode. */
+    /** Set while the client view is open: for any client, or a coach with an active coach or in solo mode. */
     client: z
       .object({
         /** Finished workouts, all time. */
@@ -213,7 +213,7 @@ export function meRoutes(
         return { ...counts, week: { completed, target: null } };
       };
       const [client, coach] = await Promise.all([
-        hasCoach || user.selfCoached ? clientStats() : null,
+        !user.isCoach || hasCoach || user.selfCoached ? clientStats() : null,
         user.isCoach ? clients.counts(user.id, start, end) : null,
       ]);
       return c.json({ client, coach }, 200);

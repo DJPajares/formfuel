@@ -18,7 +18,7 @@ import { SubPageTitle } from "../page-title";
 import { PrWall } from "./pr-wall";
 import { Screen } from "../screen";
 import { Section } from "../section";
-import { useAccount } from "../../lib/account";
+import { isSolo, useAccount } from "../../lib/account";
 import { useFinishedHere } from "../../lib/live";
 import { useHistory, useProgress } from "../../lib/progress";
 import { useToday } from "../../lib/use-today";
@@ -37,8 +37,9 @@ export function ProgressView({
   const tStates = useTranslations("States");
   const colors = useColors();
   const today = useToday();
-  const { account, me, newHere } = useAccount();
+  const { account, me } = useAccount();
   const unit = me.data?.unitPreference ?? "kg";
+  const noCoach = me.data !== undefined && !me.data.hasActiveCoach && !isSolo(me.data);
   const whose = { accountId: account.id, clientId: client?.clientId ?? account.id };
   const progress = useProgress(whose);
   const history = useHistory(whose);
@@ -77,12 +78,7 @@ export function ProgressView({
           title={t("pageTitle")}
         />
       ) : (
-        <SubPageTitle
-          title={t("pageTitle")}
-          // Someone whose coaching ended comes here from Welcome.
-          backLabel={t(newHere ? "backToStart" : "backToProfile")}
-          to={newHere ? "/" : "/profile"}
-        />
+        <SubPageTitle title={t("pageTitle")} backLabel={t("backToProfile")} to="/profile" />
       )}
       {!gone && ((data && failed) || (history.workouts && history.failed)) && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
@@ -127,10 +123,23 @@ export function ProgressView({
             body={t("emptyBodyClient", { name: client.name })}
           />
         ) : (
-          <EmptyState icon={Dumbbell} title={t("emptyTitle")} body={t("emptyBody")}>
-            {!fromClients && !newHere && (
+          <EmptyState
+            icon={Dumbbell}
+            title={t("emptyTitle")}
+            body={t(!fromClients && noCoach ? "emptyBodyNoCoach" : "emptyBody")}
+          >
+            {!fromClients && (
               <View className="flex-row">
-                <Button fit label={t("startTraining")} onPress={() => router.dismissTo("/")} />
+                {noCoach ? (
+                  <Button
+                    link
+                    fit
+                    label={t("enterCoachCode")}
+                    onPress={() => router.navigate("/invite")}
+                  />
+                ) : (
+                  <Button fit label={t("startTraining")} onPress={() => router.dismissTo("/")} />
+                )}
               </View>
             )}
           </EmptyState>

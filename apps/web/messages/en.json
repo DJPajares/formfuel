@@ -122,17 +122,6 @@
     "updateFailed": "We couldn't update your password. Try again.",
     "samePassword": "Choose a password you haven't used before."
   },
-  "Welcome": {
-    "title": "Connect with your coach",
-    "intro": "Your workouts, plan and nutrition targets open here once you're connected.",
-    "enterCode": "Enter your coach's code",
-    "enterCodeHint": "Use the code or link they sent you.",
-    "history": "Your past workouts",
-    "historyHint": "Your history and personal bests are still here.",
-    "coachNote": "Are you a coach? Coach accounts aren't open for sign-up yet.",
-    "useAnother": "Use a different account",
-    "checking": "Checking your account…"
-  },
   "Nav": {
     "skip": "Skip to content",
     "clientLabel": "Client",
@@ -166,6 +155,9 @@
     "emptyTitle": "No plan yet",
     "emptyBody": "When your coach assigns a plan, your next workout shows here.",
     "emptyBodySolo": "Build a plan in Coach view and assign it to yourself. Your next workout shows here.",
+    "noCoachTitle": "Connect with a coach",
+    "noCoachBody": "Enter your coach's invite code to get your training plan here. You can explore the app while you wait.",
+    "enterCoachCode": "Enter invite code",
     "start": "Start workout",
     "noDaysTitle": "This plan has no days yet",
     "loadFailedTitle": "Couldn't load your plan",
@@ -201,6 +193,8 @@
     "emptyTitle": "No plan yet",
     "emptyBody": "Your coach's plan and its days will show here.",
     "emptyBodySolo": "Assign yourself a plan in Coach view, and its days show here.",
+    "noCoachTitle": "No coach connected yet",
+    "noCoachBody": "Once you connect with a coach, your plan and scheduled workouts will show here.",
     "startWorkoutLabel": "Start workout: {title}",
     "startWorkout": "Start workout",
     "thisWeek": "This week",
@@ -248,7 +242,9 @@
     "dayType_rest": "Rest day",
     "noTargetsTitle": "No nutrition targets yet",
     "noTargetsBody": "When your coach sets training and rest day targets, they show here.",
+    "noTargetsBodyNoCoach": "Connect with a coach to get your daily calorie and macro targets. You can still log meals here.",
     "noTargetsBodySolo": "Set your own training and rest day targets in Coach view, and they show here.",
+    "enterCoachCode": "Enter invite code",
     "missingTargetTitle_training": "No training day target yet",
     "missingTargetTitle_rest": "No rest day target yet",
     "missingDayTargetBody": "Your coach hasn't set a target for this day type yet.",
@@ -2248,7 +2244,9 @@
     "loadFailedBody": "Check your connection and try again.",
     "emptyTitle": "Your progress starts with workout #1",
     "emptyBody": "Finish a workout and your streaks, muscle focus, PRs, and history will build here automatically.",
+    "emptyBodyNoCoach": "Connect with a coach to get a training plan. Once you finish workouts, your streaks, PRs, and history build here.",
     "startTraining": "Go to Today",
+    "enterCoachCode": "Enter invite code",
     "consistencyHeading": "Consistency",
     "consistencySubtitle": "Last 12 weeks",
     "currentStreakLabel": "{count, plural, one {week in a row} other {weeks in a row}}",
@@ -2275,8 +2273,7 @@
     "exerciseDetailBestSet": "Best load",
     "exerciseDetailBestE1rm": "Est. 1RM",
     "exerciseDetailBestReps": "Top reps",
-    "emptyValue": "—",
-    "backToStart": "Back"
+    "emptyValue": "—"
   },
   "DayWord": {
     "today": "today",

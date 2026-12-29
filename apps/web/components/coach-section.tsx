@@ -146,8 +146,7 @@ function CoachCard({
       const res = await api.me.coaches[":coachId"].$delete({ param: { coachId: coach.coachId } });
       if (!res.ok) return setStep("failed");
       setOpen(false);
-      // Without a coach the client view closes (unless solo mode is on), and the shell moves the
-      // user on.
+      // Refresh account state so empty states and coach views update right away.
       await Promise.all([onEnded(), reload()]);
     } catch {
       setStep("failed");

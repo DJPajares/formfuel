@@ -74,7 +74,7 @@ export function InviteAccept() {
       const res = await api.invites.accept.$post({ json: { token, trainNow } });
       if (res.status === 200) {
         clearPendingInvite();
-        // Load the new client role first, so the client view opens instead of Welcome.
+        // Reload account state so the new coach relationship is reflected before opening Today.
         await reload();
         return router.replace("/today");
       }
@@ -113,7 +113,7 @@ export function InviteAccept() {
     return (
       <EnterCode
         error={lookup.error}
-        backHref={!me ? "/" : homeViewFor(me) ? "/profile" : "/welcome"}
+        backHref={!me ? "/" : homeViewFor(me) === "coach" ? "/coach/profile" : "/profile"}
         onToken={(token) => {
           // As if they had opened the link, so a reload keeps their place.
           window.history.replaceState(null, "", `#${token}`);

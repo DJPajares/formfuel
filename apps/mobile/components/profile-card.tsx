@@ -128,7 +128,7 @@ function Roles({ me }: { me: Me }) {
   const t = useTranslations("Account");
   const roles = [
     me.isCoach && t("roleCoach"),
-    me.hasActiveCoach && t("roleClient"),
+    (!me.isCoach || me.hasActiveCoach) && t("roleClient"),
     isSolo(me) && t("roleSolo"),
   ].filter((role) => role !== false);
   return (
