@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useLayoutEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import {
   Animated,
   Easing,
@@ -23,9 +23,11 @@ const FADE_MS = 150;
 export function scrollEdges(offset: number, viewport: number, content: number) {
   if (viewport <= 0) return { start: false, end: false };
   const max = Math.max(0, content - viewport);
+  if (max <= SLACK) return { start: false, end: false };
+  const clamped = Math.max(0, Math.min(offset, max));
   return {
-    start: offset > SLACK,
-    end: max - offset > SLACK,
+    start: clamped > SLACK,
+    end: max - clamped > SLACK,
   };
 }
 
@@ -72,6 +74,11 @@ function createScrollShadow(orientation: ScrollShadowOrientation) {
     }
   }
 
+  function clampOffset() {
+    if (viewport <= 0) return;
+    offset = Math.max(0, Math.min(offset, Math.max(0, content - viewport)));
+  }
+
   const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     offset = horizontal ? nativeEvent.contentOffset.x : nativeEvent.contentOffset.y;
     viewport = horizontal
@@ -83,11 +90,13 @@ function createScrollShadow(orientation: ScrollShadowOrientation) {
 
   const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
     viewport = horizontal ? nativeEvent.layout.width : nativeEvent.layout.height;
+    clampOffset();
     update();
   };
 
   const onContentSizeChange = (width: number, height: number) => {
     content = horizontal ? width : height;
+    clampOffset();
     update();
   };
 
@@ -122,6 +131,11 @@ function createScrollShadow(orientation: ScrollShadowOrientation) {
     end,
     scrollProps,
     merge,
+    /** Call when a keyed ScrollView/FlatList remounts at offset 0 without firing onScroll. */
+    reset: () => {
+      offset = 0;
+      update();
+    },
     setStill: (next: boolean) => {
       still = next;
     },
@@ -169,11 +183,8 @@ export function ScrollShadow({
   children: ReactNode;
 }) {
   const colors = useColors();
-  const id = useId();
   const fill = colors[color];
   const horizontal = orientation === "horizontal";
-  const startId = `${id}-start`;
-  const endId = `${id}-end`;
 
   const startBox: ViewStyle = horizontal
     ? { position: "absolute", top: 0, bottom: 0, left: 0, width: size }
@@ -188,13 +199,14 @@ export function ScrollShadow({
       <Animated.View
         pointerEvents="none"
         accessible={false}
+        accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         style={[startBox, { opacity: shadow.start }]}
       >
         <Svg width="100%" height="100%">
           <Defs>
             <LinearGradient
-              id={startId}
+              id="fade"
               x1="0%"
               y1="0%"
               x2={horizontal ? "100%" : "0%"}
@@ -204,19 +216,20 @@ export function ScrollShadow({
               <Stop offset="100%" stopColor={fill} stopOpacity={0} />
             </LinearGradient>
           </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${startId})`} />
+          <Rect width="100%" height="100%" fill="url(#fade)" />
         </Svg>
       </Animated.View>
       <Animated.View
         pointerEvents="none"
         accessible={false}
+        accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         style={[endBox, { opacity: shadow.end }]}
       >
         <Svg width="100%" height="100%">
           <Defs>
             <LinearGradient
-              id={endId}
+              id="fade"
               x1={horizontal ? "100%" : "0%"}
               y1={horizontal ? "0%" : "100%"}
               x2="0%"
@@ -226,7 +239,7 @@ export function ScrollShadow({
               <Stop offset="100%" stopColor={fill} stopOpacity={0} />
             </LinearGradient>
           </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${endId})`} />
+          <Rect width="100%" height="100%" fill="url(#fade)" />
         </Svg>
       </Animated.View>
     </View>

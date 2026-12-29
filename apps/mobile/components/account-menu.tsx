@@ -182,7 +182,7 @@ export function AccountMenu({ place }: { place: Place }) {
           <View style={{ position: "absolute", width: WIDTH, ...open.at }}>
             <Enter
               y={place === "header" ? -6 : 6}
-              className="overflow-hidden rounded-3xl border border-border bg-card shadow-xl"
+              className="rounded-3xl border border-border bg-card shadow-xl"
             >
               <MenuScroll maxHeight={open.room}>
                 <Menu name={name} onClose={close} />
@@ -198,7 +198,7 @@ export function AccountMenu({ place }: { place: Place }) {
 function MenuScroll({ maxHeight, children }: { maxHeight: number; children: ReactNode }) {
   const shadow = useScrollShadow();
   return (
-    <ScrollShadow shadow={shadow} size={24} color="card">
+    <ScrollShadow shadow={shadow} size={24} color="card" className="overflow-hidden rounded-3xl">
       <ScrollView
         {...shadow.scrollProps}
         alwaysBounceVertical={false}

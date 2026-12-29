@@ -68,14 +68,15 @@ export default function ExercisesScreen() {
   const main = useFloatingAction();
   const columns = width >= SIDEBAR_WIDTH ? 3 : beside ? 2 : 1;
   // Turning the phone changes the columns, and with them the list starts over.
+  const shadow = useScrollShadow();
   const listed = useRef(columns);
   useLayoutEffect(() => {
     if (listed.current === columns) return;
     listed.current = columns;
     main.slot.watch.restart();
-  }, [columns, main.slot]);
+    shadow.reset();
+  }, [columns, main.slot, shadow]);
   const library = useLibrary();
-  const shadow = useScrollShadow();
   const { data, refresh, renew } = library;
   const exercises = data?.exercises;
   const [query, setQuery] = useState("");

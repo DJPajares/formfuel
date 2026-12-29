@@ -86,7 +86,7 @@ export function Popover({
           >
             <Enter
               y={spot.top === undefined ? 6 : -6}
-              className="overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
+              className="rounded-2xl border border-border bg-card shadow-xl"
             >
               <PopoverScroll maxHeight={spot.room}>{children(close)}</PopoverScroll>
             </Enter>
@@ -100,7 +100,7 @@ export function Popover({
 function PopoverScroll({ maxHeight, children }: { maxHeight: number; children: ReactNode }) {
   const shadow = useScrollShadow();
   return (
-    <ScrollShadow shadow={shadow} size={24} color="card">
+    <ScrollShadow shadow={shadow} size={24} color="card" className="overflow-hidden rounded-2xl">
       <ScrollView
         {...shadow.scrollProps}
         alwaysBounceVertical={false}
