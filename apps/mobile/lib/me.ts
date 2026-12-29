@@ -16,7 +16,7 @@ type MeChange = Partial<Pick<Me, "displayName" | "unitPreference" | "selfCoached
 
 /** Changes the account, which needs a connection. The function says whether it was saved. */
 export function useChangeMe(): (change: MeChange) => Promise<boolean> {
-  const { account, me } = useAccount();
+  const { account, me, overview } = useAccount();
   return async (change) => {
     try {
       const session = await currentSession();
@@ -24,6 +24,7 @@ export function useChangeMe(): (change: MeChange) => Promise<boolean> {
       const res = await api.me.$patch({ json: change }, as(session));
       if (!res.ok) return false;
       await me.renew();
+      if (change.displayName !== undefined) void overview.refresh();
       return true;
     } catch {
       return false;

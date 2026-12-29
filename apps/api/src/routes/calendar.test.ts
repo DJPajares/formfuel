@@ -115,6 +115,25 @@ describe("POST /clients/{clientId}/calendar", () => {
     ]);
   });
 
+  it("derives the calendar title from the client's current displayName after a rename", async () => {
+    // Legacy rows baked the old displayName into Plan.title ("wonderHive's training").
+    const res = await s.add([{ id: newId(), localDate: TODAY, title: "Upper" }], {
+      calendarTitle: "wonderHive's training",
+    });
+    expect(res.status).toBe(201);
+
+    const rename = await s.call("PATCH", "/me", client1, { displayName: "DJ" });
+    expect(rename.status).toBe(200);
+
+    const asClient = await s.call("GET", `/clients/${client1}/assignment?date=${TODAY}`, client1);
+    expect(asClient.status).toBe(200);
+    expect(await asClient.json()).toMatchObject({ assignment: { planTitle: "DJ's training" } });
+
+    const asCoach = await s.call("GET", `/clients/${client1}/assignment?date=${TODAY}`, coachA);
+    expect(asCoach.status).toBe(200);
+    expect(await asCoach.json()).toMatchObject({ assignment: { planTitle: "DJ's training" } });
+  });
+
   it("lets only the client's coach, or a solo user for themselves, plan the calendar", async () => {
     const plan = await s.createPlan("Split");
     const entry = () => [{ id: newId(), localDate: TODAY, dayId: plan.days[0]!.id }];

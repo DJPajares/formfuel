@@ -87,6 +87,7 @@ export function inboxService(getOrm: () => Orm) {
         )
         .where((workout) => workout.assignment.some({ coachId }))
         .include("assignment", (assignment) => assignment.select("clientId"))
+        .include("planDay", (day) => day.select("title"))
         .orderBy((workout) => workout.clientMovedAt.desc())
         .limit(limit)
         .all(),
@@ -124,7 +125,7 @@ export function inboxService(getOrm: () => Orm) {
           id: `workoutMoved:${row.id}`,
           kind: "workoutMoved" as const,
           at: row.clientMovedAt!,
-          title: row.dayTitle,
+          title: row.planDay?.title ?? row.dayTitle,
           date: row.localDate,
         })),
     ];

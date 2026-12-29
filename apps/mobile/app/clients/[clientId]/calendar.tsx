@@ -88,7 +88,8 @@ function ClientCalendar({
       ? (entries.find((entry) => entry.id === open.entry.id) ?? open.entry)
       : null;
   const onDay = entries.filter((entry) => entry.localDate === selected);
-  const calendarTitle = self ? t("calendarTitleSelf") : t("calendarTitle", { name });
+  // Never bake the client's name into Plan.title: the API derives it live from User.displayName.
+  const calendarTitle = self ? t("calendarTitleSelf") : t("calendarTitleDefault");
 
   function show(date: string) {
     setSelected(date);

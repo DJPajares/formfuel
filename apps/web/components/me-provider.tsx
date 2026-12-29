@@ -126,6 +126,7 @@ export function MeProvider({ children }: { children: ReactNode }) {
   const setMe = useCallback((me: Me) => {
     // Newer than any load still in flight, so a slower older response can't overwrite it.
     latest.current++;
+    if (readCachedMe()?.displayName !== me.displayName) clearCachedOverviews();
     cacheMe(me);
     setState({ kind: "ready", me });
   }, []);

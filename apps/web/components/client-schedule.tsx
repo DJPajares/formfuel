@@ -282,15 +282,7 @@ async function fetchPlanDays(
  * a 7-day grid; on phone it is a list of days. Every action is a button: nothing needs dragging.
  * `self` is a solo user planning their own training.
  */
-export function ClientSchedule({
-  clientId,
-  name,
-  self = false,
-}: {
-  clientId: string;
-  name: string;
-  self?: boolean;
-}) {
+export function ClientSchedule({ clientId, self = false }: { clientId: string; self?: boolean }) {
   const t = useTranslations("Schedule");
   const [today] = useState(() => toLocalDateString());
   const nav = useCalendarNav(today);
@@ -407,7 +399,8 @@ export function ClientSchedule({
       window.history.replaceState(null, "", pathname);
   }
 
-  const calendarTitle = self ? t("calendarTitleSelf") : t("calendarTitle", { name });
+  // Never bake the client's name into Plan.title: the API derives it live from User.displayName.
+  const calendarTitle = self ? t("calendarTitleSelf") : t("calendarTitleDefault");
 
   /** Puts workouts on the calendar. `full`: it holds as many workouts as it can. */
   async function addToCalendar(body: {

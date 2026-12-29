@@ -1694,7 +1694,7 @@
     "intro": "Add a plan to spread its workouts over the weeks, or tap a day to add one session. Changes here are only for this client.",
     "introSelf": "Add a plan to spread its workouts over the weeks, or tap a day to add one session.",
     "addPlan": "Add a plan",
-    "calendarTitle": "{name}'s training",
+    "calendarTitleDefault": "Training",
     "calendarTitleSelf": "My training",
     "editExercises": "Edit exercises",
     "newSessionLabel": "New session",

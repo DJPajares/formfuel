@@ -68,7 +68,7 @@ export function ClientPlanPage({ clientId }: { clientId: string }) {
   const t = useTranslations("ClientHub");
   return (
     <ClientSubPage clientId={clientId} title={t("pagePlan")}>
-      {(who) => <ClientSchedule clientId={clientId} name={who.name} self={who.self} />}
+      {(who) => <ClientSchedule clientId={clientId} self={who.self} />}
     </ClientSubPage>
   );
 }
