@@ -3,6 +3,7 @@
 import { PROFILE_LIMITS } from "@formfuel/shared";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
+import { calendarChanged } from "@/components/client-plan";
 import { ErrorNotice } from "@/components/error-notice";
 import { useMe } from "@/components/me-provider";
 import { useOnline } from "@/components/sync-status";
@@ -53,6 +54,8 @@ export function DisplayNameForm({
       setStep("saved");
       onSaved?.(me.displayName);
       setMe(me);
+      // Refresh cached plan overview in place so derived titles update without clearing offline data.
+      void calendarChanged(me.id);
     } catch {
       setStep("failed");
     }

@@ -24,7 +24,7 @@ export function useChangeMe(): (change: MeChange) => Promise<boolean> {
       const res = await api.me.$patch({ json: change }, as(session));
       if (!res.ok) return false;
       await me.renew();
-      if (change.displayName !== undefined) void overview.refresh();
+      if (change.displayName !== undefined) void overview.renew();
       return true;
     } catch {
       return false;
