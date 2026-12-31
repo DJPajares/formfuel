@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from "expo";
+import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import type { WorkoutLiveNotification as WorkoutLiveNotificationType } from "./android-notification";
 import type { WorkoutLiveActivity as WorkoutLiveActivityType } from "./ios-activity";
@@ -7,7 +8,23 @@ import type { WorkoutLiveState } from "./types";
 export type { WorkoutLiveProps, WorkoutLiveState } from "./types";
 
 const ANDROID_NOTIFICATION_ID = "formfuel-active-workout";
+const ANDROID_CHANNEL_ID = "live-workout";
 const ACCENT_HEX = "#58B4F5";
+
+let androidChannelReady = false;
+async function ensureAndroidChannel(name: string): Promise<void> {
+  if (androidChannelReady) return;
+  // Use DEFAULT importance (not expo-widgets' IMPORTANCE_LOW) with sound/vibration disabled so
+  // Android shows the live workout card on the Lock Screen instead of hiding it as silent.
+  await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
+    name,
+    importance: Notifications.AndroidImportance.DEFAULT,
+    sound: null,
+    enableVibrate: false,
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  });
+  androidChannelReady = true;
+}
 
 let iosActivity: typeof WorkoutLiveActivityType | null | undefined;
 async function getIosActivity(): Promise<typeof WorkoutLiveActivityType | null> {
@@ -76,7 +93,9 @@ export function syncWorkoutLiveView(state: WorkoutLiveState): void {
 
     const notification = await getAndroidNotification();
     if (notification) {
+      await ensureAndroidChannel(state.channelName);
       const options = {
+        channelId: ANDROID_CHANNEL_ID,
         ongoing: true,
         autoCancel: false,
         alertOnlyOnce: true,

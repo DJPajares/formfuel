@@ -1,4 +1,4 @@
-import { Column, LinearProgressIndicator, Row, Spacer, Text } from "@expo/ui/jetpack-compose";
+import { Column, LinearProgressIndicator, Row, Text } from "@expo/ui/jetpack-compose";
 import {
   fillMaxWidth,
   height,
@@ -62,10 +62,15 @@ const WorkoutLiveNotificationComponent = (
     expanded: (
       <Column modifiers={[fillMaxWidth(), paddingAll(14)]}>
         <Row modifiers={[fillMaxWidth()]}>
-          <Text color={accent} maxLines={1} style={{ fontSize: 12, fontWeight: "bold" }}>
+          <Text
+            color={accent}
+            maxLines={1}
+            overflow="ellipsis"
+            modifiers={[weight(1), padding(0, 0, 8, 0)]}
+            style={{ fontSize: 12, fontWeight: "bold" }}
+          >
             {props.statusLabel}
           </Text>
-          <Spacer modifiers={[weight(1)]} />
           <Text color={muted} maxLines={1} style={{ fontSize: 12, fontWeight: "600" }}>
             {props.progressLabel}
           </Text>
