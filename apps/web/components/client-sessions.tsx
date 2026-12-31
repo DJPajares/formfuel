@@ -286,7 +286,7 @@ export function SessionCard({
                 ? load(r.value)
                 : r.kind === "load"
                   ? tShare("prSet", { load: load(r.loadKg), reps: r.reps })
-                  : `${r.value}`,
+                  : tShare("prRepsValue", { reps: r.value }),
           })),
         }
       : null;

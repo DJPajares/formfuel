@@ -157,7 +157,9 @@ export function ProgressView({
                 />
               </View>
             </Section>
-            {history.workouts && <History history={history} unit={unit} review={review} />}
+            {history.workouts && (
+              <History history={history} unit={unit} self={!inCoachView} review={review} />
+            )}
           </>
         ) : (
           <ActivityIndicator
@@ -211,7 +213,7 @@ export function ProgressView({
           {(!client || data.exercises.length > 0) && (
             <PrWall exercises={data.exercises} unit={unit} />
           )}
-          <History history={history} unit={unit} review={review} />
+          <History history={history} unit={unit} self={!inCoachView} review={review} />
         </View>
       )}
       {reply.sheet}

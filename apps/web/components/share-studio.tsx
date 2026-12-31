@@ -261,14 +261,19 @@ export function ShareStudioSheet({
       receiptCostValue: t("receiptCostValue"),
       receiptBalanceLabel: t("receiptBalanceLabel"),
       receiptBalanceValue: t("receiptBalanceValue"),
+      receiptThanks: t("receiptThanks"),
+      receiptPrTag: t("receiptPrTag"),
       durationLabel: t("durationLabel"),
       durationValue,
       setsLabel: t("setsLabel"),
       setsValue: isWorkout ? format.number(payload.setsCompleted) : "0",
+      setsShortValue: isWorkout ? t("setsShort", { count: payload.setsCompleted }) : "",
+      formatSetsCount: (count) => t("setsShort", { count }),
       volumeLabel: t("volumeLabel"),
       volumeValue,
       prsLabel: t("prsLabel"),
       prsValue: format.number(prsCount),
+      prsSummary: t("prsCount", { count: prsCount }),
       workoutsLabel: t("workoutsLabel"),
       workoutsValue: isWorkout ? "1" : format.number(payload.totalWorkouts),
       streakLabel: t("streakLabel"),
@@ -309,35 +314,48 @@ export function ShareStudioSheet({
       workoutsTotal: isWorkout ? undefined : t("workoutsTotal", { count: payload.totalWorkouts }),
       coachedBy: payload.coachName ? t("coachedBy", { name: payload.coachName }) : undefined,
       questLine: t("questLine", { xp: format.number(quest.xp), level: quest.level }),
+      progressTitle: t("progressTitle"),
+      moreExercises: (count) => t("moreExercises", { count }),
     };
 
     return { copy: svgCopy, textLabels: labels };
   }, [payload, format, now, t]);
 
   const isTextFormat = shareFormat === "text";
-  const isTransparent = template === "sticker" || shareFormat === "sticker";
+  const effectiveFormat: ShareFormat =
+    !isTextFormat && template === "sticker" ? "sticker" : shareFormat;
+  const isTransparent = effectiveFormat === "sticker";
 
   const svg = useMemo(
-    () => (isTextFormat ? null : renderShareCardSvg(payload, options, copy)),
-    [isTextFormat, payload, options, copy],
+    () => (!open || isTextFormat ? null : renderShareCardSvg(payload, options, copy)),
+    [open, isTextFormat, payload, options, copy],
   );
   const svgPreviewSrc = useMemo(
     () => (svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : null),
     [svg],
   );
   const shareText = useMemo(
-    () => formatShareText(payload, options, textLabels),
-    [payload, options, textLabels],
+    () => (open ? formatShareText(payload, options, textLabels) : ""),
+    [open, payload, options, textLabels],
   );
 
-  const dims = isTextFormat ? null : SHARE_FORMAT_DIMENSIONS[shareFormat];
+  const dims = effectiveFormat === "text" ? null : SHARE_FORMAT_DIMENSIONS[effectiveFormat];
 
   function selectTemplate(next: ShareTemplate) {
     setTemplate(next);
     if (next === "sticker") {
       setShareFormat("sticker");
     } else if (shareFormat === "sticker") {
-      setShareFormat("story");
+      setShareFormat(defaultFormatFor(payload));
+    }
+  }
+
+  function selectFormat(next: ShareFormat) {
+    setShareFormat(next);
+    if (next === "sticker") {
+      setTemplate("sticker");
+    } else if (next !== "text" && template === "sticker") {
+      setTemplate(defaultTemplateFor(payload));
     }
   }
 
@@ -524,7 +542,7 @@ export function ShareStudioSheet({
                       type="button"
                       variant="ghost"
                       aria-pressed={active}
-                      onClick={() => setShareFormat(fmt)}
+                      onClick={() => selectFormat(fmt)}
                       className={cn(
                         "flex h-auto min-h-12 shrink-0 flex-col items-start gap-0.5 rounded-xl border px-3.5 py-2 text-left",
                         active

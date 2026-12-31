@@ -213,14 +213,19 @@ export function ShareStudioSheet({
       receiptCostValue: t("receiptCostValue"),
       receiptBalanceLabel: t("receiptBalanceLabel"),
       receiptBalanceValue: t("receiptBalanceValue"),
+      receiptThanks: t("receiptThanks"),
+      receiptPrTag: t("receiptPrTag"),
       durationLabel: t("durationLabel"),
       durationValue,
       setsLabel: t("setsLabel"),
       setsValue: isWorkout ? format.number(payload.setsCompleted) : "0",
+      setsShortValue: isWorkout ? t("setsShort", { count: payload.setsCompleted }) : "",
+      formatSetsCount: (count) => t("setsShort", { count }),
       volumeLabel: t("volumeLabel"),
       volumeValue,
       prsLabel: t("prsLabel"),
       prsValue: format.number(prsCount),
+      prsSummary: t("prsCount", { count: prsCount }),
       workoutsLabel: t("workoutsLabel"),
       workoutsValue: isWorkout ? "1" : format.number(payload.totalWorkouts),
       streakLabel: t("streakLabel"),
@@ -261,13 +266,17 @@ export function ShareStudioSheet({
       workoutsTotal: isWorkout ? undefined : t("workoutsTotal", { count: payload.totalWorkouts }),
       coachedBy: payload.coachName ? t("coachedBy", { name: payload.coachName }) : undefined,
       questLine: t("questLine", { xp: format.number(quest.xp), level: quest.level }),
+      progressTitle: t("progressTitle"),
+      moreExercises: (count) => t("moreExercises", { count }),
     };
 
     return { copy: svgCopy, textLabels: labels };
   }, [payload, format, now, t, words]);
 
   const isTextFormat = shareFormat === "text";
-  const isTransparent = template === "sticker" || shareFormat === "sticker";
+  const effectiveFormat: ShareFormat =
+    !isTextFormat && template === "sticker" ? "sticker" : shareFormat;
+  const isTransparent = effectiveFormat === "sticker";
 
   const svg = useMemo(
     () => (isTextFormat ? null : renderShareCardSvg(payload, options, copy)),
@@ -278,7 +287,7 @@ export function ShareStudioSheet({
     [payload, options, textLabels],
   );
 
-  const dims = isTextFormat ? null : SHARE_FORMAT_DIMENSIONS[shareFormat];
+  const dims = effectiveFormat === "text" ? null : SHARE_FORMAT_DIMENSIONS[effectiveFormat];
   const previewMaxH = 260;
   const previewH = dims ? previewMaxH : 0;
   const previewW = dims ? Math.round((dims.width / dims.height) * previewH) : 0;
@@ -288,7 +297,16 @@ export function ShareStudioSheet({
     if (next === "sticker") {
       setShareFormat("sticker");
     } else if (shareFormat === "sticker") {
-      setShareFormat("story");
+      setShareFormat(defaultFormatFor(payload));
+    }
+  }
+
+  function selectFormat(next: ShareFormat) {
+    setShareFormat(next);
+    if (next === "sticker") {
+      setTemplate("sticker");
+    } else if (next !== "text" && template === "sticker") {
+      setTemplate(defaultTemplateFor(payload));
     }
   }
 
@@ -429,7 +447,7 @@ export function ShareStudioSheet({
                     accessibilityRole="radio"
                     accessibilityLabel={`${t(meta.label)}, ${t(meta.hint)}`}
                     accessibilityState={{ checked: active }}
-                    onPress={() => setShareFormat(fmt)}
+                    onPress={() => selectFormat(fmt)}
                     className={`min-h-12 justify-center rounded-xl border px-3.5 py-2 active:opacity-80 ${
                       active ? "border-primary bg-primary/15" : "border-border bg-surface"
                     }`}
@@ -450,7 +468,11 @@ export function ShareStudioSheet({
           </Text>
           <View className="flex-row flex-wrap gap-2">
             {!isTextFormat && template !== "receipt" && (
-              <View className="flex-row rounded-full border border-border bg-surface p-0.5">
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel={t("toneLabel")}
+                className="flex-row rounded-full border border-border bg-surface p-0.5"
+              >
                 {(["dark", "light"] as const).map((value) => {
                   const active = tone === value;
                   return (

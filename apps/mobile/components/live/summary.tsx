@@ -102,8 +102,8 @@ export function Summary({
     );
 
   const workedIds = new Set(sets.map((s) => s.exerciseId));
-  const muscleSource =
-    workedIds.size > 0 ? day.exercises.filter((ex) => workedIds.has(ex.exerciseId)) : day.exercises;
+  const matchedExercises = day.exercises.filter((ex) => workedIds.has(ex.exerciseId));
+  const muscleSource = matchedExercises.length > 0 ? matchedExercises : day.exercises;
   const primarySet = new Set<Muscle>();
   const secondarySet = new Set<Muscle>();
   for (const ex of muscleSource) {

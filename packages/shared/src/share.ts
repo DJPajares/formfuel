@@ -215,6 +215,8 @@ export interface ShareTextLabels {
   workoutsTotal?: string;
   coachedBy?: string;
   questLine?: string;
+  progressTitle?: string;
+  moreExercises?: (count: number) => string;
 }
 
 /**
@@ -245,8 +247,8 @@ export function formatShareText(
         const suffix = options.showWeights && ex.topSetLabel ? ` (${ex.topSetLabel})` : "";
         lines.push(`• ${ex.name} — ${ex.sets}×${suffix}`);
       }
-      if (payload.exercises.length > 6) {
-        lines.push(`• +${payload.exercises.length - 6} more`);
+      if (payload.exercises.length > 6 && labels.moreExercises) {
+        lines.push(`• ${labels.moreExercises(payload.exercises.length - 6)}`);
       }
     }
     if (payload.prs.length > 0 && labels.prsHeader) {
@@ -260,7 +262,7 @@ export function formatShareText(
     }
     if (labels.streakLine) lines.push(labels.streakLine);
   } else {
-    lines.push(`${labels.brand} Progress`);
+    lines.push(labels.progressTitle ? `${labels.progressTitle} — ${labels.brand}` : labels.brand);
     const stats = [labels.workoutsTotal, labels.streakLine].filter(Boolean);
     if (stats.length > 0) lines.push(stats.join(" · "));
     if (options.template === "rpg" && labels.questLine) {

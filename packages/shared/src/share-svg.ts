@@ -23,14 +23,19 @@ export interface ShareSvgCopy {
   receiptCostValue: string;
   receiptBalanceLabel: string;
   receiptBalanceValue: string;
+  receiptThanks: string;
+  receiptPrTag: string;
   durationLabel: string;
   durationValue: string;
   setsLabel: string;
   setsValue: string;
+  setsShortValue: string;
+  formatSetsCount: (count: number) => string;
   volumeLabel: string;
   volumeValue: string;
   prsLabel: string;
   prsValue: string;
+  prsSummary: string;
   workoutsLabel: string;
   workoutsValue: string;
   streakLabel: string;
@@ -140,10 +145,10 @@ function renderMuscleGroup(
   height: number,
 ): string {
   const paths = muscleMapPaths(primary, secondary);
-  // Compact layout natural viewBox is 320 x 264.
-  const scale = Math.min(width / 320, height / 264);
-  const dx = x + (width - 320 * scale) / 2;
-  const dy = y + (height - 264 * scale) / 2;
+  // Compact layout natural viewBox is "20 0 360 270" (MUSCLE_MAP_COMPACT_VIEWBOX).
+  const scale = Math.min(width / 360, height / 270);
+  const dx = x + (width - 360 * scale) / 2 - 20 * scale;
+  const dy = y + (height - 270 * scale) / 2;
   return `<g transform="translate(${dx.toFixed(1)}, ${dy.toFixed(1)}) scale(${scale.toFixed(4)})">
     <path d="${paths.body}" fill="${palette.muscleBody}" />
     <path d="${paths.idle}" fill="${palette.muscleIdle}" />
@@ -335,7 +340,7 @@ export function renderShareCardSvg(
               right:
                 options.showWeights && ex.topSetLabel
                   ? clip(ex.topSetLabel, 14)
-                  : `${ex.sets} SETS`,
+                  : clip(copy.formatSetsCount(ex.sets).toUpperCase(), 14),
             }))
           : coreStats.map((s) => ({ left: s.label.toUpperCase(), right: s.value.toUpperCase() }))
         : [
@@ -345,7 +350,7 @@ export function renderShareCardSvg(
             })),
             ...payload.topPrs.slice(0, 3).map((pr) => ({
               left: clip(pr.exerciseName.toUpperCase(), 22),
-              right: options.showWeights ? clip(pr.detail, 14) : "PR ★",
+              right: options.showWeights ? clip(pr.detail, 14) : copy.receiptPrTag.toUpperCase(),
             })),
           ];
 
@@ -376,7 +381,7 @@ export function renderShareCardSvg(
       ${
         options.showCoach && copy.coachedBy
           ? `<text x="${width / 2}" y="${botY - 64}" text-anchor="middle" fill="${dim}" font-family="${MONO}" font-size="22" font-weight="600">${esc(clip(copy.coachedBy.toUpperCase(), 38))}</text>`
-          : `<text x="${width / 2}" y="${botY - 64}" text-anchor="middle" fill="${dim}" font-family="${MONO}" font-size="22" font-weight="600">*** THANK YOU FOR SHOWING UP ***</text>`
+          : `<text x="${width / 2}" y="${botY - 64}" text-anchor="middle" fill="${dim}" font-family="${MONO}" font-size="22" font-weight="600">${esc(clip(copy.receiptThanks.toUpperCase(), 38))}</text>`
       }
     </svg>`;
   }
@@ -389,6 +394,9 @@ export function renderShareCardSvg(
     const cardTop = isStory ? 220 : 120;
     const cardH = isStory ? 1140 : height - 290;
     const badgeY = cardTop + (isStory ? 680 : 510);
+    const shownBadges = copy.badges.slice(0, 3);
+    const badgeCount = Math.max(1, shownBadges.length);
+    const badgeWidth = (barW - 16 * (badgeCount - 1)) / badgeCount;
 
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
       <defs>
@@ -414,14 +422,12 @@ export function renderShareCardSvg(
 
       ${renderMuscleGroup(payload.primaryMuscles, payload.secondaryMuscles, palette, pad + 48, cardTop + 324, barW, isStory ? 310 : 165)}
 
-      ${copy.badges
-        .slice(0, 3)
+      ${shownBadges
         .map((badge, i) => {
-          const bw = (barW - 32) / Math.max(1, Math.min(3, copy.badges.length));
-          const bx = pad + 48 + i * (bw + 16);
+          const bx = pad + 48 + i * (badgeWidth + 16);
           return `<g>
-            <rect x="${bx}" y="${badgeY}" width="${bw}" height="64" rx="32" fill="${palette.surfaceRaised}" stroke="${palette.border}" stroke-width="2" />
-            <text x="${bx + bw / 2}" y="${badgeY + 40}" text-anchor="middle" fill="${palette.fg}" font-family="${FONT}" font-size="22" font-weight="700">★ ${esc(clip(badge, 18))}</text>
+            <rect x="${bx}" y="${badgeY}" width="${badgeWidth}" height="64" rx="32" fill="${palette.surfaceRaised}" stroke="${palette.border}" stroke-width="2" />
+            <text x="${bx + badgeWidth / 2}" y="${badgeY + 40}" text-anchor="middle" fill="${palette.fg}" font-family="${FONT}" font-size="22" font-weight="700">★ ${esc(clip(badge, 18))}</text>
           </g>`;
         })
         .join("")}
@@ -475,7 +481,7 @@ export function renderShareCardSvg(
         ? copy.streakValue
         : payload.streakWeeks && payload.streakWeeks > 0
           ? copy.streakValue
-          : copy.setsValue;
+          : copy.setsShortValue;
     const bigLabel =
       payload.kind === "progress"
         ? copy.consistencyHeading
@@ -521,9 +527,9 @@ export function renderShareCardSvg(
   }
 
   // 6. DEFAULT: SIGNATURE MUSCLE MAP CARD
-  const mapTop = isStory ? 340 : 240;
-  const mapH = isStory ? 960 : height - 600;
   const prs = payload.kind === "workout" ? payload.prs : payload.topPrs;
+  const mapTop = isStory ? 340 : 240;
+  const mapH = isStory ? (prs.length > 0 ? 880 : 960) : height - (prs.length > 0 ? 640 : 560);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <defs>
@@ -543,7 +549,7 @@ export function renderShareCardSvg(
       prs.length > 0
         ? `<g>
             <rect x="${pad}" y="${height - (isStory ? 470 : 370)}" width="${innerW}" height="64" rx="32" fill="${palette.surface}" stroke="${palette.pr}" stroke-width="2" />
-            <text x="${width / 2}" y="${height - (isStory ? 428 : 328)}" text-anchor="middle" fill="${palette.pr}" font-family="${FONT}" font-size="26" font-weight="700">★ ${esc(clip(options.showWeights ? `${prs[0]!.exerciseName} — ${prs[0]!.detail}` : `${copy.prsValue} (${prs[0]!.exerciseName})`, 46))}</text>
+            <text x="${width / 2}" y="${height - (isStory ? 428 : 328)}" text-anchor="middle" fill="${palette.pr}" font-family="${FONT}" font-size="26" font-weight="700">★ ${esc(clip(options.showWeights ? `${prs[0]!.exerciseName} — ${prs[0]!.detail}` : `${copy.prsSummary} (${prs[0]!.exerciseName})`, 46))}</text>
           </g>`
         : ""
     }

@@ -2359,6 +2359,8 @@
     "receiptCostValue": "$0.00 (EARNED)",
     "receiptBalanceLabel": "EXCUSES LEFT",
     "receiptBalanceValue": "0",
+    "receiptThanks": "*** THANK YOU FOR SHOWING UP ***",
+    "receiptPrTag": "PR ★",
     "durationLabel": "TIME",
     "setsLabel": "SETS",
     "volumeLabel": "VOLUME",
@@ -2372,6 +2374,7 @@
     "durationMinutes": "{minutes} min",
     "durationHours": "{hours}h {minutes}m",
     "setsShort": "{count, plural, one {# set} other {# sets}}",
+    "moreExercises": "+{count} more",
     "streakShort": "{count, plural, one {# wk} other {# wks}}",
     "streakLong": "{count, plural, one {#-week streak} other {#-week streak}}",
     "prsCount": "{count, plural, one {# new PR} other {# new PRs}}",
@@ -2406,9 +2409,7 @@
     "funThingCityBus": "{count} city {count, plural, one {bus} other {buses}}",
     "funThingBlueWhale": "{count} blue {count, plural, one {whale} other {whales}}",
     "funTextLine": "Moved the weight of {thing}!",
-    "prLoad": "Heaviest",
-    "prE1rm": "Est. 1RM",
-    "prReps": "Most reps",
+    "prRepsValue": "{reps, plural, one {# rep} other {# reps}}",
     "prSet": "{load} × {reps}"
   }
 }

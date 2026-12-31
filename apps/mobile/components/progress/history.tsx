@@ -37,10 +37,13 @@ type LoggedSet = PastWorkout["sets"][number];
 export function History({
   history,
   unit,
+  self = false,
   review,
 }: {
   history: ReturnType<typeof useHistory>;
   unit: LoadUnit;
+  /** True when viewing the signed-in user's own workout history. */
+  self?: boolean;
   /** For their coach, who can answer the notes. */
   review?: NoteReview;
 }) {
@@ -71,7 +74,7 @@ export function History({
       )}
       <Grid tablet={1} desktop={2}>
         {workouts.map((workout) => (
-          <WorkoutCard key={workout.id} workout={workout} unit={unit} review={review} />
+          <WorkoutCard key={workout.id} workout={workout} unit={unit} self={self} review={review} />
         ))}
       </Grid>
       {older === "failed" && <FieldError>{t("olderFailed")}</FieldError>}
@@ -94,11 +97,14 @@ export function History({
 export function WorkoutCard({
   workout,
   unit,
+  self = false,
   review,
   alone = false,
 }: {
   workout: OneWorkout;
   unit: LoadUnit;
+  /** True when viewing the signed-in user's own workout history. */
+  self?: boolean;
   review?: NoteReview;
   /** The only workout on its page: everything shows. */
   alone?: boolean;
@@ -133,7 +139,7 @@ export function WorkoutCard({
   const Chevron = open ? ChevronUp : ChevronDown;
 
   const sharePayload: ShareWorkoutData | null =
-    !review && durationMinutes !== null
+    self && !review && durationMinutes !== null
       ? {
           kind: "workout",
           title,
@@ -172,7 +178,7 @@ export function WorkoutCard({
                 ? words.load(r.value)
                 : r.kind === "load"
                   ? tShare("prSet", { load: words.load(r.loadKg), reps: r.reps })
-                  : `${r.value}`,
+                  : tShare("prRepsValue", { reps: r.value }),
           })),
         }
       : null;
