@@ -223,11 +223,18 @@ export function LiveWorkout({
     if (endsAt && alerts) setRestAlert({ endsAt, title: alertTitle, body: alertBody });
   }, [endsAt, alertTitle, alertBody, alerts]);
 
-  const liveExerciseName = upNext?.exercise ?? exercise.name;
-  const liveSetLabel = upNext
-    ? upNext.set
-    : ctaSet
-      ? words.taggedSet(exercise, ctaSet)
+  const liveExercise = next?.exercise ?? exercise;
+  const liveSet = next?.set ?? ctaSet ?? null;
+  const liveExerciseName = liveExercise.name;
+  const liveWorkingSetCount = liveExercise.sets.filter(
+    (s) => s.planned.setType !== "warmup",
+  ).length;
+  const liveSetBase = liveSet ? words.taggedSet(liveExercise, liveSet) : null;
+  const liveSetLabel =
+    liveSet && liveSetBase
+      ? liveSet.planned.setType !== "warmup" && liveWorkingSetCount > 0
+        ? t("liveViewSetOf", { set: liveSetBase, total: liveWorkingSetCount })
+        : liveSetBase
       : t("allSetsDone");
   const restSeconds = rest?.seconds ?? 0;
   const restActive = rest?.active ?? false;
@@ -235,6 +242,7 @@ export function LiveWorkout({
     if (!sessionId) return;
     const progress = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
     const deepLinkUrl = `formfuel://workout/${day.dayId}`;
+    const channelName = t("liveViewChannel");
     const progressLabel = t("liveViewProgress", { done, total });
     const compactProgress = t("liveViewCompactProgress", { done, total });
 
@@ -249,6 +257,7 @@ export function LiveWorkout({
       const fallbackText = `${liveExerciseName} · ${liveSetLabel} (${progressLabel})`;
 
       syncWorkoutLiveView({
+        channelName,
         deepLinkUrl,
         fallbackTitle,
         fallbackText,
