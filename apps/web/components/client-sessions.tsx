@@ -3,6 +3,7 @@
 import {
   formatDuration,
   formatRepRange,
+  isMuscle,
   type LoadUnit,
   type PersonalRecord,
   setsByExercise,
@@ -63,6 +64,8 @@ export interface Session {
   readinessEnergy: number | null;
   readinessSoreness: number | null;
   notes: SessionNote[];
+  primaryMuscles?: string[];
+  secondaryMuscles?: string[];
   prs: PersonalRecord[];
   sets: LoggedSet[];
 }
@@ -256,8 +259,8 @@ export function SessionCard({
           setsCompleted: session.sets.length,
           volumeKg: session.volumeKg,
           unit,
-          primaryMuscles: [],
-          secondaryMuscles: [],
+          primaryMuscles: (session.primaryMuscles ?? []).filter(isMuscle),
+          secondaryMuscles: (session.secondaryMuscles ?? []).filter(isMuscle),
           exercises: setsByExercise(session.sets).map((group) => {
             const top = group
               .filter(({ set }) => set.setType !== "warmup")
