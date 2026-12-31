@@ -474,13 +474,14 @@ function CoachFuelMenu({
   self: boolean;
   level: NutritionLevel;
 }) {
+  const t = useTranslations("CoachNutrition");
   const tFuel = useTranslations("FuelMenu");
   const tUnits = useTranslations("Units");
   const formId = useId();
   const slotLabelId = `${formId}-slot-label`;
   const dayTypeLabelId = `${formId}-daytype-label`;
   const [items, setItems] = useState<FuelMenuItemRecord[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [adding, setAdding] = useState(false);
   const [slot, setSlot] = useState<MealSlot>("lunch");
   const [dayType, setDayType] = useState<MealDayType>("any");
@@ -491,22 +492,23 @@ function CoachFuelMenu({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (loadState !== "loading") return;
     let active = true;
     void api.clients[":clientId"].nutrition["fuel-menu"]
       .$get({ param: { clientId } })
       .then(async (res) => {
         if (!active) return;
-        if (res.ok) {
-          const body = await res.json();
-          if (active) setItems(body.items);
-        }
-        if (active) setLoaded(true);
+        if (!res.ok) return setLoadState("failed");
+        const body = await res.json();
+        if (!active) return;
+        setItems(body.items);
+        setLoadState("ready");
       })
-      .catch(() => active && setLoaded(true));
+      .catch(() => active && setLoadState("failed"));
     return () => {
       active = false;
     };
-  }, [clientId]);
+  }, [clientId, loadState]);
 
   async function handleAdd(event: FormEvent) {
     event.preventDefault();
@@ -588,7 +590,7 @@ function CoachFuelMenu({
           </h3>
           <p className="text-muted-foreground text-sm">{tFuel("coachMenuHint")}</p>
         </div>
-        {!adding && (
+        {loadState === "ready" && !adding && (
           <Button
             type="button"
             variant="secondary"
@@ -604,7 +606,15 @@ function CoachFuelMenu({
         )}
       </div>
 
-      {loaded && items.length === 0 ? (
+      {loadState === "loading" ? (
+        <LoadingState rows={2} />
+      ) : loadState === "failed" ? (
+        <ErrorState
+          title={t("loadFailedTitle")}
+          description={t("loadFailedBody")}
+          onRetry={() => setLoadState("loading")}
+        />
+      ) : items.length === 0 ? (
         <p className="text-muted-foreground text-sm">{tFuel("coachMenuEmpty")}</p>
       ) : (
         <ul className="grid gap-2">

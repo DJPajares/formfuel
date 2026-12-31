@@ -56,7 +56,7 @@ import {
 } from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatEnergy } from "@/lib/format";
-import { deleteFoodEntry, favoritesOf, readCache } from "@/lib/offline/food";
+import { deleteFoodEntry, favoritesOf, readCache, saveCheckIn } from "@/lib/offline/food";
 import {
   addFuelMenuItem,
   deleteFuelMenuItem,
@@ -113,6 +113,36 @@ function MealMetrics({ macros, level }: { macros: NutritionMacros; level: Nutrit
       <MacroLine macros={macros} level={level} />
     </span>
   );
+}
+
+/**
+ * Logs a 1-tap Fuel Menu meal: at `check_in` level it records today's check-in as `on_plan`
+ * (avoiding an invisible 0-kcal FoodEntry that would mask check-ins in the coach view); at all
+ * other levels it logs an immutable FoodEntry copy with an Undo toast.
+ */
+async function logFuelChoice(
+  clientId: string,
+  item: FuelMenuItemRecord,
+  localDate: string,
+  level: NutritionLevel,
+  labels: { logged: string; undo: string },
+  onUndo?: () => void,
+) {
+  if (level === "check_in") {
+    await saveCheckIn(clientId, localDate, { result: "on_plan" });
+    toast(labels.logged);
+    return;
+  }
+  const entry = await eatFuelMenuItem(clientId, item, localDate);
+  toast(labels.logged, {
+    action: {
+      label: labels.undo,
+      onClick: () => {
+        onUndo?.();
+        void deleteFoodEntry(clientId, entry);
+      },
+    },
+  });
 }
 
 /**
@@ -187,13 +217,10 @@ export function TodayFuelPick({
     candidates[0]!;
   const goodFit = level !== "check_in" && isGoodFitForRemaining(activeItem, remaining);
 
-  async function handleEat() {
-    const entry = await eatFuelMenuItem(clientId, activeItem, localDate);
-    toast(t("loggedToast", { name: activeItem.name }), {
-      action: {
-        label: t("undo"),
-        onClick: () => void deleteFoodEntry(clientId, entry),
-      },
+  function handleEat() {
+    void logFuelChoice(clientId, activeItem, localDate, level, {
+      logged: t("loggedToast", { name: activeItem.name }),
+      undo: t("undo"),
     });
   }
 
@@ -237,7 +264,7 @@ export function TodayFuelPick({
           type="button"
           className="h-12 flex-1 gap-1.5 rounded-full text-sm font-semibold"
           aria-label={t("eatMealLabel", { name: activeItem.name })}
-          onClick={() => void handleEat()}
+          onClick={handleEat}
         >
           <Check className="size-4" aria-hidden="true" />
           {t("eat")}
@@ -281,13 +308,10 @@ export function PreWorkoutFuelCue({
   const activeItem =
     (selectedId ? preItems.find((item) => item.id === selectedId) : null) ?? preItems[0]!;
 
-  async function handleEat() {
-    const entry = await eatFuelMenuItem(clientId, activeItem, localDate);
-    toast(t("loggedToast", { name: activeItem.name }), {
-      action: {
-        label: t("undo"),
-        onClick: () => void deleteFoodEntry(clientId, entry),
-      },
+  function handleEat() {
+    void logFuelChoice(clientId, activeItem, localDate, level, {
+      logged: t("loggedToast", { name: activeItem.name }),
+      undo: t("undo"),
     });
   }
 
@@ -364,6 +388,7 @@ export function PostWorkoutRefuelCard({
     hasPreWorkoutItems: false,
     hasPostWorkoutItems: false,
   });
+  const activeSlot: MealSlot = postItems.length > 0 ? "post_workout" : fallbackSlot;
   const candidates =
     postItems.length > 0 ? postItems : itemsForSlot(items, fallbackSlot, "training");
   const activeItem =
@@ -371,19 +396,17 @@ export function PostWorkoutRefuelCard({
     candidates[0] ??
     null;
 
-  async function handleLogRefuel() {
+  function handleLogRefuel() {
     if (!activeItem) return;
-    const entry = await eatFuelMenuItem(clientId, activeItem, localDate);
     setLoggedName(activeItem.name);
-    toast(t("loggedToast", { name: activeItem.name }), {
-      action: {
-        label: t("undo"),
-        onClick: () => {
-          setLoggedName(null);
-          void deleteFoodEntry(clientId, entry);
-        },
-      },
-    });
+    void logFuelChoice(
+      clientId,
+      activeItem,
+      localDate,
+      level,
+      { logged: t("loggedToast", { name: activeItem.name }), undo: t("undo") },
+      () => setLoggedName(null),
+    );
   }
 
   return (
@@ -416,7 +439,7 @@ export function PostWorkoutRefuelCard({
                 type="button"
                 variant="outline"
                 className="h-12 gap-1.5 rounded-full px-4 text-sm font-semibold"
-                aria-label={t("shuffleSlotLabel", { slot: t("slot_post_workout") })}
+                aria-label={t("shuffleSlotLabel", { slot: t(`slot_${activeSlot}`) })}
                 onClick={() => {
                   const next = nextShuffleMeal(candidates, activeItem.id, null);
                   if (next) setSelectedId(next.id);
@@ -429,7 +452,7 @@ export function PostWorkoutRefuelCard({
             <Button
               type="button"
               className="h-12 flex-1 gap-1.5 rounded-full px-5 text-sm font-semibold sm:flex-none"
-              onClick={() => void handleLogRefuel()}
+              onClick={handleLogRefuel}
             >
               <Check className="size-4" aria-hidden="true" />
               {t("logRefuel")}
@@ -489,13 +512,10 @@ export function FuelMenuSection({
     setSheetOpen(true);
   }
 
-  async function handleEat(item: FuelMenuItemRecord) {
-    const entry = await eatFuelMenuItem(clientId, item, localDate);
-    toast(t("loggedToast", { name: item.name }), {
-      action: {
-        label: t("undo"),
-        onClick: () => void deleteFoodEntry(clientId, entry),
-      },
+  function handleEat(item: FuelMenuItemRecord) {
+    void logFuelChoice(clientId, item, localDate, level, {
+      logged: t("loggedToast", { name: item.name }),
+      undo: t("undo"),
     });
   }
 

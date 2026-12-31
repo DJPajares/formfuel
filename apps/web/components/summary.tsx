@@ -112,9 +112,9 @@ export function Ring({
 export function TwinRing({
   fuelValue,
   formValue,
-  size = 116,
-  outerStroke = 11,
-  innerStroke = 8,
+  size = 136,
+  outerStroke = 10,
+  innerStroke = 7,
   fuelTone = "success",
   formTone = "primary",
   children,
@@ -130,7 +130,7 @@ export function TwinRing({
 }) {
   const reducedMotion = useReducedMotion();
   const outerRadius = (size - outerStroke) / 2;
-  const innerRadius = outerRadius - outerStroke / 2 - innerStroke / 2 - 4;
+  const innerRadius = outerRadius - outerStroke / 2 - innerStroke / 2 - 3;
   const outerLength = 2 * Math.PI * outerRadius;
   const innerLength = 2 * Math.PI * innerRadius;
   const fuelDone = share(fuelValue);
