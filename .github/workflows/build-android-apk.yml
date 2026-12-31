@@ -1,0 +1,67 @@
+# Builds a fresh installable Android APK on Expo's servers (EAS) when native code changes,
+# such as adding a native Expo package or upgrading the SDK. Triggered by hand so it never spends
+# EAS build quota on JS-only changes (those go out automatically via Publish update).
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-android-apk
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build Android APK on EAS
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the EXPO_TOKEN repository secret (docs/environment.md)."
+            exit 1
+          fi
+
+          npx -y eas-cli@28.5.0 build \
+            --profile trial \
+            --platform android \
+            --non-interactive \
+            --json > build-result.json
+
+          APK_URL=$(jq -r '.[0].artifacts.buildUrl // .artifacts.buildUrl // empty' build-result.json)
+          BUILD_ID=$(jq -r '.[0].id // .id // empty' build-result.json)
+          RUNTIME_VERSION=$(jq -r '.[0].runtimeVersion // .runtimeVersion // empty' build-result.json)
+          PROJECT_URL=$(jq -r '.[0].project.ownerAccount.name as $o | .[0].project.slug as $s | if ($o and $s and .[0].id) then "https://expo.dev/accounts/\($o)/projects/\($s)/builds/\(.[0].id)" else empty end' build-result.json)
+
+          {
+            echo "## FormFuel Android APK Ready"
+            echo ""
+            if [ -n "$APK_URL" ]; then
+              echo "- **Download APK:** $APK_URL"
+            fi
+            if [ -n "$PROJECT_URL" ]; then
+              echo "- **Expo build page (QR code):** $PROJECT_URL"
+            fi
+            if [ -n "$RUNTIME_VERSION" ]; then
+              echo "- **Runtime fingerprint:** \`$RUNTIME_VERSION\`"
+            fi
+            if [ -n "$BUILD_ID" ]; then
+              echo "- **Build ID:** \`$BUILD_ID\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "APK download URL: ${APK_URL:-unavailable}"
+          echo "Expo build page: ${PROJECT_URL:-unavailable}"
