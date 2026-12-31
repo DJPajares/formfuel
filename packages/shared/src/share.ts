@@ -1,4 +1,4 @@
-import type { Muscle } from "./muscles";
+import { isMuscle, type Muscle } from "./muscles";
 import type { LoadUnit } from "./units";
 
 /** All visual card themes available in the Share Studio (web & mobile). */
@@ -91,6 +91,35 @@ export const SHARE_FORMAT_DIMENSIONS: Record<
   square: { width: 1080, height: 1080 },
   sticker: { width: 1080, height: 1080 },
 };
+
+/**
+ * Picks primary and secondary muscles for a Progress share card. Uses this week's logged muscle
+ * sets when available; falls back to all-time trained exercises so the muscle map is never blank
+ * at the start of a new week or after a rest week.
+ */
+export function progressMuscles(
+  muscleSetsThisWeek: readonly { muscle: string; sets: number }[],
+  exercises: readonly { primaryMuscles: readonly string[] }[],
+): { primaryMuscles: Muscle[]; secondaryMuscles: Muscle[] } {
+  const thisWeek = muscleSetsThisWeek.map((m) => m.muscle).filter(isMuscle);
+  if (thisWeek.length > 0) {
+    return {
+      primaryMuscles: thisWeek.slice(0, 6),
+      secondaryMuscles: thisWeek.slice(6),
+    };
+  }
+  const counts = new Map<Muscle, number>();
+  for (const ex of exercises) {
+    for (const m of ex.primaryMuscles) {
+      if (isMuscle(m)) counts.set(m, (counts.get(m) ?? 0) + 1);
+    }
+  }
+  const ranked = [...counts.entries()].toSorted((a, b) => b[1] - a[1]).map(([muscle]) => muscle);
+  return {
+    primaryMuscles: ranked.slice(0, 6),
+    secondaryMuscles: ranked.slice(6),
+  };
+}
 
 export type VolumeThingKey =
   "goldenRetriever" | "grandPiano" | "compactCar" | "elephant" | "cityBus" | "blueWhale";
