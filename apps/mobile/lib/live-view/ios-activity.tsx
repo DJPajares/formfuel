@@ -14,28 +14,36 @@ const WorkoutLiveActivityComponent = (
   environment: LiveActivityEnvironment,
 ) => {
   "widget";
-  const accent = environment.isLuminanceReduced ? "#FFFFFF" : "#58B4F5";
-  const restAccent = environment.isLuminanceReduced ? "#FFFFFF" : "#3FD19C";
-  const muted = environment.isLuminanceReduced ? "#CCCCCC" : "#9AA8C4";
+  const lightBanner = environment.colorScheme === "light" && !environment.isLuminanceReduced;
+  const islandAccent = environment.isLuminanceReduced ? "#FFFFFF" : "#58B4F5";
+  const islandRestAccent = environment.isLuminanceReduced ? "#FFFFFF" : "#3FD19C";
+  const islandMuted = environment.isLuminanceReduced ? "#CCCCCC" : "#9AA8C4";
+  const bannerAccent = lightBanner ? "#1A7EC4" : islandAccent;
+  const bannerRestAccent = lightBanner ? "#148F64" : islandRestAccent;
+  const bannerMuted = lightBanner ? "#5A657A" : islandMuted;
+
   const isResting =
     props.restStartedAtMs !== null &&
     props.restEndsAtMs !== null &&
     props.restEndsAtMs > props.restStartedAtMs;
-  const activeColor = isResting ? restAccent : accent;
+  const restRange = isResting
+    ? { lower: new Date(props.restStartedAtMs!), upper: new Date(props.restEndsAtMs!) }
+    : null;
+  const bannerColor = isResting ? bannerRestAccent : bannerAccent;
+  const islandColor = isResting ? islandRestAccent : islandAccent;
   const symbol = isResting ? "timer" : "dumbbell.fill";
-  const compactValue = isResting && props.restLabel ? props.restLabel : props.compactProgress;
   const expandedSubtitle = `${props.workoutTitle} · ${props.setLabel}`;
 
   return {
     banner: (
       <VStack alignment="leading" spacing={8} modifiers={[padding({ all: 14 })]}>
         <HStack>
-          <Image systemName={symbol} color={activeColor} />
-          <Text modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle(activeColor)]}>
+          <Image systemName={symbol} color={bannerColor} />
+          <Text modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle(bannerColor)]}>
             {props.statusLabel}
           </Text>
           <Spacer />
-          <Text modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle(muted)]}>
+          <Text modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle(bannerMuted)]}>
             {props.progressLabel}
           </Text>
         </HStack>
@@ -43,71 +51,79 @@ const WorkoutLiveActivityComponent = (
         <HStack>
           <VStack alignment="leading" spacing={2}>
             <Text modifiers={[font({ size: 16, weight: "bold" })]}>{props.exerciseName}</Text>
-            <Text modifiers={[font({ size: 13 }), foregroundStyle(muted)]}>{props.setLabel}</Text>
+            <Text modifiers={[font({ size: 13 }), foregroundStyle(bannerMuted)]}>
+              {props.setLabel}
+            </Text>
           </VStack>
           <Spacer />
-          {isResting && props.restLabel ? (
-            <Text modifiers={[font({ size: 22, weight: "bold" }), foregroundStyle(restAccent)]}>
-              {props.restLabel}
-            </Text>
+          {restRange ? (
+            <Text
+              timerInterval={restRange}
+              countsDown
+              modifiers={[font({ size: 22, weight: "bold" }), foregroundStyle(bannerRestAccent)]}
+            />
           ) : null}
         </HStack>
 
-        {isResting && props.restStartedAtMs !== null && props.restEndsAtMs !== null ? (
-          <ProgressView
-            timerInterval={{
-              lower: new Date(props.restStartedAtMs),
-              upper: new Date(props.restEndsAtMs),
-            }}
-            countsDown
-            modifiers={[tint(restAccent)]}
-          />
+        {restRange ? (
+          <ProgressView timerInterval={restRange} countsDown modifiers={[tint(bannerRestAccent)]} />
         ) : (
-          <ProgressView value={props.progress} modifiers={[tint(accent)]} />
+          <ProgressView value={props.progress} modifiers={[tint(bannerAccent)]} />
         )}
       </VStack>
     ),
-    compactLeading: <Image systemName={symbol} color={activeColor} />,
-    compactTrailing: (
-      <Text modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle(activeColor)]}>
-        {compactValue}
+    compactLeading: <Image systemName={symbol} color={islandColor} />,
+    compactTrailing: restRange ? (
+      <Text
+        timerInterval={restRange}
+        countsDown
+        modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle(islandColor)]}
+      />
+    ) : (
+      <Text modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle(islandColor)]}>
+        {props.compactProgress}
       </Text>
     ),
-    minimal: <Image systemName={symbol} color={activeColor} />,
+    minimal: <Image systemName={symbol} color={islandColor} />,
     expandedLeading: (
       <HStack spacing={6} modifiers={[padding({ leading: 8, top: 8 })]}>
-        <Image systemName={symbol} color={activeColor} />
-        <Text modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle(activeColor)]}>
+        <Image systemName={symbol} color={islandColor} />
+        <Text modifiers={[font({ size: 13, weight: "semibold" }), foregroundStyle(islandColor)]}>
           {props.statusLabel}
         </Text>
       </HStack>
     ),
-    expandedTrailing: (
+    expandedTrailing: restRange ? (
+      <Text
+        timerInterval={restRange}
+        countsDown
+        modifiers={[
+          font({ size: 14, weight: "bold" }),
+          foregroundStyle(islandColor),
+          padding({ trailing: 8, top: 8 }),
+        ]}
+      />
+    ) : (
       <Text
         modifiers={[
           font({ size: 14, weight: "bold" }),
-          foregroundStyle(activeColor),
+          foregroundStyle(islandColor),
           padding({ trailing: 8, top: 8 }),
         ]}
       >
-        {compactValue}
+        {props.compactProgress}
       </Text>
     ),
     expandedBottom: (
       <VStack alignment="leading" spacing={6} modifiers={[padding({ all: 10 })]}>
         <Text modifiers={[font({ size: 15, weight: "bold" })]}>{props.exerciseName}</Text>
-        <Text modifiers={[font({ size: 12 }), foregroundStyle(muted)]}>{expandedSubtitle}</Text>
-        {isResting && props.restStartedAtMs !== null && props.restEndsAtMs !== null ? (
-          <ProgressView
-            timerInterval={{
-              lower: new Date(props.restStartedAtMs),
-              upper: new Date(props.restEndsAtMs),
-            }}
-            countsDown
-            modifiers={[tint(restAccent)]}
-          />
+        <Text modifiers={[font({ size: 12 }), foregroundStyle(islandMuted)]}>
+          {expandedSubtitle}
+        </Text>
+        {restRange ? (
+          <ProgressView timerInterval={restRange} countsDown modifiers={[tint(islandRestAccent)]} />
         ) : (
-          <ProgressView value={props.progress} modifiers={[tint(accent)]} />
+          <ProgressView value={props.progress} modifiers={[tint(islandAccent)]} />
         )}
       </VStack>
     ),

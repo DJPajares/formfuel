@@ -1,5 +1,11 @@
 import { Column, LinearProgressIndicator, Row, Spacer, Text } from "@expo/ui/jetpack-compose";
-import { fillMaxWidth, height, padding, paddingAll } from "@expo/ui/jetpack-compose/modifiers";
+import {
+  fillMaxWidth,
+  height,
+  padding,
+  paddingAll,
+  weight,
+} from "@expo/ui/jetpack-compose/modifiers";
 import { createCustomNotification, type CustomNotificationEnvironment } from "expo-widgets";
 import type { WorkoutLiveProps } from "./types";
 
@@ -31,11 +37,11 @@ const WorkoutLiveNotificationComponent = (
             color={fg}
             maxLines={1}
             overflow="ellipsis"
+            modifiers={[weight(1), padding(0, 0, 8, 0)]}
             style={{ fontSize: 15, fontWeight: "bold" }}
           >
             {props.exerciseName}
           </Text>
-          <Spacer />
           <Text color={accent} maxLines={1} style={{ fontSize: 15, fontWeight: "bold" }}>
             {rightBadge}
           </Text>
@@ -59,7 +65,7 @@ const WorkoutLiveNotificationComponent = (
           <Text color={accent} maxLines={1} style={{ fontSize: 12, fontWeight: "bold" }}>
             {props.statusLabel}
           </Text>
-          <Spacer />
+          <Spacer modifiers={[weight(1)]} />
           <Text color={muted} maxLines={1} style={{ fontSize: 12, fontWeight: "600" }}>
             {props.progressLabel}
           </Text>
@@ -69,11 +75,11 @@ const WorkoutLiveNotificationComponent = (
             color={fg}
             maxLines={1}
             overflow="ellipsis"
+            modifiers={[weight(1), padding(0, 0, 8, 0)]}
             style={{ fontSize: 17, fontWeight: "bold" }}
           >
             {props.exerciseName}
           </Text>
-          <Spacer />
           {isResting ? (
             <Text color={accent} maxLines={1} style={{ fontSize: 18, fontWeight: "bold" }}>
               {props.restLabel}

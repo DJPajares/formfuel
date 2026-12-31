@@ -63,9 +63,10 @@ async function pull(clientId: string): Promise<boolean> {
   if (!answer) return false;
   const before = open as Workout | null;
   for (const workout of answer.workouts) workouts.take(clientId, workout);
-  // Finished or cancelled elsewhere: its rest alert would come for nothing.
-  if (before?.place.rest && workouts.open(clientId)?.session.id !== before.session.id) {
-    cancelRestAlert();
+  // Finished or cancelled elsewhere: dismiss any active live view and rest alert.
+  if (before && workouts.open(clientId)?.session.id !== before.session.id) {
+    if (before.place.rest) cancelRestAlert();
+    endWorkoutLiveView();
   }
   changed();
   if (outbox.pendingCount(clientId) > 0) void syncNow(clientId);

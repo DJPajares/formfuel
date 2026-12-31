@@ -1,12 +1,47 @@
+import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
-import { WorkoutLiveNotification } from "./android-notification";
-import { WorkoutLiveActivity } from "./ios-activity";
+import type { WorkoutLiveNotification as WorkoutLiveNotificationType } from "./android-notification";
+import type { WorkoutLiveActivity as WorkoutLiveActivityType } from "./ios-activity";
 import type { WorkoutLiveState } from "./types";
 
 export type { WorkoutLiveProps, WorkoutLiveState } from "./types";
 
 const ANDROID_NOTIFICATION_ID = "formfuel-active-workout";
 const ACCENT_HEX = "#58B4F5";
+
+let iosActivity: typeof WorkoutLiveActivityType | null | undefined;
+async function getIosActivity(): Promise<typeof WorkoutLiveActivityType | null> {
+  if (Platform.OS !== "ios") return null;
+  if (iosActivity !== undefined) return iosActivity;
+  if (!requireOptionalNativeModule("ExpoWidgets")) {
+    iosActivity = null;
+    return null;
+  }
+  try {
+    const mod = await import("./ios-activity");
+    iosActivity = mod.WorkoutLiveActivity;
+  } catch {
+    iosActivity = null;
+  }
+  return iosActivity;
+}
+
+let androidNotification: typeof WorkoutLiveNotificationType | null | undefined;
+async function getAndroidNotification(): Promise<typeof WorkoutLiveNotificationType | null> {
+  if (Platform.OS !== "android") return null;
+  if (androidNotification !== undefined) return androidNotification;
+  if (!requireOptionalNativeModule("ExpoWidgets")) {
+    androidNotification = null;
+    return null;
+  }
+  try {
+    const mod = await import("./android-notification");
+    androidNotification = mod.WorkoutLiveNotification;
+  } catch {
+    androidNotification = null;
+  }
+  return androidNotification;
+}
 
 // Serialized queue so rapid taps (e.g. completing a set then immediately finishing) never race.
 let queue: Promise<unknown> = Promise.resolve();
@@ -24,8 +59,9 @@ function inOrder(work: () => Promise<unknown>): void {
  */
 export function syncWorkoutLiveView(state: WorkoutLiveState): void {
   inOrder(async () => {
-    if (Platform.OS === "ios") {
-      const existing = WorkoutLiveActivity.getInstances();
+    const activity = await getIosActivity();
+    if (activity) {
+      const existing = activity.getInstances();
       if (existing.length > 0) {
         const [first, ...extras] = existing;
         await first!.update(state.props);
@@ -33,12 +69,13 @@ export function syncWorkoutLiveView(state: WorkoutLiveState): void {
           await extra.end("immediate");
         }
       } else {
-        WorkoutLiveActivity.start(state.props, state.deepLinkUrl);
+        activity.start(state.props, state.deepLinkUrl);
       }
       return;
     }
 
-    if (Platform.OS === "android") {
+    const notification = await getAndroidNotification();
+    if (notification) {
       const options = {
         ongoing: true,
         autoCancel: false,
@@ -48,11 +85,11 @@ export function syncWorkoutLiveView(state: WorkoutLiveState): void {
         url: state.deepLinkUrl,
         color: ACCENT_HEX,
       };
-      const active = await WorkoutLiveNotification.get(ANDROID_NOTIFICATION_ID);
+      const active = await notification.get(ANDROID_NOTIFICATION_ID);
       if (active) {
         await active.update(state.props, options);
       } else {
-        await WorkoutLiveNotification.post(state.props, {
+        await notification.post(state.props, {
           id: ANDROID_NOTIFICATION_ID,
           ...options,
         });
@@ -64,16 +101,18 @@ export function syncWorkoutLiveView(state: WorkoutLiveState): void {
 /** Dismisses any active iOS Live Activity or Android ongoing workout notification. */
 export function endWorkoutLiveView(): void {
   inOrder(async () => {
-    if (Platform.OS === "ios") {
-      const existing = WorkoutLiveActivity.getInstances();
+    const activity = await getIosActivity();
+    if (activity) {
+      const existing = activity.getInstances();
       for (const instance of existing) {
         await instance.end("immediate");
       }
       return;
     }
 
-    if (Platform.OS === "android") {
-      await WorkoutLiveNotification.cancelAll();
+    const notification = await getAndroidNotification();
+    if (notification) {
+      await notification.cancelAll();
     }
   });
 }

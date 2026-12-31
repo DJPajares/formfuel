@@ -6,8 +6,6 @@
  * nutrition data.
  */
 export interface WorkoutLiveProps {
-  /** Short brand name ("FormFuel"). */
-  brandLabel: string;
   /** Workout day title (e.g. "Upper Body Push"). */
   workoutTitle: string;
   /** Current or next exercise name. */

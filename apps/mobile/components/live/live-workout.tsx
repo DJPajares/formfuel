@@ -237,7 +237,6 @@ export function LiveWorkout({
     const deepLinkUrl = `formfuel://workout/${day.dayId}`;
     const progressLabel = t("liveViewProgress", { done, total });
     const compactProgress = t("liveViewCompactProgress", { done, total });
-    const brandLabel = t("liveViewBrand");
 
     const push = () => {
       const remainingMs = endsAt > 0 ? Math.max(0, endsAt - Date.now()) : 0;
@@ -254,7 +253,6 @@ export function LiveWorkout({
         fallbackTitle,
         fallbackText,
         props: {
-          brandLabel,
           workoutTitle: day.title,
           exerciseName: liveExerciseName,
           setLabel: liveSetLabel,
