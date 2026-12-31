@@ -7,6 +7,7 @@ import {
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { outbox, workouts } from "./db";
+import { endWorkoutLiveView } from "./live-view";
 import { cancelRestAlert } from "./rest-alert";
 import { api, as } from "./api";
 import type { ClientProgress } from "./progress";
@@ -100,6 +101,7 @@ export function useWatchedWorkout(clientId: string): boolean {
  */
 export async function discardEmpty(clientId: string, sessionId: string): Promise<void> {
   cancelRestAlert();
+  endWorkoutLiveView();
   const asked = await pullWorkout(clientId);
   const workout = workouts.get(clientId, sessionId);
   if (!workout || workout.sets.length > 0 || (!asked && workout.place.takenOver)) return;
@@ -184,6 +186,7 @@ export function finishWorkout(clientId: string, ...how: Tail<typeof workouts.fin
     workouts.setPlace(how[0], { milestone: workoutMilestone(before + here + 1) });
   }
   cancelRestAlert();
+  endWorkoutLiveView();
   save(clientId);
   return kept;
 }
@@ -191,12 +194,14 @@ export function finishWorkout(clientId: string, ...how: Tail<typeof workouts.fin
 export function discardWorkout(clientId: string, sessionId: string): void {
   workouts.discard(clientId, sessionId);
   cancelRestAlert();
+  endWorkoutLiveView();
   save(clientId);
 }
 
 export function restartWorkout(clientId: string, sessionId: string): void {
   workouts.restart(clientId, sessionId, toLocalDateString());
   cancelRestAlert();
+  endWorkoutLiveView();
   save(clientId);
 }
 

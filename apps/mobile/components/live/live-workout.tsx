@@ -41,7 +41,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AccessibilityInfo, BackHandler, ScrollView, View } from "react-native";
+import { AccessibilityInfo, BackHandler, Platform, ScrollView, View } from "react-native";
 import { Text } from "../text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
@@ -72,6 +72,7 @@ import {
   nextSetOf,
   upNextOf,
 } from "../../lib/live-model";
+import { syncWorkoutLiveView } from "../../lib/live-view";
 import { allowAlerts, cancelRestAlert, setRestAlert } from "../../lib/rest-alert";
 import { useAlertState } from "../../lib/use-alert-state";
 import { useScrollbar } from "../../lib/use-scrollbar";
@@ -221,6 +222,81 @@ export function LiveWorkout({
     // Set again once the phone allows alerts, or exact ones, in the middle of a rest.
     if (endsAt && alerts) setRestAlert({ endsAt, title: alertTitle, body: alertBody });
   }, [endsAt, alertTitle, alertBody, alerts]);
+
+  const liveExerciseName = upNext?.exercise ?? exercise.name;
+  const liveSetLabel = upNext
+    ? upNext.set
+    : ctaSet
+      ? words.taggedSet(exercise, ctaSet)
+      : t("allSetsDone");
+  const restSeconds = rest?.seconds ?? 0;
+  const restActive = rest?.active ?? false;
+  useEffect(() => {
+    if (!sessionId) return;
+    const progress = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
+    const deepLinkUrl = `formfuel://workout/${day.dayId}`;
+    const progressLabel = t("liveViewProgress", { done, total });
+    const compactProgress = t("liveViewCompactProgress", { done, total });
+    const brandLabel = t("liveViewBrand");
+
+    const push = () => {
+      const remainingMs = endsAt > 0 ? Math.max(0, endsAt - Date.now()) : 0;
+      const resting = remainingMs > 0;
+      const restLabel = resting ? formatDuration(Math.ceil(remainingMs / 1000)) : "";
+      const statusLabel = resting
+        ? t(restActive ? "liveViewActiveRest" : "liveViewResting")
+        : t("liveViewInProgress");
+      const fallbackTitle = resting ? `${statusLabel} · ${restLabel}` : day.title;
+      const fallbackText = `${liveExerciseName} · ${liveSetLabel} (${progressLabel})`;
+
+      syncWorkoutLiveView({
+        deepLinkUrl,
+        fallbackTitle,
+        fallbackText,
+        props: {
+          brandLabel,
+          workoutTitle: day.title,
+          exerciseName: liveExerciseName,
+          setLabel: liveSetLabel,
+          progressLabel,
+          compactProgress,
+          progress,
+          statusLabel,
+          restLabel,
+          restStartedAtMs: resting && restSeconds > 0 ? endsAt - restSeconds * 1000 : null,
+          restEndsAtMs: resting ? endsAt : null,
+        },
+      });
+    };
+
+    push();
+    if (endsAt <= Date.now()) return;
+
+    // On iOS, SwiftUI's ProgressView timerInterval ticks natively; only refresh once when rest ends.
+    if (Platform.OS === "ios") {
+      const wait = setTimeout(push, Math.max(0, endsAt - Date.now()) + 250);
+      return () => clearTimeout(wait);
+    }
+
+    // On Android, update the ongoing notification's countdown every second while resting.
+    const tick = setInterval(() => {
+      push();
+      if (Date.now() >= endsAt) clearInterval(tick);
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [
+    sessionId,
+    day.dayId,
+    day.title,
+    done,
+    total,
+    liveExerciseName,
+    liveSetLabel,
+    endsAt,
+    restSeconds,
+    restActive,
+    t,
+  ]);
 
   // The side the next exercise comes in from.
   const [came, setCame] = useState({ focus, turn: 0 });
