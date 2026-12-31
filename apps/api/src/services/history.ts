@@ -85,7 +85,9 @@ export function historyService(getOrm: () => Orm) {
             "prescribedDurationSeconds",
           )
           .where({ deletedAt: null })
-          .include("exercise", (exercise) => exercise.select("name", "category"))
+          .include("exercise", (exercise) =>
+            exercise.select("name", "category", "primaryMuscles", "secondaryMuscles"),
+          )
           .include("swappedFrom", (exercise) => exercise.select("name"))
           .orderBy([(set) => set.exercisePosition.asc(), (set) => set.position.asc()]),
       );
@@ -94,20 +96,35 @@ export function historyService(getOrm: () => Orm) {
   const toPastSession = (
     { planDayTitle, deletedAt: _deletedAt, sets, ...row }: DetailedRow,
     notes: SessionNote[],
-  ) => ({
-    ...row,
-    title: planDayTitle,
-    /** The client's notes on the workout and its exercises, oldest first. */
-    notes,
-    sets: sets.map(({ exercise, swappedFrom, ...set }) => ({
-      ...set,
-      exerciseName: exercise!.name,
-      category: exercise!.category,
-      swappedFromName: swappedFrom?.name ?? null,
-      loadKg: set.loadKg.toNumber(),
-      prescribedLoadKg: set.prescribedLoadKg?.toNumber() ?? null,
-    })),
-  });
+  ) => {
+    const primarySet = new Set<string>();
+    const secondarySet = new Set<string>();
+    for (const set of sets) {
+      for (const muscle of set.exercise?.primaryMuscles ?? []) {
+        if (muscle) primarySet.add(muscle);
+      }
+      for (const muscle of set.exercise?.secondaryMuscles ?? []) {
+        if (muscle) secondarySet.add(muscle);
+      }
+    }
+    for (const muscle of primarySet) secondarySet.delete(muscle);
+    return {
+      ...row,
+      title: planDayTitle,
+      primaryMuscles: [...primarySet],
+      secondaryMuscles: [...secondarySet],
+      /** The client's notes on the workout and its exercises, oldest first. */
+      notes,
+      sets: sets.map(({ exercise, swappedFrom, ...set }) => ({
+        ...set,
+        exerciseName: exercise!.name,
+        category: exercise!.category,
+        swappedFromName: swappedFrom?.name ?? null,
+        loadKg: set.loadKg.toNumber(),
+        prescribedLoadKg: set.prescribedLoadKg?.toNumber() ?? null,
+      })),
+    };
+  };
 
   return {
     /**

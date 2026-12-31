@@ -234,11 +234,15 @@ function brandFooter(
   width: number,
   y: number,
 ): string {
-  const coach = showCoach && copy.coachedBy ? copy.coachedBy : copy.tagline;
+  const coach = showCoach && copy.coachedBy ? copy.coachedBy : null;
   return `<g>
     <circle cx="88" cy="${y - 10}" r="14" fill="${palette.primary}" />
     <text x="118" y="${y}" fill="${palette.fg}" font-family="${FONT}" font-size="30" font-weight="800" letter-spacing="-0.5">${esc(copy.brand)}</text>
-    <text x="${width - 72}" y="${y}" text-anchor="end" fill="${palette.muted}" font-family="${FONT}" font-size="24" font-weight="600">${esc(clip(coach, 38))}</text>
+    ${
+      coach
+        ? `<text x="${width - 72}" y="${y}" text-anchor="end" fill="${palette.muted}" font-family="${FONT}" font-size="24" font-weight="600">${esc(clip(coach, 38))}</text>`
+        : ""
+    }
   </g>`;
 }
 
@@ -253,14 +257,11 @@ export function renderShareCardSvg(
   copy: ShareSvgCopy,
 ): string {
   const effectiveFormat: Exclude<ShareFormat, "text"> =
-    options.template === "sticker" || options.format === "sticker"
-      ? "sticker"
-      : options.format === "text"
-        ? "square"
-        : options.format;
+    options.format === "text" ? "square" : options.format;
   const { width, height } = SHARE_FORMAT_DIMENSIONS[effectiveFormat];
   const palette = PALETTES[options.tone];
   const isStory = effectiveFormat === "story";
+  const footerY = height - (isStory ? 116 : 76);
   const pad = 72;
   const innerW = width - pad * 2;
   const title = payload.kind === "workout" ? payload.title : copy.progressTitle;
@@ -280,31 +281,33 @@ export function renderShareCardSvg(
           { label: copy.bestStreakLabel, value: copy.bestStreakValue, accent: palette.pr },
         ];
 
-  // 1. TRANSPARENT STORY STICKER (for pasting over photos/videos on IG Stories & TikTok)
+  // 1. TRANSPARENT STORY STICKER (for pasting over photos/videos on IG Stories, Posts, & TikTok)
   if (options.template === "sticker" || effectiveFormat === "sticker") {
     const fg = options.tone === "light" ? "#161B26" : "#FFFFFF";
     const sub = options.tone === "light" ? "#475569" : "#D6E2F5";
     const pillBg = options.tone === "light" ? "rgba(255,255,255,0.88)" : "rgba(15,20,34,0.78)";
     const pillStroke = options.tone === "light" ? "rgba(22,27,38,0.16)" : "rgba(255,255,255,0.22)";
+    const cardH = 840;
+    const cardY = Math.round((height - cardH) / 2);
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-      <rect x="64" y="120" width="${width - 128}" height="${height - 240}" rx="56" fill="${pillBg}" stroke="${pillStroke}" stroke-width="3" />
-      <text x="120" y="210" fill="${palette.primary}" font-family="${FONT}" font-size="28" font-weight="800" letter-spacing="2">${esc(copy.brand.toUpperCase())}</text>
-      <text x="${width - 120}" y="210" text-anchor="end" fill="${sub}" font-family="${FONT}" font-size="26" font-weight="600">${esc(copy.dateLabel)}</text>
-      <text x="120" y="286" fill="${fg}" font-family="${FONT}" font-size="56" font-weight="800">${esc(clip(title, 24))}</text>
-      ${renderMuscleGroup(payload.primaryMuscles, payload.secondaryMuscles, palette, 120, 320, width - 240, 360)}
+      <rect x="64" y="${cardY}" width="${width - 128}" height="${cardH}" rx="56" fill="${pillBg}" stroke="${pillStroke}" stroke-width="3" />
+      <text x="120" y="${cardY + 90}" fill="${palette.primary}" font-family="${FONT}" font-size="28" font-weight="800" letter-spacing="2">${esc(copy.brand.toUpperCase())}</text>
+      <text x="${width - 120}" y="${cardY + 90}" text-anchor="end" fill="${sub}" font-family="${FONT}" font-size="26" font-weight="600">${esc(copy.dateLabel)}</text>
+      <text x="120" y="${cardY + 166}" fill="${fg}" font-family="${FONT}" font-size="56" font-weight="800">${esc(clip(title, 24))}</text>
+      ${renderMuscleGroup(payload.primaryMuscles, payload.secondaryMuscles, palette, 120, cardY + 200, width - 240, 360)}
       ${coreStats
         .map((s, i) => {
           const colW = (width - 240) / coreStats.length;
           const cx = 120 + i * colW + colW / 2;
           return `<g>
-            <text x="${cx}" y="768" text-anchor="middle" fill="${sub}" font-family="${FONT}" font-size="24" font-weight="600">${esc(s.label)}</text>
-            <text x="${cx}" y="828" text-anchor="middle" fill="${s.accent ?? fg}" font-family="${FONT}" font-size="48" font-weight="800">${esc(clip(s.value, 12))}</text>
+            <text x="${cx}" y="${cardY + 648}" text-anchor="middle" fill="${sub}" font-family="${FONT}" font-size="24" font-weight="600">${esc(s.label)}</text>
+            <text x="${cx}" y="${cardY + 708}" text-anchor="middle" fill="${s.accent ?? fg}" font-family="${FONT}" font-size="48" font-weight="800">${esc(clip(s.value, 12))}</text>
           </g>`;
         })
         .join("")}
       ${
         options.showCoach && copy.coachedBy
-          ? `<text x="${width / 2}" y="910" text-anchor="middle" fill="${sub}" font-family="${FONT}" font-size="26" font-weight="600">${esc(clip(copy.coachedBy, 36))}</text>`
+          ? `<text x="${width / 2}" y="${cardY + 790}" text-anchor="middle" fill="${sub}" font-family="${FONT}" font-size="26" font-weight="600">${esc(clip(copy.coachedBy, 36))}</text>`
           : ""
       }
     </svg>`;
@@ -433,7 +436,7 @@ export function renderShareCardSvg(
         .join("")}
 
       ${statPills(coreStats, palette, pad + 48, cardTop + cardH - 196, barW, 148)}
-      ${brandFooter(palette, copy, options.showCoach, width, height - 76)}
+      ${brandFooter(palette, copy, options.showCoach, width, footerY)}
     </svg>`;
   }
 
@@ -463,7 +466,7 @@ export function renderShareCardSvg(
       <text x="${width / 2}" y="${centerY + 132}" text-anchor="middle" fill="${palette.muted}" font-family="${FONT}" font-size="30" font-weight="600">${esc(clip(subline, 44))}</text>
 
       ${statPills(coreStats, palette, pad, height - (isStory ? 390 : 300), innerW, 152)}
-      ${brandFooter(palette, copy, options.showCoach, width, height - 76)}
+      ${brandFooter(palette, copy, options.showCoach, width, footerY)}
     </svg>`;
   }
 
@@ -522,7 +525,7 @@ export function renderShareCardSvg(
         .join("")}
 
       ${statPills(coreStats, palette, pad, height - (isStory ? 390 : 300), innerW, 152)}
-      ${brandFooter(palette, copy, options.showCoach, width, height - 76)}
+      ${brandFooter(palette, copy, options.showCoach, width, footerY)}
     </svg>`;
   }
 
@@ -555,6 +558,6 @@ export function renderShareCardSvg(
     }
 
     ${statPills(coreStats, palette, pad, height - (isStory ? 380 : 292), innerW, 148)}
-    ${brandFooter(palette, copy, options.showCoach, width, height - 76)}
+    ${brandFooter(palette, copy, options.showCoach, width, footerY)}
   </svg>`;
 }

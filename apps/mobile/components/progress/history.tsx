@@ -1,6 +1,7 @@
 import {
   formatDuration,
   formatRepRange,
+  isMuscle,
   type LoadUnit,
   type PersonalRecord,
   setsByExercise,
@@ -148,8 +149,8 @@ export function WorkoutCard({
           setsCompleted: sets.length,
           volumeKg: workout.volumeKg,
           unit,
-          primaryMuscles: [],
-          secondaryMuscles: [],
+          primaryMuscles: (workout.primaryMuscles ?? []).filter(isMuscle),
+          secondaryMuscles: (workout.secondaryMuscles ?? []).filter(isMuscle),
           exercises: setsByExercise(sets).map((group) => {
             const top = group
               .filter(({ set }) => set.setType !== "warmup")

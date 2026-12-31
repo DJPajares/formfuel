@@ -73,6 +73,9 @@ const PastSessionSchema = z.object({
       replies: z.array(NoteReplySchema),
     }),
   ),
+  /** Worked muscles across logged exercises, for the session share muscle map. */
+  primaryMuscles: z.array(z.string()),
+  secondaryMuscles: z.array(z.string()),
   /** The PRs this session set, against every earlier session. */
   prs: z.array(PersonalRecordSchema),
   /** Logged sets with what was prescribed, in workout order. */

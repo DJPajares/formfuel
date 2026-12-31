@@ -203,8 +203,8 @@ describe("renderShareCardSvg", () => {
     }
   });
 
-  it("renders transparent sticker without a full-canvas background rect", () => {
-    const svg = renderShareCardSvg(
+  it("renders transparent sticker in sticker, story, and post formats without a full-canvas background rect", () => {
+    const stickerSvg = renderShareCardSvg(
       WORKOUT,
       {
         template: "sticker",
@@ -216,8 +216,37 @@ describe("renderShareCardSvg", () => {
       },
       COPY,
     );
-    expect(svg).toContain('viewBox="0 0 1080 1080"');
-    expect(svg).not.toContain('<rect width="1080" height="1080" fill="#0F1422"');
+    expect(stickerSvg).toContain('viewBox="0 0 1080 1080"');
+    expect(stickerSvg).not.toContain('<rect width="1080" height="1080" fill="#0F1422"');
+
+    const storyStickerSvg = renderShareCardSvg(
+      WORKOUT,
+      {
+        template: "sticker",
+        format: "story",
+        tone: "dark",
+        showWeights: true,
+        showExercises: true,
+        showCoach: false,
+      },
+      COPY,
+    );
+    expect(storyStickerSvg).toContain('viewBox="0 0 1080 1920"');
+    expect(storyStickerSvg).not.toContain(COPY.tagline);
+
+    const postStickerSvg = renderShareCardSvg(
+      WORKOUT,
+      {
+        template: "sticker",
+        format: "post",
+        tone: "dark",
+        showWeights: true,
+        showExercises: true,
+        showCoach: false,
+      },
+      COPY,
+    );
+    expect(postStickerSvg).toContain('viewBox="0 0 1080 1350"');
   });
 
   it("hides weights, exercises, and coach name when privacy toggles are off", () => {

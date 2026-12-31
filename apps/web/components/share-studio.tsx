@@ -322,9 +322,7 @@ export function ShareStudioSheet({
   }, [payload, format, now, t]);
 
   const isTextFormat = shareFormat === "text";
-  const effectiveFormat: ShareFormat =
-    !isTextFormat && template === "sticker" ? "sticker" : shareFormat;
-  const isTransparent = effectiveFormat === "sticker";
+  const isTransparent = !isTextFormat && (template === "sticker" || shareFormat === "sticker");
 
   const svg = useMemo(
     () => (!open || isTextFormat ? null : renderShareCardSvg(payload, options, copy)),
@@ -339,13 +337,13 @@ export function ShareStudioSheet({
     [open, payload, options, textLabels],
   );
 
-  const dims = effectiveFormat === "text" ? null : SHARE_FORMAT_DIMENSIONS[effectiveFormat];
+  const dims = isTextFormat ? null : SHARE_FORMAT_DIMENSIONS[shareFormat];
 
   function selectTemplate(next: ShareTemplate) {
     setTemplate(next);
-    if (next === "sticker") {
+    if (next === "sticker" && shareFormat === "text") {
       setShareFormat("sticker");
-    } else if (shareFormat === "sticker") {
+    } else if (next !== "sticker" && shareFormat === "sticker") {
       setShareFormat(defaultFormatFor(payload));
     }
   }
@@ -354,8 +352,6 @@ export function ShareStudioSheet({
     setShareFormat(next);
     if (next === "sticker") {
       setTemplate("sticker");
-    } else if (next !== "text" && template === "sticker") {
-      setTemplate(defaultTemplateFor(payload));
     }
   }
 
