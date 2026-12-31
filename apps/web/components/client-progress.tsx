@@ -1,7 +1,14 @@
 "use client";
 
-import { headlineOf, isMuscle, type LoadUnit, toLocalDateString, trendOf } from "@formfuel/shared";
-import { ArrowRight, Check, Dumbbell, TrendingUp } from "lucide-react";
+import {
+  headlineOf,
+  isMuscle,
+  type LoadUnit,
+  type ShareProgressData,
+  toLocalDateString,
+  trendOf,
+} from "@formfuel/shared";
+import { ArrowRight, Check, Dumbbell, Share2, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -15,6 +22,7 @@ import { SubPageHeader } from "@/components/client-workspace";
 import { EmptyState } from "@/components/empty-state";
 import { isSolo, useMe } from "@/components/me-provider";
 import { MuscleDiagram } from "@/components/muscle-indicator";
+import { ShareStudioSheet } from "@/components/share-studio";
 import { ErrorState, LoadingState } from "@/components/states";
 import { CardHeading, MeterBar, TrendLine, WeekColumns } from "@/components/summary";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -57,6 +65,8 @@ export function ClientProgressLink() {
  */
 export function ClientProgressView() {
   const t = useTranslations("Progress");
+  const tShare = useTranslations("ShareStudio");
+  const format = useFormatter();
   const { state } = useMe();
   const clientId = state.kind === "ready" ? state.me.id : null;
   const displayName = state.kind === "ready" ? state.me.displayName : "";
@@ -65,6 +75,7 @@ export function ClientProgressView() {
 
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [selectedExercise, setSelectedExercise] = useState<ClientProgressExercise | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const fetchAll = useCallback(async (id: string) => {
     setLoad({ kind: "loading" });
@@ -83,9 +94,61 @@ export function ClientProgressView() {
     };
   }, [clientId]);
 
+  const sharePayload: ShareProgressData | null =
+    load.kind === "ready" && load.data.totalWorkouts > 0
+      ? {
+          kind: "progress",
+          totalWorkouts: load.data.totalWorkouts,
+          currentStreak: load.data.streak.current,
+          bestStreak: load.data.streak.best,
+          weeks: load.data.weeks.map((w) => ({ completed: w.completed, target: w.target })),
+          primaryMuscles: load.data.muscleSetsThisWeek
+            .map((m) => m.muscle)
+            .filter(isMuscle)
+            .slice(0, 6),
+          secondaryMuscles: load.data.muscleSetsThisWeek
+            .map((m) => m.muscle)
+            .filter(isMuscle)
+            .slice(6),
+          topPrs: load.data.exercises.slice(0, 3).map((ex) => {
+            const headline = headlineOf(ex);
+            return {
+              exerciseName: ex.exerciseName,
+              detail:
+                headline === "reps"
+                  ? t("repsOnlyValue", { reps: ex.bestReps })
+                  : headline === "e1rm"
+                    ? formatLoad(format, ex.bestE1rmKg ?? 0, unit)
+                    : t("loadRepsValue", {
+                        load: formatLoad(format, ex.bestLoadKg, unit),
+                        reps: ex.bestLoadReps,
+                      }),
+            };
+          }),
+          unit,
+        }
+      : null;
+
   return (
     <div className="flex w-full flex-col gap-4 md:gap-6">
-      <SubPageHeader title={t("pageTitle")} backHref="/profile" backLabel={t("backToProfile")} />
+      <SubPageHeader
+        title={t("pageTitle")}
+        backHref="/profile"
+        backLabel={t("backToProfile")}
+        actions={
+          sharePayload && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-11 gap-2 rounded-full px-4 font-semibold"
+              onClick={() => setShareOpen(true)}
+            >
+              <Share2 className="size-4" aria-hidden="true" />
+              {tShare("button")}
+            </Button>
+          )
+        }
+      />
 
       {!clientId || load.kind === "loading" ? (
         <LoadingState rows={4} />
@@ -131,6 +194,10 @@ export function ClientProgressView() {
             unit={unit}
             onClose={() => setSelectedExercise(null)}
           />
+
+          {sharePayload && (
+            <ShareStudioSheet open={shareOpen} onOpenChange={setShareOpen} payload={sharePayload} />
+          )}
         </>
       )}
     </div>

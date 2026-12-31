@@ -8,6 +8,8 @@ export * from "./nutrition";
 export * from "./rotation";
 export * from "./schedule";
 export * from "./overview";
+export * from "./share";
+export * from "./share-svg";
 export * from "./supersets";
 export * from "./food";
 export * from "./video";

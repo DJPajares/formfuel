@@ -2,21 +2,25 @@
 
 import {
   categoriesOf,
+  isMuscle,
   type LoadUnit,
+  type Muscle,
   type PersonalRecord,
   sessionComparison,
   sessionVolumeKg,
   setsBefore,
+  type ShareWorkoutData,
   withCategories,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
-import { MessageSquarePlus, Sparkles, TrendingUp, Trophy } from "lucide-react";
+import { MessageSquarePlus, Share2, Sparkles, TrendingUp, Trophy } from "lucide-react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { NoteSheet } from "@/components/live/note-sheet";
+import { ShareStudioSheet } from "@/components/share-studio";
 import { LoadingState } from "@/components/states";
 import { Ring, RingNumber } from "@/components/summary";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -44,8 +48,10 @@ export function WorkoutSummary({
   todayHref: string;
 }) {
   const t = useTranslations("Live");
+  const tShare = useTranslations("ShareStudio");
   const format = useFormatter();
   const [noteOpen, setNoteOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   // undefined while loading; null when the session isn't on this device.
   const session = useLiveQuery(
@@ -184,7 +190,8 @@ export function WorkoutSummary({
     currentSets: currentRecordSets,
     previousSets: previousRecordSets,
   });
-  const volume = formatVolume(format, sessionVolumeKg(currentRecordSets), unit);
+  const volumeKg = sessionVolumeKg(currentRecordSets);
+  const volume = formatVolume(format, volumeKg, unit);
   const stats = [
     { label: t("summaryDuration"), value: duration, highlight: false },
     {
@@ -193,6 +200,65 @@ export function WorkoutSummary({
       highlight: canCompare && records.length > 0,
     },
   ];
+
+  // Collect muscles from exercises logged (falling back to planned exercises so the map is never empty).
+  const workedIds = new Set(sets.map((s) => s.exerciseId));
+  const muscleSource =
+    workedIds.size > 0 ? day.exercises.filter((ex) => workedIds.has(ex.exerciseId)) : day.exercises;
+  const primarySet = new Set<Muscle>();
+  const secondarySet = new Set<Muscle>();
+  for (const ex of muscleSource) {
+    for (const muscle of ex.primaryMuscles) if (isMuscle(muscle)) primarySet.add(muscle);
+    for (const muscle of ex.secondaryMuscles ?? []) if (isMuscle(muscle)) secondarySet.add(muscle);
+  }
+  for (const muscle of primarySet) secondarySet.delete(muscle);
+
+  const exerciseGroups = new Map<
+    string,
+    { name: string; sets: number; topLoadKg: number; topReps: number }
+  >();
+  for (const s of sets) {
+    const existing = exerciseGroups.get(s.exerciseId) ?? {
+      name: exerciseName(s.exerciseId),
+      sets: 0,
+      topLoadKg: 0,
+      topReps: 0,
+    };
+    existing.sets += 1;
+    if (
+      s.setType !== "warmup" &&
+      (s.loadKg > existing.topLoadKg ||
+        (s.loadKg === existing.topLoadKg && s.reps > existing.topReps))
+    ) {
+      existing.topLoadKg = s.loadKg;
+      existing.topReps = s.reps;
+    }
+    exerciseGroups.set(s.exerciseId, existing);
+  }
+
+  const sharePayload: ShareWorkoutData = {
+    kind: "workout",
+    title: day.title,
+    localDate: session.localDate,
+    durationMinutes: minutes,
+    setsCompleted: sets.length,
+    volumeKg,
+    unit,
+    primaryMuscles: [...primarySet],
+    secondaryMuscles: [...secondarySet],
+    exercises: [...exerciseGroups.values()].map((g) => ({
+      name: g.name,
+      sets: g.sets,
+      topSetLabel:
+        g.topLoadKg > 0 && g.topReps > 0
+          ? tShare("prSet", { load: load(g.topLoadKg), reps: g.topReps })
+          : undefined,
+    })),
+    prs: records.map((r) => ({
+      exerciseName: exerciseName(r.exerciseId),
+      detail: describe(r, byExercise.get(r.exerciseId) ?? [r]).value,
+    })),
+  };
 
   return (
     <div className="relative flex min-h-dvh flex-col">
@@ -296,12 +362,21 @@ export function WorkoutSummary({
           ))}
         </m.dl>
 
-        {/* How it went, for the coach: one place for anything the sets don't say (PRD §15). */}
-        <m.div variants={FADE_UP_ITEM}>
+        {/* How it went, for the coach, plus one-tap social sharing. */}
+        <m.div variants={FADE_UP_ITEM} className="flex flex-wrap gap-2.5">
           <Button
             type="button"
             variant="secondary"
-            className="h-12 w-full gap-2 rounded-full text-base md:w-auto md:px-6 lg:h-12"
+            className="h-12 flex-1 gap-2 rounded-full text-base md:flex-none md:px-6 lg:h-12"
+            onClick={() => setShareOpen(true)}
+          >
+            <Share2 className="size-5" aria-hidden="true" />
+            {tShare("button")}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-12 flex-1 gap-2 rounded-full text-base md:flex-none md:px-6 lg:h-12"
             onClick={() => setNoteOpen(true)}
           >
             <MessageSquarePlus className="size-5" aria-hidden="true" />
@@ -380,6 +455,7 @@ export function WorkoutSummary({
         exercisePosition={null}
         title={day.title}
       />
+      <ShareStudioSheet open={shareOpen} onOpenChange={setShareOpen} payload={sharePayload} />
     </div>
   );
 }

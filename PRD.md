@@ -502,6 +502,11 @@ Removed with §8.5.
 - **Swap:** replace an exercise for this session with another exercise (suggested by shared primary
   muscles); the logged sets record the original exercise.
 - Finishing shows a summary: duration, sets completed vs planned, total volume, and PRs (§11).
+- From the workout summary, workout history, and Progress screen, clients can share a workout or
+  progress summary on social media or group chats (Muscle Map, transparent Story Sticker, Gym
+  Receipt, Fun Weight comparison, Arcade Quest, and Streak themes; Story 9:16, Post 4:5, Square
+  1:1, Sticker PNG, and copyable text formats; privacy toggles to hide weights, exercises, or coach
+  credit). Readiness, soreness, pain flags, notes, and nutrition logs are never included (§20.3).
 - Leaving the app or reloading resumes the session exactly where it was.
 
 ## 9.2 Acceptance
@@ -799,6 +804,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-28 | Remove program blocks and rotation plans from the API; the database columns stay                                                          | approved              | User choice: no screen used them, and moving the backend to Prisma 8 is simpler without them                                                                        | 1.1, 1.3, 8, 13.1                              |
 | 2026-12-29 | Coach-first: every new account is a client who needs a coach; only Pro and Plus coach, set by hand for now                                | approved              | User choice: FormFuel's strength is the coach and client link, not solo logging. Free no longer includes 3 clients; an AI coach may serve clients without one later | 1.2, 3.6, 14.3, 17, 19                         |
 | 2026-12-29 | Clients without a coach open and explore the client app directly instead of being gated on Welcome                                        | approved              | User choice: newly signed-up clients should be able to explore the app before receiving a coach invite; empty states offer to enter an invite code                  | 1.2, 3.6                                       |
+| 2026-12-31 | Client-side Workout & Progress Social Share Studio on web and mobile with 6 card themes, 5 platform formats, and privacy toggles          | approved              | User request: modern, fun, all-ages social sharing without exposing readiness, soreness, pain flags, or nutrition logs                                              | 9.1, 11.1, 20.3                                |
 
 # 23. Delivery Phases and Dependency Guidance
 

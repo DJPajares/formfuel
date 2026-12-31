@@ -4,11 +4,13 @@ import {
   type LoadUnit,
   type PersonalRecord,
   setsByExercise,
+  type ShareWorkoutData,
 } from "@formfuel/shared";
 import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
 import CornerDownRight from "lucide-react-native/icons/corner-down-right";
+import Share2 from "lucide-react-native/icons/share-2";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import Trophy from "lucide-react-native/icons/trophy";
 import { useState } from "react";
@@ -18,7 +20,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { Press } from "../press";
 import { calendarDate } from "../../lib/dates";
 import { type OneWorkout, type PastWorkout, useHistory } from "../../lib/progress";
-import { Button } from "../button";
+import { Button, IconButton } from "../button";
 import type { NoteReview } from "../clients/note-reply";
 import { useColors } from "../colors";
 import { FieldError } from "../field";
@@ -26,6 +28,7 @@ import { Grid } from "../grid";
 import { useWords } from "../live/words";
 import { GroupLabel } from "../page-title";
 import { Section } from "../section";
+import { ShareStudioSheet } from "../share-studio";
 import { SUMMARY_CARD } from "../summary";
 
 type LoggedSet = PastWorkout["sets"][number];
@@ -101,10 +104,12 @@ export function WorkoutCard({
   alone?: boolean;
 }) {
   const t = useTranslations("ClientSessions");
+  const tShare = useTranslations("ShareStudio");
   const format = useFormatter();
   const colors = useColors();
   const words = useWords(unit);
   const [toggled, setToggled] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const open = alone || toggled;
   const { notes, prs, sets } = workout;
   const { completedAt } = workout;
@@ -119,30 +124,82 @@ export function WorkoutCard({
     dateStyle: "medium",
     timeZone: "UTC",
   });
+  const durationMinutes =
+    completedAt === null
+      ? null
+      : Math.max(1, Math.round((Date.parse(completedAt) - Date.parse(workout.startedAt)) / 60_000));
   const totals = { date, sets: sets.length, volume: words.volume(workout.volumeKg) };
   const toggle = t(open ? "hideSets" : "showSets");
   const Chevron = open ? ChevronUp : ChevronDown;
+
+  const sharePayload: ShareWorkoutData | null =
+    !review && durationMinutes !== null
+      ? {
+          kind: "workout",
+          title,
+          localDate: workout.localDate,
+          durationMinutes,
+          setsCompleted: sets.length,
+          volumeKg: workout.volumeKg,
+          unit,
+          primaryMuscles: [],
+          secondaryMuscles: [],
+          exercises: setsByExercise(sets).map((group) => {
+            const top = group
+              .filter(({ set }) => set.setType !== "warmup")
+              .reduce<{ loadKg: number; reps: number } | null>(
+                (best, { set }) =>
+                  !best ||
+                  set.loadKg > best.loadKg ||
+                  (set.loadKg === best.loadKg && set.reps > best.reps)
+                    ? { loadKg: set.loadKg, reps: set.reps }
+                    : best,
+                null,
+              );
+            return {
+              name: group[0]?.set.exerciseName ?? "",
+              sets: group.length,
+              topSetLabel:
+                top && top.loadKg > 0 && top.reps > 0
+                  ? tShare("prSet", { load: words.load(top.loadKg), reps: top.reps })
+                  : undefined,
+            };
+          }),
+          prs: prs.map((r) => ({
+            exerciseName: sets.find((set) => set.exerciseId === r.exerciseId)?.exerciseName ?? "",
+            detail:
+              r.kind === "e1rm"
+                ? words.load(r.value)
+                : r.kind === "load"
+                  ? tShare("prSet", { load: words.load(r.loadKg), reps: r.reps })
+                  : `${r.value}`,
+          })),
+        }
+      : null;
+
   return (
     <View className={`gap-3 ${SUMMARY_CARD}`}>
-      <View className="gap-1">
-        <Text
-          accessibilityRole="header"
-          className="text-lg font-semibold tracking-tight text-card-foreground"
-        >
-          {title}
-        </Text>
-        <Text className="text-base text-muted-foreground md:text-sm">
-          {completedAt === null
-            ? t("summaryUnfinished", totals)
-            : t("summary", {
-                ...totals,
-                minutes: Math.max(
-                  1,
-                  Math.round((Date.parse(completedAt) - Date.parse(workout.startedAt)) / 60_000),
-                ),
-              })}
-        </Text>
+      <View className="flex-row items-start justify-between gap-2">
+        <View className="flex-1 gap-1">
+          <Text
+            accessibilityRole="header"
+            className="text-lg font-semibold tracking-tight text-card-foreground"
+          >
+            {title}
+          </Text>
+          <Text className="text-base text-muted-foreground md:text-sm">
+            {durationMinutes === null
+              ? t("summaryUnfinished", totals)
+              : t("summary", { ...totals, minutes: durationMinutes })}
+          </Text>
+        </View>
+        {sharePayload && (
+          <IconButton icon={Share2} label={tShare("button")} onPress={() => setShareOpen(true)} />
+        )}
       </View>
+      {shareOpen && sharePayload && (
+        <ShareStudioSheet payload={sharePayload} onClose={() => setShareOpen(false)} />
+      )}
       {readiness && (
         <Text className="text-base text-muted-foreground md:text-sm">
           {t("readiness", { parts: readiness })}
