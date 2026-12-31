@@ -1,14 +1,18 @@
 import {
   categoriesOf,
+  isMuscle,
   type LoadUnit,
+  type Muscle,
   type PersonalRecord,
   sessionComparison,
   sessionVolumeKg,
   setsBefore,
+  type ShareWorkoutData,
   withCategories,
   type WorkoutDayRecord,
 } from "@formfuel/shared";
 import MessageSquarePlus from "lucide-react-native/icons/message-square-plus";
+import Share2 from "lucide-react-native/icons/share-2";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import TrendingUp from "lucide-react-native/icons/trending-up";
 import Trophy from "lucide-react-native/icons/trophy";
@@ -24,6 +28,7 @@ import { useColors } from "../colors";
 import { Grid } from "../grid";
 import { Count, Enter } from "../motion";
 import { Screen } from "../screen";
+import { ShareStudioSheet } from "../share-studio";
 import { Ring, SUMMARY_CARD } from "../summary";
 import { EMPTY_NOTE, NoteSheet } from "./note-sheet";
 import { useWords } from "./words";
@@ -43,11 +48,13 @@ export function Summary({
   onDone: () => void;
 }) {
   const t = useTranslations("Live");
+  const tShare = useTranslations("ShareStudio");
   const colors = useColors();
   const beside = useBeside();
   const words = useWords(unit);
   const { session, sets, place } = workout;
   const [noteOpen, setNoteOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [draft, setDraft] = useState(EMPTY_NOTE);
   const notes = workout.notes.filter((note) => note.subjectPosition === null);
 
@@ -93,6 +100,70 @@ export function Summary({
         other.loadKg === record.loadKg &&
         other.reps === record.reps,
     );
+
+  const workedIds = new Set(sets.map((s) => s.exerciseId));
+  const matchedExercises = day.exercises.filter((ex) => workedIds.has(ex.exerciseId));
+  const muscleSource = matchedExercises.length > 0 ? matchedExercises : day.exercises;
+  const primarySet = new Set<Muscle>();
+  const secondarySet = new Set<Muscle>();
+  for (const ex of muscleSource) {
+    for (const muscle of ex.primaryMuscles) if (isMuscle(muscle)) primarySet.add(muscle);
+    for (const muscle of ex.secondaryMuscles ?? []) if (isMuscle(muscle)) secondarySet.add(muscle);
+  }
+  for (const muscle of primarySet) secondarySet.delete(muscle);
+
+  const exerciseGroups = new Map<
+    string,
+    { name: string; sets: number; topLoadKg: number; topReps: number }
+  >();
+  for (const s of sets) {
+    const existing = exerciseGroups.get(s.exerciseId) ?? {
+      name: names.get(s.exerciseId) ?? t("untitled"),
+      sets: 0,
+      topLoadKg: 0,
+      topReps: 0,
+    };
+    existing.sets += 1;
+    if (
+      s.setType !== "warmup" &&
+      (s.loadKg > existing.topLoadKg ||
+        (s.loadKg === existing.topLoadKg && s.reps > existing.topReps))
+    ) {
+      existing.topLoadKg = s.loadKg;
+      existing.topReps = s.reps;
+    }
+    exerciseGroups.set(s.exerciseId, existing);
+  }
+
+  const sharePayload: ShareWorkoutData = {
+    kind: "workout",
+    title: day.title,
+    localDate: session.localDate,
+    durationMinutes: minutes,
+    setsCompleted: sets.length,
+    volumeKg,
+    unit,
+    primaryMuscles: [...primarySet],
+    secondaryMuscles: [...secondarySet],
+    exercises: [...exerciseGroups.values()].map((g) => ({
+      name: g.name,
+      sets: g.sets,
+      topSetLabel:
+        g.topLoadKg > 0 && g.topReps > 0
+          ? tShare("prSet", { load: words.load(g.topLoadKg), reps: g.topReps })
+          : undefined,
+    })),
+    prs: records.map((r) => ({
+      exerciseName: names.get(r.exerciseId) ?? t("untitled"),
+      detail:
+        r.kind === "load"
+          ? tShare("prSet", { load: words.load(r.loadKg), reps: r.reps })
+          : r.kind === "e1rm"
+            ? words.load(r.value)
+            : t("prRepsValue", { reps: r.value }),
+    })),
+    milestone: place.milestone ?? null,
+  };
 
   return (
     <>
@@ -207,8 +278,15 @@ export function Summary({
             />
           </Enter>
 
-          {/* For the coach: anything the sets don't say (PRD §15). */}
-          <View className="flex-row">
+          {/* For the coach, plus one-tap social sharing. */}
+          <View className="flex-row gap-2.5">
+            <Button
+              fit={beside}
+              variant="secondary"
+              icon={Share2}
+              label={tShare("button")}
+              onPress={() => setShareOpen(true)}
+            />
             <Button
               fit={beside}
               variant="secondary"
@@ -265,6 +343,7 @@ export function Summary({
           onClose={() => setNoteOpen(false)}
         />
       )}
+      {shareOpen && <ShareStudioSheet payload={sharePayload} onClose={() => setShareOpen(false)} />}
     </>
   );
 }

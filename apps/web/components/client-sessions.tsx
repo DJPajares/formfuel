@@ -7,12 +7,14 @@ import {
   type PersonalRecord,
   setsByExercise,
   type SetType,
+  type ShareWorkoutData,
 } from "@formfuel/shared";
-import { Check, ChevronDown, CornerDownRight, TriangleAlert, Trophy } from "lucide-react";
+import { Check, ChevronDown, CornerDownRight, Share2, TriangleAlert, Trophy } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { type NoteReply, type NoteReview, useNoteReply } from "@/components/note-reply";
+import { ShareStudioSheet } from "@/components/share-studio";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -169,7 +171,7 @@ export function ClientSessions({
         <ul className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 lg:gap-4">
           {load.sessions.map((session) => (
             <li key={session.id}>
-              <SessionCard session={session} unit={unit} review={review} />
+              <SessionCard session={session} unit={unit} review={review} self={self} />
             </li>
           ))}
         </ul>
@@ -205,22 +207,34 @@ export function SessionCard({
   unit,
   review,
   alone = false,
+  self = false,
 }: {
   session: Session;
   unit: LoadUnit;
   review: NoteReview | undefined;
   /** The only workout on its page: everything shows. */
   alone?: boolean;
+  /** True when viewing the signed-in user's own workout history. */
+  self?: boolean;
 }) {
   const t = useTranslations("ClientSessions");
+  const tShare = useTranslations("ShareStudio");
   const format = useFormatter();
   const localDate = useLocalDate();
   const [toggled, setToggled] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const open = alone || toggled;
   const Title = alone ? "h2" : "h3";
 
   const title = session.title ?? t("untitled");
   const date = localDate(session.localDate);
+  const durationMinutes =
+    session.completedAt === null
+      ? null
+      : Math.max(
+          1,
+          Math.round((Date.parse(session.completedAt) - Date.parse(session.startedAt)) / 60_000),
+        );
   const totals = {
     date,
     sets: session.sets.length,
@@ -230,24 +244,80 @@ export function SessionCard({
   const nameOf = (exerciseId: string) =>
     session.sets.find((set) => set.exerciseId === exerciseId)?.exerciseName ?? "";
   const setsId = `sets-${session.id}`;
+  const canShare = self && !review && session.completedAt !== null;
+
+  const sharePayload: ShareWorkoutData | null =
+    canShare && durationMinutes !== null
+      ? {
+          kind: "workout",
+          title,
+          localDate: session.localDate,
+          durationMinutes,
+          setsCompleted: session.sets.length,
+          volumeKg: session.volumeKg,
+          unit,
+          primaryMuscles: [],
+          secondaryMuscles: [],
+          exercises: setsByExercise(session.sets).map((group) => {
+            const top = group
+              .filter(({ set }) => set.setType !== "warmup")
+              .reduce<{ loadKg: number; reps: number } | null>(
+                (best, { set }) =>
+                  !best ||
+                  set.loadKg > best.loadKg ||
+                  (set.loadKg === best.loadKg && set.reps > best.reps)
+                    ? { loadKg: set.loadKg, reps: set.reps }
+                    : best,
+                null,
+              );
+            return {
+              name: group[0]?.set.exerciseName ?? "",
+              sets: group.length,
+              topSetLabel:
+                top && top.loadKg > 0 && top.reps > 0
+                  ? tShare("prSet", { load: load(top.loadKg), reps: top.reps })
+                  : undefined,
+            };
+          }),
+          prs: session.prs.map((r) => ({
+            exerciseName: nameOf(r.exerciseId),
+            detail:
+              r.kind === "e1rm"
+                ? load(r.value)
+                : r.kind === "load"
+                  ? tShare("prSet", { load: load(r.loadKg), reps: r.reps })
+                  : tShare("prRepsValue", { reps: r.value }),
+          })),
+        }
+      : null;
 
   return (
     <article className="summary-card flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <Title className="text-lg font-semibold tracking-tight">{title}</Title>
-        <p className="text-muted-foreground text-base tabular-nums md:text-sm">
-          {session.completedAt === null
-            ? t("summaryUnfinished", totals)
-            : t("summary", {
-                ...totals,
-                minutes: Math.max(
-                  1,
-                  Math.round(
-                    (Date.parse(session.completedAt) - Date.parse(session.startedAt)) / 60_000,
-                  ),
-                ),
-              })}
-        </p>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-1">
+          <Title className="text-lg font-semibold tracking-tight">{title}</Title>
+          <p className="text-muted-foreground text-base tabular-nums md:text-sm">
+            {durationMinutes === null
+              ? t("summaryUnfinished", totals)
+              : t("summary", { ...totals, minutes: durationMinutes })}
+          </p>
+        </div>
+        {sharePayload && (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={tShare("button")}
+              onClick={() => setShareOpen(true)}
+              className="min-h-10 shrink-0 gap-1.5 rounded-full px-3"
+            >
+              <Share2 className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{tShare("button")}</span>
+            </Button>
+            <ShareStudioSheet open={shareOpen} onOpenChange={setShareOpen} payload={sharePayload} />
+          </>
+        )}
       </div>
 
       {(session.readinessEnergy !== null || session.readinessSoreness !== null) && (

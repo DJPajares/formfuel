@@ -1,6 +1,7 @@
-import { weekOf } from "@formfuel/shared";
+import { headlineOf, isMuscle, type ShareProgressData, weekOf } from "@formfuel/shared";
 import { router } from "expo-router";
 import Dumbbell from "lucide-react-native/icons/dumbbell";
+import Share2 from "lucide-react-native/icons/share-2";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { Text } from "../text";
@@ -12,12 +13,14 @@ import { useColors } from "../colors";
 import { Consistency } from "./consistency";
 import { EmptyState } from "../empty-state";
 import { History } from "./history";
+import { useWords } from "../live/words";
 import { MuscleFocus } from "./muscle-focus";
 import { type Notice, NoticeBar } from "../notice-bar";
 import { SubPageTitle } from "../page-title";
 import { PrWall } from "./pr-wall";
 import { Screen } from "../screen";
 import { Section } from "../section";
+import { ShareStudioSheet } from "../share-studio";
 import { isSolo, useAccount } from "../../lib/account";
 import { useFinishedHere } from "../../lib/live";
 import { useHistory, useProgress } from "../../lib/progress";
@@ -33,12 +36,14 @@ export function ProgressView({
   fromClients?: boolean;
 }) {
   const t = useTranslations("Progress");
+  const tShare = useTranslations("ShareStudio");
   const tClients = useTranslations("Clients");
   const tStates = useTranslations("States");
   const colors = useColors();
   const today = useToday();
   const { account, me } = useAccount();
   const unit = me.data?.unitPreference ?? "kg";
+  const words = useWords(unit);
   const noCoach = me.data !== undefined && !me.data.hasActiveCoach && !isSolo(me.data);
   const whose = { accountId: account.id, clientId: client?.clientId ?? account.id };
   const progress = useProgress(whose);
@@ -47,6 +52,7 @@ export function ProgressView({
   const waiting = client ? 0 : finishedHere;
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const reply = useNoteReply({ clientId: whose.clientId, setNotice });
   const review = client && reply.review;
   const inCoachView = fromClients || client !== undefined;
@@ -58,6 +64,41 @@ export function ProgressView({
   }, [today, refreshProgress]);
   // "This week" of a copy saved in an earlier week is over.
   const thisWeek = data?.weeks.at(-1)?.weekStart === weekOf(today).start;
+
+  const sharePayload: ShareProgressData | null =
+    !inCoachView && data && data.totalWorkouts > 0
+      ? {
+          kind: "progress",
+          totalWorkouts: data.totalWorkouts,
+          currentStreak: data.streak.current,
+          bestStreak: data.streak.best,
+          weeks: data.weeks.map((w) => ({ completed: w.completed, target: w.target })),
+          primaryMuscles: data.muscleSetsThisWeek
+            .map((m) => m.muscle)
+            .filter(isMuscle)
+            .slice(0, 6),
+          secondaryMuscles: data.muscleSetsThisWeek
+            .map((m) => m.muscle)
+            .filter(isMuscle)
+            .slice(6),
+          topPrs: data.exercises.slice(0, 3).map((ex) => {
+            const headline = headlineOf(ex);
+            return {
+              exerciseName: ex.exerciseName,
+              detail:
+                headline === "reps"
+                  ? t("repsOnlyValue", { reps: ex.bestReps })
+                  : headline === "e1rm"
+                    ? words.load(ex.bestE1rmKg ?? 0)
+                    : t("loadRepsValue", {
+                        load: words.load(ex.bestLoadKg),
+                        reps: ex.bestLoadReps,
+                      }),
+            };
+          }),
+          unit,
+        }
+      : null;
 
   async function refresh() {
     setRefreshing(true);
@@ -78,7 +119,18 @@ export function ProgressView({
           title={t("pageTitle")}
         />
       ) : (
-        <SubPageTitle title={t("pageTitle")} backLabel={t("backToProfile")} to="/profile" />
+        <SubPageTitle title={t("pageTitle")} backLabel={t("backToProfile")} to="/profile">
+          {sharePayload && (
+            <Button
+              small
+              fit
+              variant="secondary"
+              icon={Share2}
+              label={tShare("button")}
+              onPress={() => setShareOpen(true)}
+            />
+          )}
+        </SubPageTitle>
       )}
       {!gone && ((data && failed) || (history.workouts && history.failed)) && (
         <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
@@ -105,7 +157,9 @@ export function ProgressView({
                 />
               </View>
             </Section>
-            {history.workouts && <History history={history} unit={unit} review={review} />}
+            {history.workouts && (
+              <History history={history} unit={unit} self={!inCoachView} review={review} />
+            )}
           </>
         ) : (
           <ActivityIndicator
@@ -159,10 +213,13 @@ export function ProgressView({
           {(!client || data.exercises.length > 0) && (
             <PrWall exercises={data.exercises} unit={unit} />
           )}
-          <History history={history} unit={unit} review={review} />
+          <History history={history} unit={unit} self={!inCoachView} review={review} />
         </View>
       )}
       {reply.sheet}
+      {shareOpen && sharePayload && (
+        <ShareStudioSheet payload={sharePayload} onClose={() => setShareOpen(false)} />
+      )}
     </Screen>
   );
 }
