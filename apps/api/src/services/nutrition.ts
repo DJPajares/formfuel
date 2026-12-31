@@ -1,17 +1,22 @@
 import type { Orm } from "@formfuel/db/orm";
 import { BigNumber } from "@formfuel/db/orm-client";
 import {
+  cleanFuelMenuText,
   DAY_TYPES,
   type DayType,
   DEFAULT_NUTRITION_LEVEL,
   type FavoriteMealRecord,
   type FoodEntryRecord,
+  FUEL_MENU_LIMITS,
+  type FuelMenuItemInput,
+  type FuelMenuItemRecord,
   latestCheckInPerDate,
   type NutritionCheckInRecord,
   type NutritionLevel,
   type NutritionMacros,
   resolveNutritionDay,
   roundGrams,
+  uuidv7,
   uuidv7Time,
 } from "@formfuel/shared";
 import { lastWriteWins, syncTimes } from "./last-write-wins";
@@ -312,6 +317,151 @@ export function nutritionService(getOrm: () => Orm) {
             .updateAndCount(data),
         find: () => NutritionCheckIn.select("clientId", "updatedAt").first({ id }),
         create: () => NutritionCheckIn.select("id").create({ id, clientId, ...data }),
+      });
+    },
+
+    /** Live Fuel Menu items for a client under `coachId` (or self when uncoached), ordered. */
+    async listFuelMenu(clientId: string, coachId: string | null): Promise<FuelMenuItemRecord[]> {
+      const scopeCoachId = coachId ?? clientId;
+      const rows = await models()
+        .FuelMenuItem.select(
+          "id",
+          "slot",
+          "dayType",
+          "addedBy",
+          "name",
+          "prepNote",
+          "recipeUrl",
+          "position",
+          "updatedAt",
+          ...MACROS,
+        )
+        .where({ clientId, coachId: scopeCoachId, deletedAt: null })
+        .orderBy([(item) => item.position.asc(), (item) => item.id.asc()])
+        .all();
+      return rows.map(
+        ({ id, slot, dayType, addedBy, name, prepNote, recipeUrl, position, updatedAt, ...m }) => ({
+          id,
+          slot,
+          dayType,
+          addedBy,
+          name,
+          ...macrosOf(m),
+          prepNote,
+          recipeUrl,
+          position,
+          updatedAt: updatedAt.toISOString(),
+          deletedAt: null,
+        }),
+      );
+    },
+
+    /** Coach adds a meal option to an active client's Fuel Menu; null if at cap. */
+    async addCoachFuelMenuItem(
+      clientId: string,
+      coachId: string,
+      input: FuelMenuItemInput,
+      max: number = FUEL_MENU_LIMITS.maxItemsPerCoach,
+    ): Promise<FuelMenuItemRecord | null> {
+      const { FuelMenuItem } = models();
+      const { count } = await FuelMenuItem.where({
+        clientId,
+        coachId,
+        deletedAt: null,
+      }).aggregate((items) => ({ count: items.count() }));
+      if (count >= max) return null;
+      const now = new Date();
+      const id = uuidv7(now.getTime());
+      const name = input.name.trim();
+      const prepNote = cleanFuelMenuText(input.prepNote, FUEL_MENU_LIMITS.prepNoteMaxLength);
+      const recipeUrl = cleanFuelMenuText(input.recipeUrl, FUEL_MENU_LIMITS.recipeUrlMaxLength);
+      const stored = await FuelMenuItem.select(
+        "id",
+        "slot",
+        "dayType",
+        "addedBy",
+        "name",
+        "prepNote",
+        "recipeUrl",
+        "position",
+        "updatedAt",
+        ...MACROS,
+      ).create({
+        id,
+        clientId,
+        coachId,
+        slot: input.slot,
+        dayType: input.dayType,
+        addedBy: clientId === coachId ? "client" : "coach",
+        name,
+        prepNote,
+        recipeUrl,
+        position: count,
+        ...macrosToRow(input),
+        updatedAt: now,
+        deletedAt: null,
+      });
+      return {
+        id: stored.id,
+        slot: stored.slot,
+        dayType: stored.dayType,
+        addedBy: stored.addedBy,
+        name: stored.name,
+        ...macrosOf(stored),
+        prepNote: stored.prepNote,
+        recipeUrl: stored.recipeUrl,
+        position: stored.position,
+        updatedAt: stored.updatedAt.toISOString(),
+        deletedAt: null,
+      };
+    },
+
+    /** Soft-deletes a Fuel Menu item under `coachId` for `clientId`; false when not found. */
+    async removeCoachFuelMenuItem(
+      clientId: string,
+      coachId: string,
+      itemId: string,
+    ): Promise<boolean> {
+      const now = new Date();
+      const updated = await models()
+        .FuelMenuItem.where({ id: itemId, clientId, coachId, deletedAt: null })
+        .updateAndCount({ deletedAt: now, updatedAt: now });
+      return updated > 0;
+    },
+
+    /**
+     * Upserts a client's Fuel Menu item by id when newer than stored (last write wins).
+     * Returns `forbidden` when the id already belongs to another user.
+     */
+    syncFuelMenuItem(clientId: string, coachId: string, record: FuelMenuItemRecord) {
+      const { FuelMenuItem } = models();
+      const name = record.name.trim();
+      const prepNote = cleanFuelMenuText(record.prepNote, FUEL_MENU_LIMITS.prepNoteMaxLength);
+      const recipeUrl = cleanFuelMenuText(record.recipeUrl, FUEL_MENU_LIMITS.recipeUrlMaxLength);
+      const data = {
+        slot: record.slot,
+        dayType: record.dayType,
+        name,
+        prepNote,
+        recipeUrl,
+        position: record.position,
+        ...macrosToRow(record),
+        ...syncTimes(record),
+      };
+      return lastWriteWins(clientId, record.updatedAt, {
+        updateIfOlder: () =>
+          FuelMenuItem.where({ id: record.id, clientId })
+            .where((row) => row.updatedAt.lt(data.updatedAt))
+            .updateAndCount(data),
+        find: () => FuelMenuItem.select("clientId", "updatedAt").first({ id: record.id }),
+        create: () =>
+          FuelMenuItem.select("id").create({
+            id: record.id,
+            clientId,
+            coachId,
+            addedBy: "client",
+            ...data,
+          }),
       });
     },
   };

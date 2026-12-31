@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { PostWorkoutRefuelCard } from "@/components/fuel-menu";
 import { NoteSheet } from "@/components/live/note-sheet";
 import { ShareStudioSheet } from "@/components/share-studio";
 import { LoadingState } from "@/components/states";
@@ -382,6 +383,10 @@ export function WorkoutSummary({
             <MessageSquarePlus className="size-5" aria-hidden="true" />
             {t("sessionNoteButton", { count: sessionNotes ?? 0 })}
           </Button>
+        </m.div>
+
+        <m.div variants={FADE_UP_ITEM}>
+          <PostWorkoutRefuelCard clientId={clientId} localDate={session.localDate} />
         </m.div>
 
         <m.section

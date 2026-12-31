@@ -2,6 +2,13 @@
 
 import {
   FOOD_LIMITS,
+  FUEL_MENU_LIMITS,
+  type FuelMenuItemRecord,
+  isSafeRecipeUrl,
+  MEAL_DAY_TYPES,
+  MEAL_SLOTS,
+  type MealDayType,
+  type MealSlot,
   type NutritionCheckInRecord,
   type NutritionLevel,
   NUTRITION_LEVELS,
@@ -77,6 +84,7 @@ export function CoachNutritionTracking({ clientId, self }: { clientId: string; s
         level={data.level}
         onSaved={(level) => setData((prev) => ({ ...prev, level }))}
       />
+      <CoachFuelMenu clientId={clientId} self={self} level={data.level} />
       {data.level !== "check_in" && (
         <MealPicks
           clientId={clientId}
@@ -452,6 +460,360 @@ function LastWeek({ clientId }: { clientId: string }) {
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+/** Coach (or solo) editor for the client's modular Fuel Menu (PRD §12.4). */
+function CoachFuelMenu({
+  clientId,
+  self,
+  level,
+}: {
+  clientId: string;
+  self: boolean;
+  level: NutritionLevel;
+}) {
+  const tFuel = useTranslations("FuelMenu");
+  const tUnits = useTranslations("Units");
+  const formId = useId();
+  const slotLabelId = `${formId}-slot-label`;
+  const dayTypeLabelId = `${formId}-daytype-label`;
+  const [items, setItems] = useState<FuelMenuItemRecord[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [slot, setSlot] = useState<MealSlot>("lunch");
+  const [dayType, setDayType] = useState<MealDayType>("any");
+  const [fields, setFields] = useState<PickFields>(EMPTY_PICK);
+  const [prepNote, setPrepNote] = useState("");
+  const [recipeUrl, setRecipeUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void api.clients[":clientId"].nutrition["fuel-menu"]
+      .$get({ param: { clientId } })
+      .then(async (res) => {
+        if (!active) return;
+        if (res.ok) {
+          const body = await res.json();
+          if (active) setItems(body.items);
+        }
+        if (active) setLoaded(true);
+      })
+      .catch(() => active && setLoaded(true));
+    return () => {
+      active = false;
+    };
+  }, [clientId]);
+
+  async function handleAdd(event: FormEvent) {
+    event.preventDefault();
+    const trimmedName = fields.name.trim();
+    if (!trimmedName || trimmedName.length > FUEL_MENU_LIMITS.nameMaxLength) {
+      setError(tFuel("nameRequired"));
+      return;
+    }
+    const parsed = parsePick({
+      ...fields,
+      name: trimmedName,
+      kcal: level === "check_in" ? fields.kcal.trim() || "0" : fields.kcal,
+    });
+    if (!parsed) {
+      setError(tFuel("invalidNumbers"));
+      return;
+    }
+    const trimmedUrl = recipeUrl.trim();
+    if (trimmedUrl && !isSafeRecipeUrl(trimmedUrl)) {
+      setError(tFuel("recipeUrlInvalid"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.clients[":clientId"].nutrition["fuel-menu"].$post({
+        param: { clientId },
+        json: {
+          slot,
+          dayType,
+          ...parsed,
+          prepNote: prepNote.trim() || null,
+          recipeUrl: trimmedUrl || null,
+        },
+      });
+      if (res.status === 409) {
+        setError(tFuel("coachMenuFull"));
+        return;
+      }
+      if (!res.ok) {
+        setError(tFuel("coachMenuAddFailed"));
+        return;
+      }
+      const created = await res.json();
+      setItems((prev) => [...prev, created]);
+      setFields(EMPTY_PICK);
+      setPrepNote("");
+      setRecipeUrl("");
+      setAdding(false);
+    } catch {
+      setError(tFuel("coachMenuAddFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDelete(itemId: string) {
+    setError(null);
+    try {
+      const res = await api.clients[":clientId"].nutrition["fuel-menu"][":itemId"].$delete({
+        param: { clientId, itemId },
+      });
+      if (!res.ok) {
+        setError(tFuel("coachMenuDeleteFailed"));
+        return;
+      }
+      setItems((prev) => prev.filter((item) => item.id !== itemId));
+    } catch {
+      setError(tFuel("coachMenuDeleteFailed"));
+    }
+  }
+
+  return (
+    <section aria-labelledby="coach-fuel-menu-heading" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <h3 id="coach-fuel-menu-heading" className="text-base font-semibold">
+            {tFuel(self ? "coachMenuHeadingSelf" : "coachMenuHeading")}
+          </h3>
+          <p className="text-muted-foreground text-sm">{tFuel("coachMenuHint")}</p>
+        </div>
+        {!adding && (
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-11 gap-1.5 rounded-full px-4 text-sm font-semibold lg:h-10"
+            onClick={() => {
+              setError(null);
+              setAdding(true);
+            }}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            {tFuel("addMeal")}
+          </Button>
+        )}
+      </div>
+
+      {loaded && items.length === 0 ? (
+        <p className="text-muted-foreground text-sm">{tFuel("coachMenuEmpty")}</p>
+      ) : (
+        <ul className="grid gap-2">
+          {items.map((item) => (
+            <li
+              key={item.id}
+              className="bg-surface-raised flex items-center justify-between gap-3 rounded-2xl px-4 py-3"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="bg-primary/15 text-primary rounded-full px-2.5 py-0.5 text-sm font-semibold">
+                    {tFuel(`slot_${item.slot}`)}
+                  </span>
+                  {item.dayType !== "any" && (
+                    <span className="bg-surface text-muted-foreground rounded-full px-2.5 py-0.5 text-sm font-medium">
+                      {tFuel(`dayType_${item.dayType}`)}
+                    </span>
+                  )}
+                  <span className="truncate text-base font-semibold">{item.name}</span>
+                </div>
+                {level !== "check_in" && (
+                  <div className="text-muted-foreground flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
+                    <span>{formatEnergy(tUnits, item.kcal)}</span>
+                    <MacroLine macros={item} level="full" />
+                  </div>
+                )}
+                {item.prepNote && (
+                  <p className="text-muted-foreground mt-0.5 text-sm">{item.prepNote}</p>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground hover:text-destructive size-11 shrink-0 rounded-full"
+                aria-label={tFuel("removeMealLabel", { name: item.name })}
+                onClick={() => void handleDelete(item.id)}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {adding && (
+        <form
+          noValidate
+          onSubmit={(e) => void handleAdd(e)}
+          className="border-border bg-card flex flex-col gap-3 rounded-2xl border p-4"
+        >
+          <div className="flex flex-col gap-1.5">
+            <Label id={slotLabelId}>{tFuel("slotLabel")}</Label>
+            <ToggleGroup
+              aria-labelledby={slotLabelId}
+              value={[slot]}
+              onValueChange={(value) => {
+                const next = value[0] as MealSlot | undefined;
+                if (next) setSlot(next);
+              }}
+              className="flex flex-wrap gap-2"
+            >
+              {MEAL_SLOTS.map((s) => (
+                <ToggleGroupItem
+                  key={s}
+                  value={s}
+                  variant="outline"
+                  className="h-11 rounded-full px-3.5 text-sm font-semibold lg:h-10"
+                >
+                  {tFuel(`slot_${s}`)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label id={dayTypeLabelId}>{tFuel("dayTypeLabel")}</Label>
+            <ToggleGroup
+              aria-labelledby={dayTypeLabelId}
+              value={[dayType]}
+              onValueChange={(value) => {
+                const next = value[0] as MealDayType | undefined;
+                if (next) setDayType(next);
+              }}
+              className="grid grid-cols-3 gap-2"
+            >
+              {MEAL_DAY_TYPES.map((dt) => (
+                <ToggleGroupItem
+                  key={dt}
+                  value={dt}
+                  variant="outline"
+                  className="h-11 rounded-full text-sm font-semibold lg:h-10"
+                >
+                  {tFuel(`dayType_${dt}`)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <Label htmlFor={`${formId}-name`}>{tFuel("nameLabel")}</Label>
+              <Input
+                id={`${formId}-name`}
+                className="h-11 text-base lg:h-10"
+                value={fields.name}
+                onChange={(e) => setFields((prev) => ({ ...prev, name: e.target.value }))}
+                maxLength={FUEL_MENU_LIMITS.nameMaxLength}
+                placeholder={tFuel("namePlaceholder")}
+                required
+              />
+            </div>
+            {level !== "check_in" && (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${formId}-kcal`}>{tFuel("kcalLabel")}</Label>
+                  <Input
+                    id={`${formId}-kcal`}
+                    className="h-11 text-base lg:h-10"
+                    inputMode="numeric"
+                    value={fields.kcal}
+                    onChange={(e) => setFields((prev) => ({ ...prev, kcal: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${formId}-protein`}>{tFuel("proteinLabel")}</Label>
+                  <Input
+                    id={`${formId}-protein`}
+                    className="h-11 text-base lg:h-10"
+                    inputMode="decimal"
+                    value={fields.proteinG}
+                    onChange={(e) => setFields((prev) => ({ ...prev, proteinG: e.target.value }))}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${formId}-carbs`}>{tFuel("carbsLabel")}</Label>
+                  <Input
+                    id={`${formId}-carbs`}
+                    className="h-11 text-base lg:h-10"
+                    inputMode="decimal"
+                    value={fields.carbsG}
+                    onChange={(e) => setFields((prev) => ({ ...prev, carbsG: e.target.value }))}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${formId}-fat`}>{tFuel("fatLabel")}</Label>
+                  <Input
+                    id={`${formId}-fat`}
+                    className="h-11 text-base lg:h-10"
+                    inputMode="decimal"
+                    value={fields.fatG}
+                    onChange={(e) => setFields((prev) => ({ ...prev, fatG: e.target.value }))}
+                  />
+                </div>
+              </>
+            )}
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <Label htmlFor={`${formId}-note`}>{tFuel("prepNoteLabel")}</Label>
+              <Input
+                id={`${formId}-note`}
+                className="h-11 text-base lg:h-10"
+                value={prepNote}
+                onChange={(e) => setPrepNote(e.target.value)}
+                maxLength={FUEL_MENU_LIMITS.prepNoteMaxLength}
+                placeholder={tFuel("prepNotePlaceholder")}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <Label htmlFor={`${formId}-url`}>{tFuel("recipeUrlLabel")}</Label>
+              <Input
+                id={`${formId}-url`}
+                type="url"
+                className="h-11 text-base lg:h-10"
+                value={recipeUrl}
+                onChange={(e) => setRecipeUrl(e.target.value)}
+                maxLength={FUEL_MENU_LIMITS.recipeUrlMaxLength}
+                placeholder={tFuel("recipeUrlPlaceholder")}
+              />
+            </div>
+          </div>
+
+          {error && <ErrorNotice>{error}</ErrorNotice>}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="submit"
+              variant="secondary"
+              disabled={busy}
+              className="h-11 rounded-full px-5 text-sm font-semibold lg:h-10"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              {tFuel("saveMeal")}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              className="h-11 rounded-full px-4 text-sm font-semibold lg:h-10"
+              onClick={() => {
+                setAdding(false);
+                setError(null);
+              }}
+            >
+              {tFuel("cancel")}
+            </Button>
+          </div>
+        </form>
+      )}
     </section>
   );
 }

@@ -80,6 +80,12 @@ async function recordFor(
       const { clientId: _c, ...favorite } = row;
       return { kind: "favoriteMeal", ...favorite };
     }
+    case "fuelMenuItem": {
+      const row = mine(await db.fuelMenuItems.get(item.id));
+      if (!row) return undefined;
+      const { clientId: _c, ...menuItem } = row;
+      return { kind: "fuelMenuItem", ...menuItem };
+    }
     case "workoutSession": {
       const row = mine(await db.workoutSessions.get(item.id));
       if (!row) return undefined;

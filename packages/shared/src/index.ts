@@ -32,3 +32,4 @@ export * from "./coach-plans";
 export * from "./plan-draft";
 export * from "./exercise-search";
 export * from "./nav-bar";
+export * from "./fuel-menu";

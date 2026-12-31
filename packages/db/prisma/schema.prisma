@@ -112,6 +112,35 @@ enum CheckInResult {
   @@schema("formfuel")
 }
 
+/// Everyday meal slots plus training-day workout-paired slots (PRD §12.4).
+enum MealSlot {
+  breakfast
+  lunch
+  dinner
+  snack
+  pre_workout
+  post_workout
+
+  @@schema("formfuel")
+}
+
+/// Which day types a Fuel Menu item applies to (PRD §12.4).
+enum MealDayType {
+  any
+  training
+  rest
+
+  @@schema("formfuel")
+}
+
+/// Who added a Fuel Menu item (PRD §12.4).
+enum MealAddedBy {
+  coach
+  client
+
+  @@schema("formfuel")
+}
+
 /// How a coach works with clients, on their Profile.
 enum CoachingFormat {
   online
@@ -185,6 +214,8 @@ model User {
   coachNutrition     NutritionSettings[]    @relation("NutritionSettingsCoach")
   mealPicks          MealPick[]             @relation("MealPickClient")
   coachMealPicks     MealPick[]             @relation("MealPickCoach")
+  fuelMenuItems      FuelMenuItem[]         @relation("FuelMenuClient")
+  coachFuelMenuItems FuelMenuItem[]         @relation("FuelMenuCoach")
   checkIns           NutritionCheckIn[]
 
   @@index([trainingWithId])
@@ -748,5 +779,34 @@ model NutritionCheckIn {
   client User @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@index([clientId, localDate])
+  @@schema("formfuel")
+}
+
+/// Modular meal-plan option in a client's Fuel Menu (PRD §12.4). Scoped per coach (or solo) like
+/// NutritionTarget. Client-generated UUIDv7 id; synced offline with last-write-wins (`updatedAt`).
+model FuelMenuItem {
+  id        String      @id @db.Uuid
+  clientId  String      @db.Uuid
+  coachId   String      @db.Uuid
+  slot      MealSlot
+  dayType   MealDayType @default(any)
+  addedBy   MealAddedBy @default(client)
+  name      String
+  kcal      Int
+  proteinG  Decimal     @db.Decimal(6, 1)
+  carbsG    Decimal     @db.Decimal(6, 1)
+  fatG      Decimal     @db.Decimal(6, 1)
+  prepNote  String?
+  recipeUrl String?
+  position  Int         @default(0)
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime    @db.Timestamptz(3)
+  deletedAt DateTime?   @db.Timestamptz(3)
+
+  client User @relation("FuelMenuClient", fields: [clientId], references: [id], onDelete: Cascade)
+  coach  User @relation("FuelMenuCoach", fields: [coachId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, coachId])
+  @@index([coachId])
   @@schema("formfuel")
 }
