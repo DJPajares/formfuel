@@ -6,6 +6,7 @@ import { api, as } from "./api";
 import { type Inbox, useInboxAnswer } from "./inbox";
 import { pullWorkout, useOpenWorkout } from "./live";
 import { onReconnect } from "./reconnect";
+import { endWorkoutLiveView } from "./live-view";
 import { cancelRestAlert } from "./rest-alert";
 import { readSaved, writeSaved } from "./saved";
 import { startSync } from "./sync";
@@ -97,8 +98,14 @@ export function AccountProvider({ account, children }: { account: Account; child
     void pullWorkout(account.id);
     return onReconnect(() => void pullWorkout(account.id));
   }, [account.id]);
-  // Signed out: a rest alert would name the last person's workout.
-  useEffect(() => cancelRestAlert, []);
+  // Signed out: a rest alert or live view would name the last person's workout.
+  useEffect(
+    () => () => {
+      cancelRestAlert();
+      endWorkoutLiveView();
+    },
+    [],
+  );
   return (
     <AccountContext
       value={{

@@ -498,6 +498,10 @@ Removed with §8.5.
 - One tap on the set's check button completes it, saves it locally, and starts the rest timer.
 - The rest timer counts down in a persistent bar, can be extended (+15 s) or skipped, vibrates and
   alerts at zero where the platform allows, and keeps time correctly after the screen locks.
+- In the native mobile app, an active workout also surfaces as an iOS Live Activity (Lock Screen +
+  Dynamic Island) and an Android ongoing live notification showing current exercise, set progress,
+  and rest timer countdown (dismissed on finish, discard, restart, or sign-out; never shows
+  readiness, soreness, pain flags, notes, or nutrition data per §20.3).
 - Supersets advance between grouped exercises before starting rest.
 - **Swap:** replace an exercise for this session with another exercise (suggested by shared primary
   muscles); the logged sets record the original exercise.
@@ -805,6 +809,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-29 | Coach-first: every new account is a client who needs a coach; only Pro and Plus coach, set by hand for now                                | approved              | User choice: FormFuel's strength is the coach and client link, not solo logging. Free no longer includes 3 clients; an AI coach may serve clients without one later | 1.2, 3.6, 14.3, 17, 19                         |
 | 2026-12-29 | Clients without a coach open and explore the client app directly instead of being gated on Welcome                                        | approved              | User choice: newly signed-up clients should be able to explore the app before receiving a coach invite; empty states offer to enter an invite code                  | 1.2, 3.6                                       |
 | 2026-12-31 | Client-side Workout & Progress Social Share Studio on web and mobile with 6 card themes, 5 platform formats, and privacy toggles          | approved              | User request: modern, fun, all-ages social sharing without exposing readiness, soreness, pain flags, or nutrition logs                                              | 9.1, 11.1, 20.3                                |
+| 2026-12-31 | Native live workout view on iOS (Live Activities / Dynamic Island) and Android (ongoing custom notification) via `expo-widgets`           | approved              | User request: glanceable rest timer and set progress on the Lock Screen during live workouts, using official Expo SDK 58 `expo-widgets`                             | 9.1, 20.3                                      |
 
 # 23. Delivery Phases and Dependency Guidance
 
