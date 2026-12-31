@@ -68,7 +68,9 @@ Commands:
   Profile > App version gets it straight away.
 - **New build (new APK):** needed when the native code changes, such as a new native package, an Expo
   upgrade or a native setting in `app.json`. `runtimeVersion` uses the `fingerprint` policy, so an
-  installed app never takes an update that needs native code it doesn't have.
+  installed app never takes an update that needs native code it doesn't have. Trigger
+  `.github/workflows/build-trial-apk.yml` (**Actions → Build trial APK → Run workflow**) to build a
+  fresh trial APK on EAS and get the direct download link in the job summary.
 - `node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform android`, run in
   `apps/mobile`, shows the current fingerprint. If it differs from the installed build's, that phone
   needs a new build. Started through `pnpm exec` or `npx expo-updates`, it gives another value.
