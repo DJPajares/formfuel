@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatShareText,
+  progressMuscles,
   questStats,
   SHARE_FORMATS,
   SHARE_TEMPLATES,
@@ -306,5 +307,53 @@ describe("renderShareCardSvg", () => {
       expect(svg.startsWith("<svg ")).toBe(true);
       expect(svg.endsWith("</svg>")).toBe(true);
     }
+  });
+
+  it("uses the app's full anatomical muscle illustration with fibre texture and groove strokes", () => {
+    const svg = renderShareCardSvg(
+      WORKOUT,
+      {
+        template: "muscle",
+        format: "post",
+        tone: "dark",
+        showWeights: true,
+        showExercises: true,
+        showCoach: false,
+      },
+      COPY,
+    );
+    expect(svg).toContain('id="share-fibre-0"');
+    expect(svg).toContain('stroke-width="0.4"');
+  });
+});
+
+describe("progressMuscles", () => {
+  it("uses this week's muscle sets when present", () => {
+    const result = progressMuscles(
+      [
+        { muscle: "chest", sets: 10 },
+        { muscle: "quads", sets: 8 },
+        { muscle: "notAMuscle", sets: 5 },
+      ],
+      [{ primaryMuscles: ["glutes"] }],
+    );
+    expect(result).toEqual({
+      primaryMuscles: ["chest", "quads"],
+      secondaryMuscles: [],
+    });
+  });
+
+  it("falls back to all-time trained exercises when this week has no sets", () => {
+    const result = progressMuscles(
+      [],
+      [
+        { primaryMuscles: ["quads", "glutes"] },
+        { primaryMuscles: ["quads"] },
+        { primaryMuscles: ["chest"] },
+      ],
+    );
+    expect(result.primaryMuscles[0]).toBe("quads");
+    expect(result.primaryMuscles).toEqual(expect.arrayContaining(["quads", "glutes", "chest"]));
+    expect(result.secondaryMuscles).toEqual([]);
   });
 });

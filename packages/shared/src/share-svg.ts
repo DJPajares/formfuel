@@ -1,4 +1,4 @@
-import { muscleMapPaths } from "./muscle-map";
+import { muscleMapDetail, muscleMapFibres, muscleMapPaths } from "./muscle-map";
 import type { Muscle } from "./muscles";
 import {
   questStats,
@@ -73,6 +73,7 @@ interface Palette {
   success: string;
   muscleBody: string;
   muscleIdle: string;
+  muscleGroove: string;
   muscleSecondary: string;
   musclePrimary: string;
 }
@@ -95,7 +96,8 @@ const PALETTES: Record<ShareTone, Palette> = {
     success: "#3FD19C",
     muscleBody: "#27324D",
     muscleIdle: "#364466",
-    muscleSecondary: "#3E7EB3",
+    muscleGroove: "#1B2338",
+    muscleSecondary: "#4F83B8",
     musclePrimary: "#58B4F5",
   },
   light: {
@@ -111,10 +113,11 @@ const PALETTES: Record<ShareTone, Palette> = {
     accent: "#6D4FD9",
     pr: "#C88A04",
     success: "#148F64",
-    muscleBody: "#DCD5C8",
-    muscleIdle: "#C5BEB0",
-    muscleSecondary: "#6DA9D6",
-    musclePrimary: "#1A7EC4",
+    muscleBody: "#E1D9C8",
+    muscleIdle: "#CCC3B0",
+    muscleGroove: "#B2A997",
+    muscleSecondary: "#6181C6",
+    musclePrimary: "#2F5CE0",
   },
 };
 
@@ -134,7 +137,10 @@ function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-/** Draws FormFuel's anatomical muscle silhouette scaled into a target box. */
+/**
+ * Draws FormFuel's full anatomical muscle illustration (same paths, groove strokes, muscle-fibre
+ * texture, and face/hand/foot detail as `MuscleFigure` with `large={true}`), scaled into a target box.
+ */
 function renderMuscleGroup(
   primary: readonly Muscle[],
   secondary: readonly Muscle[],
@@ -145,15 +151,38 @@ function renderMuscleGroup(
   height: number,
 ): string {
   const paths = muscleMapPaths(primary, secondary);
-  // Compact layout natural viewBox is "20 0 360 270" (MUSCLE_MAP_COMPACT_VIEWBOX).
-  const scale = Math.min(width / 360, height / 270);
-  const dx = x + (width - 360 * scale) / 2 - 20 * scale;
-  const dy = y + (height - 270 * scale) / 2;
-  return `<g transform="translate(${dx.toFixed(1)}, ${dy.toFixed(1)}) scale(${scale.toFixed(4)})">
+  const fibres = muscleMapFibres();
+  const detail = muscleMapDetail();
+  // Matches MuscleFigure's CLOSE_VIEWBOX ("55 0 290 268"): hand tip to hand tip.
+  const scale = Math.min(width / 290, height / 268);
+  const dx = x + (width - 290 * scale) / 2 - 55 * scale;
+  const dy = y + (height - 268 * scale) / 2;
+  const clipDefs =
+    fibres.length > 0
+      ? `<defs>${fibres
+          .map(({ clip: d }, i) => `<clipPath id="share-fibre-${i}"><path d="${d}" /></clipPath>`)
+          .join("")}</defs>`
+      : "";
+  const fibreLayers = fibres
+    .map(
+      ({ dark, light }, i) =>
+        `<g clip-path="url(#share-fibre-${i})" fill="none" stroke-width="0.2">` +
+        `<path d="${dark}" stroke="#000" stroke-opacity="0.2" />` +
+        `<path d="${light}" stroke="#fff" stroke-opacity="0.16" />` +
+        `</g>`,
+    )
+    .join("");
+  return `${clipDefs}<g transform="translate(${dx.toFixed(1)}, ${dy.toFixed(1)}) scale(${scale.toFixed(4)})">
     <path d="${paths.body}" fill="${palette.muscleBody}" />
-    <path d="${paths.idle}" fill="${palette.muscleIdle}" />
-    ${paths.secondary ? `<path d="${paths.secondary}" fill="${palette.muscleSecondary}" />` : ""}
-    ${paths.primary ? `<path d="${paths.primary}" fill="${palette.musclePrimary}" />` : ""}
+    <g stroke="${palette.muscleGroove}" stroke-width="0.4" stroke-linejoin="round">
+      <path d="${paths.idle}" fill="${palette.muscleIdle}" />
+      ${paths.secondary ? `<path d="${paths.secondary}" fill="${palette.muscleSecondary}" />` : ""}
+      ${paths.primary ? `<path d="${paths.primary}" fill="${palette.musclePrimary}" />` : ""}
+    </g>
+    ${fibreLayers}
+    <path d="${detail.dark}" fill="#000" opacity="0.16" />
+    <path d="${detail.light}" fill="#fff" opacity="0.13" />
+    <path d="${detail.lines}" fill="none" stroke="#000" stroke-width="0.35" stroke-linecap="round" opacity="0.35" />
   </g>`;
 }
 

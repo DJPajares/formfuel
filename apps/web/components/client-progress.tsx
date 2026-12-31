@@ -4,6 +4,7 @@ import {
   headlineOf,
   isMuscle,
   type LoadUnit,
+  progressMuscles,
   type ShareProgressData,
   toLocalDateString,
   trendOf,
@@ -102,14 +103,7 @@ export function ClientProgressView() {
           currentStreak: load.data.streak.current,
           bestStreak: load.data.streak.best,
           weeks: load.data.weeks.map((w) => ({ completed: w.completed, target: w.target })),
-          primaryMuscles: load.data.muscleSetsThisWeek
-            .map((m) => m.muscle)
-            .filter(isMuscle)
-            .slice(0, 6),
-          secondaryMuscles: load.data.muscleSetsThisWeek
-            .map((m) => m.muscle)
-            .filter(isMuscle)
-            .slice(6),
+          ...progressMuscles(load.data.muscleSetsThisWeek, load.data.exercises),
           topPrs: load.data.exercises.slice(0, 3).map((ex) => {
             const headline = headlineOf(ex);
             return {

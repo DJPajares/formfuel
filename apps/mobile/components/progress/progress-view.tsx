@@ -1,4 +1,4 @@
-import { headlineOf, isMuscle, type ShareProgressData, weekOf } from "@formfuel/shared";
+import { headlineOf, progressMuscles, type ShareProgressData, weekOf } from "@formfuel/shared";
 import { router } from "expo-router";
 import Dumbbell from "lucide-react-native/icons/dumbbell";
 import Share2 from "lucide-react-native/icons/share-2";
@@ -73,14 +73,7 @@ export function ProgressView({
           currentStreak: data.streak.current,
           bestStreak: data.streak.best,
           weeks: data.weeks.map((w) => ({ completed: w.completed, target: w.target })),
-          primaryMuscles: data.muscleSetsThisWeek
-            .map((m) => m.muscle)
-            .filter(isMuscle)
-            .slice(0, 6),
-          secondaryMuscles: data.muscleSetsThisWeek
-            .map((m) => m.muscle)
-            .filter(isMuscle)
-            .slice(6),
+          ...progressMuscles(data.muscleSetsThisWeek, data.exercises),
           topPrs: data.exercises.slice(0, 3).map((ex) => {
             const headline = headlineOf(ex);
             return {
