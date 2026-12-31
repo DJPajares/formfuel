@@ -236,6 +236,10 @@ export function LiveWorkout({
         ? t("liveViewSetOf", { set: liveSetBase, total: liveWorkingSetCount })
         : liveSetBase
       : t("allSetsDone");
+  const exercisesTotal = exercises.length;
+  const exercisesDone = exercises.filter(
+    (one) => one.sets.length > 0 && one.doneCount >= one.sets.length,
+  ).length;
   const restSeconds = rest?.seconds ?? 0;
   const restActive = rest?.active ?? false;
   useEffect(() => {
@@ -243,8 +247,11 @@ export function LiveWorkout({
     const progress = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
     const deepLinkUrl = `formfuel://workout/${day.dayId}`;
     const channelName = t("liveViewChannel");
-    const progressLabel = t("liveViewProgress", { done, total });
-    const compactProgress = t("liveViewCompactProgress", { done, total });
+    const progressLabel = t("liveViewProgress", { done: exercisesDone, total: exercisesTotal });
+    const compactProgress = t("liveViewCompactProgress", {
+      done: exercisesDone,
+      total: exercisesTotal,
+    });
 
     const push = () => {
       const remainingMs = endsAt > 0 ? Math.max(0, endsAt - Date.now()) : 0;
@@ -297,6 +304,8 @@ export function LiveWorkout({
     day.title,
     done,
     total,
+    exercisesDone,
+    exercisesTotal,
     liveExerciseName,
     liveSetLabel,
     endsAt,

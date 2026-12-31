@@ -183,7 +183,7 @@
     "liveViewResting": "Resting",
     "liveViewActiveRest": "Active rest",
     "liveViewSetOf": "{set} of {total}",
-    "liveViewProgress": "{done} / {total} sets",
+    "liveViewProgress": "{done} / {total} exercises",
     "liveViewCompactProgress": "{done}/{total}",
     "overviewOpen": "Open workout overview",
     "exerciseOf": "Exercise {number} of {count}",
