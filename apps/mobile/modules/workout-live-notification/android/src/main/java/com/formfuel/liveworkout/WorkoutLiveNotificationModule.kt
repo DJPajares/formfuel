@@ -51,14 +51,16 @@ class WorkoutLiveNotificationModule : Module() {
     Name("WorkoutLiveNotification")
 
     AsyncFunction("show") { payload: WorkoutNotificationPayload ->
-      val context = appContext.reactContext ?: return@AsyncFunction
-      postNotification(context, payload)
+      appContext.reactContext?.let { context ->
+        postNotification(context, payload)
+      }
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("dismiss") {
-      val context = appContext.reactContext ?: return@AsyncFunction
-      cancelPendingRestEnd()
-      NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+      appContext.reactContext?.let { context ->
+        cancelPendingRestEnd()
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+      }
     }.runOnQueue(Queues.MAIN)
 
     OnDestroy {
