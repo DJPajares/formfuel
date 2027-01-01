@@ -82,6 +82,9 @@ export function EntryForm({
   entry,
   macroFields = MACRO_FIELDS,
   embedded = false,
+  requireName = false,
+  error,
+  busy = false,
   onSave,
   onDelete,
   onSaveFavorite,
@@ -89,31 +92,43 @@ export function EntryForm({
   entry: FoodEntryRecord | null;
   macroFields?: readonly MacroField[];
   embedded?: boolean;
+  requireName?: boolean;
+  error?: string | null;
+  busy?: boolean;
   onSave: (input: FoodInput) => void;
   onDelete?: (entry: FoodEntryRecord) => void;
   onSaveFavorite?: (entry: FoodEntryRecord) => void;
 }) {
   const t = useTranslations("Nutrition");
+  const tCoach = useTranslations("CoachNutrition");
   const id = useId();
   const [fields, setFields] = useState<FoodFields>(() => foodFields(entry));
   const [bad, setBad] = useState<Set<FoodNumberField>>(() => new Set());
+  const [nameBad, setNameBad] = useState(false);
   const kcalErrorId = `${id}-kcal-error`;
   const gramsErrorId = `${id}-grams-error`;
+  const nameErrorId = `${id}-name-error`;
   const gramsBad = MACRO_FIELDS.some((field) => bad.has(field));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
+    const missingName = requireName && !fields.name.trim();
     const result = parseFoodFields(fields);
-    if ("bad" in result) {
-      setBad(result.bad);
+    if ("bad" in result || missingName) {
+      setBad("bad" in result ? result.bad : new Set());
+      setNameBad(missingName);
       return;
     }
+    setNameBad(false);
     onSave(result.input);
   }
 
   const set = (key: keyof FoodFields) => (event: { target: { value: string } }) => {
     setFields((prev) => ({ ...prev, [key]: event.target.value }));
-    if (key !== "name" && bad.has(key)) {
+    if (key === "name" && nameBad) {
+      setNameBad(false);
+    } else if (key !== "name" && bad.has(key)) {
       setBad((prev) => new Set([...prev].filter((field) => field !== key)));
     }
   };
@@ -140,7 +155,9 @@ export function EntryForm({
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       {embedded ? (
-        <p className="text-muted-foreground px-4 text-sm">{t("numbersDescription")}</p>
+        !requireName && (
+          <p className="text-muted-foreground px-4 text-sm">{t("numbersDescription")}</p>
+        )
       ) : (
         <SheetHeader>
           <SheetTitle>{entry ? t("editEntryTitle") : t("addEntryTitle")}</SheetTitle>
@@ -162,7 +179,9 @@ export function EntryForm({
         {bad.has("kcal") && <ErrorNotice id={kcalErrorId}>{t("kcalInvalid")}</ErrorNotice>}
         {gramsBad && <ErrorNotice id={gramsErrorId}>{t("gramsInvalid")}</ErrorNotice>}
         <div className="flex flex-col gap-2">
-          <Label htmlFor={`${id}-name`}>{t("nameLabel")}</Label>
+          <Label htmlFor={`${id}-name`}>
+            {requireName ? tCoach("pickNameLabel") : t("nameLabel")}
+          </Label>
           <Input
             id={`${id}-name`}
             value={fields.name}
@@ -170,13 +189,23 @@ export function EntryForm({
             maxLength={FOOD_LIMITS.nameMaxLength}
             placeholder={t("namePlaceholder")}
             autoComplete="off"
+            required={requireName}
+            aria-invalid={nameBad || undefined}
+            aria-describedby={nameBad ? nameErrorId : undefined}
             className="h-12 text-base lg:h-10"
           />
+          {nameBad && <ErrorNotice id={nameErrorId}>{tCoach("pickInvalid")}</ErrorNotice>}
         </div>
       </div>
 
       <SheetFooter className="gap-2">
-        <Button type="submit" className="h-12 w-full text-base lg:h-10">
+        {error && <ErrorNotice>{error}</ErrorNotice>}
+        <Button
+          type="submit"
+          focusableWhenDisabled
+          disabled={busy}
+          className="h-12 w-full text-base lg:h-10"
+        >
           {entry ? t("save") : t("add")}
         </Button>
         {entry && onSaveFavorite && onDelete && (

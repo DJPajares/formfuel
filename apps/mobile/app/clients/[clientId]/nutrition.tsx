@@ -76,7 +76,13 @@ function Editor({
     <>
       <LevelPicker clientId={clientId} self={self} level={level} onChange={setLevel} />
       {level !== "check_in" && (
-        <MealPicks clientId={clientId} self={self} picks={picks} onChange={setPicks} />
+        <MealPicks
+          clientId={clientId}
+          self={self}
+          level={level}
+          picks={picks}
+          onChange={setPicks}
+        />
       )}
       <FoodWeek clientId={clientId} today={today} />
       <TargetForm clientId={clientId} today={today} loaded={loaded} />

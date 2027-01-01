@@ -52,33 +52,74 @@ const TOGGLE_ITEM =
 export function LogMealSheet({
   open,
   level,
+  title,
+  description,
+  requireName = false,
+  error,
+  busy = false,
   onOpenChange,
   onLog,
 }: {
   open: boolean;
   level: NutritionLevel;
+  title?: string;
+  description?: string;
+  requireName?: boolean;
+  error?: string | null;
+  busy?: boolean;
   onOpenChange: (open: boolean) => void;
   onLog: (input: FoodInput) => void;
 }) {
   const t = useTranslations("Nutrition");
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!busy) onOpenChange(next);
+      }}
+    >
       <SheetContent side="bottom" scrollable className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
         {/* Mounted per opening, so each starts fresh. */}
-        {open && <LogMeal level={level} onLog={onLog} />}
+        {open && (
+          <LogMeal
+            level={level}
+            title={title}
+            description={description}
+            requireName={requireName}
+            error={error}
+            busy={busy}
+            onLog={onLog}
+          />
+        )}
       </SheetContent>
     </Sheet>
   );
 }
 
-function LogMeal({ level, onLog }: { level: NutritionLevel; onLog: (input: FoodInput) => void }) {
+function LogMeal({
+  level,
+  title,
+  description,
+  requireName,
+  error,
+  busy,
+  onLog,
+}: {
+  level: NutritionLevel;
+  title?: string;
+  description?: string;
+  requireName?: boolean;
+  error?: string | null;
+  busy?: boolean;
+  onLog: (input: FoodInput) => void;
+}) {
   const t = useTranslations("Nutrition");
   const [tab, setTab] = useState<Tab>(level === "portions" ? "hands" : "foods");
   return (
     <div className="flex flex-col gap-4">
       <SheetHeader>
-        <SheetTitle>{t("logMealTitle")}</SheetTitle>
-        <SheetDescription>{t("logMealDescription")}</SheetDescription>
+        <SheetTitle>{title ?? t("logMealTitle")}</SheetTitle>
+        <SheetDescription>{description ?? t("logMealDescription")}</SheetDescription>
       </SheetHeader>
       <div className="px-4">
         <ToggleGroup
@@ -101,16 +142,34 @@ function LogMeal({ level, onLog }: { level: NutritionLevel; onLog: (input: FoodI
           ))}
         </ToggleGroup>
       </div>
-      {tab === "foods" && <FoodsTab level={level} onLog={onLog} />}
-      {tab === "hands" && <HandsTab level={level} onLog={onLog} />}
+      {tab === "foods" && <FoodsTab level={level} error={error} busy={busy} onLog={onLog} />}
+      {tab === "hands" && <HandsTab level={level} error={error} busy={busy} onLog={onLog} />}
       {tab === "numbers" && (
-        <EntryForm entry={null} macroFields={macroFieldsFor(level)} embedded onSave={onLog} />
+        <EntryForm
+          entry={null}
+          macroFields={macroFieldsFor(level)}
+          embedded
+          requireName={requireName}
+          error={error}
+          busy={busy}
+          onSave={onLog}
+        />
       )}
     </div>
   );
 }
 
-function FoodsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: FoodInput) => void }) {
+export function FoodsTab({
+  level,
+  error,
+  busy = false,
+  onLog,
+}: {
+  level: NutritionLevel;
+  error?: string | null;
+  busy?: boolean;
+  onLog: (input: FoodInput) => void;
+}) {
   const t = useTranslations("Nutrition");
   const tFood = useTranslations("FoodCatalog");
   const tUnits = useTranslations("Units");
@@ -126,7 +185,7 @@ function FoodsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: Food
   const matches = FOOD_CATALOG.filter(
     (food) => !needle || name(food).toLocaleLowerCase().includes(needle),
   );
-  const showNumbers = level !== "portions";
+  const showNumbers = level !== "portions" && level !== "check_in";
 
   function log() {
     if (!picked) return;
@@ -256,11 +315,16 @@ function FoodsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: Food
             </ToggleGroup>
           </div>
         )}
+        {error && (
+          <p role="alert" className="text-destructive text-sm font-medium">
+            {error}
+          </p>
+        )}
         <Button
           type="button"
           className="h-12 w-full text-base lg:h-10"
           focusableWhenDisabled
-          disabled={!picked}
+          disabled={!picked || busy}
           onClick={log}
         >
           {!picked || !pickedMacros
@@ -277,7 +341,17 @@ function FoodsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: Food
   );
 }
 
-function HandsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: FoodInput) => void }) {
+export function HandsTab({
+  level,
+  error,
+  busy = false,
+  onLog,
+}: {
+  level: NutritionLevel;
+  error?: string | null;
+  busy?: boolean;
+  onLog: (input: FoodInput) => void;
+}) {
   const t = useTranslations("Nutrition");
   const tUnits = useTranslations("Units");
   const format = useFormatter();
@@ -343,18 +417,23 @@ function HandsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: Food
       </div>
       <SheetFooter className="bg-popover sticky bottom-0 gap-2 border-t pt-3">
         <p className="text-muted-foreground text-sm tabular-nums">
-          {level === "portions"
+          {level === "portions" || level === "check_in"
             ? t("handsEstimatePortions")
             : t("handsEstimate", {
                 kcal: formatEnergy(tUnits, macros.kcal),
                 protein: formatGrams(format, macros.proteinG),
               })}
         </p>
+        {error && (
+          <p role="alert" className="text-destructive text-sm font-medium">
+            {error}
+          </p>
+        )}
         <Button
           type="button"
           className="h-12 w-full text-base lg:h-10"
           focusableWhenDisabled
-          disabled={total === 0}
+          disabled={total === 0 || busy}
           onClick={() => onLog({ name: t("handsMealName"), ...macros })}
         >
           {total === 0 ? t("addHandsFirst") : t("handsCount", { count: total })}

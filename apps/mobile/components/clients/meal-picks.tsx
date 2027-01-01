@@ -1,38 +1,35 @@
-import {
-  FOOD_LIMITS,
-  type FoodFields,
-  foodFields,
-  type FoodNumberField,
-  parseFoodFields,
-} from "@formfuel/shared";
+import { type FoodInput, type NutritionLevel } from "@formfuel/shared";
 import Plus from "lucide-react-native/icons/plus";
 import Trash2 from "lucide-react-native/icons/trash-2";
 import { useState } from "react";
 import { View } from "react-native";
-import { Text } from "../text";
 import { useTranslations } from "use-intl";
 import { useAccount } from "../../lib/account";
 import { addPick, type MealPick, removePick } from "../../lib/client-nutrition";
 import { Button, IconButton } from "../button";
-import { Field, FieldError } from "../field";
+import { FieldError } from "../field";
+import { LogMeal } from "../nutrition/log-meal";
 import { useFoodWords } from "../nutrition/words";
 import { Part } from "../section";
-import { Sheet, SheetBody } from "../sheet";
+import { Sheet } from "../sheet";
+import { Text } from "../text";
 
 /** Meals the client sees on their Nutrition screen as one-tap adds (PRD §12.3). */
 export function MealPicks({
   clientId,
   self,
+  level,
   picks,
   onChange,
 }: {
   clientId: string;
   self: boolean;
+  level: NutritionLevel;
   picks: MealPick[];
   onChange: (change: (picks: MealPick[]) => MealPick[]) => void;
 }) {
   const t = useTranslations("CoachNutrition");
-  const words = useFoodWords("full");
+  const words = useFoodWords(level);
   const { account } = useAccount();
   const [adding, setAdding] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
@@ -51,22 +48,27 @@ export function MealPicks({
       {picks.length === 0 && (
         <Text className="text-base text-muted-foreground">{t("picksEmpty")}</Text>
       )}
-      {picks.map((pick) => (
-        <View key={pick.id} className="min-h-14 flex-row items-center gap-3">
-          <View className="flex-1">
-            <Text className="text-base font-medium text-card-foreground">{pick.name}</Text>
-            <Text className="text-sm text-muted-foreground">{words.macros(pick)}</Text>
+      {picks.map((pick) => {
+        const macros = words.macros(pick);
+        return (
+          <View key={pick.id} className="min-h-14 flex-row items-center gap-3">
+            <View className="flex-1">
+              <Text className="text-base font-medium text-card-foreground">{pick.name}</Text>
+              {macros && <Text className="text-sm text-muted-foreground">{macros}</Text>}
+            </View>
+            {level !== "portions" && (
+              <Text className="text-sm font-semibold text-card-foreground">
+                {words.kcal(pick.kcal)}
+              </Text>
+            )}
+            <IconButton
+              icon={Trash2}
+              label={t("removePick", { name: pick.name })}
+              onPress={() => void remove(pick)}
+            />
           </View>
-          <Text className="text-sm font-semibold text-card-foreground">
-            {words.kcal(pick.kcal)}
-          </Text>
-          <IconButton
-            icon={Trash2}
-            label={t("removePick", { name: pick.name })}
-            onPress={() => void remove(pick)}
-          />
-        </View>
-      ))}
+        );
+      })}
       {removeFailed && <FieldError>{t("removePickFailed")}</FieldError>}
       <View className="flex-row">
         <Button
@@ -81,6 +83,7 @@ export function MealPicks({
       {adding && (
         <PickSheet
           clientId={clientId}
+          level={level}
           onAdded={(pick) => {
             onChange((all) => [...all, pick]);
             setAdding(false);
@@ -96,80 +99,49 @@ const ERRORS = { invalid: "pickInvalid", full: "pickTooMany", failed: "pickFaile
 
 function PickSheet({
   clientId,
+  level,
   onAdded,
   onClose,
 }: {
   clientId: string;
+  level: NutritionLevel;
   onAdded: (pick: MealPick) => void;
   onClose: () => void;
 }) {
   const t = useTranslations("CoachNutrition");
+  const tNutrition = useTranslations("Nutrition");
   const { account } = useAccount();
-  const [fields, setFields] = useState(() => foodFields(null));
-  const [bad, setBad] = useState<ReadonlySet<keyof FoodFields>>(new Set());
   const [error, setError] = useState<keyof typeof ERRORS | null>(null);
   const [busy, setBusy] = useState(false);
   const close = () => {
     if (!busy) onClose();
   };
 
-  async function add() {
+  async function addFromInput(input: FoodInput) {
     if (busy) return;
-    const result = parseFoodFields(fields);
-    const name = fields.name.trim();
-    if ("bad" in result || !name) {
-      setBad(new Set([...("bad" in result ? result.bad : []), ...(name ? [] : ["name" as const])]));
-      return setError("invalid");
+    const name = input.name?.trim();
+    if (!name) {
+      setError("invalid");
+      return;
     }
-    setBusy(true);
     setError(null);
-    const added = await addPick(account.id, clientId, { ...result.input, name });
+    setBusy(true);
+    const saved = await addPick(account.id, clientId, {
+      name,
+      kcal: input.kcal,
+      proteinG: input.proteinG,
+      carbsG: input.carbsG,
+      fatG: input.fatG,
+    });
     setBusy(false);
-    if (added === "full" || added === "failed") setError(added);
-    else onAdded(added);
+    if (saved === "full" || saved === "failed") setError(saved);
+    else onAdded(saved);
   }
-  const set = (field: keyof FoodFields) => (value: string) => {
-    setFields((all) => ({ ...all, [field]: value }));
-    setBad((all) => new Set([...all].filter((other) => other !== field)));
-  };
-  const number = (field: FoodNumberField, label: string) => (
-    <Field
-      label={label}
-      invalid={bad.has(field)}
-      value={fields[field]}
-      inputMode={field === "kcal" ? "numeric" : "decimal"}
-      returnKeyType="done"
-      onChangeText={set(field)}
-      onSubmitEditing={() => void add()}
-    />
-  );
 
   return (
-    <Sheet title={t("addPick")} closeLabel={t("close")} onClose={close}>
-      <SheetBody>
-        <View className="flex-row">
-          <Field
-            label={t("pickNameLabel")}
-            placeholder={t("pickNamePlaceholder")}
-            invalid={bad.has("name")}
-            maxLength={FOOD_LIMITS.nameMaxLength}
-            value={fields.name}
-            returnKeyType="done"
-            onChangeText={set("name")}
-          />
-        </View>
-        <View className="flex-row">{number("kcal", t("kcalLabel"))}</View>
-        <View className="flex-row items-end gap-3">
-          {number("proteinG", t("proteinLabel"))}
-          {number("carbsG", t("carbsLabel"))}
-          {number("fatG", t("fatLabel"))}
-        </View>
-      </SheetBody>
+    <Sheet title={t("addPick")} closeLabel={tNutrition("close")} tall onClose={close}>
       {error && <FieldError>{t(ERRORS[error])}</FieldError>}
-      <View className="flex-row gap-3">
-        <Button variant="outline" label={t("pickCancel")} disabled={busy} onPress={close} />
-        <Button label={t("pickSave")} disabled={busy} onPress={() => void add()} />
-      </View>
+      <LogMeal level={level} requireName busy={busy} onLog={(input) => void addFromInput(input)} />
     </Sheet>
   );
 }

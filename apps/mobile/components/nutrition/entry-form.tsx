@@ -32,6 +32,8 @@ const LABELS = {
 export function EntryForm({
   entry,
   level,
+  requireName = false,
+  busy = false,
   onSave,
   onDelete,
   onSaveFavorite,
@@ -39,23 +41,35 @@ export function EntryForm({
   /** Null for a new entry. */
   entry: FoodEntryRecord | null;
   level: NutritionLevel;
+  requireName?: boolean;
+  busy?: boolean;
   onSave: (input: FoodInput) => void;
   onDelete?: () => void;
   onSaveFavorite?: () => void;
 }) {
   const t = useTranslations("Nutrition");
+  const tCoach = useTranslations("CoachNutrition");
   const [fields, setFields] = useState(() => foodFields(entry));
   const [bad, setBad] = useState<ReadonlySet<FoodNumberField>>(new Set());
+  const [nameBad, setNameBad] = useState(false);
   const macros = macroFieldsFor(level);
 
   const submit = () => {
+    if (busy) return;
+    const missingName = requireName && !fields.name.trim();
     const result = parseFoodFields(fields);
-    if ("bad" in result) setBad(result.bad);
-    else onSave(result.input);
+    if ("bad" in result || missingName) {
+      setBad("bad" in result ? result.bad : new Set());
+      setNameBad(missingName);
+      return;
+    }
+    setNameBad(false);
+    onSave(result.input);
   };
   const set = (field: keyof FoodFields) => (value: string) => {
     setFields((all) => ({ ...all, [field]: value }));
-    setBad((all) => new Set([...all].filter((other) => other !== field)));
+    if (field === "name" && nameBad) setNameBad(false);
+    else setBad((all) => new Set([...all].filter((other) => other !== field)));
   };
   const number = (field: FoodNumberField) => (
     <Field
@@ -83,8 +97,9 @@ export function EntryForm({
         {macros.some((macro) => bad.has(macro)) && <FieldError>{t("gramsInvalid")}</FieldError>}
         <View className="flex-row">
           <Field
-            label={t("nameLabel")}
+            label={requireName ? tCoach("pickNameLabel") : t("nameLabel")}
             placeholder={t("namePlaceholder")}
+            invalid={nameBad}
             maxLength={FOOD_LIMITS.nameMaxLength}
             value={fields.name}
             onChangeText={set("name")}
@@ -92,9 +107,10 @@ export function EntryForm({
             onSubmitEditing={submit}
           />
         </View>
+        {nameBad && <FieldError>{tCoach("pickInvalid")}</FieldError>}
       </SheetBody>
       <View className="flex-row">
-        <Button large label={t(entry ? "save" : "add")} onPress={submit} />
+        <Button large disabled={busy} label={t(entry ? "save" : "add")} onPress={submit} />
       </View>
       {onSaveFavorite && onDelete && (
         <View className="flex-row gap-2">

@@ -40,6 +40,7 @@ export const viewport: Viewport = {
   ],
   colorScheme: "dark light",
   viewportFit: "cover",
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
