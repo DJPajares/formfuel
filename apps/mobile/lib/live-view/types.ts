@@ -12,9 +12,9 @@ export interface WorkoutLiveProps {
   exerciseName: string;
   /** Current set summary (e.g. "Set 3 of 4" or "All sets done"). */
   setLabel: string;
-  /** Overall session progress (e.g. "7 / 12 sets"). */
+  /** Overall session progress in completed exercises (e.g. "2 / 10 exercises"). */
   progressLabel: string;
-  /** Compact progress label for Dynamic Island / small chips (e.g. "7/12"). */
+  /** Compact exercise progress label for Dynamic Island / small chips (e.g. "2/10"). */
   compactProgress: string;
   /** 0..1 completion fraction for progress bars. */
   progress: number;

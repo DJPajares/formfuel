@@ -31,37 +31,54 @@ const WorkoutLiveNotificationComponent = (
 
   return {
     collapsed: (
-      <Column modifiers={[fillMaxWidth(), padding(12, 8, 12, 8)]}>
-        <Row modifiers={[fillMaxWidth()]}>
+      <Column modifiers={[fillMaxWidth()]}>
+        <Row
+          modifiers={[fillMaxWidth()]}
+          horizontalArrangement="spaceBetween"
+          verticalAlignment="center"
+        >
           <Text
             color={fg}
             maxLines={1}
             overflow="ellipsis"
             modifiers={[weight(1), padding(0, 0, 8, 0)]}
-            style={{ fontSize: 15, fontWeight: "bold" }}
+            style={{ fontSize: 14, fontWeight: "bold" }}
           >
             {props.exerciseName}
           </Text>
-          <Text color={accent} maxLines={1} style={{ fontSize: 15, fontWeight: "bold" }}>
+          <Text color={accent} maxLines={1} style={{ fontSize: 14, fontWeight: "bold" }}>
             {rightBadge}
           </Text>
         </Row>
-        <Row modifiers={[fillMaxWidth(), padding(0, 2, 0, 6)]}>
-          <Text color={muted} maxLines={1} overflow="ellipsis" style={{ fontSize: 12 }}>
+        <Row
+          modifiers={[fillMaxWidth(), padding(0, 2, 0, 0)]}
+          horizontalArrangement="spaceBetween"
+          verticalAlignment="center"
+        >
+          <Text
+            color={muted}
+            maxLines={1}
+            overflow="ellipsis"
+            modifiers={[weight(1), padding(0, 0, 8, 0)]}
+            style={{ fontSize: 12 }}
+          >
             {collapsedSubtitle}
           </Text>
+          {isResting ? (
+            <Text color={muted} maxLines={1} style={{ fontSize: 12, fontWeight: "600" }}>
+              {props.compactProgress}
+            </Text>
+          ) : null}
         </Row>
-        <LinearProgressIndicator
-          progress={props.progress}
-          color={accent}
-          trackColor={track}
-          modifiers={[fillMaxWidth(), height(4)]}
-        />
       </Column>
     ),
     expanded: (
-      <Column modifiers={[fillMaxWidth(), paddingAll(14)]}>
-        <Row modifiers={[fillMaxWidth()]}>
+      <Column modifiers={[fillMaxWidth(), paddingAll(12)]}>
+        <Row
+          modifiers={[fillMaxWidth()]}
+          horizontalArrangement="spaceBetween"
+          verticalAlignment="center"
+        >
           <Text
             color={accent}
             maxLines={1}
@@ -75,7 +92,11 @@ const WorkoutLiveNotificationComponent = (
             {props.progressLabel}
           </Text>
         </Row>
-        <Row modifiers={[fillMaxWidth(), padding(0, 6, 0, 2)]}>
+        <Row
+          modifiers={[fillMaxWidth(), padding(0, 6, 0, 2)]}
+          horizontalArrangement="spaceBetween"
+          verticalAlignment="center"
+        >
           <Text
             color={fg}
             maxLines={1}
