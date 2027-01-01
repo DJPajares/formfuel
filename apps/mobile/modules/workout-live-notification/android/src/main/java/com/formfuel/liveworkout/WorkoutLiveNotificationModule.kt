@@ -1,5 +1,6 @@
 package com.formfuel.liveworkout
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,6 +19,8 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
@@ -42,6 +45,7 @@ class WorkoutNotificationPayload : Record {
 class WorkoutLiveNotificationModule : Module() {
   private val handler = Handler(Looper.getMainLooper())
   private var restEndRunnable: Runnable? = null
+  private var generation: Long = 0L
 
   override fun definition() = ModuleDefinition {
     Name("WorkoutLiveNotification")
@@ -49,30 +53,43 @@ class WorkoutLiveNotificationModule : Module() {
     AsyncFunction("show") { payload: WorkoutNotificationPayload ->
       val context = appContext.reactContext ?: return@AsyncFunction
       postNotification(context, payload)
-    }
+    }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("dismiss") {
       val context = appContext.reactContext ?: return@AsyncFunction
       cancelPendingRestEnd()
       NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
-    }
+    }.runOnQueue(Queues.MAIN)
 
     OnDestroy {
-      cancelPendingRestEnd()
+      handler.post { cancelPendingRestEnd() }
     }
   }
 
   private fun cancelPendingRestEnd() {
+    generation += 1L
     restEndRunnable?.let(handler::removeCallbacks)
     restEndRunnable = null
   }
 
+  private fun canPostNotifications(context: Context): Boolean {
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      return ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS
+      ) == PackageManager.PERMISSION_GRANTED
+    }
+    return true
+  }
+
   private fun postNotification(context: Context, payload: WorkoutNotificationPayload) {
     cancelPendingRestEnd()
+    val currentGeneration = generation
     ensureChannel(context, payload.channelName)
 
+    if (!canPostNotifications(context)) return
     val manager = NotificationManagerCompat.from(context)
-    if (!manager.areNotificationsEnabled()) return
 
     val now = System.currentTimeMillis()
     val restEndsAt = payload.restEndsAtMs?.toLong()
@@ -97,7 +114,8 @@ class WorkoutLiveNotificationModule : Module() {
     val collapsedSubtitle = "$activeStatus · ${payload.setLabel}"
     val expandedSubtitle = "${payload.workoutTitle} · ${payload.setLabel}"
     val progressValue = (payload.progress.coerceIn(0.0, 1.0) * 1000.0).toInt()
-    val chronometerBase = SystemClock.elapsedRealtime() + remainingMs
+    val nowElapsed = SystemClock.elapsedRealtime()
+    val chronometerBase = nowElapsed + remainingMs
 
     val collapsed = RemoteViews(context.packageName, R.layout.workout_notification_collapsed).apply {
       setTextViewText(R.id.workout_exercise, payload.exerciseName)
@@ -108,15 +126,16 @@ class WorkoutLiveNotificationModule : Module() {
       if (isResting) {
         setViewVisibility(R.id.workout_timer, View.VISIBLE)
         setTextColor(R.id.workout_timer, accent)
-        setChronometer(R.id.workout_timer, chronometerBase, null, true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
           setChronometerCountDown(R.id.workout_timer, true)
         }
+        setChronometer(R.id.workout_timer, chronometerBase, null, true)
         setViewVisibility(R.id.workout_badge, View.GONE)
         setViewVisibility(R.id.workout_compact_progress, View.VISIBLE)
         setTextViewText(R.id.workout_compact_progress, payload.compactProgress)
         setTextColor(R.id.workout_compact_progress, muted)
       } else {
+        setChronometer(R.id.workout_timer, nowElapsed, null, false)
         setViewVisibility(R.id.workout_timer, View.GONE)
         setViewVisibility(R.id.workout_badge, View.VISIBLE)
         setTextViewText(R.id.workout_badge, payload.compactProgress)
@@ -138,14 +157,15 @@ class WorkoutLiveNotificationModule : Module() {
       if (isResting) {
         setViewVisibility(R.id.workout_timer, View.VISIBLE)
         setTextColor(R.id.workout_timer, accent)
-        setChronometer(R.id.workout_timer, chronometerBase, null, true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
           setChronometerCountDown(R.id.workout_timer, true)
         }
+        setChronometer(R.id.workout_timer, chronometerBase, null, true)
         setViewVisibility(R.id.workout_progress_active, View.GONE)
         setViewVisibility(R.id.workout_progress_rest, View.VISIBLE)
         setProgressBar(R.id.workout_progress_rest, 1000, progressValue, false)
       } else {
+        setChronometer(R.id.workout_timer, nowElapsed, null, false)
         setViewVisibility(R.id.workout_timer, View.GONE)
         setViewVisibility(R.id.workout_progress_rest, View.GONE)
         setViewVisibility(R.id.workout_progress_active, View.VISIBLE)
@@ -163,26 +183,21 @@ class WorkoutLiveNotificationModule : Module() {
       .setOngoing(true)
       .setAutoCancel(false)
       .setOnlyAlertOnce(true)
+      .setShowWhen(false)
+      .setUsesChronometer(false)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setCategory(NotificationCompat.CATEGORY_WORKOUT)
       .setColor(accent)
 
-    if (isResting && restEndsAt != null) {
-      builder
-        .setWhen(restEndsAt)
-        .setShowWhen(true)
-        .setUsesChronometer(true)
-        .setChronometerCountDown(true)
-    } else {
-      builder
-        .setShowWhen(false)
-        .setUsesChronometer(false)
-    }
-
     buildContentIntent(context, payload.deepLinkUrl)?.let(builder::setContentIntent)
 
-    runCatching {
-      manager.notify(NOTIFICATION_ID, builder.build())
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+      PackageManager.PERMISSION_GRANTED
+    ) {
+      runCatching {
+        manager.notify(NOTIFICATION_ID, builder.build())
+      }
     }
 
     // Automatically flip the notification out of the resting state when the countdown hits 0:00
@@ -204,7 +219,10 @@ class WorkoutLiveNotificationModule : Module() {
         fallbackTitle = payload.workoutTitle
         fallbackText = payload.fallbackText
       }
-      val runnable = Runnable { postNotification(appCtx, finishedPayload) }
+      val runnable = Runnable {
+        if (generation != currentGeneration) return@Runnable
+        postNotification(appCtx, finishedPayload)
+      }
       restEndRunnable = runnable
       handler.postDelayed(runnable, remainingMs + 250L)
     }
