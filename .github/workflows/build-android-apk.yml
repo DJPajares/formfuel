@@ -41,10 +41,10 @@ jobs:
             --non-interactive \
             --json > build-result.json
 
-          APK_URL=$(jq -r '.[0].artifacts.buildUrl // .artifacts.buildUrl // empty' build-result.json)
-          BUILD_ID=$(jq -r '.[0].id // .id // empty' build-result.json)
-          RUNTIME_VERSION=$(jq -r '.[0].runtimeVersion // .runtimeVersion // empty' build-result.json)
-          PROJECT_URL=$(jq -r '.[0].project.ownerAccount.name as $o | .[0].project.slug as $s | if ($o and $s and .[0].id) then "https://expo.dev/accounts/\($o)/projects/\($s)/builds/\(.[0].id)" else empty end' build-result.json)
+          APK_URL=$(jq -r '(if type == "array" then .[0] else . end) | .artifacts?.buildUrl // empty' build-result.json)
+          BUILD_ID=$(jq -r '(if type == "array" then .[0] else . end) | .id // empty' build-result.json)
+          RUNTIME_VERSION=$(jq -r '(if type == "array" then .[0] else . end) | .runtimeVersion // empty' build-result.json)
+          PROJECT_URL=$(jq -r '(if type == "array" then .[0] else . end) | .project?.ownerAccount?.name as $o | .project?.slug as $s | if ($o and $s and .id) then "https://expo.dev/accounts/\($o)/projects/\($s)/builds/\(.id)" else empty end' build-result.json)
 
           {
             echo "## FormFuel Android APK Ready"
