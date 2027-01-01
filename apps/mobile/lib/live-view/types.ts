@@ -32,6 +32,8 @@ export interface WorkoutLiveState {
   props: WorkoutLiveProps;
   /** Localized Android notification channel name (e.g. "Active workout"). */
   channelName: string;
+  /** Localized non-resting status label (e.g. "In progress") for native post-rest transition. */
+  idleStatusLabel: string;
   /** Deep link opened when the user taps the Lock Screen / Dynamic Island / notification card. */
   deepLinkUrl: string;
   /** Accessible fallback title for Android screen readers / non-custom notification views. */
