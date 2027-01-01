@@ -11,6 +11,40 @@ const ANDROID_NOTIFICATION_ID = "formfuel-active-workout";
 const ANDROID_CHANNEL_ID = "live-workout";
 const ACCENT_HEX = "#58B4F5";
 
+interface NativeWorkoutLiveNotificationModule {
+  show(payload: {
+    channelName: string;
+    workoutTitle: string;
+    exerciseName: string;
+    setLabel: string;
+    progressLabel: string;
+    compactProgress: string;
+    progress: number;
+    statusLabel: string;
+    idleStatusLabel: string;
+    restEndsAtMs: number | null;
+    deepLinkUrl: string;
+    fallbackTitle: string;
+    fallbackText: string;
+  }): Promise<void>;
+  dismiss(): Promise<void>;
+}
+
+let nativeAndroidNotification: NativeWorkoutLiveNotificationModule | null | undefined;
+function getNativeAndroidNotification(): NativeWorkoutLiveNotificationModule | null {
+  if (Platform.OS !== "android") return null;
+  if (nativeAndroidNotification !== undefined) return nativeAndroidNotification;
+  nativeAndroidNotification =
+    requireOptionalNativeModule<NativeWorkoutLiveNotificationModule>("WorkoutLiveNotification") ??
+    null;
+  return nativeAndroidNotification;
+}
+
+/** True when the current platform renders the rest countdown natively without a JS interval. */
+export function hasNativeLiveTimer(): boolean {
+  return Platform.OS === "ios" || getNativeAndroidNotification() !== null;
+}
+
 let androidChannelReady = false;
 async function ensureAndroidChannel(name: string): Promise<void> {
   if (androidChannelReady) return;
@@ -21,6 +55,7 @@ async function ensureAndroidChannel(name: string): Promise<void> {
     importance: Notifications.AndroidImportance.DEFAULT,
     sound: null,
     enableVibrate: false,
+    showBadge: false,
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
   });
   androidChannelReady = true;
@@ -69,10 +104,11 @@ function inOrder(work: () => Promise<unknown>): void {
 /**
  * Starts or updates the platform live view for an in-progress workout:
  * - iOS: Lock Screen & Dynamic Island Live Activity (`expo-widgets` / ActivityKit).
- * - Android: Ongoing custom Jetpack Compose live notification (`expo-widgets`).
+ * - Android: Native Chronometer ongoing notification (`WorkoutLiveNotification`), falling back to
+ *   `expo-widgets` on older binaries that don't include the native module yet.
  *
- * Fails silently when the native module isn't linked (older binaries) or notifications are off, so
- * live workout logging is never interrupted.
+ * Fails silently when native modules aren't linked or notifications are off, so live workout
+ * logging is never interrupted.
  */
 export function syncWorkoutLiveView(state: WorkoutLiveState): void {
   inOrder(async () => {
@@ -88,6 +124,26 @@ export function syncWorkoutLiveView(state: WorkoutLiveState): void {
       } else {
         activity.start(state.props, state.deepLinkUrl);
       }
+      return;
+    }
+
+    const nativeAndroid = getNativeAndroidNotification();
+    if (nativeAndroid) {
+      await nativeAndroid.show({
+        channelName: state.channelName,
+        workoutTitle: state.props.workoutTitle,
+        exerciseName: state.props.exerciseName,
+        setLabel: state.props.setLabel,
+        progressLabel: state.props.progressLabel,
+        compactProgress: state.props.compactProgress,
+        progress: state.props.progress,
+        statusLabel: state.props.statusLabel,
+        idleStatusLabel: state.idleStatusLabel,
+        restEndsAtMs: state.props.restEndsAtMs,
+        deepLinkUrl: state.deepLinkUrl,
+        fallbackTitle: state.fallbackTitle,
+        fallbackText: state.fallbackText,
+      });
       return;
     }
 
@@ -126,6 +182,12 @@ export function endWorkoutLiveView(): void {
       for (const instance of existing) {
         await instance.end("immediate");
       }
+      return;
+    }
+
+    const nativeAndroid = getNativeAndroidNotification();
+    if (nativeAndroid) {
+      await nativeAndroid.dismiss();
       return;
     }
 

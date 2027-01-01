@@ -41,7 +41,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AccessibilityInfo, BackHandler, Platform, ScrollView, View } from "react-native";
+import { AccessibilityInfo, BackHandler, ScrollView, View } from "react-native";
 import { Text } from "../text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
@@ -72,7 +72,7 @@ import {
   nextSetOf,
   upNextOf,
 } from "../../lib/live-model";
-import { syncWorkoutLiveView } from "../../lib/live-view";
+import { hasNativeLiveTimer, syncWorkoutLiveView } from "../../lib/live-view";
 import { allowAlerts, cancelRestAlert, setRestAlert } from "../../lib/rest-alert";
 import { useAlertState } from "../../lib/use-alert-state";
 import { useScrollbar } from "../../lib/use-scrollbar";
@@ -247,6 +247,7 @@ export function LiveWorkout({
     const progress = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
     const deepLinkUrl = `formfuel://workout/${day.dayId}`;
     const channelName = t("liveViewChannel");
+    const idleStatusLabel = t("liveViewInProgress");
     const progressLabel = t("liveViewProgress", { done: exercisesDone, total: exercisesTotal });
     const compactProgress = t("liveViewCompactProgress", {
       done: exercisesDone,
@@ -259,12 +260,13 @@ export function LiveWorkout({
       const restLabel = resting ? formatDuration(Math.ceil(remainingMs / 1000)) : "";
       const statusLabel = resting
         ? t(restActive ? "liveViewActiveRest" : "liveViewResting")
-        : t("liveViewInProgress");
+        : idleStatusLabel;
       const fallbackTitle = resting ? `${statusLabel} · ${restLabel}` : day.title;
       const fallbackText = `${liveExerciseName} · ${liveSetLabel} (${progressLabel})`;
 
       syncWorkoutLiveView({
         channelName,
+        idleStatusLabel,
         deepLinkUrl,
         fallbackTitle,
         fallbackText,
@@ -286,13 +288,14 @@ export function LiveWorkout({
     push();
     if (endsAt <= Date.now()) return;
 
-    // On iOS, SwiftUI's ProgressView timerInterval ticks natively; only refresh once when rest ends.
-    if (Platform.OS === "ios") {
+    // On iOS (SwiftUI timerInterval) and Android (native Chronometer), the OS ticks the countdown
+    // on the Lock Screen without JS wakeups; only refresh once when rest ends.
+    if (hasNativeLiveTimer()) {
       const wait = setTimeout(push, Math.max(0, endsAt - Date.now()) + 250);
       return () => clearTimeout(wait);
     }
 
-    // On Android, update the ongoing notification's countdown every second while resting.
+    // Fallback for older Android binaries without the native Chronometer module.
     const tick = setInterval(() => {
       push();
       if (Date.now() >= endsAt) clearInterval(tick);

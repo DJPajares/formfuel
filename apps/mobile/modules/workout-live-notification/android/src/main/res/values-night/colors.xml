@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="workout_progress_track">#2E3A59</color>
+  <color name="workout_progress_active">#58B4F5</color>
+  <color name="workout_progress_rest">#3FD19C</color>
+</resources>
