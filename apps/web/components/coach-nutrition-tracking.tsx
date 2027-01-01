@@ -1,14 +1,10 @@
 "use client";
 
 import {
-  FOOD_LIMITS,
-  FUEL_MENU_LIMITS,
+  type FoodInput,
+  type FuelMenuItemInput,
   type FuelMenuItemRecord,
-  isSafeRecipeUrl,
-  MEAL_DAY_TYPES,
-  MEAL_SLOTS,
-  type MealDayType,
-  type MealSlot,
+  type MealPick,
   type NutritionCheckInRecord,
   type NutritionLevel,
   NUTRITION_LEVELS,
@@ -18,14 +14,13 @@ import {
 } from "@formfuel/shared";
 import { Plus, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { ErrorNotice } from "@/components/error-notice";
 import { MacroLine } from "@/components/favorite-meals";
-import type { MealPick } from "@formfuel/shared";
+import { FuelMenuPickerSheet } from "@/components/fuel-menu";
+import { LogMealSheet } from "@/components/log-meal-sheet";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { formatEnergy } from "@/lib/format";
@@ -89,6 +84,7 @@ export function CoachNutritionTracking({ clientId, self }: { clientId: string; s
         <MealPicks
           clientId={clientId}
           self={self}
+          level={data.level}
           picks={data.picks}
           onChange={(picks) => setData((prev) => ({ ...prev, picks }))}
         />
@@ -169,72 +165,57 @@ function LevelPicker({
   );
 }
 
-type PickFields = Record<"name" | "kcal" | "proteinG" | "carbsG" | "fatG", string>;
-const EMPTY_PICK: PickFields = { name: "", kcal: "", proteinG: "", carbsG: "", fatG: "" };
-
-/** Typed grams: blank is zero, and a comma is the decimal point. */
-const readGrams = (raw: string) => (raw.trim() ? Number(raw.trim().replace(/,/g, ".")) : 0);
-const gramsOk = (g: number | undefined) =>
-  g !== undefined && Number.isFinite(g) && g >= 0 && g <= FOOD_LIMITS.gramsMax;
-
-/** A typed pick, or null when it can't be saved. Blank grams are zero. */
-function parsePick(fields: PickFields) {
-  const name = fields.name.trim();
-  const kcal = Number(fields.kcal.trim().replace(/,/g, ""));
-  const [proteinG, carbsG, fatG] = [fields.proteinG, fields.carbsG, fields.fatG].map(readGrams);
-  if (
-    !name ||
-    name.length > FOOD_LIMITS.nameMaxLength ||
-    !fields.kcal.trim() ||
-    !Number.isInteger(kcal) ||
-    kcal < 0 ||
-    kcal > FOOD_LIMITS.kcalMax ||
-    !gramsOk(proteinG) ||
-    !gramsOk(carbsG) ||
-    !gramsOk(fatG)
-  ) {
-    return null;
-  }
-  return { name, kcal, proteinG: proteinG!, carbsG: carbsG!, fatG: fatG! };
-}
-
 function MealPicks({
   clientId,
   self,
+  level,
   picks,
   onChange,
 }: {
   clientId: string;
   self: boolean;
+  level: NutritionLevel;
   picks: MealPick[];
   onChange: (picks: MealPick[]) => void;
 }) {
   const t = useTranslations("CoachNutrition");
   const tUnits = useTranslations("Units");
-  const id = useId();
   const [adding, setAdding] = useState(false);
-  const [fields, setFields] = useState<PickFields>(EMPTY_PICK);
   const [error, setError] = useState<"invalid" | "failed" | "tooMany" | "removeFailed" | null>(
     null,
   );
   const [busy, setBusy] = useState(false);
 
-  async function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const input = parsePick(fields);
-    if (!input) return setError("invalid");
+  async function addFromInput(input: FoodInput) {
+    if (busy) return;
+    const name = input.name?.trim();
+    if (!name) {
+      setError("invalid");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const res = await api.clients[":clientId"].nutrition.picks.$post({
         param: { clientId },
-        json: input,
+        json: {
+          name,
+          kcal: input.kcal,
+          proteinG: input.proteinG,
+          carbsG: input.carbsG,
+          fatG: input.fatG,
+        },
       });
-      if (res.status === 409) return setError("tooMany");
-      if (!res.ok) return setError("failed");
+      if (res.status === 409) {
+        setError("tooMany");
+        return;
+      }
+      if (!res.ok) {
+        setError("failed");
+        return;
+      }
       const pick = (await res.json()) as MealPick;
       onChange([...picks, pick]);
-      setFields(EMPTY_PICK);
       setAdding(false);
     } catch {
       setError("failed");
@@ -257,20 +238,6 @@ function MealPicks({
     }
   }
 
-  const field = (key: keyof PickFields, label: string, extra: object = {}) => (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={`${id}-${key}`}>{label}</Label>
-      <Input
-        id={`${id}-${key}`}
-        value={fields[key]}
-        onChange={(event) => setFields((prev) => ({ ...prev, [key]: event.target.value }))}
-        autoComplete="off"
-        className="h-11 text-base tabular-nums lg:h-10 lg:text-sm"
-        {...extra}
-      />
-    </div>
-  );
-
   return (
     <section aria-labelledby="meal-picks-heading" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
@@ -287,11 +254,13 @@ function MealPicks({
             <li key={pick.id} className="flex items-center gap-3 py-1 pr-1 pl-4">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium">{pick.name}</span>
-                <MacroLine macros={pick} />
+                {level !== "portions" && <MacroLine macros={pick} level={level} />}
               </span>
-              <span className="shrink-0 text-sm font-semibold tabular-nums">
-                {formatEnergy(tUnits, pick.kcal)}
-              </span>
+              {level !== "portions" && (
+                <span className="shrink-0 text-sm font-semibold tabular-nums">
+                  {formatEnergy(tUnits, pick.kcal)}
+                </span>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -307,55 +276,39 @@ function MealPicks({
         </ul>
       )}
       {error === "removeFailed" && <ErrorNotice>{t("removePickFailed")}</ErrorNotice>}
-      {adding ? (
-        <form
-          onSubmit={add}
-          className="bg-card flex flex-col gap-3 rounded-xl border p-4"
-          noValidate
-        >
-          {field("name", t("pickNameLabel"), {
-            placeholder: t("pickNamePlaceholder"),
-            maxLength: FOOD_LIMITS.nameMaxLength,
-            className: "h-11 text-base lg:h-10 lg:text-sm",
-          })}
-          <div className="grid grid-cols-2 gap-2 @[32rem]:grid-cols-4">
-            {field("kcal", t("kcalLabel"), { inputMode: "numeric" })}
-            {field("proteinG", t("proteinLabel"), { inputMode: "decimal" })}
-            {field("carbsG", t("carbsLabel"), { inputMode: "decimal" })}
-            {field("fatG", t("fatLabel"), { inputMode: "decimal" })}
-          </div>
-          {error === "invalid" && <ErrorNotice>{t("pickInvalid")}</ErrorNotice>}
-          {error === "failed" && <ErrorNotice>{t("pickFailed")}</ErrorNotice>}
-          {error === "tooMany" && <ErrorNotice>{t("pickTooMany")}</ErrorNotice>}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" className="h-11 lg:h-10" focusableWhenDisabled disabled={busy}>
-              {t("pickSave")}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11 lg:h-10"
-              onClick={() => {
-                setAdding(false);
-                setFields(EMPTY_PICK);
-                setError(null);
-              }}
-            >
-              {t("pickCancel")}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11 gap-2 self-start lg:h-10"
-          onClick={() => setAdding(true)}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          {t("addPick")}
-        </Button>
-      )}
+      <Button
+        type="button"
+        variant="outline"
+        className="h-11 gap-2 self-start lg:h-10"
+        onClick={() => {
+          setError(null);
+          setAdding(true);
+        }}
+      >
+        <Plus className="size-4" aria-hidden="true" />
+        {t("addPick")}
+      </Button>
+      <LogMealSheet
+        open={adding}
+        level={level}
+        title={t("addPick")}
+        description={t(self ? "picksHintSelf" : "picksHint")}
+        error={
+          error === "invalid"
+            ? t("pickInvalid")
+            : error === "tooMany"
+              ? t("pickTooMany")
+              : error === "failed"
+                ? t("pickFailed")
+                : null
+        }
+        busy={busy}
+        onOpenChange={(next) => {
+          setAdding(next);
+          if (!next && error !== "removeFailed") setError(null);
+        }}
+        onLog={(input) => void addFromInput(input)}
+      />
     </section>
   );
 }
@@ -477,18 +430,9 @@ function CoachFuelMenu({
   const t = useTranslations("CoachNutrition");
   const tFuel = useTranslations("FuelMenu");
   const tUnits = useTranslations("Units");
-  const formId = useId();
-  const slotLabelId = `${formId}-slot-label`;
-  const dayTypeLabelId = `${formId}-daytype-label`;
   const [items, setItems] = useState<FuelMenuItemRecord[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
-  const [adding, setAdding] = useState(false);
-  const [slot, setSlot] = useState<MealSlot>("lunch");
-  const [dayType, setDayType] = useState<MealDayType>("any");
-  const [fields, setFields] = useState<PickFields>(EMPTY_PICK);
-  const [prepNote, setPrepNote] = useState("");
-  const [recipeUrl, setRecipeUrl] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -510,58 +454,29 @@ function CoachFuelMenu({
     };
   }, [clientId, loadState]);
 
-  async function handleAdd(event: FormEvent) {
-    event.preventDefault();
-    const trimmedName = fields.name.trim();
-    if (!trimmedName || trimmedName.length > FUEL_MENU_LIMITS.nameMaxLength) {
-      setError(tFuel("nameRequired"));
-      return;
-    }
-    const parsed = parsePick({
-      ...fields,
-      name: trimmedName,
-      kcal: level === "check_in" ? fields.kcal.trim() || "0" : fields.kcal,
-    });
-    if (!parsed) {
-      setError(tFuel("invalidNumbers"));
-      return;
-    }
-    const trimmedUrl = recipeUrl.trim();
-    if (trimmedUrl && !isSafeRecipeUrl(trimmedUrl)) {
-      setError(tFuel("recipeUrlInvalid"));
-      return;
-    }
-    setBusy(true);
+  async function handlePick(input: FuelMenuItemInput): Promise<string | void> {
     setError(null);
     try {
       const res = await api.clients[":clientId"].nutrition["fuel-menu"].$post({
         param: { clientId },
         json: {
-          slot,
-          dayType,
-          ...parsed,
-          prepNote: prepNote.trim() || null,
-          recipeUrl: trimmedUrl || null,
+          slot: input.slot,
+          dayType: input.dayType,
+          name: input.name,
+          kcal: input.kcal,
+          proteinG: input.proteinG,
+          carbsG: input.carbsG,
+          fatG: input.fatG,
+          prepNote: input.prepNote ?? null,
+          recipeUrl: input.recipeUrl ?? null,
         },
       });
-      if (res.status === 409) {
-        setError(tFuel("coachMenuFull"));
-        return;
-      }
-      if (!res.ok) {
-        setError(tFuel("coachMenuAddFailed"));
-        return;
-      }
+      if (res.status === 409) return tFuel("coachMenuFull");
+      if (!res.ok) return tFuel("coachMenuAddFailed");
       const created = await res.json();
       setItems((prev) => [...prev, created]);
-      setFields(EMPTY_PICK);
-      setPrepNote("");
-      setRecipeUrl("");
-      setAdding(false);
     } catch {
-      setError(tFuel("coachMenuAddFailed"));
-    } finally {
-      setBusy(false);
+      return tFuel("coachMenuAddFailed");
     }
   }
 
@@ -590,14 +505,14 @@ function CoachFuelMenu({
           </h3>
           <p className="text-muted-foreground text-sm">{tFuel("coachMenuHint")}</p>
         </div>
-        {loadState === "ready" && !adding && (
+        {loadState === "ready" && (
           <Button
             type="button"
             variant="secondary"
             className="h-11 gap-1.5 rounded-full px-4 text-sm font-semibold lg:h-10"
             onClick={() => {
               setError(null);
-              setAdding(true);
+              setPickerOpen(true);
             }}
           >
             <Plus className="size-4" aria-hidden="true" />
@@ -605,6 +520,8 @@ function CoachFuelMenu({
           </Button>
         )}
       </div>
+
+      {error && <ErrorNotice>{error}</ErrorNotice>}
 
       {loadState === "loading" ? (
         <LoadingState rows={2} />
@@ -635,10 +552,10 @@ function CoachFuelMenu({
                   )}
                   <span className="truncate text-base font-semibold">{item.name}</span>
                 </div>
-                {level !== "check_in" && (
+                {level !== "check_in" && level !== "portions" && (
                   <div className="text-muted-foreground flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
                     <span>{formatEnergy(tUnits, item.kcal)}</span>
-                    <MacroLine macros={item} level="full" />
+                    <MacroLine macros={item} level={level} />
                   </div>
                 )}
                 {item.prepNote && (
@@ -660,170 +577,12 @@ function CoachFuelMenu({
         </ul>
       )}
 
-      {adding && (
-        <form
-          noValidate
-          onSubmit={(e) => void handleAdd(e)}
-          className="border-border bg-card flex flex-col gap-3 rounded-2xl border p-4"
-        >
-          <div className="flex flex-col gap-1.5">
-            <Label id={slotLabelId}>{tFuel("slotLabel")}</Label>
-            <ToggleGroup
-              aria-labelledby={slotLabelId}
-              value={[slot]}
-              onValueChange={(value) => {
-                const next = value[0] as MealSlot | undefined;
-                if (next) setSlot(next);
-              }}
-              className="flex flex-wrap gap-2"
-            >
-              {MEAL_SLOTS.map((s) => (
-                <ToggleGroupItem
-                  key={s}
-                  value={s}
-                  variant="outline"
-                  className="h-11 rounded-full px-3.5 text-sm font-semibold lg:h-10"
-                >
-                  {tFuel(`slot_${s}`)}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label id={dayTypeLabelId}>{tFuel("dayTypeLabel")}</Label>
-            <ToggleGroup
-              aria-labelledby={dayTypeLabelId}
-              value={[dayType]}
-              onValueChange={(value) => {
-                const next = value[0] as MealDayType | undefined;
-                if (next) setDayType(next);
-              }}
-              className="grid grid-cols-3 gap-2"
-            >
-              {MEAL_DAY_TYPES.map((dt) => (
-                <ToggleGroupItem
-                  key={dt}
-                  value={dt}
-                  variant="outline"
-                  className="h-11 rounded-full text-sm font-semibold lg:h-10"
-                >
-                  {tFuel(`dayType_${dt}`)}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
-
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label htmlFor={`${formId}-name`}>{tFuel("nameLabel")}</Label>
-              <Input
-                id={`${formId}-name`}
-                className="h-11 text-base lg:h-10"
-                value={fields.name}
-                onChange={(e) => setFields((prev) => ({ ...prev, name: e.target.value }))}
-                maxLength={FUEL_MENU_LIMITS.nameMaxLength}
-                placeholder={tFuel("namePlaceholder")}
-                required
-              />
-            </div>
-            {level !== "check_in" && (
-              <>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`${formId}-kcal`}>{tFuel("kcalLabel")}</Label>
-                  <Input
-                    id={`${formId}-kcal`}
-                    className="h-11 text-base lg:h-10"
-                    inputMode="numeric"
-                    value={fields.kcal}
-                    onChange={(e) => setFields((prev) => ({ ...prev, kcal: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`${formId}-protein`}>{tFuel("proteinLabel")}</Label>
-                  <Input
-                    id={`${formId}-protein`}
-                    className="h-11 text-base lg:h-10"
-                    inputMode="decimal"
-                    value={fields.proteinG}
-                    onChange={(e) => setFields((prev) => ({ ...prev, proteinG: e.target.value }))}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`${formId}-carbs`}>{tFuel("carbsLabel")}</Label>
-                  <Input
-                    id={`${formId}-carbs`}
-                    className="h-11 text-base lg:h-10"
-                    inputMode="decimal"
-                    value={fields.carbsG}
-                    onChange={(e) => setFields((prev) => ({ ...prev, carbsG: e.target.value }))}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`${formId}-fat`}>{tFuel("fatLabel")}</Label>
-                  <Input
-                    id={`${formId}-fat`}
-                    className="h-11 text-base lg:h-10"
-                    inputMode="decimal"
-                    value={fields.fatG}
-                    onChange={(e) => setFields((prev) => ({ ...prev, fatG: e.target.value }))}
-                  />
-                </div>
-              </>
-            )}
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label htmlFor={`${formId}-note`}>{tFuel("prepNoteLabel")}</Label>
-              <Input
-                id={`${formId}-note`}
-                className="h-11 text-base lg:h-10"
-                value={prepNote}
-                onChange={(e) => setPrepNote(e.target.value)}
-                maxLength={FUEL_MENU_LIMITS.prepNoteMaxLength}
-                placeholder={tFuel("prepNotePlaceholder")}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label htmlFor={`${formId}-url`}>{tFuel("recipeUrlLabel")}</Label>
-              <Input
-                id={`${formId}-url`}
-                type="url"
-                className="h-11 text-base lg:h-10"
-                value={recipeUrl}
-                onChange={(e) => setRecipeUrl(e.target.value)}
-                maxLength={FUEL_MENU_LIMITS.recipeUrlMaxLength}
-                placeholder={tFuel("recipeUrlPlaceholder")}
-              />
-            </div>
-          </div>
-
-          {error && <ErrorNotice>{error}</ErrorNotice>}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="submit"
-              variant="secondary"
-              disabled={busy}
-              className="h-11 rounded-full px-5 text-sm font-semibold lg:h-10"
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              {tFuel("saveMeal")}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              className="h-11 rounded-full px-4 text-sm font-semibold lg:h-10"
-              onClick={() => {
-                setAdding(false);
-                setError(null);
-              }}
-            >
-              {tFuel("cancel")}
-            </Button>
-          </div>
-        </form>
-      )}
+      <FuelMenuPickerSheet
+        open={pickerOpen}
+        level={level}
+        onOpenChange={setPickerOpen}
+        onPick={handlePick}
+      />
     </section>
   );
 }

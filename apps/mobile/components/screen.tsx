@@ -1,8 +1,10 @@
-import { type ComponentRef, type ReactNode, useState } from "react";
+import { type ComponentRef, type ReactNode, useEffect, useState } from "react";
 import {
+  Keyboard,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
   RefreshControl,
   ScrollView,
   View,
@@ -12,6 +14,25 @@ import { useScrollbar } from "../lib/use-scrollbar";
 import { useColors } from "./colors";
 import { FLOATING, FloatingLayer, useFloatingAction } from "./main-action";
 import { ScrollShadow, useScrollShadow } from "./scroll-shadow";
+
+/** Android edge-to-edge doesn't always shrink ScrollView for the IME; track its height explicitly. */
+function useAndroidKeyboardHeight(): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const show = Keyboard.addListener("keyboardDidShow", (event) => {
+      setHeight(event.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      setHeight(0);
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return height;
+}
 
 /** Knows where a screen is scrolled to, and scrolls it from its content. */
 function createScroller() {
@@ -89,6 +110,7 @@ export function Screen({
   const bar = useScrollbar();
   const main = useFloatingAction();
   const shadow = useScrollShadow();
+  const keyboardHeight = useAndroidKeyboardHeight();
   const { watch } = main.slot;
   const scroll = scroller ? scroller.props : watch.scroll;
   const bottom = footer ? 0 : insets.bottom;
@@ -102,7 +124,7 @@ export function Screen({
             {...shadow.merge(scroll)}
             className="flex-1"
             keyboardShouldPersistTaps="handled"
-            // Android makes room for the keyboard by itself here; these are for iOS.
+            // iOS adjusts insets automatically; Android uses keyboardHeight padding below.
             automaticallyAdjustKeyboardInsets
             keyboardDismissMode="interactive"
             refreshControl={
@@ -121,7 +143,10 @@ export function Screen({
               ref={watch.origin}
               collapsable={false}
               className={`${PAGE} gap-4 md:gap-6`}
-              style={{ paddingBottom: bottom + 32 + (floating || main.action ? FLOATING : 0) }}
+              style={{
+                paddingBottom:
+                  bottom + 32 + keyboardHeight + (floating || main.action ? FLOATING : 0),
+              }}
             >
               {children}
             </View>

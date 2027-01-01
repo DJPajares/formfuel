@@ -52,35 +52,68 @@ const TOGGLE_ITEM =
 export function LogMealSheet({
   open,
   level,
+  title,
+  description,
+  error,
+  busy = false,
   onOpenChange,
   onLog,
 }: {
   open: boolean;
   level: NutritionLevel;
+  title?: string;
+  description?: string;
+  error?: string | null;
+  busy?: boolean;
   onOpenChange: (open: boolean) => void;
   onLog: (input: FoodInput) => void;
 }) {
   const t = useTranslations("Nutrition");
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!busy) onOpenChange(next);
+      }}
+    >
       <SheetContent side="bottom" scrollable className={FOOD_SHEET_CLASS} closeLabel={t("close")}>
         {/* Mounted per opening, so each starts fresh. */}
-        {open && <LogMeal level={level} onLog={onLog} />}
+        {open && (
+          <LogMeal
+            level={level}
+            title={title}
+            description={description}
+            error={error}
+            onLog={onLog}
+          />
+        )}
       </SheetContent>
     </Sheet>
   );
 }
 
-function LogMeal({ level, onLog }: { level: NutritionLevel; onLog: (input: FoodInput) => void }) {
+function LogMeal({
+  level,
+  title,
+  description,
+  error,
+  onLog,
+}: {
+  level: NutritionLevel;
+  title?: string;
+  description?: string;
+  error?: string | null;
+  onLog: (input: FoodInput) => void;
+}) {
   const t = useTranslations("Nutrition");
   const [tab, setTab] = useState<Tab>(level === "portions" ? "hands" : "foods");
   return (
     <div className="flex flex-col gap-4">
       <SheetHeader>
-        <SheetTitle>{t("logMealTitle")}</SheetTitle>
-        <SheetDescription>{t("logMealDescription")}</SheetDescription>
+        <SheetTitle>{title ?? t("logMealTitle")}</SheetTitle>
+        <SheetDescription>{description ?? t("logMealDescription")}</SheetDescription>
       </SheetHeader>
-      <div className="px-4">
+      <div className="flex flex-col gap-2 px-4">
         <ToggleGroup
           aria-label={t("logMethod")}
           value={[tab]}
@@ -100,6 +133,11 @@ function LogMeal({ level, onLog }: { level: NutritionLevel; onLog: (input: FoodI
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+        {error && (
+          <p role="alert" className="text-destructive text-sm font-medium">
+            {error}
+          </p>
+        )}
       </div>
       {tab === "foods" && <FoodsTab level={level} onLog={onLog} />}
       {tab === "hands" && <HandsTab level={level} onLog={onLog} />}
@@ -110,7 +148,13 @@ function LogMeal({ level, onLog }: { level: NutritionLevel; onLog: (input: FoodI
   );
 }
 
-function FoodsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: FoodInput) => void }) {
+export function FoodsTab({
+  level,
+  onLog,
+}: {
+  level: NutritionLevel;
+  onLog: (input: FoodInput) => void;
+}) {
   const t = useTranslations("Nutrition");
   const tFood = useTranslations("FoodCatalog");
   const tUnits = useTranslations("Units");
@@ -126,7 +170,7 @@ function FoodsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: Food
   const matches = FOOD_CATALOG.filter(
     (food) => !needle || name(food).toLocaleLowerCase().includes(needle),
   );
-  const showNumbers = level !== "portions";
+  const showNumbers = level !== "portions" && level !== "check_in";
 
   function log() {
     if (!picked) return;
@@ -277,7 +321,13 @@ function FoodsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: Food
   );
 }
 
-function HandsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: FoodInput) => void }) {
+export function HandsTab({
+  level,
+  onLog,
+}: {
+  level: NutritionLevel;
+  onLog: (input: FoodInput) => void;
+}) {
   const t = useTranslations("Nutrition");
   const tUnits = useTranslations("Units");
   const format = useFormatter();
@@ -343,7 +393,7 @@ function HandsTab({ level, onLog }: { level: NutritionLevel; onLog: (input: Food
       </div>
       <SheetFooter className="bg-popover sticky bottom-0 gap-2 border-t pt-3">
         <p className="text-muted-foreground text-sm tabular-nums">
-          {level === "portions"
+          {level === "portions" || level === "check_in"
             ? t("handsEstimatePortions")
             : t("handsEstimate", {
                 kcal: formatEnergy(tUnits, macros.kcal),

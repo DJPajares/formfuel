@@ -6,8 +6,9 @@ import {
   type DayType,
   DEFAULT_NUTRITION_LEVEL,
   type FavoriteMealRecord,
-  FOOD_CATALOG,
+  type FoodInput,
   FUEL_MENU_LIMITS,
+  type FuelMenuItemInput,
   type FuelMenuItemRecord,
   isGoodFitForRemaining,
   isSafeRecipeUrl,
@@ -43,6 +44,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
 import { MacroLine } from "@/components/favorite-meals";
 import { FOOD_SHEET_CLASS } from "@/components/food-entry-sheet";
+import { FoodsTab, HandsTab } from "@/components/log-meal-sheet";
 import { useOnline } from "@/components/sync-status";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -698,42 +700,99 @@ export function FuelMenuSection({
         </ul>
       )}
 
-      <AddFuelMenuItemSheet
-        key={`${sheetSlot}:${sheetOpen ? "open" : "closed"}`}
-        clientId={clientId}
+      <FuelMenuPickerSheet
         open={sheetOpen}
         defaultSlot={sheetSlot}
         level={level}
-        nextPosition={items.length}
+        favoritesClientId={clientId}
         onOpenChange={setSheetOpen}
+        onPick={async (input) => {
+          await addFuelMenuItem(clientId, input, items.length);
+        }}
       />
     </section>
   );
 }
 
-/** Bottom sheet / dialog to add a meal to a Fuel Menu slot (Custom, Quick list, or Favorites). */
-function AddFuelMenuItemSheet({
-  clientId,
+type PickerTab = "foods" | "hands" | "favorites" | "numbers";
+
+const PICKER_CHIP_CLASS =
+  "border-border bg-surface-raised/40 text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-foreground h-12 rounded-full px-3.5 text-sm font-semibold lg:h-10";
+
+/**
+ * Reusable meal-picker sheet for Fuel Menu (both client `/nutrition` and Coach Client Detail):
+ * defaults to FormFuel's searchable Foods catalog (with ½, 1, 1½, 2 servings) or Hand portions
+ * plate builder, with Favorites and typed Numbers as secondary tabs.
+ */
+export function FuelMenuPickerSheet({
   open,
-  defaultSlot,
+  defaultSlot = "lunch",
   level,
-  nextPosition,
+  favoritesClientId,
   onOpenChange,
+  onPick,
 }: {
-  clientId: string;
   open: boolean;
-  defaultSlot: MealSlot;
+  defaultSlot?: MealSlot;
   level: NutritionLevel;
-  nextPosition: number;
+  /** When set, shows the client's saved Favorites tab. */
+  favoritesClientId?: string;
   onOpenChange: (open: boolean) => void;
+  /** Return an error message to keep the sheet open and display it; otherwise the sheet closes. */
+  onPick: (input: FuelMenuItemInput) => Promise<string | void> | string | void;
 }) {
   const t = useTranslations("FuelMenu");
-  const tCatalog = useTranslations("FoodCatalog");
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!busy) onOpenChange(next);
+      }}
+    >
+      <SheetContent side="bottom" scrollable closeLabel={t("close")} className={FOOD_SHEET_CLASS}>
+        {/* Mounted per opening so each session starts fresh while preserving Sheet exit transitions. */}
+        {open && (
+          <FuelMenuPickerBody
+            defaultSlot={defaultSlot}
+            level={level}
+            favoritesClientId={favoritesClientId}
+            busy={busy}
+            setBusy={setBusy}
+            onClose={() => onOpenChange(false)}
+            onPick={onPick}
+          />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function FuelMenuPickerBody({
+  defaultSlot,
+  level,
+  favoritesClientId,
+  busy,
+  setBusy,
+  onClose,
+  onPick,
+}: {
+  defaultSlot: MealSlot;
+  level: NutritionLevel;
+  favoritesClientId?: string;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  onClose: () => void;
+  onPick: (input: FuelMenuItemInput) => Promise<string | void> | string | void;
+}) {
+  const t = useTranslations("FuelMenu");
+  const tNutrition = useTranslations("Nutrition");
   const formId = useId();
   const slotLabelId = `${formId}-slot-label`;
   const dayTypeLabelId = `${formId}-daytype-label`;
 
-  const [mode, setMode] = useState<"custom" | "catalog" | "favorites">("custom");
+  const [tab, setTab] = useState<PickerTab>(level === "portions" ? "hands" : "foods");
   const [slot, setSlot] = useState<MealSlot>(defaultSlot);
   const [dayType, setDayType] = useState<MealDayType>(
     defaultSlot === "pre_workout" || defaultSlot === "post_workout" ? "training" : "any",
@@ -747,23 +806,47 @@ function AddFuelMenuItemSheet({
   const [recipeUrl, setRecipeUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const favorites = useLiveQuery(async () => (open ? favoritesOf(clientId) : []), [clientId, open]);
+  const favorites = useLiveQuery(
+    async () => (favoritesClientId ? favoritesOf(favoritesClientId) : []),
+    [favoritesClientId],
+  );
 
-  function resetForm() {
-    setName("");
-    setKcal("");
-    setProteinG("");
-    setCarbsG("");
-    setFatG("");
-    setPrepNote("");
-    setRecipeUrl("");
+  const tabs: readonly PickerTab[] = favoritesClientId
+    ? ["foods", "hands", "favorites", "numbers"]
+    : ["foods", "hands", "numbers"];
+  const pickerLevel: NutritionLevel = level === "check_in" ? "portions" : level;
+
+  async function savePicked(input: FoodInput) {
+    if (busy) return;
+    const trimmedName = input.name?.trim();
+    if (!trimmedName) {
+      setError(t("nameRequired"));
+      return;
+    }
+    setBusy(true);
     setError(null);
+    try {
+      const err = await onPick({
+        slot,
+        dayType,
+        name: trimmedName,
+        kcal: input.kcal,
+        proteinG: input.proteinG,
+        carbsG: input.carbsG,
+        fatG: input.fatG,
+      });
+      if (err) setError(err);
+      else onClose();
+    } catch {
+      setError(t("coachMenuAddFailed"));
+    } finally {
+      setBusy(false);
+    }
   }
-
-  const hideNumberInputs = level === "check_in" || level === "portions";
 
   async function handleCustomSubmit(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     const trimmedName = name.trim();
     if (!trimmedName || trimmedName.length > FUEL_MENU_LIMITS.nameMaxLength) {
       setError(t("nameRequired"));
@@ -771,7 +854,7 @@ function AddFuelMenuItemSheet({
     }
     const parsed = parseFoodFields({
       name: trimmedName,
-      kcal: hideNumberInputs ? kcal.trim() || "0" : kcal,
+      kcal: level === "check_in" ? kcal.trim() || "0" : kcal,
       proteinG,
       carbsG,
       fatG,
@@ -785,9 +868,10 @@ function AddFuelMenuItemSheet({
       setError(t("recipeUrlInvalid"));
       return;
     }
-    await addFuelMenuItem(
-      clientId,
-      {
+    setBusy(true);
+    setError(null);
+    try {
+      const err = await onPick({
         slot,
         dayType,
         name: trimmedName,
@@ -797,49 +881,26 @@ function AddFuelMenuItemSheet({
         fatG: parsed.input.fatG,
         prepNote: prepNote.trim() || null,
         recipeUrl: trimmedUrl || null,
-      },
-      nextPosition,
-    );
-    resetForm();
-    onOpenChange(false);
+      });
+      if (err) setError(err);
+      else onClose();
+    } catch {
+      setError(t("coachMenuAddFailed"));
+    } finally {
+      setBusy(false);
+    }
   }
-
-  async function quickAddFromPreset(preset: {
-    name: string;
-    kcal: number;
-    proteinG: number;
-    carbsG: number;
-    fatG: number;
-  }) {
-    await addFuelMenuItem(
-      clientId,
-      {
-        slot,
-        dayType,
-        ...preset,
-      },
-      nextPosition,
-    );
-    onOpenChange(false);
-  }
-
-  const quickCatalog = FOOD_CATALOG.slice(0, 18);
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        scrollable
-        closeLabel={t("close")}
-        className={cn(FOOD_SHEET_CLASS, "gap-4 p-5")}
-      >
-        <SheetHeader className="p-0 text-left">
-          <SheetTitle>{t("sheetTitle")}</SheetTitle>
-          <SheetDescription>{t("sheetDescription")}</SheetDescription>
-        </SheetHeader>
+    <div className="flex flex-col gap-4">
+      <SheetHeader>
+        <SheetTitle>{t("sheetTitle")}</SheetTitle>
+        <SheetDescription>{t("sheetDescription")}</SheetDescription>
+      </SheetHeader>
 
-        {/* Slot & Day Type selectors */}
-        <div className="flex flex-col gap-2">
+      {/* Slot & Day Type selectors */}
+      <div className="flex flex-col gap-3 px-4">
+        <div className="flex flex-col gap-1.5">
           <Label id={slotLabelId}>{t("slotLabel")}</Label>
           <ToggleGroup
             aria-labelledby={slotLabelId}
@@ -851,19 +912,14 @@ function AddFuelMenuItemSheet({
             className="flex flex-wrap gap-2"
           >
             {MEAL_SLOTS.map((s) => (
-              <ToggleGroupItem
-                key={s}
-                value={s}
-                variant="outline"
-                className="h-11 rounded-full px-3.5 text-sm font-semibold"
-              >
+              <ToggleGroupItem key={s} value={s} variant="outline" className={PICKER_CHIP_CLASS}>
                 {t(`slot_${s}`)}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <Label id={dayTypeLabelId}>{t("dayTypeLabel")}</Label>
           <ToggleGroup
             aria-labelledby={dayTypeLabelId}
@@ -875,214 +931,203 @@ function AddFuelMenuItemSheet({
             className="grid grid-cols-3 gap-2"
           >
             {MEAL_DAY_TYPES.map((dt) => (
-              <ToggleGroupItem
-                key={dt}
-                value={dt}
-                variant="outline"
-                className="h-11 rounded-full text-sm font-semibold"
-              >
+              <ToggleGroupItem key={dt} value={dt} variant="outline" className={PICKER_CHIP_CLASS}>
                 {t(`dayType_${dt}`)}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
         </div>
 
-        {/* Mode switch: Custom / Quick list / Favorites */}
+        {/* Same low-effort picker tabs as Log a meal: Foods · Hand portions · Favorites · Numbers */}
         <ToggleGroup
           aria-label={t("modeLabel")}
-          value={[mode]}
+          value={[tab]}
           onValueChange={(value) => {
-            const next = value[0] as "custom" | "catalog" | "favorites" | undefined;
-            if (next) setMode(next);
+            const next = value[0] as PickerTab | undefined;
+            if (next) {
+              setTab(next);
+              setError(null);
+            }
           }}
-          className="grid grid-cols-3 gap-2"
+          className={cn(
+            "bg-surface-raised grid w-full gap-1 rounded-xl p-1",
+            tabs.length === 4 ? "grid-cols-4" : "grid-cols-3",
+          )}
         >
-          <ToggleGroupItem value="custom" variant="outline" className="h-11 rounded-full text-sm">
-            {t("modeCustom")}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="catalog" variant="outline" className="h-11 rounded-full text-sm">
-            {t("modeCatalog")}
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="favorites"
-            variant="outline"
-            className="h-11 rounded-full text-sm"
-          >
-            {t("modeFavorites")}
-          </ToggleGroupItem>
+          {tabs.map((key) => (
+            <ToggleGroupItem
+              key={key}
+              value={key}
+              className="text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground h-auto min-h-12 min-w-0 rounded-lg px-1.5 py-1.5 text-center text-sm leading-tight font-medium whitespace-normal aria-pressed:shadow-sm lg:min-h-10"
+            >
+              {key === "foods"
+                ? tNutrition("tabFoods")
+                : key === "hands"
+                  ? tNutrition("tabHands")
+                  : key === "favorites"
+                    ? t("modeFavorites")
+                    : tNutrition("tabNumbers")}
+            </ToggleGroupItem>
+          ))}
         </ToggleGroup>
+        {error && tab !== "numbers" && (
+          <p role="alert" className="text-destructive text-sm font-medium">
+            {error}
+          </p>
+        )}
+      </div>
 
-        {mode === "custom" && (
-          <form
-            noValidate
-            onSubmit={(e) => void handleCustomSubmit(e)}
-            className="flex flex-col gap-3"
-          >
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-name`}>{t("nameLabel")}</Label>
-              <Input
-                id={`${formId}-name`}
-                className="h-11 text-base"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={FUEL_MENU_LIMITS.nameMaxLength}
-                placeholder={t("namePlaceholder")}
-                required
-              />
-            </div>
+      {tab === "foods" && (
+        <FoodsTab level={pickerLevel} onLog={(input) => void savePicked(input)} />
+      )}
 
-            {!hideNumberInputs && (
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`${formId}-kcal`}>{t("kcalLabel")}</Label>
-                  <Input
-                    id={`${formId}-kcal`}
-                    className="h-11 text-base"
-                    inputMode="numeric"
-                    value={kcal}
-                    onChange={(e) => setKcal(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`${formId}-protein`}>{t("proteinLabel")}</Label>
-                  <Input
-                    id={`${formId}-protein`}
-                    className="h-11 text-base"
-                    inputMode="decimal"
-                    value={proteinG}
-                    onChange={(e) => setProteinG(e.target.value)}
-                  />
-                </div>
-                {level === "full" && (
-                  <>
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor={`${formId}-carbs`}>{t("carbsLabel")}</Label>
-                      <Input
-                        id={`${formId}-carbs`}
-                        className="h-11 text-base"
-                        inputMode="decimal"
-                        value={carbsG}
-                        onChange={(e) => setCarbsG(e.target.value)}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor={`${formId}-fat`}>{t("fatLabel")}</Label>
-                      <Input
-                        id={`${formId}-fat`}
-                        className="h-11 text-base"
-                        inputMode="decimal"
-                        value={fatG}
-                        onChange={(e) => setFatG(e.target.value)}
-                      />
-                    </div>
-                  </>
-                )}
+      {tab === "hands" && (
+        <HandsTab level={pickerLevel} onLog={(input) => void savePicked(input)} />
+      )}
+
+      {tab === "favorites" && (
+        <ul className="grid gap-2 px-4 pb-4">
+          {(favorites ?? []).length === 0 ? (
+            <li className="text-muted-foreground py-6 text-center text-sm">{t("emptySlot")}</li>
+          ) : (
+            (favorites ?? []).map((fav: FavoriteMealRecord) => (
+              <li key={fav.id}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() =>
+                    void savePicked({
+                      name: fav.name,
+                      kcal: fav.kcal,
+                      proteinG: fav.proteinG,
+                      carbsG: fav.carbsG,
+                      fatG: fav.fatG,
+                    })
+                  }
+                  className="bg-surface-raised hover:border-primary/60 hover:bg-surface-raised flex h-auto min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-transparent px-4 py-2.5 text-left font-normal"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-base font-semibold">{fav.name}</span>
+                    <MealMetrics macros={fav} level={level} />
+                  </span>
+                  <Plus className="text-primary size-4 shrink-0" aria-hidden="true" />
+                </Button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+
+      {tab === "numbers" && (
+        <form
+          noValidate
+          onSubmit={(e) => void handleCustomSubmit(e)}
+          className="flex flex-col gap-3 px-4 pb-4"
+        >
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${formId}-name`}>{t("nameLabel")}</Label>
+            <Input
+              id={`${formId}-name`}
+              className="h-12 text-base lg:h-10"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={FUEL_MENU_LIMITS.nameMaxLength}
+              placeholder={t("namePlaceholder")}
+              required
+            />
+          </div>
+
+          {level !== "check_in" && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`${formId}-kcal`}>{t("kcalLabel")}</Label>
+                <Input
+                  id={`${formId}-kcal`}
+                  className="h-12 text-base lg:h-10"
+                  inputMode="numeric"
+                  value={kcal}
+                  onChange={(e) => setKcal(e.target.value)}
+                  required
+                />
               </div>
-            )}
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-note`}>{t("prepNoteLabel")}</Label>
-              <Input
-                id={`${formId}-note`}
-                className="h-11 text-base"
-                value={prepNote}
-                onChange={(e) => setPrepNote(e.target.value)}
-                maxLength={FUEL_MENU_LIMITS.prepNoteMaxLength}
-                placeholder={t("prepNotePlaceholder")}
-              />
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`${formId}-protein`}>{t("proteinLabel")}</Label>
+                <Input
+                  id={`${formId}-protein`}
+                  className="h-12 text-base lg:h-10"
+                  inputMode="decimal"
+                  value={proteinG}
+                  onChange={(e) => setProteinG(e.target.value)}
+                />
+              </div>
+              {level === "full" && (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor={`${formId}-carbs`}>{t("carbsLabel")}</Label>
+                    <Input
+                      id={`${formId}-carbs`}
+                      className="h-12 text-base lg:h-10"
+                      inputMode="decimal"
+                      value={carbsG}
+                      onChange={(e) => setCarbsG(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor={`${formId}-fat`}>{t("fatLabel")}</Label>
+                    <Input
+                      id={`${formId}-fat`}
+                      className="h-12 text-base lg:h-10"
+                      inputMode="decimal"
+                      value={fatG}
+                      onChange={(e) => setFatG(e.target.value)}
+                    />
+                  </div>
+                </>
+              )}
             </div>
+          )}
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-url`}>{t("recipeUrlLabel")}</Label>
-              <Input
-                id={`${formId}-url`}
-                type="url"
-                className="h-11 text-base"
-                value={recipeUrl}
-                onChange={(e) => setRecipeUrl(e.target.value)}
-                maxLength={FUEL_MENU_LIMITS.recipeUrlMaxLength}
-                placeholder={t("recipeUrlPlaceholder")}
-              />
-            </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${formId}-note`}>{t("prepNoteLabel")}</Label>
+            <Input
+              id={`${formId}-note`}
+              className="h-12 text-base lg:h-10"
+              value={prepNote}
+              onChange={(e) => setPrepNote(e.target.value)}
+              maxLength={FUEL_MENU_LIMITS.prepNoteMaxLength}
+              placeholder={t("prepNotePlaceholder")}
+            />
+          </div>
 
-            {error && (
-              <p role="alert" className="text-destructive text-sm font-medium">
-                {error}
-              </p>
-            )}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${formId}-url`}>{t("recipeUrlLabel")}</Label>
+            <Input
+              id={`${formId}-url`}
+              type="url"
+              className="h-12 text-base lg:h-10"
+              value={recipeUrl}
+              onChange={(e) => setRecipeUrl(e.target.value)}
+              maxLength={FUEL_MENU_LIMITS.recipeUrlMaxLength}
+              placeholder={t("recipeUrlPlaceholder")}
+            />
+          </div>
 
-            <Button type="submit" className="mt-1 h-12 rounded-full text-base font-semibold">
-              {t("saveMeal")}
-            </Button>
-          </form>
-        )}
+          {error && (
+            <p role="alert" className="text-destructive text-sm font-medium">
+              {error}
+            </p>
+          )}
 
-        {mode === "catalog" && (
-          <ul className="grid gap-2">
-            {quickCatalog.map((food) => {
-              const label = tCatalog(`items.${food.id}.name`);
-              return (
-                <li key={food.id}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() =>
-                      void quickAddFromPreset({
-                        name: label,
-                        kcal: food.kcal,
-                        proteinG: food.proteinG,
-                        carbsG: food.carbsG,
-                        fatG: food.fatG,
-                      })
-                    }
-                    className="bg-surface-raised hover:border-primary/60 hover:bg-surface-raised flex h-auto min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-transparent px-4 py-2.5 text-left font-normal"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-base font-semibold">{label}</span>
-                      <MealMetrics macros={food} level={level} />
-                    </span>
-                    <Plus className="text-primary size-4 shrink-0" aria-hidden="true" />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {mode === "favorites" && (
-          <ul className="grid gap-2">
-            {(favorites ?? []).length === 0 ? (
-              <li className="text-muted-foreground py-4 text-center text-sm">{t("emptySlot")}</li>
-            ) : (
-              (favorites ?? []).map((fav: FavoriteMealRecord) => (
-                <li key={fav.id}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() =>
-                      void quickAddFromPreset({
-                        name: fav.name,
-                        kcal: fav.kcal,
-                        proteinG: fav.proteinG,
-                        carbsG: fav.carbsG,
-                        fatG: fav.fatG,
-                      })
-                    }
-                    className="bg-surface-raised hover:border-primary/60 hover:bg-surface-raised flex h-auto min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-transparent px-4 py-2.5 text-left font-normal"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-base font-semibold">{fav.name}</span>
-                      <MealMetrics macros={fav} level={level} />
-                    </span>
-                    <Plus className="text-primary size-4 shrink-0" aria-hidden="true" />
-                  </Button>
-                </li>
-              ))
-            )}
-          </ul>
-        )}
-      </SheetContent>
-    </Sheet>
+          <Button
+            type="submit"
+            disabled={busy}
+            className="mt-1 h-12 rounded-full text-base font-semibold"
+          >
+            {t("saveMeal")}
+          </Button>
+        </form>
+      )}
+    </div>
   );
 }
