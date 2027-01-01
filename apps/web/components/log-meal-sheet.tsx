@@ -54,6 +54,7 @@ export function LogMealSheet({
   level,
   title,
   description,
+  requireName = false,
   error,
   busy = false,
   onOpenChange,
@@ -63,6 +64,7 @@ export function LogMealSheet({
   level: NutritionLevel;
   title?: string;
   description?: string;
+  requireName?: boolean;
   error?: string | null;
   busy?: boolean;
   onOpenChange: (open: boolean) => void;
@@ -83,7 +85,9 @@ export function LogMealSheet({
             level={level}
             title={title}
             description={description}
+            requireName={requireName}
             error={error}
+            busy={busy}
             onLog={onLog}
           />
         )}
@@ -96,13 +100,17 @@ function LogMeal({
   level,
   title,
   description,
+  requireName,
   error,
+  busy,
   onLog,
 }: {
   level: NutritionLevel;
   title?: string;
   description?: string;
+  requireName?: boolean;
   error?: string | null;
+  busy?: boolean;
   onLog: (input: FoodInput) => void;
 }) {
   const t = useTranslations("Nutrition");
@@ -113,7 +121,7 @@ function LogMeal({
         <SheetTitle>{title ?? t("logMealTitle")}</SheetTitle>
         <SheetDescription>{description ?? t("logMealDescription")}</SheetDescription>
       </SheetHeader>
-      <div className="flex flex-col gap-2 px-4">
+      <div className="px-4">
         <ToggleGroup
           aria-label={t("logMethod")}
           value={[tab]}
@@ -133,16 +141,19 @@ function LogMeal({
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        {error && (
-          <p role="alert" className="text-destructive text-sm font-medium">
-            {error}
-          </p>
-        )}
       </div>
-      {tab === "foods" && <FoodsTab level={level} onLog={onLog} />}
-      {tab === "hands" && <HandsTab level={level} onLog={onLog} />}
+      {tab === "foods" && <FoodsTab level={level} error={error} busy={busy} onLog={onLog} />}
+      {tab === "hands" && <HandsTab level={level} error={error} busy={busy} onLog={onLog} />}
       {tab === "numbers" && (
-        <EntryForm entry={null} macroFields={macroFieldsFor(level)} embedded onSave={onLog} />
+        <EntryForm
+          entry={null}
+          macroFields={macroFieldsFor(level)}
+          embedded
+          requireName={requireName}
+          error={error}
+          busy={busy}
+          onSave={onLog}
+        />
       )}
     </div>
   );
@@ -150,9 +161,13 @@ function LogMeal({
 
 export function FoodsTab({
   level,
+  error,
+  busy = false,
   onLog,
 }: {
   level: NutritionLevel;
+  error?: string | null;
+  busy?: boolean;
   onLog: (input: FoodInput) => void;
 }) {
   const t = useTranslations("Nutrition");
@@ -300,11 +315,16 @@ export function FoodsTab({
             </ToggleGroup>
           </div>
         )}
+        {error && (
+          <p role="alert" className="text-destructive text-sm font-medium">
+            {error}
+          </p>
+        )}
         <Button
           type="button"
           className="h-12 w-full text-base lg:h-10"
           focusableWhenDisabled
-          disabled={!picked}
+          disabled={!picked || busy}
           onClick={log}
         >
           {!picked || !pickedMacros
@@ -323,9 +343,13 @@ export function FoodsTab({
 
 export function HandsTab({
   level,
+  error,
+  busy = false,
   onLog,
 }: {
   level: NutritionLevel;
+  error?: string | null;
+  busy?: boolean;
   onLog: (input: FoodInput) => void;
 }) {
   const t = useTranslations("Nutrition");
@@ -400,11 +424,16 @@ export function HandsTab({
                 protein: formatGrams(format, macros.proteinG),
               })}
         </p>
+        {error && (
+          <p role="alert" className="text-destructive text-sm font-medium">
+            {error}
+          </p>
+        )}
         <Button
           type="button"
           className="h-12 w-full text-base lg:h-10"
           focusableWhenDisabled
-          disabled={total === 0}
+          disabled={total === 0 || busy}
           onClick={() => onLog({ name: t("handsMealName"), ...macros })}
         >
           {total === 0 ? t("addHandsFirst") : t("handsCount", { count: total })}

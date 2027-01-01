@@ -293,6 +293,7 @@ function MealPicks({
         level={level}
         title={t("addPick")}
         description={t(self ? "picksHintSelf" : "picksHint")}
+        requireName
         error={
           error === "invalid"
             ? t("pickInvalid")

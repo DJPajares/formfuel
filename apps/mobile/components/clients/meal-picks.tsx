@@ -141,7 +141,7 @@ function PickSheet({
   return (
     <Sheet title={t("addPick")} closeLabel={tNutrition("close")} tall onClose={close}>
       {error && <FieldError>{t(ERRORS[error])}</FieldError>}
-      <LogMeal level={level} onLog={(input) => void addFromInput(input)} />
+      <LogMeal level={level} requireName busy={busy} onLog={(input) => void addFromInput(input)} />
     </Sheet>
   );
 }

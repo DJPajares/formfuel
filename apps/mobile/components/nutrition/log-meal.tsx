@@ -32,13 +32,18 @@ type Way = "foods" | "hands" | "numbers";
 const SERVINGS = { 0.5: "half", 1: "one", 1.5: "oneHalf", 2: "two" } as const;
 type Multiplier = (typeof SERVING_MULTIPLIERS)[number];
 
-type Props = { level: NutritionLevel; onLog: (input: FoodInput) => void };
+type Props = {
+  level: NutritionLevel;
+  requireName?: boolean;
+  busy?: boolean;
+  onLog: (input: FoodInput) => void;
+};
 
 /**
  * Logs a meal (PRD §12.3): a food from the built-in list, a plate measured in hand portions, or
  * typed numbers.
  */
-export function LogMeal({ level, onLog }: Props) {
+export function LogMeal({ level, requireName = false, busy = false, onLog }: Props) {
   const t = useTranslations("Nutrition");
   const [way, setWay] = useState<Way>(level === "portions" ? "hands" : "foods");
   return (
@@ -54,17 +59,25 @@ export function LogMeal({ level, onLog }: Props) {
         value={way}
         onChange={setWay}
       />
-      {way === "foods" && <Foods level={level} onLog={onLog} />}
-      {way === "hands" && <Hands level={level} onLog={onLog} />}
-      {way === "numbers" && (
+      {way === "foods" && <Foods level={level} busy={busy} onLog={onLog} />}
+      {way === "hands" && <Hands level={level} busy={busy} onLog={onLog} />}
+      {way === "numbers" && !requireName && (
         <Text className="text-sm text-muted-foreground">{t("numbersDescription")}</Text>
       )}
-      {way === "numbers" && <EntryForm entry={null} level={level} onSave={onLog} />}
+      {way === "numbers" && (
+        <EntryForm
+          entry={null}
+          level={level}
+          requireName={requireName}
+          busy={busy}
+          onSave={onLog}
+        />
+      )}
     </>
   );
 }
 
-function Foods({ level, onLog }: Props) {
+function Foods({ level, busy = false, onLog }: Props) {
   const t = useTranslations("Nutrition");
   const tFood = useTranslations("FoodCatalog");
   const words = useFoodWords(level);
@@ -176,7 +189,7 @@ function Foods({ level, onLog }: Props) {
         <View className="flex-row">
           <Button
             large
-            disabled={!picked}
+            disabled={!picked || busy}
             label={
               !picked || !macros
                 ? t("pickFoodFirst")
@@ -192,7 +205,7 @@ function Foods({ level, onLog }: Props) {
   );
 }
 
-function Hands({ level, onLog }: Props) {
+function Hands({ level, busy = false, onLog }: Props) {
   const t = useTranslations("Nutrition");
   const words = useFoodWords(level);
   const [counts, setCounts] = useState(NO_HANDS);
@@ -256,7 +269,7 @@ function Hands({ level, onLog }: Props) {
         <View className="flex-row">
           <Button
             large
-            disabled={total === 0}
+            disabled={total === 0 || busy}
             label={total === 0 ? t("addHandsFirst") : t("handsCount", { count: total })}
             onPress={() => onLog({ name: t("handsMealName"), ...macros })}
           />

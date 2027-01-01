@@ -970,7 +970,7 @@ function FuelMenuPickerBody({
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        {error && tab !== "numbers" && (
+        {error && tab === "favorites" && (
           <p role="alert" className="text-destructive text-sm font-medium">
             {error}
           </p>
@@ -978,11 +978,21 @@ function FuelMenuPickerBody({
       </div>
 
       {tab === "foods" && (
-        <FoodsTab level={pickerLevel} onLog={(input) => void savePicked(input)} />
+        <FoodsTab
+          level={pickerLevel}
+          error={error}
+          busy={busy}
+          onLog={(input) => void savePicked(input)}
+        />
       )}
 
       {tab === "hands" && (
-        <HandsTab level={pickerLevel} onLog={(input) => void savePicked(input)} />
+        <HandsTab
+          level={pickerLevel}
+          error={error}
+          busy={busy}
+          onLog={(input) => void savePicked(input)}
+        />
       )}
 
       {tab === "favorites" && (
