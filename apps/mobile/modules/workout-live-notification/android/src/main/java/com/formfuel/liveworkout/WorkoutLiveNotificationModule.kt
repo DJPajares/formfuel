@@ -186,7 +186,7 @@ class WorkoutLiveNotificationModule : Module() {
       .setShowWhen(false)
       .setUsesChronometer(false)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-      .setCategory(NotificationCompat.CATEGORY_WORKOUT)
+      .setCategory(NotificationCompat.CATEGORY_PROGRESS)
       .setColor(accent)
 
     buildContentIntent(context, payload.deepLinkUrl)?.let(builder::setContentIntent)
