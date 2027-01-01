@@ -1,6 +1,7 @@
 import {
   type FavoriteMealRecord,
   type FoodEntryRecord,
+  type FuelMenuItemRecord,
   type GymFinding,
   type LoggedSetRecord,
   type NutritionCheckInRecord,
@@ -20,6 +21,7 @@ import { Dexie, type EntityTable } from "dexie";
 export type SyncKind =
   | "foodEntry"
   | "favoriteMeal"
+  | "fuelMenuItem"
   | "workoutSession"
   | "loggedSet"
   | "note"
@@ -28,6 +30,8 @@ export type SyncKind =
 
 export type LocalFoodEntry = FoodEntryRecord & { clientId: string };
 export type LocalFavoriteMeal = FavoriteMealRecord & { clientId: string };
+/** A modular meal-plan option in the client's Fuel Menu (PRD §12.4). */
+export type LocalFuelMenuItem = FuelMenuItemRecord & { clientId: string };
 /** A day's nutrition check-in (PRD §12.3). */
 export type LocalCheckIn = NutritionCheckInRecord & { clientId: string };
 /** The rest timer: computed from its end time (epoch ms), so a locked screen never drifts it. */
@@ -111,6 +115,7 @@ export const DB_NAME = "formfuel";
 export const db = new Dexie(DB_NAME) as Dexie & {
   foodEntries: EntityTable<LocalFoodEntry, "id">;
   favoriteMeals: EntityTable<LocalFavoriteMeal, "id">;
+  fuelMenuItems: EntityTable<LocalFuelMenuItem, "id">;
   workoutSessions: EntityTable<LocalWorkoutSession, "id">;
   loggedSets: EntityTable<LocalLoggedSet, "id">;
   notes: EntityTable<LocalWorkoutNote, "id">;
@@ -146,6 +151,11 @@ db.version(4).stores({
 // Daily nutrition check-ins (2026-12-12).
 db.version(5).stores({
   checkIns: "id, [clientId+localDate]",
+});
+
+// Modular Fuel Menu (PRD §12.4, 2026-12-31).
+db.version(6).stores({
+  fuelMenuItems: "id, clientId, [clientId+slot]",
 });
 
 /** The session's own fields. What live mode keeps on this device only isn't part of the record. */

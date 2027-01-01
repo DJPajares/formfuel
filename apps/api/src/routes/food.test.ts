@@ -295,3 +295,96 @@ describe("syncing the food log", () => {
     expect(await models.FoodEntry.where({ clientId: client.id }).all()).toEqual([]);
   });
 });
+
+const fuelMenuPath = (client: Person) => nutrition(client, "fuel-menu");
+const fuelMenuItem = (overrides: Record<string, unknown> = {}) => ({
+  kind: "fuelMenuItem",
+  id: uuidv7(),
+  slot: "lunch",
+  dayType: "any",
+  addedBy: "client",
+  name: "Chicken Rice + Extra Breast",
+  kcal: 600,
+  proteinG: 48,
+  carbsG: 65,
+  fatG: 14,
+  prepNote: "Skinless breast",
+  recipeUrl: "https://example.com/chicken-rice",
+  position: 0,
+  updatedAt: "2026-12-31T08:00:00.000Z",
+  deletedAt: null as string | null,
+  ...overrides,
+});
+
+describe("fuel menu (PRD §12.4)", () => {
+  it("allows only the client and their active coach to read, and only active coach or solo to add/delete via REST", async () => {
+    const [client, other, coach, invited, ended, stranger] = await Promise.all([
+      person(),
+      person(),
+      person({ isCoach: true }),
+      person({ isCoach: true }),
+      person({ isCoach: true }),
+      person({ isCoach: true }),
+    ]);
+    await link(coach, client, "active");
+    await link(invited, client, "invited");
+    await link(ended, client, "ended");
+    await link(stranger, other, "active");
+
+    const input = {
+      slot: "post_workout",
+      dayType: "training",
+      name: "Whey + Banana",
+      kcal: 240,
+      proteinG: 28,
+      carbsG: 28,
+      fatG: 2,
+      prepNote: "Within 60 min of training",
+    };
+
+    expect((await signedOut("GET", fuelMenuPath(client))).status).toBe(401);
+    expect((await signedOut("POST", fuelMenuPath(client), input)).status).toBe(401);
+    for (const who of [client, coach]) {
+      expect((await who.call("GET", fuelMenuPath(client))).status).toBe(200);
+    }
+    for (const who of [other, invited, ended, stranger]) {
+      expect((await who.call("GET", fuelMenuPath(client))).status).toBe(403);
+    }
+
+    // Coached client (not solo) and unauthorized users cannot use coach REST write routes.
+    for (const who of [client, other, invited, ended, stranger]) {
+      expect((await who.call("POST", fuelMenuPath(client), input)).status).toBe(403);
+    }
+    const created = await coach.call("POST", fuelMenuPath(client), input);
+    expect(created.status).toBe(201);
+    const body = (await created.json()) as { id: string; addedBy: string };
+    expect(body.addedBy).toBe("coach");
+
+    const listed = (await read(client, fuelMenuPath(client))) as { items: { id: string }[] };
+    expect(listed.items.map((item) => item.id)).toEqual([body.id]);
+
+    const itemUrl = `${fuelMenuPath(client)}/${body.id}`;
+    expect((await signedOut("DELETE", itemUrl)).status).toBe(401);
+    for (const who of [client, other, invited, ended, stranger]) {
+      expect((await who.call("DELETE", itemUrl)).status).toBe(403);
+    }
+    expect((await coach.call("DELETE", itemUrl)).status).toBe(204);
+    expect(await read(client, fuelMenuPath(client))).toEqual({ items: [] });
+  });
+
+  it("syncs fuelMenuItem idempotently with last-write-wins and blocks cross-user hijack", async () => {
+    const [client, other] = await Promise.all([person(), person()]);
+    const item = fuelMenuItem();
+    expect(await statuses(client, item)).toEqual(["applied"]);
+    // Replaying the same record is a no-op.
+    expect(await statuses(client, item)).toEqual(["stale"]);
+    // Another user cannot take over the same id.
+    expect(await statuses(other, { ...item, updatedAt: "2026-12-31T10:00:00.000Z" })).toEqual([
+      "forbidden",
+    ]);
+    // Rejects unsafe recipeUrl schemes.
+    expect((await sync(client, fuelMenuItem({ recipeUrl: "javascript:alert(1)" }))).status).toBe(
+      422,
+    );
+  });
+});

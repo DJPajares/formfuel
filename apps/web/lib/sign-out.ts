@@ -39,6 +39,7 @@ export async function clearOfflineStore(): Promise<void> {
       for (const table of [
         db.foodEntries,
         db.favoriteMeals,
+        db.fuelMenuItems,
         db.workoutSessions,
         db.loggedSets,
         db.notes,

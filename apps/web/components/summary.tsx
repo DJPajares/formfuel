@@ -105,6 +105,90 @@ export function Ring({
   );
 }
 
+/**
+ * Dual concentric progress ring for Form + Fuel (PRD §12.4): the larger outer ring tracks Fuel
+ * (the 70–80% driver) and the inner ring tracks Form (today's workout or rest-day recovery).
+ */
+export function TwinRing({
+  fuelValue,
+  formValue,
+  size = 136,
+  outerStroke = 10,
+  innerStroke = 7,
+  fuelTone = "success",
+  formTone = "primary",
+  children,
+}: {
+  fuelValue: number;
+  formValue: number;
+  size?: number;
+  outerStroke?: number;
+  innerStroke?: number;
+  fuelTone?: Tone;
+  formTone?: Tone;
+  children: ReactNode;
+}) {
+  const reducedMotion = useReducedMotion();
+  const outerRadius = (size - outerStroke) / 2;
+  const innerRadius = outerRadius - outerStroke / 2 - innerStroke / 2 - 3;
+  const outerLength = 2 * Math.PI * outerRadius;
+  const innerLength = 2 * Math.PI * innerRadius;
+  const fuelDone = share(fuelValue);
+  const formDone = share(formValue);
+  const outerCircle = {
+    cx: size / 2,
+    cy: size / 2,
+    r: outerRadius,
+    fill: "none",
+    strokeWidth: outerStroke,
+  };
+  const innerCircle = {
+    cx: size / 2,
+    cy: size / 2,
+    r: innerRadius,
+    fill: "none",
+    strokeWidth: innerStroke,
+  };
+  return (
+    <div
+      className="relative grid shrink-0 place-items-center text-center leading-tight tabular-nums"
+      style={{ width: size, height: size }}
+    >
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        className="absolute inset-0 size-full -rotate-90"
+        aria-hidden="true"
+      >
+        <circle {...outerCircle} className="stroke-surface-raised" />
+        {fuelDone > 0 && (
+          <m.circle
+            {...outerCircle}
+            className={STROKE[fuelTone]}
+            strokeLinecap="round"
+            strokeDasharray={outerLength}
+            initial={reducedMotion !== false ? false : { strokeDashoffset: outerLength }}
+            animate={{ strokeDashoffset: outerLength * (1 - fuelDone) }}
+            transition={reducedMotion !== false ? { duration: 0 } : SPRING_RING}
+          />
+        )}
+        <circle {...innerCircle} className="stroke-surface-raised" />
+        {formDone > 0 && (
+          <m.circle
+            {...innerCircle}
+            className={STROKE[formTone]}
+            strokeLinecap="round"
+            strokeDasharray={innerLength}
+            initial={reducedMotion !== false ? false : { strokeDashoffset: innerLength }}
+            animate={{ strokeDashoffset: innerLength * (1 - formDone) }}
+            transition={reducedMotion !== false ? { duration: 0 } : SPRING_RING}
+          />
+        )}
+      </svg>
+      <div className="relative">{children}</div>
+    </div>
+  );
+}
+
 /** The usual inside of a ring: a big number over what it counts. */
 export function RingNumber({ value, label }: { value: string; label?: string }) {
   return (

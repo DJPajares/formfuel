@@ -250,28 +250,29 @@ in steps (§23, Phase 5) and points to the web for the rest.
 
 # 5. Core Concepts and Data Model
 
-| Entity            | Key fields                                                                                                                                                  | Notes                                                             |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| User              | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach, trainingDaysPerWeek? (1 to 7), trainingWithId?, coachPlan (free, pro, plus) | One account; trainingWithId: whose plan they train with (private) |
-| CoachClient       | coachId, clientId, status (invited, active, ended)                                                                                                          | One active link per coach and client; a client can have several   |
-| Invite            | token, coachId, expiresAt, acceptedByUserId                                                                                                                 | Single use, expires in 14 days                                    |
-| Exercise          | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?                                                   | `ownerCoachId` null = global library                              |
-| Plan              | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]                                  | A client's calendar is a plan copy (§8.3)                         |
-| PlanDay           | planId, position, title, description, muscleTagsOverride?, isOneOff                                                                                         | A one-off day is never in rotation or quick fill (§8.5)           |
-| PlanExercise      | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[]                                                                                        | Same `supersetGroup` within a day = superset                      |
-| PlanSet           | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir?                                                          |                                                                   |
-| Assignment        | planId, clientId, scheduleMode (rotation, calendar), position, startsOn, lengthWeeks?, lengthSessions?, startedAt?, endedAt?                                | A block (§8.5): one current per client, others queued or ended    |
-| ScheduledWorkout  | id (client-generated), assignmentId, planDayId, localDate                                                                                                   | Calendar mode only (§8.3); a date can hold more than one          |
-| WorkoutSession    | id (client-generated), clientId, assignmentId?, planDayId?, scheduledWorkoutId?, localDate, startedAt, completedAt?, readiness?                             | `scheduledWorkoutId` is set when started from a scheduled workout |
-| LoggedSet         | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt                                          | Records what was done, with prescribed targets copied in          |
-| Note              | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body                                         |                                                                   |
-| NoteReply         | noteId, authorId (the coach), body, seenAt                                                                                                                  | One per coach and note                                            |
-| NutritionTarget   | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom                                                                    |                                                                   |
-| FoodEntry         | id (client-generated), clientId, localDate, name, kcal, proteinG, carbsG, fatG                                                                              |                                                                   |
-| FavoriteMeal      | clientId, name, kcal, proteinG, carbsG, fatG                                                                                                                |                                                                   |
-| NutritionSettings | clientId, coachId, level (check_in, portions, calories_protein, full)                                                                                       | One per coach and client, like targets (§12.3)                    |
-| MealPick          | clientId, coachId, name, kcal, proteinG, carbsG, fatG                                                                                                       | A coach's one-tap meal suggestion (§12.3)                         |
-| NutritionCheckIn  | id (client-generated), clientId, localDate, result (under, on_plan, over), proteinHit                                                                       | Synced like FoodEntry (§12.3)                                     |
+| Entity            | Key fields                                                                                                                                                                  | Notes                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| User              | id (Supabase auth id), displayName, unitPreference (kg or lb), locale, isCoach, trainingDaysPerWeek? (1 to 7), trainingWithId?, coachPlan (free, pro, plus)                 | One account; trainingWithId: whose plan they train with (private) |
+| CoachClient       | coachId, clientId, status (invited, active, ended)                                                                                                                          | One active link per coach and client; a client can have several   |
+| Invite            | token, coachId, expiresAt, acceptedByUserId                                                                                                                                 | Single use, expires in 14 days                                    |
+| Exercise          | name, primaryMuscles[], secondaryMuscles[], equipment, imagePath, videoUrl?, defaultCues[], ownerCoachId?                                                                   | `ownerCoachId` null = global library                              |
+| Plan              | ownerId, title, description, isTemplate, frequency (strict, flexible), weeklyTarget, weeklyTargetMax?, suggestedWeekdays[]                                                  | A client's calendar is a plan copy (§8.3)                         |
+| PlanDay           | planId, position, title, description, muscleTagsOverride?, isOneOff                                                                                                         | A one-off day is never in rotation or quick fill (§8.5)           |
+| PlanExercise      | planDayId, position, exerciseId, supersetGroup?, restSeconds, cues[]                                                                                                        | Same `supersetGroup` within a day = superset                      |
+| PlanSet           | planExerciseId, position, setType (warmup, working, drop), repMin, repMax, targetLoad?, targetRir?                                                                          |                                                                   |
+| Assignment        | planId, clientId, scheduleMode (rotation, calendar), position, startsOn, lengthWeeks?, lengthSessions?, startedAt?, endedAt?                                                | A block (§8.5): one current per client, others queued or ended    |
+| ScheduledWorkout  | id (client-generated), assignmentId, planDayId, localDate                                                                                                                   | Calendar mode only (§8.3); a date can hold more than one          |
+| WorkoutSession    | id (client-generated), clientId, assignmentId?, planDayId?, scheduledWorkoutId?, localDate, startedAt, completedAt?, readiness?                                             | `scheduledWorkoutId` is set when started from a scheduled workout |
+| LoggedSet         | id (client-generated), sessionId, exerciseId, swappedFromExerciseId?, position, setType, reps, loadKg, completedAt                                                          | Records what was done, with prescribed targets copied in          |
+| Note              | authorId, subject (planDay, planExercise, session, loggedExercise), kind (note, pain, substitution, check-in), body                                                         |                                                                   |
+| NoteReply         | noteId, authorId (the coach), body, seenAt                                                                                                                                  | One per coach and note                                            |
+| NutritionTarget   | clientId, setById, dayType (training, rest), kcal, proteinG, carbsG, fatG, effectiveFrom                                                                                    |                                                                   |
+| FoodEntry         | id (client-generated), clientId, localDate, name, kcal, proteinG, carbsG, fatG                                                                                              |                                                                   |
+| FavoriteMeal      | clientId, name, kcal, proteinG, carbsG, fatG                                                                                                                                |                                                                   |
+| NutritionSettings | clientId, coachId, level (check_in, portions, calories_protein, full)                                                                                                       | One per coach and client, like targets (§12.3)                    |
+| MealPick          | clientId, coachId, name, kcal, proteinG, carbsG, fatG                                                                                                                       | A coach's one-tap meal suggestion (§12.3)                         |
+| NutritionCheckIn  | id (client-generated), clientId, localDate, result (under, on_plan, over), proteinHit                                                                                       | Synced like FoodEntry (§12.3)                                     |
+| FuelMenuItem      | id (client-generated), clientId, coachId, slot, dayType (any, training, rest), addedBy (coach, client), name, kcal, proteinG, carbsG, fatG, prepNote?, recipeUrl?, position | Modular meal-plan option, synced offline (§12.4)                  |
 
 **Invariants**
 
@@ -581,6 +582,29 @@ their numbers.
   targets, totals and the coach's views work at every level. A day with an answered check-in
   counts as a food-logging day.
 
+## 12.4 Modular Fuel Menu & Workout Pairing (amended 2026-12-31)
+
+Nutrition drives 70–80% of results, so FormFuel pairs proactive, low-effort meal planning directly
+with training rather than hiding nutrition in a passive counter:
+
+- **Fuel Menu:** instead of rigid 7-day dated recipes, each client has a collaborative modular menu
+  of go-to meals grouped by slot (`breakfast`, `lunch`, `dinner`, `snack`, plus training-day
+  `pre_workout` and `post_workout`) and tagged for `any`, `training`, or `rest` days.
+- **Collaborative & offline-first:** the coach seeds meals for a client, and the client can add,
+  edit, favorite, or swap meals freely (or self-manage in solo mode). Items carry name, macros, an
+  optional short prep note, and an optional external recipe link (opened on tap, never prefetched),
+  synced offline with client-generated UUIDv7 ids and last-write-wins.
+- **1-tap Eat & Shuffle:** tapping **Eat** logs a `FoodEntry` copy of the meal offline-first
+  (editing or deleting a menu item never changes logged history). Tapping **Shuffle** cycles
+  through options in that slot, highlighting the best fit for the remaining calorie and protein
+  budget. Works across all four tracking levels (§12.3).
+- **Promoted onto Today & Workout Summary:** Today pairs **Next up** with **Today's Fuel** using a
+  calm **Twin-Ring** (Fuel outer ring, Form inner ring), a pre-workout fuel cue on training days,
+  the next Fuel Menu slot with 1-tap Eat/Shuffle, and calm Protein Hit / Full Form + Fuel Day
+  badges. The Post-Workout Summary includes a **Refuel Your Lifts** card with 1-tap logging of a
+  post-workout or next meal pick. Nutrition data never appears in social share cards, Live
+  Activities, URLs, or logs (§20.3).
+
 # 13. Coach Client View
 
 ## 13.1 Behavior
@@ -810,6 +834,7 @@ Native app for iOS and Android, for coaches and clients (§3.1, §23 Phase 5).
 | 2026-12-29 | Clients without a coach open and explore the client app directly instead of being gated on Welcome                                        | approved              | User choice: newly signed-up clients should be able to explore the app before receiving a coach invite; empty states offer to enter an invite code                  | 1.2, 3.6                                       |
 | 2026-12-31 | Client-side Workout & Progress Social Share Studio on web and mobile with 6 card themes, 5 platform formats, and privacy toggles          | approved              | User request: modern, fun, all-ages social sharing without exposing readiness, soreness, pain flags, or nutrition logs                                              | 9.1, 11.1, 20.3                                |
 | 2026-12-31 | Native live workout view on iOS (Live Activities / Dynamic Island) and Android (ongoing custom notification) via `expo-widgets`           | approved              | User request: glanceable rest timer and set progress on the Lock Screen during live workouts, using official Expo SDK 58 `expo-widgets`                             | 9.1, 20.3                                      |
+| 2026-12-31 | Collaborative modular Fuel Menu & workout-paired Today/Summary fuel (Twin-Ring, pre/post-workout cues, 1-tap Eat & Shuffle)               | approved              | User request: nutrition is 70–80% of results; elevate it beside workouts in an easy, playful, offline-first way without rigid recipes or paid APIs                  | 5, 8.1, 9.1, 12.4                              |
 
 # 23. Delivery Phases and Dependency Guidance
 

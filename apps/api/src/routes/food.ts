@@ -1,6 +1,15 @@
-import { addDays, CHECK_IN_RESULTS, FOOD_LIMITS } from "@formfuel/shared";
+import {
+  addDays,
+  CHECK_IN_RESULTS,
+  FOOD_LIMITS,
+  FUEL_MENU_LIMITS,
+  isSafeRecipeUrl,
+  MEAL_ADDED_BY,
+  MEAL_DAY_TYPES,
+  MEAL_SLOTS,
+} from "@formfuel/shared";
 import { createRoute, z } from "@hono/zod-openapi";
-import { requireClientAccess, requireSelf } from "../auth/access";
+import { planOwner, requireClientAccess, requirePlanAuthority, requireSelf } from "../auth/access";
 import { errorBody } from "../errors";
 import { createRouter } from "../router";
 import type { NutritionService } from "../services/nutrition";
@@ -162,6 +171,112 @@ export const listCheckInsRoute = createRoute({
   },
 });
 
+/** A modular meal-plan option in a client's Fuel Menu (PRD §12.4). */
+const safeRecipeUrlSchema = z
+  .string()
+  .trim()
+  .max(FUEL_MENU_LIMITS.recipeUrlMaxLength)
+  .refine((value) => isSafeRecipeUrl(value), {
+    error: "Recipe URL must start with http:// or https://",
+  })
+  .nullable();
+
+export const FuelMenuItemSchema = z
+  .object({
+    ...syncFields,
+    slot: z.enum(MEAL_SLOTS),
+    dayType: z.enum(MEAL_DAY_TYPES),
+    addedBy: z.enum(MEAL_ADDED_BY),
+    name: z.string().trim().min(1).max(FUEL_MENU_LIMITS.nameMaxLength),
+    ...macros,
+    prepNote: z.string().trim().max(FUEL_MENU_LIMITS.prepNoteMaxLength).nullable(),
+    recipeUrl: safeRecipeUrlSchema,
+    position: z.int().min(0).max(1000),
+  })
+  .openapi("FuelMenuItem");
+
+export const FuelMenuItemInputSchema = z
+  .object({
+    slot: z.enum(MEAL_SLOTS),
+    dayType: z.enum(MEAL_DAY_TYPES).default("any"),
+    name: z.string().trim().min(1).max(FUEL_MENU_LIMITS.nameMaxLength),
+    ...macros,
+    prepNote: z.string().trim().max(FUEL_MENU_LIMITS.prepNoteMaxLength).nullable().optional(),
+    recipeUrl: safeRecipeUrlSchema.optional(),
+  })
+  .strict()
+  .openapi("FuelMenuItemInput");
+
+export const listFuelMenuRoute = createRoute({
+  method: "get",
+  path: "/clients/{clientId}/nutrition/fuel-menu",
+  tags: ["Nutrition"],
+  summary: "List a client's Fuel Menu items for their active coach (or self)",
+  security: [{ bearerAuth: [] }],
+  request: { params: ClientIdParamSchema },
+  responses: {
+    200: {
+      description: "Live Fuel Menu items, ordered by position",
+      content: {
+        "application/json": { schema: z.object({ items: z.array(FuelMenuItemSchema) }) },
+      },
+    },
+    401: { ...errorResponse, description: "Not signed in" },
+    403: { ...errorResponse, description: "Not allowed to view this client's Fuel Menu" },
+    422: { ...errorResponse, description: "The request is not valid" },
+  },
+});
+
+export const addFuelMenuItemRoute = createRoute({
+  method: "post",
+  path: "/clients/{clientId}/nutrition/fuel-menu",
+  tags: ["Nutrition"],
+  summary: "Add a meal option to an active client's Fuel Menu (coach or solo)",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: ClientIdParamSchema,
+    body: {
+      required: true,
+      content: { "application/json": { schema: FuelMenuItemInputSchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: "The created Fuel Menu item",
+      content: { "application/json": { schema: FuelMenuItemSchema } },
+    },
+    401: { ...errorResponse, description: "Not signed in" },
+    403: {
+      ...errorResponse,
+      description: "Only the client's active coach, or the client in solo mode, may add items",
+    },
+    409: {
+      ...errorResponse,
+      description: "The client already has the most Fuel Menu items allowed",
+    },
+    422: { ...errorResponse, description: "The request is not valid" },
+  },
+});
+
+export const deleteFuelMenuItemRoute = createRoute({
+  method: "delete",
+  path: "/clients/{clientId}/nutrition/fuel-menu/{itemId}",
+  tags: ["Nutrition"],
+  summary: "Remove a Fuel Menu item from an active client's menu (coach or solo)",
+  security: [{ bearerAuth: [] }],
+  request: { params: ClientIdParamSchema.extend({ itemId: z.uuid() }) },
+  responses: {
+    204: { description: "Removed" },
+    401: { ...errorResponse, description: "Not signed in" },
+    403: {
+      ...errorResponse,
+      description: "Only the client's active coach, or the client in solo mode, may remove items",
+    },
+    404: { ...errorResponse, description: "Fuel Menu item not found" },
+    422: { ...errorResponse, description: "The request is not valid" },
+  },
+});
+
 const rangeFits = ({ from, to }: { from: string; to: string }) => {
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
   return days >= 1 && days <= FOOD_RANGE_MAX_DAYS;
@@ -209,5 +324,37 @@ export function foodRoutes(users: UserService, nutrition: NutritionService) {
       const { clientId } = c.req.valid("param");
       requireSelf(c.get("user"), clientId);
       return c.json({ favorites: await nutrition.listFavorites(clientId) }, 200);
+    })
+    .openapi(listFuelMenuRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId } = c.req.valid("param");
+      await requireClientAccess(users, user, clientId);
+      const owner = await planOwner(users, user, clientId);
+      return c.json({ items: await nutrition.listFuelMenu(clientId, owner) }, 200);
+    })
+    .openapi(addFuelMenuItemRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId } = c.req.valid("param");
+      await requirePlanAuthority(users, user, clientId);
+      const item = await nutrition.addCoachFuelMenuItem(clientId, user.id, c.req.valid("json"));
+      if (!item) {
+        return c.json(
+          errorBody(
+            "too_many_picks",
+            `A client can have up to ${FUEL_MENU_LIMITS.maxItemsPerCoach} Fuel Menu items.`,
+          ),
+          409,
+        );
+      }
+      return c.json(item, 201);
+    })
+    .openapi(deleteFuelMenuItemRoute, async (c) => {
+      const user = c.get("user");
+      const { clientId, itemId } = c.req.valid("param");
+      await requirePlanAuthority(users, user, clientId);
+      if (!(await nutrition.removeCoachFuelMenuItem(clientId, user.id, itemId))) {
+        return c.json(errorBody("not_found", "Fuel Menu item not found."), 404);
+      }
+      return c.body(null, 204);
     });
 }

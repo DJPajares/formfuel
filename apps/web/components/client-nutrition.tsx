@@ -8,8 +8,10 @@ import {
   type MealPick,
   type NutritionLevel,
   resolveDayType,
+  sumMacros,
   toLocalDateString,
 } from "@formfuel/shared";
+import { useLiveQuery } from "dexie-react-hooks";
 import { Apple, ArrowLeftRight, Dumbbell, Moon, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -17,6 +19,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
 import { EmptyState } from "@/components/empty-state";
 import { FoodLog, RemainingSummary } from "@/components/food-log";
+import { FuelMenuSection } from "@/components/fuel-menu";
 import { NutritionCheckIn } from "@/components/nutrition-check-in";
 import { cachedScheduledOn } from "@/components/client-plan";
 import { isSolo, useMe } from "@/components/me-provider";
@@ -33,7 +36,7 @@ import {
 } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
-import { readCache, writeCache } from "@/lib/offline/food";
+import { entriesOn, readCache, writeCache } from "@/lib/offline/food";
 import { formatEnergy } from "@/lib/format";
 import { DAY_TYPE_OVERRIDE_PREFIX } from "@/lib/sign-out";
 import { cn } from "@/lib/utils";
@@ -172,6 +175,12 @@ export function ClientNutrition() {
     };
   }, [clientId, loadState, today]);
 
+  const todayEntries = useLiveQuery(
+    async () => (clientId ? entriesOn(clientId, today) : []),
+    [clientId, today],
+  );
+  const totals = sumMacros(todayEntries ?? []);
+
   const page = (content: ReactNode, dayType?: ReactNode) => (
     <div className="flex w-full flex-col gap-4 md:gap-6">
       <PageHeader title={t("title")} actions={dayType} />
@@ -190,28 +199,52 @@ export function ClientNutrition() {
   const layout = (top: ReactNode, bottom: ReactNode, dayType?: ReactNode) =>
     page(
       // The room at the end keeps the last row clear of the floating "Log a meal".
+      // On phone, Fuel Menu sits directly below Remaining before the food log; on md+, FoodLog
+      // sits in the right column spanning both rows.
       <div className="grid w-full gap-6 pb-18 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start lg:pb-0">
         <div className="flex flex-col gap-4 md:col-start-1 md:row-start-1">{top}</div>
-        <div className="md:col-start-2 md:row-span-2 md:row-start-1">
-          <FoodLog clientId={clientId} localDate={today} level={level} picks={picks} />
-        </div>
         {bottom && (
           <div className="flex flex-col gap-6 md:col-start-1 md:row-start-2">{bottom}</div>
         )}
+        <div className="md:col-start-2 md:row-span-2 md:row-start-1">
+          <FoodLog clientId={clientId} localDate={today} level={level} picks={picks} />
+        </div>
       </div>,
       dayType,
     );
 
-  // Check-in only: one card, no food log or numbers.
+  // Check-in only: check-in card plus the Fuel Menu as a visual meal-idea deck (no macro numbers).
   if (loadState === "ready" && level === "check_in") {
+    const checkInDayType: DayType =
+      data?.hasWorkout || data?.scheduled === true ? "training" : "rest";
     return page(
-      <div className="w-full max-w-xl">
+      <div className="grid w-full gap-6 md:grid-cols-2 md:items-start">
         <NutritionCheckIn clientId={clientId} localDate={today} />
+        <FuelMenuSection
+          clientId={clientId}
+          localDate={today}
+          dayType={checkInDayType}
+          level="check_in"
+          target={null}
+          totals={totals}
+        />
       </div>,
     );
   }
 
-  if (loadState === "loading") return layout(<LoadingState rows={2} />, null);
+  const fallbackDayType: DayType = cachedScheduledOn(clientId, today) ? "training" : "rest";
+  const offlineFuelMenu = (
+    <FuelMenuSection
+      clientId={clientId}
+      localDate={today}
+      dayType={fallbackDayType}
+      level={level}
+      target={null}
+      totals={totals}
+    />
+  );
+
+  if (loadState === "loading") return layout(<LoadingState rows={2} />, offlineFuelMenu);
   if (loadState === "failed" || !data) {
     return layout(
       <>
@@ -222,7 +255,7 @@ export function ClientNutrition() {
           onRetry={() => setLoadState("loading")}
         />
       </>,
-      null,
+      offlineFuelMenu,
     );
   }
 
@@ -266,53 +299,63 @@ export function ClientNutrition() {
         target={activeTarget}
       />
     </>,
-    !activeTarget &&
-      (!hasAnyTarget ? (
-        <EmptyState
-          icon={Apple}
-          title={t("noTargetsTitle")}
-          description={t(
-            solo ? "noTargetsBodySolo" : noCoach ? "noTargetsBodyNoCoach" : "noTargetsBody",
-          )}
-          action={
-            noCoach ? (
-              <Link
-                href="/invite"
-                className={buttonVariants({
-                  className: "h-12 w-full rounded-full md:w-auto md:px-6",
-                })}
-              >
-                {t("enterCoachCode")}
-              </Link>
-            ) : (
-              <SoloSetupLink to="nutrition" />
-            )
-          }
-        />
-      ) : (
-        <EmptyState
-          icon={Apple}
-          title={t(`missingTargetTitle_${resolved.dayType}`)}
-          description={t(solo ? "missingDayTargetBodySolo" : "missingDayTargetBody")}
-          action={
-            (solo || otherTarget) && (
-              <div className="flex w-full flex-col items-center gap-3 md:w-auto md:flex-row">
+    <>
+      <FuelMenuSection
+        clientId={clientId}
+        localDate={loadedFor}
+        dayType={resolved.dayType}
+        level={level}
+        target={activeTarget}
+        totals={totals}
+      />
+      {!activeTarget &&
+        (!hasAnyTarget ? (
+          <EmptyState
+            icon={Apple}
+            title={t("noTargetsTitle")}
+            description={t(
+              solo ? "noTargetsBodySolo" : noCoach ? "noTargetsBodyNoCoach" : "noTargetsBody",
+            )}
+            action={
+              noCoach ? (
+                <Link
+                  href="/invite"
+                  className={buttonVariants({
+                    className: "h-12 w-full rounded-full md:w-auto md:px-6",
+                  })}
+                >
+                  {t("enterCoachCode")}
+                </Link>
+              ) : (
                 <SoloSetupLink to="nutrition" />
-                {otherTarget && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="h-11 w-full rounded-full px-5 md:w-auto"
-                    onClick={() => selectDayType(otherDayType)}
-                  >
-                    {t("switchToOtherDay", { dayType: t(`dayType_${otherDayType}`) })}
-                  </Button>
-                )}
-              </div>
-            )
-          }
-        />
-      )),
+              )
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={Apple}
+            title={t(`missingTargetTitle_${resolved.dayType}`)}
+            description={t(solo ? "missingDayTargetBodySolo" : "missingDayTargetBody")}
+            action={
+              (solo || otherTarget) && (
+                <div className="flex w-full flex-col items-center gap-3 md:w-auto md:flex-row">
+                  <SoloSetupLink to="nutrition" />
+                  {otherTarget && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="h-11 w-full rounded-full px-5 md:w-auto"
+                      onClick={() => selectDayType(otherDayType)}
+                    >
+                      {t("switchToOtherDay", { dayType: t(`dayType_${otherDayType}`) })}
+                    </Button>
+                  )}
+                </div>
+              )
+            }
+          />
+        ))}
+    </>,
     <DayTypePicker
       level={level}
       resolvedDayType={resolved.dayType}

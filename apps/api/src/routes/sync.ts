@@ -1,9 +1,15 @@
 import { GYM_LIMITS } from "@formfuel/shared";
 import { createRoute, z } from "@hono/zod-openapi";
+import { planOwner } from "../auth/access";
 import { createRouter } from "../router";
 import type { Services } from "../services";
 import type { SyncStatus } from "../services/last-write-wins";
-import { FavoriteMealSchema, FoodEntrySchema, NutritionCheckInSchema } from "./food";
+import {
+  FavoriteMealSchema,
+  FoodEntrySchema,
+  FuelMenuItemSchema,
+  NutritionCheckInSchema,
+} from "./food";
 import { WorkoutNoteSchema } from "./notes";
 import { errorResponse, LoggedSetSchema, WorkoutSessionSchema } from "./workout";
 
@@ -29,6 +35,7 @@ export const ExerciseAvailabilitySyncSchema = z
 const SyncRecordSchema = z.discriminatedUnion("kind", [
   FoodEntrySchema.extend({ kind: z.literal("foodEntry") }).strict(),
   FavoriteMealSchema.extend({ kind: z.literal("favoriteMeal") }).strict(),
+  FuelMenuItemSchema.extend({ kind: z.literal("fuelMenuItem") }).strict(),
   NutritionCheckInSchema.extend({ kind: z.literal("nutritionCheckIn") }).strict(),
   WorkoutSessionSchema.extend({ kind: z.literal("workoutSession") }).strict(),
   WorkoutNoteSchema.extend({ kind: z.literal("note") })
@@ -51,6 +58,7 @@ const SyncRecordSchema = z.discriminatedUnion("kind", [
 export const SYNC_KINDS = [
   "foodEntry",
   "favoriteMeal",
+  "fuelMenuItem",
   "workoutSession",
   "loggedSet",
   "note",
@@ -105,10 +113,13 @@ export const syncRoute = createRoute({
 });
 
 /** Mounted by createApp, which signs the caller in first. */
-export function syncRoutes(services: Pick<Services, "gyms" | "notes" | "nutrition" | "workouts">) {
+export function syncRoutes(
+  services: Pick<Services, "gyms" | "notes" | "nutrition" | "users" | "workouts">,
+) {
   return createRouter().openapi(syncRoute, async (c) => {
     // Every record belongs to the caller: the client id comes from the token, never the body.
-    const clientId = c.get("user").id;
+    const user = c.get("user");
+    const clientId = user.id;
     const { records } = c.req.valid("json");
     // Sessions go first, so a set or note and its new session can arrive in the same batch.
     const order = records
@@ -119,8 +130,9 @@ export function syncRoutes(services: Pick<Services, "gyms" | "notes" | "nutritio
           Number(records[a]!.kind === "workoutSession"),
       );
     const statuses: SyncStatus[] = [];
-    // The caller's gyms, read once per batch for its availability records.
+    // The caller's gyms and active coach scope, read once per batch if needed.
     let gymIds: Set<string> | undefined;
+    let fuelCoachId: string | undefined;
     for (const index of order) {
       const { kind, ...record } = records[index]!;
       let status: SyncStatus;
@@ -139,6 +151,13 @@ export function syncRoutes(services: Pick<Services, "gyms" | "notes" | "nutritio
         status = await services.nutrition.syncFavorite(
           clientId,
           record as Extract<(typeof records)[number], { kind: "favoriteMeal" }>,
+        );
+      } else if (kind === "fuelMenuItem") {
+        fuelCoachId ??= (await planOwner(services.users, user, clientId)) ?? clientId;
+        status = await services.nutrition.syncFuelMenuItem(
+          clientId,
+          fuelCoachId,
+          record as Extract<(typeof records)[number], { kind: "fuelMenuItem" }>,
         );
       } else if (kind === "workoutSession") {
         status = await services.workouts.syncSession(

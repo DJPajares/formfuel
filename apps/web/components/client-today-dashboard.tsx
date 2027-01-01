@@ -2,12 +2,14 @@
 
 import {
   addDays,
+  computeFormFuelDay,
   type DaySummary,
   type DayType,
   type FoodInput,
   isMuscle,
   type LoadUnit,
   nextScheduledAfter,
+  remainingMacros,
   resolveDayType,
   type ScheduledEntry,
   type ScheduledStatus,
@@ -19,7 +21,7 @@ import {
   type NutritionLevel,
 } from "@formfuel/shared";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Check, Moon, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Check, Moon, Play, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -44,6 +46,7 @@ import {
 } from "@/components/client-plan";
 import { type ClientProgress, fetchClientProgress } from "@/components/client-progress-data";
 import { MacroLine } from "@/components/favorite-meals";
+import { PreWorkoutFuelCue, TodayFuelPick } from "@/components/fuel-menu";
 import { LogMealSheet } from "@/components/log-meal-sheet";
 import { NutritionCheckIn } from "@/components/nutrition-check-in";
 import { useMoveWorkout } from "@/components/move-workout";
@@ -58,6 +61,7 @@ import {
   Ring,
   RingNumber,
   TrendLine,
+  TwinRing,
   WeekColumns,
 } from "@/components/summary";
 import { CoachReplies } from "@/components/coach-replies";
@@ -69,7 +73,8 @@ import { api } from "@/lib/api";
 import { formatEnergy, formatGrams, formatLoad } from "@/lib/format";
 import { SPRING_GENTLE } from "@/lib/motion";
 import { db } from "@/lib/offline/db";
-import { addFoodEntry, readCache, refreshFood, writeCache } from "@/lib/offline/food";
+import { addFoodEntry, checkInOn, readCache, refreshFood, writeCache } from "@/lib/offline/food";
+import { refreshFuelMenu } from "@/lib/offline/fuel-menu";
 import { flushSyncQuick } from "@/lib/offline/sync";
 import { discardSession, restartSession } from "@/lib/offline/workout";
 import { useRevalidateOnReturn } from "@/lib/use-revalidate";
@@ -132,6 +137,7 @@ export function ClientTodayDashboard() {
   const tDay = useTranslations("PlanDay");
   const tDigest = useTranslations("Digest");
   const tNutrition = useTranslations("Nutrition");
+  const tFuel = useTranslations("FuelMenu");
   const tLive = useTranslations("Live");
   const tUnits = useTranslations("Units");
   const tSchedule = useTranslations("Schedule");
@@ -156,12 +162,16 @@ export function ClientTodayDashboard() {
   const [load, retry] = useOverview();
   const open = useOpenWorkout();
 
-  // Today's food entries from Dexie (reactive & offline-first).
+  // Today's food entries and check-in from Dexie (reactive & offline-first).
   const todayEntries = useLiveQuery(async () => {
     if (!clientId || !today) return [];
     const rows = await db.foodEntries.where({ clientId, localDate: today }).toArray();
     return rows.filter((row) => row.deletedAt === null);
   }, [clientId, today]);
+  const todayCheckIn = useLiveQuery(
+    async () => (clientId && today ? checkInOn(clientId, today) : null),
+    [clientId, today],
+  );
 
   // Pull food entries logged on other devices when online (return/foreground handled below).
   useEffect(() => {
@@ -289,7 +299,10 @@ export function ClientTodayDashboard() {
       });
     }
     refreshTargets();
-    if (today && online) void refreshFood(clientId, [today]);
+    if (today && online) {
+      void refreshFood(clientId, [today]);
+      void refreshFuelMenu(clientId);
+    }
   }, Boolean(clientId));
 
   /** Whether today is a training day, and so its targets, follows the calendar (PRD §12). */
@@ -347,34 +360,42 @@ export function ClientTodayDashboard() {
   const doneToday =
     !nextUp && overview.calendar.entries.some((e) => e.localDate === today && e.doneDate !== null);
 
-  // Resolve today's active nutrition target honoring any day-type override set on /nutrition.
+  // Resolve today's day type & active nutrition target honoring any override set on /nutrition.
   const override = clientId ? readDayTypeOverride(clientId, today) : null;
+  const sessionDatesForFuel = [
+    ...(targetsData?.hasWorkout ? [today] : []),
+    ...(unsyncedWorkoutDates ?? []),
+  ];
+  const scheduledToday =
+    targetsData?.scheduled === true || overview.calendar.entries.some((e) => e.localDate === today);
+  const { dayType: todayDayType } = resolveDayType({
+    localDate: today,
+    sessionDates: sessionDatesForFuel,
+    scheduledDates: scheduledToday ? [today] : [],
+    override,
+  });
   const activeTarget = targetsData
-    ? (() => {
-        const sessionDates = [
-          ...(targetsData.hasWorkout ? [today] : []),
-          ...(unsyncedWorkoutDates ?? []),
-        ];
-        const { dayType } = resolveDayType({
-          localDate: today,
-          sessionDates,
-          // Offline on a new day the cached targets can't tell; the cached schedule can.
-          scheduledDates:
-            targetsData.scheduled === true ||
-            overview.calendar.entries.some((e) => e.localDate === today)
-              ? [today]
-              : [],
-          override,
-        });
-        return dayType === "training" ? targetsData.training : targetsData.rest;
-      })()
+    ? todayDayType === "training"
+      ? targetsData.training
+      : targetsData.rest
     : null;
 
   const level = targetsData?.level ?? DEFAULT_NUTRITION_LEVEL;
-  // Compute today's fuel totals using shared macro summation rule.
+  // Compute today's fuel totals and Form + Fuel Twin-Ring state using shared rules (PRD §12.4).
   const entries = todayEntries ?? [];
   const totals = sumMacros(entries);
-  const overTarget = activeTarget !== null && totals.kcal > activeTarget.kcal;
+  const remaining = activeTarget ? remainingMacros(activeTarget, totals) : null;
+  // Only completed sessions complete the Form ring (an in-progress workout stays pending).
+  const workoutDoneToday = doneToday || (unsyncedWorkoutDates ?? []).includes(today);
+  const formFuel = computeFormFuelDay({
+    dayType: todayDayType,
+    workoutDone: workoutDoneToday,
+    totals,
+    target: activeTarget,
+    level,
+    checkIn: todayCheckIn ?? null,
+  });
+  const overTarget = formFuel.overKcal;
 
   const currentWeek = weekOf(today);
   const weekEntries = overview.calendar.entries.filter(
@@ -737,6 +758,9 @@ export function ClientTodayDashboard() {
           className="summary-card flex flex-col gap-3 p-4 md:col-span-2 md:p-6 lg:col-span-1 lg:col-start-1 lg:row-span-4 lg:row-start-1 lg:self-start lg:p-8 xl:self-stretch"
         >
           {hero}
+          {clientId && picked === today && todayDayType === "training" && !workoutDoneToday && (
+            <PreWorkoutFuelCue clientId={clientId} localDate={today} level={level} />
+          )}
           {otherEntries.length > 0 && (
             <ul className="flex flex-col gap-2">
               {otherEntries.map((entry) => {
@@ -828,25 +852,40 @@ export function ClientTodayDashboard() {
           </div>
         </Link>
 
-        {/* Food today, or the day's check-in at that level */}
+        {/* Today's Fuel (Form + Fuel Twin-Ring + 1-tap Fuel Menu slot, PRD §12.4) */}
         {level === "check_in" && clientId ? (
-          <div className="lg:col-start-2">
+          <div className="flex flex-col gap-3 lg:col-start-2">
             <NutritionCheckIn clientId={clientId} localDate={today} />
+            <div className="summary-card flex flex-col gap-3">
+              <TodayFuelPick
+                clientId={clientId}
+                localDate={today}
+                dayType={todayDayType}
+                workoutDone={workoutDoneToday}
+                level="check_in"
+                remaining={null}
+              />
+            </div>
           </div>
         ) : (
           <section
             aria-labelledby="today-food-title"
-            className="summary-card flex flex-col gap-3 lg:col-start-2"
+            className="summary-card flex flex-col gap-3.5 lg:col-start-2"
           >
             <div className="-mt-1 -mr-1 flex items-center justify-between gap-2">
-              <h2 id="today-food-title" className="text-lg font-semibold tracking-tight">
-                <Link
-                  href="/nutrition"
-                  className="focus-visible:ring-ring inline-flex min-h-11 items-center rounded-lg outline-none focus-visible:ring-3"
-                >
-                  {t("foodHeading")}
-                </Link>
-              </h2>
+              <div className="flex min-w-0 flex-col">
+                <h2 id="today-food-title" className="text-lg font-semibold tracking-tight">
+                  <Link
+                    href="/nutrition"
+                    className="focus-visible:ring-ring inline-flex min-h-11 items-center rounded-lg outline-none focus-visible:ring-3"
+                  >
+                    {t("foodHeading")}
+                  </Link>
+                </h2>
+                <span className="text-muted-foreground -mt-1 text-sm font-medium">
+                  {tFuel(todayDayType === "training" ? "trainingDayBadge" : "restDayBadge")}
+                </span>
+              </div>
               <Button
                 type="button"
                 variant="secondary"
@@ -858,39 +897,91 @@ export function ClientTodayDashboard() {
                 {t("logShort")}
               </Button>
             </div>
+
+            {(formFuel.proteinHit || formFuel.fullFormFuelDay) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {formFuel.fullFormFuelDay && (
+                  <span className="bg-success/15 text-success inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-semibold">
+                    <Sparkles className="size-3.5" aria-hidden="true" />
+                    {tFuel("fullDayBadge")}
+                  </span>
+                )}
+                {formFuel.proteinHit && (
+                  <span className="bg-primary/15 text-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-semibold">
+                    <Check className="size-3.5" aria-hidden="true" />
+                    {tFuel("proteinHitBadge")}
+                  </span>
+                )}
+              </div>
+            )}
+
             {level === "portions" ? (
               entries.length > 0 ? (
                 <MacroLine macros={totals} level="portions" />
               ) : (
-                <p className="text-muted-foreground text-sm">{t("fuelEmpty")}</p>
+                <p className="text-muted-foreground text-sm">
+                  {tFuel(todayDayType === "rest" ? "restDayHint" : "trainingDayHint")}
+                </p>
               )
             ) : (
               <div className="flex items-center gap-5">
-                <Ring
-                  value={activeTarget ? totals.kcal / activeTarget.kcal : 0}
-                  tone={overTarget ? "warning" : "success"}
-                >
-                  <RingNumber
-                    value={format.number(Math.abs(kcalLeft ?? totals.kcal), {
-                      maximumFractionDigits: 0,
-                    })}
-                    label={
-                      kcalLeft === null ? t("kcalEaten") : t(kcalLeft < 0 ? "kcalOver" : "kcalLeft")
-                    }
-                  />
-                </Ring>
+                <div className="flex flex-col items-center gap-1.5">
+                  <TwinRing
+                    fuelValue={formFuel.fuelProgress}
+                    formValue={formFuel.formProgress}
+                    fuelTone={overTarget ? "warning" : "success"}
+                    formTone={formFuel.formProgress === 1 ? "success" : "primary"}
+                  >
+                    <span className="sr-only">
+                      {tFuel("twinRingStatus", {
+                        fuelPercent: Math.round(formFuel.fuelProgress * 100),
+                        formStatus: tFuel(
+                          formFuel.formProgress === 1 ? "formComplete" : "formPending",
+                        ),
+                      })}
+                    </span>
+                    <RingNumber
+                      value={format.number(Math.abs(kcalLeft ?? totals.kcal), {
+                        maximumFractionDigits: 0,
+                      })}
+                      label={
+                        kcalLeft === null
+                          ? t("kcalEaten")
+                          : t(kcalLeft < 0 ? "kcalOver" : "kcalLeft")
+                      }
+                    />
+                  </TwinRing>
+                  <span className="text-muted-foreground text-sm font-medium">
+                    {tFuel("twinRingLegend")}
+                  </span>
+                </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-2.5">
                   {macroRows}
-                  {activeTarget && (
+                  {activeTarget ? (
                     <p className="text-muted-foreground text-sm tabular-nums">
                       {tNutrition("eatenOfTarget", {
                         eaten: format.number(totals.kcal, { maximumFractionDigits: 0 }),
                         target: formatEnergy(tUnits, activeTarget.kcal),
                       })}
                     </p>
+                  ) : (
+                    <p className="text-muted-foreground text-sm">
+                      {tFuel(todayDayType === "rest" ? "restDayHint" : "trainingDayHint")}
+                    </p>
                   )}
                 </div>
               </div>
+            )}
+
+            {clientId && (
+              <TodayFuelPick
+                clientId={clientId}
+                localDate={today}
+                dayType={todayDayType}
+                workoutDone={workoutDoneToday}
+                level={level}
+                remaining={remaining}
+              />
             )}
           </section>
         )}
