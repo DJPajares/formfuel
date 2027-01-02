@@ -1,12 +1,14 @@
-import { type ComponentRef, type ReactNode, useEffect, useState } from "react";
+import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   Keyboard,
+  KeyboardAvoidingView,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
   RefreshControl,
   ScrollView,
+  TextInput,
   View,
 } from "react-native";
 import { usePageInsets } from "../lib/page-insets";
@@ -15,23 +17,105 @@ import { useColors } from "./colors";
 import { FLOATING, FloatingLayer, useFloatingAction } from "./main-action";
 import { ScrollShadow, useScrollShadow } from "./scroll-shadow";
 
-/** Android edge-to-edge doesn't always shrink ScrollView for the IME; track its height explicitly. */
-function useAndroidKeyboardHeight(): number {
-  const [height, setHeight] = useState(0);
+/** Extra breathing room kept between a focused input and the top of the Android keyboard. */
+const KEYBOARD_CLEARANCE = 24;
+/** Fallback delay if ScrollView's height was already shrunk before keyboardDidShow fired. */
+const SCROLL_FALLBACK_MS = 120;
+
+/**
+ * On Android edge-to-edge, ScrollView does not automatically scroll a focused input above the IME
+ * after KeyboardAvoidingView shrinks the viewport. Wait for the shrunk ScrollView layout (with a
+ * fallback when the height did not change), then measure the focused input and scroll it up.
+ */
+function useAndroidScrollFocusedIntoView(
+  scrollViewRef: { current: ComponentRef<typeof ScrollView> | null },
+  contentRef: { current: ComponentRef<typeof View> | null },
+  scrollYRef: { current: number },
+) {
+  const pendingKeyboardTopRef = useRef<number | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const frameRef = useRef<number | null>(null);
+
+  const cancelPending = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    }
+  }, []);
+
+  const scrollFocusedIntoView = useCallback(
+    (keyboardTop: number) => {
+      const focused = TextInput.State.currentlyFocusedInput();
+      const scrollView = scrollViewRef.current;
+      const content = contentRef.current;
+      if (!focused || !scrollView || !content) return;
+      // Verify the focused input belongs to this Screen (not a Modal or background tab).
+      focused.measureLayout(
+        content,
+        () => {
+          scrollView.measureInWindow((_sx, svY, _sw, svHeight) => {
+            const visibleBottom =
+              svHeight > 0 ? Math.min(keyboardTop, svY + svHeight) : keyboardTop;
+            focused.measureInWindow((_x, y, _width, height) => {
+              const overlap = y + height + KEYBOARD_CLEARANCE - visibleBottom;
+              if (overlap > 0) {
+                scrollView.scrollTo({
+                  y: Math.max(0, scrollYRef.current + overlap),
+                  animated: true,
+                });
+              }
+            });
+          });
+        },
+        () => undefined,
+      );
+    },
+    [scrollViewRef, contentRef, scrollYRef],
+  );
+
+  const onScrollViewLayout = useCallback(() => {
+    if (Platform.OS !== "android" || pendingKeyboardTopRef.current === null) return;
+    const keyboardTop = pendingKeyboardTopRef.current;
+    pendingKeyboardTopRef.current = null;
+    cancelPending();
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null;
+      scrollFocusedIntoView(keyboardTop);
+    });
+  }, [cancelPending, scrollFocusedIntoView]);
+
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const show = Keyboard.addListener("keyboardDidShow", (event) => {
-      setHeight(event.endCoordinates.height);
+      const keyboardTop = event.endCoordinates.screenY;
+      if (!keyboardTop) return;
+      cancelPending();
+      pendingKeyboardTopRef.current = keyboardTop;
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        if (pendingKeyboardTopRef.current === null) return;
+        const top = pendingKeyboardTopRef.current;
+        pendingKeyboardTopRef.current = null;
+        scrollFocusedIntoView(top);
+      }, SCROLL_FALLBACK_MS);
     });
     const hide = Keyboard.addListener("keyboardDidHide", () => {
-      setHeight(0);
+      pendingKeyboardTopRef.current = null;
+      cancelPending();
     });
     return () => {
       show.remove();
       hide.remove();
+      pendingKeyboardTopRef.current = null;
+      cancelPending();
     };
-  }, []);
-  return height;
+  }, [cancelPending, scrollFocusedIntoView]);
+
+  return onScrollViewLayout;
 }
 
 /** Knows where a screen is scrolled to, and scrolls it from its content. */
@@ -110,63 +194,96 @@ export function Screen({
   const bar = useScrollbar();
   const main = useFloatingAction();
   const shadow = useScrollShadow();
-  const keyboardHeight = useAndroidKeyboardHeight();
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const contentRef = useRef<ComponentRef<typeof View> | null>(null);
+  const scrollYRef = useRef(0);
+  const onScrollViewLayout = useAndroidScrollFocusedIntoView(scrollViewRef, contentRef, scrollYRef);
   const { watch } = main.slot;
   const scroll = scroller ? scroller.props : watch.scroll;
+  const merged = shadow.merge(scroll);
   const bottom = footer ? 0 : insets.bottom;
+  const setScrollViewRef = useCallback(
+    (node: ComponentRef<typeof ScrollView> | null) => {
+      scrollViewRef.current = node;
+      if (scroller) scroller.props.ref(node);
+    },
+    [scroller],
+  );
+  const setContentRef = useCallback(
+    (node: ComponentRef<typeof View> | null) => {
+      contentRef.current = node;
+      watch.origin(node);
+    },
+    [watch],
+  );
   return (
     <Frame>
-      <FloatingLayer floating={main} bottom={bottom}>
-        <ScrollShadow shadow={shadow} size={48} className="flex-1">
-          <ScrollView
-            {...bar}
-            {...scroll}
-            {...shadow.merge(scroll)}
-            className="flex-1"
-            keyboardShouldPersistTaps="handled"
-            // iOS adjusts insets automatically; Android uses keyboardHeight padding below.
-            automaticallyAdjustKeyboardInsets
-            keyboardDismissMode="interactive"
-            refreshControl={
-              onRefresh && (
-                <RefreshControl
-                  refreshing={refreshing ?? false}
-                  onRefresh={onRefresh}
-                  tintColor={colors.primary}
-                  colors={[colors.primary]}
-                  progressBackgroundColor={colors["surface-raised"]}
-                />
-              )
-            }
-          >
-            <View
-              ref={watch.origin}
-              collapsable={false}
-              className={`${PAGE} gap-4 md:gap-6`}
-              style={{
-                paddingBottom:
-                  bottom + 32 + keyboardHeight + (floating || main.action ? FLOATING : 0),
+      {/* Edge-to-edge Android needs KeyboardAvoidingView to shrink the ScrollView above the IME. */}
+      <KeyboardAvoidingView
+        enabled={Platform.OS === "android"}
+        behavior={Platform.OS === "android" ? "padding" : undefined}
+        style={{ flex: 1 }}
+      >
+        <FloatingLayer floating={main} bottom={bottom}>
+          <ScrollShadow shadow={shadow} size={48} className="flex-1">
+            <ScrollView
+              {...bar}
+              {...scroll}
+              {...merged}
+              ref={setScrollViewRef}
+              onLayout={(event) => {
+                merged.onLayout(event);
+                onScrollViewLayout();
               }}
+              onScroll={(event) => {
+                scrollYRef.current = event.nativeEvent.contentOffset.y;
+                merged.onScroll(event);
+              }}
+              className="flex-1"
+              keyboardShouldPersistTaps="handled"
+              // iOS adjusts insets automatically; Android uses KeyboardAvoidingView + scroll-into-view.
+              automaticallyAdjustKeyboardInsets
+              keyboardDismissMode="interactive"
+              refreshControl={
+                onRefresh && (
+                  <RefreshControl
+                    refreshing={refreshing ?? false}
+                    onRefresh={onRefresh}
+                    tintColor={colors.primary}
+                    colors={[colors.primary]}
+                    progressBackgroundColor={colors["surface-raised"]}
+                  />
+                )
+              }
             >
-              {children}
+              <View
+                ref={setContentRef}
+                collapsable={false}
+                className={`${PAGE} gap-4 md:gap-6`}
+                style={{
+                  paddingBottom: bottom + 32 + (floating || main.action ? FLOATING : 0),
+                }}
+              >
+                {children}
+              </View>
+            </ScrollView>
+          </ScrollShadow>
+          {floating && (
+            <View
+              pointerEvents="box-none"
+              className="absolute right-4 md:right-6"
+              style={{ bottom: bottom + 16 }}
+            >
+              {floating}
             </View>
-          </ScrollView>
-        </ScrollShadow>
-        {floating && (
-          <View
-            pointerEvents="box-none"
-            className="absolute right-4 md:right-6"
-            style={{ bottom: bottom + 16 }}
-          >
-            {floating}
-          </View>
+          )}
+        </FloatingLayer>
+        {footer && (
+          <Dock narrow={narrow} bottom={insets.bottom}>
+            {footer}
+          </Dock>
         )}
-      </FloatingLayer>
-      {footer && (
-        <Dock narrow={narrow} bottom={insets.bottom}>
-          {footer}
-        </Dock>
-      )}
+      </KeyboardAvoidingView>
     </Frame>
   );
 }
