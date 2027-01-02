@@ -1,4 +1,4 @@
-import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -19,34 +19,49 @@ import { ScrollShadow, useScrollShadow } from "./scroll-shadow";
 
 /** Extra breathing room kept between a focused input and the top of the Android keyboard. */
 const KEYBOARD_CLEARANCE = 24;
+/** Fallback delay if ScrollView's height was already shrunk before keyboardDidShow fired. */
+const SCROLL_FALLBACK_MS = 120;
 
 /**
  * On Android edge-to-edge, ScrollView does not automatically scroll a focused input above the IME
- * after KeyboardAvoidingView shrinks the viewport. Measure the focused input and scroll it up.
+ * after KeyboardAvoidingView shrinks the viewport. Wait for the shrunk ScrollView layout (with a
+ * fallback when the height did not change), then measure the focused input and scroll it up.
  */
 function useAndroidScrollFocusedIntoView(
   scrollViewRef: { current: ComponentRef<typeof ScrollView> | null },
   contentRef: { current: ComponentRef<typeof View> | null },
   scrollYRef: { current: number },
 ) {
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-    let frame: number | undefined;
-    const show = Keyboard.addListener("keyboardDidShow", (event) => {
-      const keyboardTop = event.endCoordinates.screenY;
-      if (!keyboardTop) return;
-      if (frame !== undefined) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const focused = TextInput.State.currentlyFocusedInput();
-        const scrollView = scrollViewRef.current;
-        const content = contentRef.current;
-        if (!focused || !scrollView || !content) return;
-        // Verify the focused input belongs to this Screen (not a Modal or background tab).
-        focused.measureLayout(
-          content,
-          () => {
+  const pendingKeyboardTopRef = useRef<number | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const frameRef = useRef<number | null>(null);
+
+  const cancelPending = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    }
+  }, []);
+
+  const scrollFocusedIntoView = useCallback(
+    (keyboardTop: number) => {
+      const focused = TextInput.State.currentlyFocusedInput();
+      const scrollView = scrollViewRef.current;
+      const content = contentRef.current;
+      if (!focused || !scrollView || !content) return;
+      // Verify the focused input belongs to this Screen (not a Modal or background tab).
+      focused.measureLayout(
+        content,
+        () => {
+          scrollView.measureInWindow((_sx, svY, _sw, svHeight) => {
+            const visibleBottom =
+              svHeight > 0 ? Math.min(keyboardTop, svY + svHeight) : keyboardTop;
             focused.measureInWindow((_x, y, _width, height) => {
-              const overlap = y + height + KEYBOARD_CLEARANCE - keyboardTop;
+              const overlap = y + height + KEYBOARD_CLEARANCE - visibleBottom;
               if (overlap > 0) {
                 scrollView.scrollTo({
                   y: Math.max(0, scrollYRef.current + overlap),
@@ -54,16 +69,53 @@ function useAndroidScrollFocusedIntoView(
                 });
               }
             });
-          },
-          () => undefined,
-        );
-      });
+          });
+        },
+        () => undefined,
+      );
+    },
+    [scrollViewRef, contentRef, scrollYRef],
+  );
+
+  const onScrollViewLayout = useCallback(() => {
+    if (Platform.OS !== "android" || pendingKeyboardTopRef.current === null) return;
+    const keyboardTop = pendingKeyboardTopRef.current;
+    pendingKeyboardTopRef.current = null;
+    cancelPending();
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null;
+      scrollFocusedIntoView(keyboardTop);
+    });
+  }, [cancelPending, scrollFocusedIntoView]);
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const show = Keyboard.addListener("keyboardDidShow", (event) => {
+      const keyboardTop = event.endCoordinates.screenY;
+      if (!keyboardTop) return;
+      cancelPending();
+      pendingKeyboardTopRef.current = keyboardTop;
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        if (pendingKeyboardTopRef.current === null) return;
+        const top = pendingKeyboardTopRef.current;
+        pendingKeyboardTopRef.current = null;
+        scrollFocusedIntoView(top);
+      }, SCROLL_FALLBACK_MS);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      pendingKeyboardTopRef.current = null;
+      cancelPending();
     });
     return () => {
       show.remove();
-      if (frame !== undefined) cancelAnimationFrame(frame);
+      hide.remove();
+      pendingKeyboardTopRef.current = null;
+      cancelPending();
     };
-  }, [scrollViewRef, contentRef, scrollYRef]);
+  }, [cancelPending, scrollFocusedIntoView]);
+
+  return onScrollViewLayout;
 }
 
 /** Knows where a screen is scrolled to, and scrolls it from its content. */
@@ -145,15 +197,30 @@ export function Screen({
   const scrollViewRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const contentRef = useRef<ComponentRef<typeof View> | null>(null);
   const scrollYRef = useRef(0);
-  useAndroidScrollFocusedIntoView(scrollViewRef, contentRef, scrollYRef);
+  const onScrollViewLayout = useAndroidScrollFocusedIntoView(scrollViewRef, contentRef, scrollYRef);
   const { watch } = main.slot;
   const scroll = scroller ? scroller.props : watch.scroll;
   const merged = shadow.merge(scroll);
   const bottom = footer ? 0 : insets.bottom;
+  const setScrollViewRef = useCallback(
+    (node: ComponentRef<typeof ScrollView> | null) => {
+      scrollViewRef.current = node;
+      if (scroller) scroller.props.ref(node);
+    },
+    [scroller],
+  );
+  const setContentRef = useCallback(
+    (node: ComponentRef<typeof View> | null) => {
+      contentRef.current = node;
+      watch.origin(node);
+    },
+    [watch],
+  );
   return (
     <Frame>
       {/* Edge-to-edge Android needs KeyboardAvoidingView to shrink the ScrollView above the IME. */}
       <KeyboardAvoidingView
+        enabled={Platform.OS === "android"}
         behavior={Platform.OS === "android" ? "padding" : undefined}
         style={{ flex: 1 }}
       >
@@ -163,9 +230,10 @@ export function Screen({
               {...bar}
               {...scroll}
               {...merged}
-              ref={(node) => {
-                scrollViewRef.current = node;
-                if (scroller) scroller.props.ref(node);
+              ref={setScrollViewRef}
+              onLayout={(event) => {
+                merged.onLayout(event);
+                onScrollViewLayout();
               }}
               onScroll={(event) => {
                 scrollYRef.current = event.nativeEvent.contentOffset.y;
@@ -189,10 +257,7 @@ export function Screen({
               }
             >
               <View
-                ref={(node) => {
-                  contentRef.current = node;
-                  watch.origin(node);
-                }}
+                ref={setContentRef}
                 collapsable={false}
                 className={`${PAGE} gap-4 md:gap-6`}
                 style={{
