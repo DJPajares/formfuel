@@ -23,7 +23,6 @@
     "android": {
       "package": "com.wndrhive.formfuel.trial",
       "allowBackup": false,
-      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#0B1120",
         "foregroundImage": "./assets/adaptive-icon.png"
