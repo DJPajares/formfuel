@@ -15,11 +15,17 @@ export function Field({
   invalid = false,
   ...input
 }: { label: string; invalid?: boolean } & ComponentProps<typeof TextInput>) {
+  // Disable OS autofill unless the field explicitly declares what it wants (e.g. email/password),
+  // so Android/iOS don't offer saved emails above numeric or workout inputs.
+  const wantsAutofill = input.autoComplete !== undefined && input.autoComplete !== "off";
   return (
     <View className="flex-1 gap-2">
       <Text className="text-sm font-medium text-foreground">{label}</Text>
       <TextInput
         accessibilityLabel={label}
+        autoComplete="off"
+        importantForAutofill={wantsAutofill ? "yes" : "no"}
+        textContentType={wantsAutofill ? undefined : "none"}
         className={invalid ? INVALID_INPUT : INPUT}
         {...input}
       />
